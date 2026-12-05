@@ -8,6 +8,7 @@
         "fabric": [
           "fabric-api"
         ],
+        "forge": [],
         "neoforge": []
       },
       "mandatory_environments": [],
