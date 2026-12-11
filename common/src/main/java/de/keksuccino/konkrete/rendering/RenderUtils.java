@@ -5,7 +5,9 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import java.awt.Color;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider;
 import net.minecraft.resources.Identifier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -55,12 +57,21 @@ public class RenderUtils {
 		return null;
 	}
 
+	/**
+	 * Registers a texture provider at the given location of Minecraft's {@link TextureManager}, replacing and releasing the old one.<br>
+	 * Locations without namespace use the {@code konkrete} namespace.<br><br>
+	 *
+	 * The {@link TextureManager} calls {@link TextureProvider#releaseTexture} when the location gets replaced or released.
+	 * An {@link ExternalTextureProvider} never releases its texture, so whoever created the wrapped texture has to close it.
+	 *
+	 * @return the location the provider got registered at
+	 */
 	@NotNull
-	public static Identifier register(@NotNull String location, @NotNull AbstractTexture texture) {
+	public static Identifier register(@NotNull String location, @NotNull TextureProvider<?, ?> provider) {
 		Objects.requireNonNull(location);
-		Objects.requireNonNull(texture);
+		Objects.requireNonNull(provider);
         Identifier loc = location.contains(":") ? Identifier.parse(location) : Identifier.fromNamespaceAndPath("konkrete", location);
-		Minecraft.getInstance().getTextureManager().register(loc, texture);
+		Minecraft.getInstance().getTextureManager().registerProvider(loc, provider);
 		return loc;
 	}
 

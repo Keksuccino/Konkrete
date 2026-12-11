@@ -49,7 +49,8 @@ public class MouseInput {
     }
 
     public static int getMouseX() {
-        int x = (int)(Minecraft.getInstance().mouseHandler.xpos() * (double)Minecraft.getInstance().getWindow().getGuiScaledWidth() / (double)Minecraft.getInstance().getWindow().getScreenWidth());
+        Minecraft minecraft = Minecraft.getInstance();
+        int x = (int)minecraft.mouseHandler.getScaledXPos(minecraft.getWindow());
         if (useRenderScale) {
             return (int)(x / renderScale);
         } else {
@@ -58,7 +59,8 @@ public class MouseInput {
     }
 
     public static int getMouseY() {
-        int y = (int)(Minecraft.getInstance().mouseHandler.ypos() * (double)Minecraft.getInstance().getWindow().getGuiScaledHeight() / (double)Minecraft.getInstance().getWindow().getScreenHeight());
+        Minecraft minecraft = Minecraft.getInstance();
+        int y = (int)minecraft.mouseHandler.getScaledYPos(minecraft.getWindow());
         if (useRenderScale) {
             return (int)(y / renderScale);
         } else {
