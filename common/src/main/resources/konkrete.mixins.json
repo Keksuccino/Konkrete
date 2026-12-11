@@ -9,8 +9,11 @@
     "client.AccessorMixinKeyMapping",
     "client.AccessorMixinMouseHandler",
     "client.MixinGui",
+    "client.MixinInputConstants",
     "client.MixinMinecraft",
-    "client.MixinMouseHandler"
+    "client.MixinMouseHandler",
+    "client.MixinRenderSystem",
+    "client.MixinWindow"
   ],
   "server": [],
   "injectors": {
