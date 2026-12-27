@@ -54,7 +54,7 @@ The texture classes are gone: `AbstractTexture`, `SimpleTexture`, `DynamicTextur
 - `TextureResources.from2dImage` copies the image to the GPU and doesn't keep it, so close the `NativeImage` afterwards
   (vanilla does `try (image) { ... }`). A `DynamicTexture` kept its image.
 - `from2dImage(label, image)` uses a repeating, nearest-filtered sampler. Pass a sampler from `RenderSystem.getSamplerCache()` for others.
-- Konkrete: `RenderUtils.register(String, AbstractTexture)` is now `RenderUtils.register(String, TextureProvider<?, ?>)`.
+- Persephone: `RenderUtils.register(String, AbstractTexture)` is now `RenderUtils.register(String, TextureProvider<?, ?>)`.
 
 ## Render pipelines
 
@@ -130,7 +130,7 @@ The texture classes are gone: `AbstractTexture`, `SimpleTexture`, `DynamicTextur
 - `MouseHandler#xpos()` and `#ypos()` are gone. Use `mouseHandler.getScaledXPos(window)` / `getScaledYPos(window)` for GUI coordinates
   (the same math as `xpos * guiScaledWidth / screenWidth`), or the static `MouseHandler.getScaledXPos(window, x)` for your own window coordinates.
 - `MouseHandler#isLeftPressed()`, `isMiddlePressed()` and `isRightPressed()` are gone. Track the buttons yourself through `MouseHandler#onButton`
-  (like Konkrete's `MouseInput`), or read the key mappings (`options.keyAttack.isDown()`).
+  (like Persephone's `MouseInput`), or read the key mappings (`options.keyAttack.isDown()`).
 - `MouseButtonInfo` got `isLeftMouse()`, `isMiddleMouse()`, `isRightMouse()`, `isMouse4()` and `isMouse5()` (SDL button numbers 1 to 5).
 - `MouseHandler#onDrop(handle, paths)` is now `onDrop(paths)`.
 - New `InputType.KEYBOARD_SELECTION`. While the last input type is a keyboard one, `MouseHandler#onInputTypeChanged` hides the cursor
@@ -143,7 +143,7 @@ The texture classes are gone: `AbstractTexture`, `SimpleTexture`, `DynamicTextur
   in the new `Window#show()`, which `Minecraft#showWindow()` calls in the `Minecraft` constructor.
 - NeoForge also shows the window earlier, in `EarlyWindowHandoff#completeWindowHandoff`, and `Window#show()` still runs afterwards.
 - Off-screen test clients: adding `SDL_WINDOW_HIDDEN` in `Window#createWindow` does nothing anymore. Skip `SDL_ShowWindow` in `Window#show()`
-  instead (and in `completeWindowHandoff` on NeoForge). See `MixinWindow` and `MixinEarlyWindowHandoff` in Konkrete.
+  instead (and in `completeWindowHandoff` on NeoForge). See `MixinWindow` and `MixinEarlyWindowHandoff` in Persephone.
 - `Window` has only one constructor left (the one with `maximumSize`). New: `isWayland()`, `show()`.
 
 ## Other moves and removals
@@ -177,4 +177,4 @@ The texture classes are gone: `AbstractTexture`, `SimpleTexture`, `DynamicTextur
 
 - Sodium `mc26.4-0.9.4` and Iris `1.12.4+26.4` are out. Their sources are in `.MINECRAFT_SOURCES/26.4/libraries`.
 - Neither mixes into `Gui`, `MouseHandler`, `KeyMapping`, `Window`, `InputConstants` or NeoForge's `EarlyWindowHandoff`.
-  Both inject into `Minecraft#<init>` and `RenderSystem`, at other points than Konkrete.
+  Both inject into `Minecraft#<init>` and `RenderSystem`, at other points than Persephone.

@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "de.keksuccino.persephone.mixin.mixins.common",
+  "compatibilityLevel": "JAVA_${java_version}",
+  "mixins": [],
+  "client": [
+    "client.AccessorMixinGui",
+    "client.AccessorMixinKeyMapping",
+    "client.AccessorMixinMouseHandler",
+    "client.MixinGui",
+    "client.MixinInputConstants",
+    "client.MixinMinecraft",
+    "client.MixinMouseHandler",
+    "client.MixinRenderSystem",
+    "client.MixinWindow"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "de.keksuccino.persephone.mixin.PersephoneMixinPlugin"
+}

@@ -58,7 +58,7 @@ loom {
             setConfigName("Fabric Client")
             ideConfigGenerated(true)
             // offscreen_client.sh can point this to a separate game instance, see TESTING_GUIDELINES.md
-            runDir("../" + (project.findProperty("konkrete_client_run_dir") ?: "run_client"))
+            runDir("../" + (project.findProperty("persephone_client_run_dir") ?: "run_client"))
         }
         server {
             server()

@@ -14,7 +14,7 @@ take the window focus, move or lock the mouse cursor, play audible sound or open
 
 ## Off-screen test clients
 
-Test clients must never show their window on screen, take focus away from the user or touch the mouse cursor. Konkrete has a dev-only
+Test clients must never show their window on screen, take focus away from the user or touch the mouse cursor. Persephone has a dev-only
 off-screen mode for that, so always launch test clients through `offscreen_client.sh`:
 
 ```bash
@@ -22,13 +22,13 @@ JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh fabric
 JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh neoforge
 ```
 
-- The script runs the loader's client task (`runClient`, or `Client` for Forge) with the `KONKRETE_TEST_OFFSCREEN=true` environment variable.
+- The script runs the loader's client task (`runClient`, or `Client` for Forge) with the `PERSEPHONE_TEST_OFFSCREEN=true` environment variable.
   Extra arguments get passed on to Gradle.
-- By default the client uses the `run_client` game directory. To test with a separate, clean game instance, set `KONKRETE_TEST_RUN_DIR`
-  to a folder name in the project root, for example `KONKRETE_TEST_RUN_DIR=run_client_test`. The script passes it to the loader build
-  scripts as the `konkrete_client_run_dir` Gradle property. Git ignores `run_client_*` folders.
-- Konkrete is a library, so a dev client alone only shows that it loads and that its mixins apply. To test it together with a mod that
-  uses it, put the release jar of that mod into the `mods` folder of a separate game directory (`KONKRETE_TEST_RUN_DIR`),
+- By default the client uses the `run_client` game directory. To test with a separate, clean game instance, set `PERSEPHONE_TEST_RUN_DIR`
+  to a folder name in the project root, for example `PERSEPHONE_TEST_RUN_DIR=run_client_test`. The script passes it to the loader build
+  scripts as the `persephone_client_run_dir` Gradle property. Git ignores `run_client_*` folders.
+- Persephone is a library, so a dev client alone only shows that it loads and that its mixins apply. To test it together with a mod that
+  uses it, put the release jar of that mod into the `mods` folder of a separate game directory (`PERSEPHONE_TEST_RUN_DIR`),
   so the build scripts stay untouched. Mods with their own off-screen mode only use it when their own environment variable is set too, for example
   `FANCYMENU_TEST_OFFSCREEN=true` for FancyMenu.
 - Off-screen clients of the same game directory run one at a time, guarded by a lock in the game directory, because they would
@@ -39,7 +39,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh neoforge
 - It also sets `onboardAccessibility:false` there, so a new game instance opens the title screen instead of the accessibility
   onboarding screen, which would wait for input.
 - All of these files get restored when the script exits.
-- The game log contains `[KONKRETE] Off-screen test client mode is active!` when the mode works.
+- The game log contains `[PERSEPHONE] Off-screen test client mode is active!` when the mode works.
 
 ### How it works
 

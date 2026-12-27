@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "de.keksuccino.persephone.mixin.mixins.neoforge",
+  "compatibilityLevel": "JAVA_${java_version}",
+  "mixins": [],
+  "client": [
+    "client.MixinEarlyWindowHandoff"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "de.keksuccino.persephone.mixin.PersephoneMixinPlugin",
+  "minVersion": "0.8"
+}

@@ -29,7 +29,7 @@ runs {
     }
     client {
         // offscreen_client.sh can point this to a separate game instance, see TESTING_GUIDELINES.md
-        workingDirectory project.file('../' + (project.findProperty('konkrete_client_run_dir') ?: 'run_client'))
+        workingDirectory project.file('../' + (project.findProperty('persephone_client_run_dir') ?: 'run_client'))
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
     }
     server {

@@ -2,7 +2,7 @@
 # Launches a dev client that never shows a window or takes focus. See TESTING_GUIDELINES.md.
 # Usage: sh offscreen_client.sh <loader module> [additional Gradle arguments]
 # Set JAVA_HOME to the project's Java version before running it.
-# Set KONKRETE_TEST_RUN_DIR to a folder name in the project root to run a separate game instance instead of run_client.
+# Set PERSEPHONE_TEST_RUN_DIR to a folder name in the project root to run a separate game instance instead of run_client.
 
 if [ "$#" -lt 1 ]; then
     echo "Usage: sh offscreen_client.sh <loader module> [additional Gradle arguments]" >&2
@@ -16,7 +16,7 @@ cd "$(dirname "$0")" || exit 1
 # - (Neo)Forge opens its early loading window before any mod code runs, so only its FML config can keep it closed.
 # - The game's master volume is 0, so test clients stay silent.
 # - The accessibility onboarding screen stays closed. A new game instance opens it instead of the title screen and waits for input there.
-RUN_DIR="${KONKRETE_TEST_RUN_DIR:-run_client}"
+RUN_DIR="${PERSEPHONE_TEST_RUN_DIR:-run_client}"
 FML_CONFIG="$RUN_DIR/config/fml.toml"
 GAME_OPTIONS="$RUN_DIR/options.txt"
 CLIENT_LOCK="$RUN_DIR/.offscreen-client.lock"
@@ -119,4 +119,4 @@ if [ "$LOADER" != "fabric" ]; then
 fi
 
 # The loader build scripts read the game directory of the client run from this property
-KONKRETE_TEST_OFFSCREEN=true sh gradlew ":$LOADER:$CLIENT_TASK" "-Pkonkrete_client_run_dir=$RUN_DIR" "$@"
+PERSEPHONE_TEST_OFFSCREEN=true sh gradlew ":$LOADER:$CLIENT_TASK" "-Ppersephone_client_run_dir=$RUN_DIR" "$@"
