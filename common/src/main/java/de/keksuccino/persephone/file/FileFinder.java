@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.file;
 
+import de.keksuccino.persephone.text.NaturalOrder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -18,15 +19,10 @@ import java.util.function.ToLongFunction;
 
 /**
  * Lists, searches and sorts files.<br>
- * All lists are mutable and sorted by {@link #NATURAL_ORDER}. A missing directory gives an empty list, and subdirectories that can't get read
+ * All lists are mutable and sorted by {@link NaturalOrder#IGNORE_CASE}. A missing directory gives an empty list, and subdirectories that can't get read
  * are skipped. Searches include linked files, but never go into linked subdirectories, so they can't end up in endless loops.
  */
 public final class FileFinder {
-
-    /**
-     * Sorts text the way people expect it: numbers by their value ({@code file2} before {@code file10}) and letters without looking at their case.
-     */
-    public static final Comparator<String> NATURAL_ORDER = FileFinder::compareNaturally;
 
     private FileFinder() {
     }
@@ -111,10 +107,10 @@ public final class FileFinder {
     }
 
     /**
-     * Sorts by the names of the files, not by their full paths, see {@link #NATURAL_ORDER}.
+     * Sorts by the names of the files, not by their full paths, see {@link NaturalOrder#IGNORE_CASE}.
      */
     public static void sortByName(@NotNull List<Path> paths) {
-        paths.sort(Comparator.comparing(PathUtils::getFileName, NATURAL_ORDER));
+        paths.sort(Comparator.comparing(PathUtils::getFileName, NaturalOrder.IGNORE_CASE));
     }
 
     public static void sortByLastModified(@NotNull List<Path> paths, boolean newestFirst) {
@@ -161,7 +157,7 @@ public final class FileFinder {
             if (filter.test(path, attributes)) paths.add(path);
             return true;
         });
-        paths.sort(Comparator.comparing(Path::toString, NATURAL_ORDER));
+        paths.sort(Comparator.comparing(Path::toString, NaturalOrder.IGNORE_CASE));
         return paths;
     }
 
@@ -204,53 +200,6 @@ public final class FileFinder {
             }
 
         });
-    }
-
-    private static int compareNaturally(@NotNull String first, @NotNull String second) {
-        int firstIndex = 0;
-        int secondIndex = 0;
-        while ((firstIndex < first.length()) && (secondIndex < second.length())) {
-            char firstChar = first.charAt(firstIndex);
-            char secondChar = second.charAt(secondIndex);
-            if (isDigit(firstChar) && isDigit(secondChar)) {
-                // Without leading zeros, the longer number is the bigger one, and numbers of the same length compare like text
-                int firstStart = skipZeros(first, firstIndex);
-                int secondStart = skipZeros(second, secondIndex);
-                firstIndex = skipDigits(first, firstStart);
-                secondIndex = skipDigits(second, secondStart);
-                int result = Integer.compare(firstIndex - firstStart, secondIndex - secondStart);
-                for (int i = 0; (result == 0) && (i < (firstIndex - firstStart)); i++) {
-                    result = Character.compare(first.charAt(firstStart + i), second.charAt(secondStart + i));
-                }
-                if (result != 0) return result;
-            } else {
-                int result = Character.compare(foldCase(firstChar), foldCase(secondChar));
-                if (result != 0) return result;
-                firstIndex++;
-                secondIndex++;
-            }
-        }
-        int result = Integer.compare(first.length() - firstIndex, second.length() - secondIndex);
-        // Different names must never count as equal, so names that only differ in case or leading zeros still need an order
-        return (result != 0) ? result : first.compareTo(second);
-    }
-
-    private static boolean isDigit(char c) {
-        return (c >= '0') && (c <= '9');
-    }
-
-    private static char foldCase(char c) {
-        return Character.toLowerCase(Character.toUpperCase(c));
-    }
-
-    private static int skipZeros(@NotNull String text, int index) {
-        while ((index < text.length()) && (text.charAt(index) == '0')) index++;
-        return index;
-    }
-
-    private static int skipDigits(@NotNull String text, int index) {
-        while ((index < text.length()) && isDigit(text.charAt(index))) index++;
-        return index;
     }
 
     private record SortEntry(@NotNull Path path, long value) {

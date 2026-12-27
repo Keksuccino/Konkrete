@@ -6,10 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Random;
 
 import static de.keksuccino.persephone.file.FileTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -88,23 +85,6 @@ class FileFinderTest {
         assertEquals(List.of("file10.txt", "image.png", "file2.TXT"), names(files));
         FileFinder.sortByName(files);
         assertEquals(List.of("file2.TXT", "file10.txt", "image.png"), names(files));
-    }
-
-    @Test
-    void naturalOrderIsConsistent() {
-        List<String> expected = List.of("", "1", "01", "2", "10", "99999999999999999999998", "99999999999999999999999", "a", "a.txt", "a 1", "A1", "a1", "a01b", "a2", "a10", "B", "b", "ü").stream().sorted(FileFinder.NATURAL_ORDER).toList();
-        assertTrue(expected.indexOf("a2") < expected.indexOf("a10"));
-        assertTrue(expected.indexOf("a10") < expected.indexOf("B"));
-        assertTrue(expected.indexOf("99999999999999999999998") < expected.indexOf("99999999999999999999999"));
-        assertNotEquals(0, FileFinder.NATURAL_ORDER.compare("a1", "A1"));
-        assertNotEquals(0, FileFinder.NATURAL_ORDER.compare("1", "01"));
-        Random random = new Random(1L);
-        for (int i = 0; i < 100; i++) {
-            List<String> shuffled = new ArrayList<>(expected);
-            Collections.shuffle(shuffled, random);
-            shuffled.sort(FileFinder.NATURAL_ORDER);
-            assertEquals(expected, shuffled);
-        }
     }
 
     private static List<String> names(List<Path> paths) {
