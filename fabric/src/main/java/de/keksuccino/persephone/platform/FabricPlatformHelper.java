@@ -77,4 +77,9 @@ public class FabricPlatformHelper implements IPlatformHelper {
         return ((AccessorMixinKeyMapping) keyMapping).get_key_Persephone();
     }
 
+    @Override
+    public void setKeyMappingKey(KeyMapping keyMapping, InputConstants.Key key) {
+        keyMapping.setKey(key);
+    }
+
 }
