@@ -8,7 +8,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import de.keksuccino.persephone.input.CharacterFilter;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -67,18 +66,6 @@ public class WebUtils {
 		IOUtils.closeQuietly(in);
 		IOUtils.closeQuietly(reader);
 		return l;
-	}
-	
-	public static String filterURL(String url) {
-		if (url == null) {
-			return null;
-		}
-		CharacterFilter f = new CharacterFilter();
-		f.addAllowedCharacters("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-				"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r","s", "t", "u", "v", "w", "x", "y", "z",
-				"0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-				"-", ".", "_", "~", ":", "/", "?", "#", "[", "]", "@", "!", "$", "&", "'", "(", ")", "*", "+", ",", ";", "%", "=");
-		return f.filterForAllowedChars(url);
 	}
 
 }

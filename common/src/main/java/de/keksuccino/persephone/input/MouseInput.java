@@ -77,33 +77,4 @@ public class MouseInput {
         useRenderScale = false;
     }
 
-    /**
-     * Does not work anymore. Do not use this.
-     */
-    @Deprecated
-    public static void blockVanillaInput(String category) {
-    }
-
-    /**
-     * Does not work anymore. Do not use this.
-     */
-    @Deprecated
-    public static void unblockVanillaInput(String category) {
-    }
-
-    /**
-     * Does not work anymore. Do not use this.
-     */
-    @Deprecated
-    public static boolean isVanillaInputBlocked() {
-        return false;
-    }
-
-    /**
-     * Does not work anymore. Do not use this.
-     */
-    @Deprecated
-    public static void ignoreBlockedVanillaInput(boolean ignore) {
-    }
-
 }

@@ -30,7 +30,6 @@ dependencies {
     // Shared sources are compiled into this module and registered with Loom below.
     compileOnly project(":common")
     include(implementation(annotationProcessor("io.github.llamalad7:mixinextras-fabric:${mixin_extras_version}")))
-    shadow "net.objecthunter:exp4j:0.4.8"
     shadow("com.jayway.jsonpath:json-path:2.9.0") {
         exclude group: "org.slf4j", module: "slf4j-api"
     }
@@ -81,7 +80,6 @@ tasks.named("shadowJar", Jar) { shadowJar ->
     exclude 'org/objectweb/asm/**'
     relocate 'com.jayway.jsonpath', 'de.keksuccino.com.jayway.jsonpath'
     relocate 'net.minidev', 'de.keksuccino.net.minidev'
-    relocate 'net.objecthunter.exp4j', 'de.keksuccino.net.objecthunter.exp4j'
 
     def processIncludeJars = tasks.named("processIncludeJars", net.fabricmc.loom.build.nesting.NestableJarGenerationTask)
     dependsOn processIncludeJars

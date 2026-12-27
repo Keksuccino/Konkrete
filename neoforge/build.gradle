@@ -56,7 +56,6 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter-api:5.10.2")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.2")
     implementation "net.neoforged:neoforge:${neoforge_version}"
-    shadow "net.objecthunter:exp4j:0.4.8"
     shadow("com.jayway.jsonpath:json-path:2.9.0") {
         exclude group: "org.slf4j", module: "slf4j-api"
     }
@@ -95,7 +94,6 @@ tasks.named("shadowJar") {
     exclude 'org/objectweb/asm/**'
     relocate 'com.jayway.jsonpath', 'de.keksuccino.com.jayway.jsonpath'
     relocate 'net.minidev', 'de.keksuccino.net.minidev'
-    relocate 'net.objecthunter.exp4j', 'de.keksuccino.net.objecthunter.exp4j'
 }
 
 tasks.named("assemble") {

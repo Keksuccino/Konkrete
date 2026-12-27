@@ -27,7 +27,6 @@ dependencies {
     annotationProcessor "org.ow2.asm:asm-util:${asm_version}"
     compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:${mixin_extras_version}"))
     compileOnly "net.fabricmc:sponge-mixin:${mixin_version}"
-    shadow "net.objecthunter:exp4j:0.4.8"
     shadow("com.jayway.jsonpath:json-path:2.9.0") {
         exclude group: "org.slf4j", module: "slf4j-api"
     }
@@ -45,7 +44,6 @@ tasks.named("shadowJar") {
     exclude 'org/objectweb/asm/**'
     relocate 'com.jayway.jsonpath', 'de.keksuccino.com.jayway.jsonpath'
     relocate 'net.minidev', 'de.keksuccino.net.minidev'
-    relocate 'net.objecthunter.exp4j', 'de.keksuccino.net.objecthunter.exp4j'
 }
 
 publishing {
