@@ -32,6 +32,7 @@ class FileStateTest {
         Path file = writeFile(this.directory.resolve("abc.txt"), "abc");
         assertEquals(expected, algorithm.hash(file));
         assertEquals(expected, algorithm.hash("abc".getBytes(StandardCharsets.UTF_8)));
+        assertEquals(expected, algorithm.hashText("abc"));
         assertTrue(algorithm.matches(file, expected.toUpperCase() + "\n"));
         assertFalse(algorithm.matches(writeFile(file, "abd"), expected));
     }
