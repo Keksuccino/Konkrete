@@ -27,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class DirectoryWatcherTest {
 
     private static final Path DIRECTORY = Path.of("watched");
+    /** Never really waits, because the scripted watch service answers immediately. A short period could be over too early on a busy computer, and the watcher would skip a part of the script. */
+    private static final Duration QUIET_PERIOD = Duration.ofHours(1L);
 
     @TempDir
     Path realDirectory;
@@ -53,7 +55,7 @@ class DirectoryWatcherTest {
         List<Set<Path>> changes = new ArrayList<>();
         List<Runnable> mainThread = new ArrayList<>();
         ScriptedWatchService service = new ScriptedWatchService(key(false, "a.txt"));
-        DirectoryWatcher watcher = new DirectoryWatcher(DIRECTORY, service, Duration.ofMillis(1L), mainThread::add, changes::add);
+        DirectoryWatcher watcher = new DirectoryWatcher(DIRECTORY, service, QUIET_PERIOD, mainThread::add, changes::add);
         assertTrue(watcher.isActive());
         watcher.run();
         assertFalse(watcher.isActive());
@@ -66,7 +68,7 @@ class DirectoryWatcherTest {
     void neverCallsTheListenerAfterClosing() {
         List<Set<Path>> changes = new ArrayList<>();
         List<Runnable> mainThread = new ArrayList<>();
-        DirectoryWatcher watcher = new DirectoryWatcher(DIRECTORY, new ScriptedWatchService(key(true, "a.txt"), null), Duration.ofMillis(1L), mainThread::add, changes::add);
+        DirectoryWatcher watcher = new DirectoryWatcher(DIRECTORY, new ScriptedWatchService(key(true, "a.txt"), null), QUIET_PERIOD, mainThread::add, changes::add);
         watcher.run();
         watcher.close();
         assertEquals(1, mainThread.size());
@@ -77,7 +79,7 @@ class DirectoryWatcherTest {
     @Test
     void keepsWatchingAfterTheListenerFailed() {
         List<Set<Path>> changes = new ArrayList<>();
-        new DirectoryWatcher(DIRECTORY, new ScriptedWatchService(key(true, "a.txt"), null, key(true, "b.txt"), null), Duration.ofMillis(1L), Runnable::run, paths -> {
+        new DirectoryWatcher(DIRECTORY, new ScriptedWatchService(key(true, "a.txt"), null, key(true, "b.txt"), null), QUIET_PERIOD, Runnable::run, paths -> {
             changes.add(paths);
             throw new IllegalStateException("simulated");
         }).run();
@@ -86,7 +88,7 @@ class DirectoryWatcherTest {
 
     @Test
     void isNotActiveAnymoreAfterACrash() {
-        DirectoryWatcher watcher = new DirectoryWatcher(DIRECTORY, new ScriptedWatchService(key(true, "a.txt"), null), Duration.ofMillis(1L), Runnable::run, paths -> {
+        DirectoryWatcher watcher = new DirectoryWatcher(DIRECTORY, new ScriptedWatchService(key(true, "a.txt"), null), QUIET_PERIOD, Runnable::run, paths -> {
             throw new NoClassDefFoundError("simulated");
         });
         assertThrows(NoClassDefFoundError.class, watcher::run);
@@ -113,7 +115,7 @@ class DirectoryWatcherTest {
 
     private static List<Set<Path>> run(ScriptedWatchService service) {
         List<Set<Path>> changes = new ArrayList<>();
-        new DirectoryWatcher(DIRECTORY, service, Duration.ofHours(1L), Runnable::run, changes::add).run();
+        new DirectoryWatcher(DIRECTORY, service, QUIET_PERIOD, Runnable::run, changes::add).run();
         return changes;
     }
 
