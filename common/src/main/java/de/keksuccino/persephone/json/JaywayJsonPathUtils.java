@@ -1,66 +1,83 @@
 package de.keksuccino.persephone.json;
 
-import com.google.gson.JsonArray;
+import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.PathNotFoundException;
 import de.keksuccino.persephone.file.FileUtils;
+import de.keksuccino.persephone.web.WebUrls;
 import de.keksuccino.persephone.web.WebUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import java.io.File;
-import java.net.URL;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class JaywayJsonPathUtils {
 
+    private static final Logger LOGGER = LogManager.getLogger();
+    private static final int MAX_ZEROS = 20;
+
+    /**
+     * @param jsonParsingPath If the path can match multiple things, like {@code $.mods[*].id}, every match is its own value. Otherwise, there is only one value, even if the path leads to an array.
+     * To get the elements of an array instead, put {@code [*]} behind the path.
+     * @return A mutable list with all values. Objects and arrays stay JSON. Empty if there is nothing at the path or if something isn't valid.
+     */
     public static List<String> getJsonValueByPath(String jsonString, String jsonParsingPath) {
-        List<String> l = new ArrayList<>();
+        List<String> values = new ArrayList<>();
         try {
-            Object j = JsonPath.read(jsonString, jsonParsingPath);
-            if (j instanceof JsonArray) {
-                ((JsonArray)j).forEach((element) -> {
-                    String value = element.toString();
-                    if (value.startsWith("\"") && value.endsWith("\"")) {
-                        value = value.substring(1);
-                        value = new StringBuilder(new StringBuilder(value).reverse().substring(1)).reverse().toString();
-                    }
-                    l.add(value);
-                });
+            JsonPath path = JsonPath.compile(jsonParsingPath);
+            Object result = path.read(jsonString);
+            if (!path.isDefinite() && (result instanceof List<?> list)) {
+                list.forEach(element -> values.add(toText(element)));
             } else {
-                String value = j.toString();
-                if (value.startsWith("\"") && value.endsWith("\"")) {
-                    value = value.substring(1);
-                    value = new StringBuilder(new StringBuilder(value).reverse().substring(1)).reverse().toString();
-                }
-                l.add(value);
+                values.add(toText(result));
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (PathNotFoundException ex) {
+            LOGGER.debug("[PERSEPHONE] There is nothing at this JSON path: {}", jsonParsingPath);
+        } catch (Exception ex) {
+            LOGGER.error("[PERSEPHONE] Failed to read JSON with the path: {}", jsonParsingPath, ex);
         }
-        return l;
+        return values;
     }
 
     public static List<String> getJsonValueByPath(File jsonFile, String jsonParsingPath) {
         if ((jsonFile != null) && jsonFile.isFile()) {
-            return getJsonValueByPath(String.join("", FileUtils.readLinesOrDefault(jsonFile.toPath(), List.of())), jsonParsingPath);
+            String json = FileUtils.readTextOrDefault(jsonFile.toPath(), "");
+            if (!json.isBlank()) return getJsonValueByPath(json, jsonParsingPath);
         }
         return new ArrayList<>();
     }
 
-    public static List<String> getJsonValueByPath(URL jsonWebURL, String jsonParsingPath) {
-        if (jsonWebURL != null) {
+    /**
+     * Blocks until the server answered, so don't use this in the main thread.
+     */
+    public static List<String> getJsonValueByPath(URI jsonUrl, String jsonParsingPath) {
+        if (jsonUrl != null) {
             try {
-                if (WebUtils.isValidUrl(jsonWebURL.toString())) {
-                    List<String> lines = WebUtils.getPlainTextContentOfPage(jsonWebURL);
-                    String json = "";
-                    for (String s : lines) {
-                        json += s;
-                    }
-                    return getJsonValueByPath(json, jsonParsingPath);
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
+                return getJsonValueByPath(WebUtils.readText(jsonUrl.toString()), jsonParsingPath);
+            } catch (IOException ex) {
+                if (!WebUtils.isStopped(ex)) LOGGER.error("[PERSEPHONE] Failed to read JSON from: {}", WebUrls.hideSecrets(jsonUrl), ex);
             }
         }
         return new ArrayList<>();
+    }
+
+    /**
+     * Objects and arrays stay JSON, everything else becomes plain text.
+     */
+    private static String toText(Object value) {
+        if ((value instanceof Map<?, ?>) || (value instanceof List<?>)) return Configuration.defaultConfiguration().jsonProvider().toJson(value);
+        String text = String.valueOf(value);
+        if ((value instanceof Number) && (text.indexOf('E') >= 0)) {
+            // Java writes numbers like 12345678.5 as 1.23456785E7. Extreme numbers have to stay that way, because writing out all of their zeros could fill the memory.
+            BigDecimal number = new BigDecimal(text);
+            if (Math.abs(number.scale()) <= MAX_ZEROS) return number.toPlainString();
+        }
+        return text;
     }
 
 }

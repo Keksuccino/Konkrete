@@ -66,6 +66,16 @@ public final class TempPath implements AutoCloseable {
     }
 
     /**
+     * For temporary files and directories that the caller creates by itself, because they need a certain name or normal permissions.
+     *
+     * @param path Doesn't have to exist yet.
+     */
+    @NotNull
+    public static TempPath of(@NotNull Path path) {
+        return new TempPath(path);
+    }
+
+    /**
      * Writes everything that is left in the stream to a new temporary file, for code that needs a real file. The caller has to close the stream.
      *
      * @see #createFile(Path, String, String)
