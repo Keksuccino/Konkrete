@@ -2,6 +2,7 @@ package de.keksuccino.persephone.platform.services;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import java.nio.file.Path;
 import java.util.List;
 
 public interface IPlatformHelper {
@@ -40,6 +41,9 @@ public interface IPlatformHelper {
 
     /** If the mod is loaded client-side. **/
     boolean isOnClient();
+
+    /** Get the directory the game or server runs in. Also works before Minecraft is set up. **/
+    Path getGameDirectory();
 
     /** Get the key of a {@link KeyMapping}. **/
     InputConstants.Key getKeyMappingKey(KeyMapping keyMapping);

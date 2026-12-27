@@ -52,6 +52,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh neoforge
   `Window#show()` still runs on NeoForge afterwards, so both hooks are needed.
 - `MixinInputConstants` skips the game's mouse grab and release. SDL would move the real cursor even for the hidden window,
   for example when a test enters or leaves a world.
+- `file/FileOpener` only logs what it would open (`Off-screen test client mode: Skipped opening ...`).
 
 ### Writing in-game tests
 

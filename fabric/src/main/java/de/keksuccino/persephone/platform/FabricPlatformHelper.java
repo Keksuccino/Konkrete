@@ -7,6 +7,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.KeyMapping;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +65,11 @@ public class FabricPlatformHelper implements IPlatformHelper {
     @Override
     public boolean isOnClient() {
         return (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT);
+    }
+
+    @Override
+    public Path getGameDirectory() {
+        return FabricLoader.getInstance().getGameDir();
     }
 
     @Override

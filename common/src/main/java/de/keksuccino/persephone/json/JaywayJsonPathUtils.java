@@ -40,12 +40,7 @@ public class JaywayJsonPathUtils {
 
     public static List<String> getJsonValueByPath(File jsonFile, String jsonParsingPath) {
         if ((jsonFile != null) && jsonFile.isFile()) {
-            List<String> lines = FileUtils.getFileLines(jsonFile);
-            String json = "";
-            for (String s : lines) {
-                json += s;
-            }
-            return getJsonValueByPath(json, jsonParsingPath);
+            return getJsonValueByPath(String.join("", FileUtils.readLinesOrDefault(jsonFile.toPath(), List.of())), jsonParsingPath);
         }
         return new ArrayList<>();
     }
