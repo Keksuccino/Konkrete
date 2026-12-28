@@ -58,7 +58,7 @@
   "persephone.placeholders.boss_name": "Nazwa bossa",
   "persephone.placeholders.boss_name.desc": "Zwraca nazwę aktywnego bossa.\nPrzyjmuje indeks liczony od zera dla bossa, którego nazwę chcesz pobrać.\nPierwszy boss ma indeks 0.\nPrzyjmuje też wartość logiczną (true/false), jeśli nazwa ma zostać zwrócona jako JSON.\nZwraca pustą wartość, gdy nie jesteś w świecie albo boss o podanym indeksie nie jest aktywny.",
   "persephone.placeholders.calc": "Kalkulator",
-  "persephone.placeholders.calc.desc": "Rozwiązuje wyrażenia arytmetyczne.\n\nPo prostu podmień przykładowe wyrażenie\nna właściwe.\n\nUstaw „decimal” na „false”, jeśli placeholder\nt ma zwracać LONG\nzamiast DOUBLE.",
+  "persephone.placeholders.calc.desc": "Rozwiązuje wyrażenia arytmetyczne.\n\nPo prostu podmień przykładowe wyrażenie\nna właściwe.\n\nUstaw „decimal” na „false”, jeśli placeholder\nma zwracać LONG\nzamiast DOUBLE.",
   "persephone.placeholders.camera_rotation_delta_x_fm": "Różnica obrotu kamery X",
   "persephone.placeholders.camera_rotation_delta_x_fm.desc": "Pokazuje surową zmianę pitcha kamery (oś X) między tickami jako wartość dziesiętną.\nWartość może być dodatnia albo ujemna.",
   "persephone.placeholders.camera_rotation_delta_y_fm": "Różnica obrotu kamery Y",
