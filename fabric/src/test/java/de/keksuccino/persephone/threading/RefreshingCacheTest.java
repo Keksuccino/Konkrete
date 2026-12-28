@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -57,6 +58,22 @@ class RefreshingCacheTest {
         assertEquals("a2", cache.load("a").get());
         assertEquals("a3", cache.refresh("a").get());
         assertEquals("b4", cache.load("b").get());
+    }
+
+    @Test
+    void valuesCanHaveTheirOwnAge() throws Exception {
+        RefreshingCache<String, String> cache = this.builder().refreshAfter((key, value) -> key.equals("endless") ? ChronoUnit.FOREVER.getDuration() : Duration.ofSeconds(value.endsWith("2") ? 3L : 20L)).build();
+        assertEquals("endless1", cache.load("endless").get());
+        assertEquals("a2", cache.load("a").get());
+        this.passSeconds(2L);
+        assertEquals("a2", cache.load("a").get());
+        this.passSeconds(1L);
+        assertEquals("a3", cache.load("a").get());
+        this.passSeconds(19L);
+        assertEquals("a3", cache.load("a").get());
+        this.passSeconds(Duration.ofDays(1000L).toSeconds());
+        assertEquals("a4", cache.load("a").get());
+        assertEquals("endless1", cache.load("endless").get());
     }
 
     @Test

@@ -3,6 +3,8 @@ package de.keksuccino.persephone.config.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import de.keksuccino.persephone.platform.Services;
 import de.keksuccino.persephone.config.ConfigValue;
+import de.keksuccino.persephone.config.options.Option;
+import de.keksuccino.persephone.config.options.OptionSection;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -53,8 +55,18 @@ import java.util.function.UnaryOperator;
  *
  * <p>Subclasses only need to create tabs in {@link #buildTabs()} and add controls with the provided
  * templates. Each template writes changes immediately, adds a reset button, handles narrow screens,
- * and refreshes its reset state. The translation prefix supplies {@code .toggle.enabled},
- * {@code .toggle.disabled}, and {@code .keybind.duplicate_desc} translations.</p>
+ * and refreshes its reset state.</p>
+ *
+ * <p>For options that are declared in a {@link de.keksuccino.persephone.config.options.ModOptions} class, {@link #createTab(OptionSection)}
+ * and {@link #addOption(OptionsTab, Option)} find the fitting controls on their own. Only the translations are up to the mod. With the prefix {@code example.options},
+ * an option with the key {@code corner} in the section {@code hud} uses these keys:</p>
+ *
+ * <ul>
+ *     <li>{@code example.options.tab.hud} for the title of the tab</li>
+ *     <li>{@code example.options.corner} for the label, like {@code Corner: %s}. Input fields have no {@code %s}, because the value is next to the label.</li>
+ *     <li>{@code example.options.corner.desc} for the tooltip</li>
+ *     <li>{@code example.options.corner.top_left} for the value {@code TOP_LEFT}. Only enums and options with a list of allowed texts need this.</li>
+ * </ul>
  *
  * <p>If the templates don't fit, {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)} turns any widget
  * into an option, and {@link OptionsTab#addChild(LayoutElement)} adds everything else, like headings or complete layouts.
@@ -63,11 +75,13 @@ import java.util.function.UnaryOperator;
  * <pre>{@code
  * @Override
  * protected List<OptionsTab> buildTabs() {
- *     OptionsTab general = this.createTab(Component.translatable("example.options.general"));
- *     this.addToggleOption(general, options.enabled, "example.options.enabled");
+ *     // Has all options of the section
+ *     OptionsTab hud = this.createTab(options.hud);
+ *     // Only has what gets added to it
+ *     OptionsTab general = this.createTab(Component.translatable("example.options.tab.general"));
+ *     this.addOption(general, options.maxMessages);
  *     this.addPercentageSliderOption(general, options.strength, "example.options.strength", 0, 100);
- *     this.addFloatInputOption(general, options.multiplier, "example.options.multiplier");
- *     return List.of(general);
+ *     return List.of(general, hud);
  * }
  * }</pre>
  */
@@ -77,6 +91,8 @@ public abstract class ConfigScreen extends Screen {
     public static final int BUTTON_ROW_MAX_WIDTH = 360;
     public static final int CONTROL_GAP = 5;
     public static final int INPUT_GAP = 5;
+    /** The maximum text length of input fields. Existing values that are longer don't get cut off. */
+    public static final int INPUT_MAX_LENGTH = 32_767;
     public static final int INPUT_MIN_WIDTH = 75;
     public static final int INVALID_INPUT_COLOR = ARGB.opaque(TextColor.RED.getValue());
     public static final int OPTION_ROW_ADVANCE = 26;
@@ -107,6 +123,9 @@ public abstract class ConfigScreen extends Screen {
     @Nullable
     protected KeybindSetting waitingForKeybind;
 
+    /**
+     * @param translationPrefix The start of the translation keys for declared options and their tabs, like {@code example.options}.
+     */
     protected ConfigScreen(@Nullable Screen parent, @NotNull Component title, @NotNull String translationPrefix) {
         super(Objects.requireNonNull(title));
         this.parent = parent;
@@ -172,6 +191,30 @@ public abstract class ConfigScreen extends Screen {
         return new OptionsTab(Objects.requireNonNull(title));
     }
 
+    /** Creates a tab with all options of a section, in the order of their declaration. See {@link #addOption(OptionsTab, Option)} for the supported types. */
+    @NotNull
+    public OptionsTab createTab(@NotNull OptionSection section) {
+        OptionsTab tab = this.createTab(Component.translatable(this.translationPrefix + ".tab." + section.getName()));
+        section.getOptions().forEach(option -> this.addOption(tab, option));
+        return tab;
+    }
+
+    /**
+     * Adds a declared option with the control that fits to its type and limits, see {@link #addOption(OptionsTab, Option, String)}. The translation key of the label is the prefix of this screen with the key of the option.
+     */
+    public void addOption(@NotNull OptionsTab tab, @NotNull Option<?> option) {
+        this.addOption(tab, option, this.translationPrefix + "." + option.getKey());
+    }
+
+    /**
+     * Adds a declared option with the control that fits to its type and limits: a toggle for booleans, a cycle button for enums and lists of allowed values, a slider for ranges with steps, and an input field for all other numbers and texts.
+     *
+     * @throws IllegalArgumentException If the option has another type. Those need their own widget, see {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)}.
+     */
+    public void addOption(@NotNull OptionsTab tab, @NotNull Option<?> option, @NotNull String labelBaseKey) {
+        OptionControls.add(this, tab, option, labelBaseKey);
+    }
+
     public void addToggleOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Boolean> option, @NotNull String labelBaseKey) {
         this.addToggleOption(tab, option, labelBaseKey, NO_LAYOUT_ADJUSTMENTS);
     }
@@ -231,7 +274,7 @@ public abstract class ConfigScreen extends Screen {
     /** Adds a whole-percentage slider and invokes a callback after a changed value is stored. */
     @NotNull
     public ConfigSlider<Integer> addPercentageSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Integer> option, @NotNull String labelBaseKey, int minimumPercentage, int maximumPercentage, @NotNull BiConsumer<ConfigSlider<Integer>, Integer> valueChanged) {
-        return this.addIntegerSliderOption(tab, option, minimumPercentage, maximumPercentage, 1, value -> Component.translatable(labelBaseKey, Component.literal(value + "%")), labelBaseKey + ".desc", valueChanged);
+        return this.addIntegerSliderOption(tab, option, minimumPercentage, maximumPercentage, 1, value -> Component.translatable(labelBaseKey, Component.translatable("persephone.config.percentage", value)), labelBaseKey + ".desc", valueChanged);
     }
 
     /** Adds a stepped float slider. The range must divide evenly by the step. */
@@ -293,7 +336,10 @@ public abstract class ConfigScreen extends Screen {
         labelWidget.setTooltip(tooltip);
 
         EditBox input = new EditBox(this.font, INPUT_MIN_WIDTH, BUTTON_HEIGHT, label);
-        input.setValue(Objects.requireNonNull(formatter.apply(option.getValue())));
+        String initialText = Objects.requireNonNull(formatter.apply(option.getValue()));
+        // Vanilla cuts off everything after 32 characters by default, and the first edit would then store the shortened text
+        input.setMaxLength(Math.max(INPUT_MAX_LENGTH, initialText.length()));
+        input.setValue(initialText);
         input.setTooltip(tooltip);
         input.setResponder(text -> {
             Optional<T> parsedValue = Objects.requireNonNull(parser.apply(text));
@@ -365,7 +411,7 @@ public abstract class ConfigScreen extends Screen {
     @NotNull
     public Component toggleMessage(@NotNull ConfigValue<Boolean> option, @NotNull String labelBaseKey) {
         boolean enabled = option.getValue();
-        Component value = Component.translatable(this.translationPrefix + (enabled ? ".toggle.enabled" : ".toggle.disabled")).withStyle(Style.EMPTY.withColor(enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
+        Component value = Component.translatable(enabled ? "persephone.config.toggle.enabled" : "persephone.config.toggle.disabled").withStyle(Style.EMPTY.withColor(enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
         return Component.translatable(labelBaseKey, value);
     }
 
@@ -528,7 +574,7 @@ public abstract class ConfigScreen extends Screen {
                 }
             }
         }
-        return Tooltip.create(Component.translatable(this.translationPrefix + ".keybind.duplicate_desc", collisions));
+        return Tooltip.create(Component.translatable("persephone.config.keybind.duplicate", collisions));
     }
 
     protected boolean hasKeybindCollision(@NotNull KeyMapping keyMapping) {

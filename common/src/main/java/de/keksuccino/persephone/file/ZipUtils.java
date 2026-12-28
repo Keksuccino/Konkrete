@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -44,6 +45,8 @@ import java.util.zip.ZipOutputStream;
  * destroys the old one. They include empty directories and modification times. Links inside of directories are left out, because ZIP files can't store them.</p>
  *
  * <p>Unpacking is safe for ZIP files from untrusted sources: nothing ever gets written outside of the target directory. Damaged files get noticed and never replace good ones.</p>
+ *
+ * <p>Every method opens and closes the ZIP file on its own. Use {@link ReleasableZipFile} to read many files out of the same one over time.</p>
  */
 public final class ZipUtils {
 
@@ -202,7 +205,8 @@ public final class ZipUtils {
      * @param filter Decides what gets unpacked. Gets the full path of every entry, like {@code textures/image.png}. Paths of directories end with a {@code /}.
      * @param maxBytes How many bytes all unpacked files can have together, with 1 KB on top for every file and directory. Small ZIP files can have gigantic content, so always
      *                 set a limit for files from untrusted sources.
-     * @throws ZipException If the file is damaged or no ZIP file, has entries that lead out of the target directory, or its content is bigger than allowed or doesn't fit on the drive.
+     * @throws ZipException If the file is damaged or no ZIP file, has entries that lead out of the target directory, has files whose names only differ in upper and lower case and the drive can't keep
+     *                      them apart, or its content is bigger than allowed or doesn't fit on the drive.
      * @throws FileAlreadyExistsException If a file exists already and the conflict strategy is {@link FileConflictStrategy#FAIL}, or if a file is in the way of a directory or the other way around.
      */
     public static void unzip(@NotNull Path zipFile, @NotNull Path targetDirectory, @NotNull FileConflictStrategy conflicts, @Nullable Predicate<String> filter, long maxBytes, @Nullable FileTaskProgress progress) throws IOException {
@@ -212,6 +216,8 @@ public final class ZipUtils {
             ConfinedPathResolver.ResolvedPath root = resolver.resolve(resolver.rootPath());
             List<UnpackedFile> files = new ArrayList<>();
             Set<Path> checkedDirectories = new HashSet<>();
+            Set<String> lowerCasePaths = new HashSet<>();
+            boolean sameNames = false;
             long totalSize = 0L;
             // A ZIP file can have multiple files with the same name, for example after updating a file in it. Only the last one counts, and it is the only one Java can read.
             for (String name : zip.stream().map(ZipEntry::getName).collect(Collectors.toCollection(LinkedHashSet::new))) {
@@ -226,9 +232,12 @@ public final class ZipUtils {
                 if (!directory) {
                     if (FilePrimitives.resolveConflict(target.path(), false, false, conflicts) == null) continue;
                     totalSize = LongMath.saturatedAdd(totalSize, Math.max(0L, entry.getSize()));
+                    if (!lowerCasePaths.add(target.path().toString().toLowerCase(Locale.ROOT))) sameNames = true;
                 }
                 files.add(new UnpackedFile(entry, directory, target));
             }
+            // One of the files would silently replace the other one. RENAME gives them different names.
+            if (sameNames && (conflicts != FileConflictStrategy.RENAME) && !FilePrimitives.isCaseSensitive(targetDirectory)) throw new ZipException("The ZIP file has files whose names only differ in upper and lower case, which isn't possible in " + targetDirectory + ": " + zipFile);
             if (progress != null) progress.addTotalBytes(totalSize);
             long overhead = files.size() * ENTRY_OVERHEAD_BYTES;
             totalSize = LongMath.saturatedAdd(totalSize, overhead);
@@ -339,7 +348,7 @@ public final class ZipUtils {
     // ---------------------------------------- Helpers ----------------------------------------
 
     @NotNull
-    private static ZipFile open(@NotNull Path zipFile) throws IOException {
+    static ZipFile open(@NotNull Path zipFile) throws IOException {
         if (!Files.exists(zipFile)) throw new NoSuchFileException(zipFile.toString());
         try {
             return new ZipFile(zipFile.toFile(), StandardCharsets.UTF_8);
@@ -392,11 +401,11 @@ public final class ZipUtils {
     /**
      * Counts the unpacked bytes of all files together.
      */
-    private static final class SizeLimit {
+    static final class SizeLimit {
 
         private long remainingBytes;
 
-        private SizeLimit(long maxBytes) {
+        SizeLimit(long maxBytes) {
             this.remainingBytes = maxBytes;
         }
 
@@ -410,14 +419,14 @@ public final class ZipUtils {
     /**
      * Enforces the size limit and fails at the end if the content is damaged. {@link ZipFile} doesn't check that on its own.
      */
-    private static final class EntryInputStream extends FilterInputStream {
+    static final class EntryInputStream extends FilterInputStream {
 
         private final ZipEntry entry;
         private final SizeLimit limit;
         private final CRC32 checksum = new CRC32();
         private long size = 0L;
 
-        private EntryInputStream(@NotNull InputStream in, @NotNull ZipEntry entry, @NotNull SizeLimit limit) {
+        EntryInputStream(@NotNull InputStream in, @NotNull ZipEntry entry, @NotNull SizeLimit limit) {
             super(in);
             this.entry = entry;
             this.limit = limit;
@@ -447,6 +456,21 @@ public final class ZipUtils {
                 if (!complete || !intact) throw new ZipException("A file in the ZIP file is damaged: " + this.entry.getName());
             }
             return read;
+        }
+
+        /**
+         * Has to unpack the skipped part as well, because it is part of the checksum.
+         */
+        @Override
+        public long skip(long count) throws IOException {
+            byte[] buffer = new byte[(int) Math.clamp(count, 0L, FileUtils.BUFFER_SIZE)];
+            long skipped = 0L;
+            while (skipped < count) {
+                int read = this.read(buffer, 0, (int) Math.min(buffer.length, count - skipped));
+                if (read == -1) break;
+                skipped += read;
+            }
+            return skipped;
         }
 
     }

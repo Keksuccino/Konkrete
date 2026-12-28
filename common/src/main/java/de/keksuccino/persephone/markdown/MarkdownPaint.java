@@ -1,0 +1,127 @@
+package de.keksuccino.persephone.markdown;
+
+import de.keksuccino.persephone.markdown.style.MarkdownMarkerShape;
+import de.keksuccino.persephone.rendering.GuiFills;
+import de.keksuccino.persephone.rendering.icon.Icon;
+import de.keksuccino.persephone.rendering.icon.MaterialIcons;
+import de.keksuccino.persephone.rendering.shape.CornerRadii;
+import de.keksuccino.persephone.rendering.shape.GuiShapes;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The shapes the painters of the Markdown renderer build backgrounds, frames and markers from.<br><br>
+ *
+ * Corners come in two kinds, which the style picks: pixel art corners leave a square out of every corner, which makes a rectangle
+ * look rounded with a few big pixels, and smooth corners are real arcs, like the ones of modern widgets.
+ */
+final class MarkdownPaint {
+
+    private MarkdownPaint() {
+    }
+
+    /**
+     * Returns the corner radius the given radius of the style gets drawn with.
+     */
+    static float cornerRadius(@NotNull MarkdownRenderer renderer, float radius) {
+        float scaled = renderer.scaling.sized(radius);
+        // Smooth corners belong to the theme, which can have no round corners at all
+        return renderer.style.smoothCorners.get() ? Math.min(scaled, renderer.style.getTheme().maxCornerRadius()) : scaled;
+    }
+
+    /**
+     * Fills a rectangle whose corners all have the given radius.
+     */
+    static void box(@NotNull GuiGraphicsExtractor graphics, @NotNull MarkdownRenderer renderer, float minX, float minY, float maxX, float maxY, float radius, int color) {
+        box(graphics, renderer, minX, minY, maxX, maxY, radius, radius, color);
+    }
+
+    /**
+     * Fills a rectangle whose upper and lower corners have a radius of their own.
+     */
+    static void box(@NotNull GuiGraphicsExtractor graphics, @NotNull MarkdownRenderer renderer, float minX, float minY, float maxX, float maxY, float topRadius, float bottomRadius, int color) {
+        if (((color >>> 24) == 0) || (maxX <= minX) || (maxY <= minY)) return;
+        if ((topRadius <= 0.0F) && (bottomRadius <= 0.0F)) {
+            GuiFills.fill(graphics, minX, minY, maxX, maxY, color);
+            return;
+        }
+        if (renderer.style.smoothCorners.get()) {
+            GuiShapes.rect(graphics, minX, minY, maxX - minX, maxY - minY, new CornerRadii(topRadius, topRadius, bottomRadius, bottomRadius), color);
+            return;
+        }
+        if (topRadius > 0.0F) GuiFills.fill(graphics, minX + topRadius, minY, maxX - topRadius, minY + topRadius, color);
+        GuiFills.fill(graphics, minX, minY + topRadius, maxX, maxY - bottomRadius, color);
+        if (bottomRadius > 0.0F) GuiFills.fill(graphics, minX + bottomRadius, maxY - bottomRadius, maxX - bottomRadius, maxY, color);
+    }
+
+    /**
+     * Draws a frame along the inside of the edges of a rectangle.<br>
+     * A pixel art frame can have its top and left edge in one color and its bottom and right edge in another one,
+     * which makes the rectangle look pressed into or raised from what is behind it. A smooth frame has the first color that is visible.
+     *
+     * @param radius The corner radius of the rectangle the frame goes around.
+     */
+    static void frame(@NotNull GuiGraphicsExtractor graphics, @NotNull MarkdownRenderer renderer, float minX, float minY, float maxX, float maxY, float thickness, float radius, int topLeftColor, int bottomRightColor) {
+        if ((thickness <= 0.0F) || (maxX <= minX) || (maxY <= minY)) return;
+        if (renderer.style.smoothCorners.get()) {
+            int color = ((topLeftColor >>> 24) != 0) ? topLeftColor : bottomRightColor;
+            if ((color >>> 24) != 0) GuiShapes.rectOutline(graphics, minX, minY, maxX - minX, maxY - minY, radius, thickness, color);
+            return;
+        }
+        // Without cut corners, the horizontal edges own the corners, so no pixel gets drawn twice
+        float verticalInset = Math.max(radius, thickness);
+        if ((topLeftColor >>> 24) != 0) {
+            GuiFills.fill(graphics, minX + radius, minY, maxX - radius, minY + thickness, topLeftColor);
+            GuiFills.fill(graphics, minX, minY + verticalInset, minX + thickness, maxY - verticalInset, topLeftColor);
+        }
+        if ((bottomRightColor >>> 24) != 0) {
+            GuiFills.fill(graphics, minX + radius, maxY - thickness, maxX - radius, maxY, bottomRightColor);
+            GuiFills.fill(graphics, maxX - thickness, minY + verticalInset, maxX, maxY - verticalInset, bottomRightColor);
+        }
+    }
+
+    /**
+     * Draws a marker shape into a square area.
+     *
+     * @param size The width and height of the area, which squares and circles fill. Shapes with a size of their own stand in the middle of it.
+     * @param pixelSize The size one pixel of pixel art gets drawn with, and the thickness of the line of a ring.
+     * @param iconSize The size icons get drawn with.
+     */
+    static void marker(@NotNull GuiGraphicsExtractor graphics, @NotNull MarkdownRenderer renderer, @NotNull MarkdownMarkerShape shape, float x, float y, float size, float pixelSize, float iconSize, int color) {
+        if ((shape == MarkdownMarkerShape.NONE) || ((color >>> 24) == 0)) return;
+        if (MarkdownPixelArt.isMarker(shape)) {
+            float inset = (size - (MarkdownPixelArt.MARKER_SIZE * pixelSize)) * 0.5F;
+            MarkdownPixelArt.marker(graphics, shape, x + inset, y + inset, pixelSize, color, renderer.textFont.hasShadow());
+            return;
+        }
+        Icon icon = getIcon(shape);
+        if (icon != null) {
+            float inset = (size - iconSize) * 0.5F;
+            icon.render(graphics, x + inset, y + inset, iconSize, iconSize, color);
+        } else if (shape == MarkdownMarkerShape.DISC) {
+            GuiShapes.ellipse(graphics, x, y, size, size, color);
+        } else if (shape == MarkdownMarkerShape.RING) {
+            GuiShapes.ellipseOutline(graphics, x, y, size, size, pixelSize, color);
+        } else {
+            GuiFills.fill(graphics, x, y, x + size, y + size, color);
+        }
+    }
+
+    @Nullable
+    private static Icon getIcon(@NotNull MarkdownMarkerShape shape) {
+        switch (shape) {
+            case ICON_ADD:
+                return MaterialIcons.ADD;
+            case ICON_REMOVE:
+                return MaterialIcons.REMOVE;
+            case ICON_EDIT:
+                return MaterialIcons.EDIT;
+            case ICON_STAR:
+                return MaterialIcons.STAR;
+            default:
+                return null;
+        }
+    }
+
+}

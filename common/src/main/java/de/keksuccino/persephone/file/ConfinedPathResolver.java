@@ -24,6 +24,8 @@ import java.util.regex.Pattern;
  * link, while links inside the target that lead anywhere else are still rejected. If the link gets another target later, paths through
  * it stay rejected until a new resolver is created.</p>
  *
+ * <p>See {@link UserPathResolver} for paths the way users write them, for multiple root directories, and for protecting some of the files in them.</p>
+ *
  * <p>Call {@link ResolvedPath#revalidate()} right before every file operation, because links can change at any time. Java has no
  * portable way to make this check and the file operation after it atomic.</p>
  */
@@ -75,11 +77,19 @@ public final class ConfinedPathResolver {
      */
     @NotNull
     public ResolvedPath resolve(@NotNull Path path) throws IOException {
-        Path normalizedPath = path.toAbsolutePath().normalize();
-        if (!normalizedPath.startsWith(this.lexicalRoot)) throw new SecurityException("Path escapes its allowed root: " + normalizedPath);
-        ResolvedPath resolvedPath = new ResolvedPath(normalizedPath);
+        ResolvedPath resolvedPath = this.resolveWithoutLinks(path);
         resolvedPath.revalidate();
         return resolvedPath;
+    }
+
+    /**
+     * Only checks the way the path is written, so the caller has to call {@link ResolvedPath#revalidate()} or {@link ResolvedPath#realPath()} right after it.
+     */
+    @NotNull
+    ResolvedPath resolveWithoutLinks(@NotNull Path path) {
+        Path normalizedPath = path.toAbsolutePath().normalize();
+        if (!normalizedPath.startsWith(this.lexicalRoot)) throw new SecurityException("Path escapes its allowed root: " + normalizedPath);
+        return new ResolvedPath(normalizedPath);
     }
 
     @NotNull
@@ -136,6 +146,14 @@ public final class ConfinedPathResolver {
         throw new NoSuchFileException(path.toString(), null, "None of the parent directories exist");
     }
 
+    /**
+     * @param path A path with {@code /} as separator.
+     * @return If the path starts with the letter of a Windows drive. Has the same result on every system.
+     */
+    static boolean hasWindowsDrive(@NotNull String path) {
+        return WINDOWS_DRIVE_PATH.matcher(path).matches();
+    }
+
     private static void validateSingleComponentName(@NotNull String fileName) {
         if (fileName.isEmpty() || fileName.equals(".") || fileName.equals("..") || (fileName.indexOf('/') >= 0) || (fileName.indexOf('\\') >= 0)) {
             throw new SecurityException("File name must contain exactly one path component: " + fileName);
@@ -175,7 +193,7 @@ public final class ConfinedPathResolver {
         @NotNull
         public ResolvedPath resolveRelativeChild(@NotNull String relativePath) throws IOException {
             String portablePath = PathUtils.normalizeSeparators(relativePath);
-            if (portablePath.isEmpty() || portablePath.startsWith("/") || WINDOWS_DRIVE_PATH.matcher(portablePath).matches()) {
+            if (portablePath.isEmpty() || portablePath.startsWith("/") || hasWindowsDrive(portablePath)) {
                 throw new SecurityException("Child path must be a non-empty relative path: " + relativePath);
             }
             Path child = this.path.resolve(portablePath).normalize();

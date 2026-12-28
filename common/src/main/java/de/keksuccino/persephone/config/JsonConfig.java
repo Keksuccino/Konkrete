@@ -6,19 +6,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import de.keksuccino.persephone.file.FileBackups;
+import de.keksuccino.persephone.file.FileUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
 import java.lang.reflect.Type;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +28,9 @@ import java.util.function.UnaryOperator;
  * A standalone, typed JSON store for configuration options and persistent data.
  * Values can live at the document root or inside named sections, and changes are saved immediately.
  * Saving re-reads the file and only writes the values this instance changed, so several instances can share one file and edits made to the file while the game runs are never reverted.
+ * Values nobody defined stay in the file. If the file is damaged, it gets a backup before it gets replaced.
+ *
+ * <p>For the options of a mod, use {@link de.keksuccino.persephone.config.options.ModOptions}, which adds limits, listeners and renamed options.</p>
  */
 public class JsonConfig {
 
@@ -44,8 +46,10 @@ public class JsonConfig {
     protected final Gson gson;
     private final Map<ValuePath, ConfigValue<?>> registeredValues = new LinkedHashMap<>();
     private JsonObject values = new JsonObject();
-    // Values this instance changed since the last successful save. A null value marks a removed value.
-    private final Map<ValuePath, JsonElement> pendingChanges = new LinkedHashMap<>();
+    // Values this instance changed since the last successful save.
+    private final Map<ValuePath, PendingChange> pendingChanges = new LinkedHashMap<>();
+    // The sections of all values that got converted from the legacy file since the last (re)load, by their keys.
+    private final Map<String, String> legacySections = new HashMap<>();
     private boolean dirty;
     private boolean migrationBlocked;
     private boolean migrationPending;
@@ -136,7 +140,7 @@ public class JsonConfig {
 
     /**
      * Writes all pending changes. This is useful after declaring several defaults because individual declarations are batched in memory.
-     * Also gets called for every changed value. If it returns {@code false}, the change gets reverted.
+     * Also gets called for every changed value. If it returns {@code false}, the change gets reverted, except if {@link #revertsFailedChanges()} says something else.
      *
      * <p>Overriding methods can delay saving by returning {@code true} without calling this method. All changes stay pending until it gets called.</p>
      */
@@ -161,20 +165,35 @@ public class JsonConfig {
     }
 
     /**
+     * If a value goes back to its old one when a change can't be saved. Otherwise, it keeps the new one until the config gets reloaded or the game closes, and the next change tries to save it again.
+     */
+    protected boolean revertsFailedChanges() {
+        return true;
+    }
+
+    /**
      * Reloads the document and reapplies declared defaults for missing or invalid values.
      */
     public synchronized boolean reload() {
         this.values = new JsonObject();
         this.pendingChanges.clear();
+        this.legacySections.clear();
         this.dirty = false;
         this.migrationBlocked = false;
         this.migrationPending = false;
         this.loadInitialValues();
-        if (this.migrationBlocked) return false;
         for (ConfigValue<?> value : this.registeredValues.values()) {
-            this.restoreDefaultIfNeeded(value);
+            this.reloadValue(value);
         }
+        if (this.migrationBlocked) return false;
         return !this.dirty || this.save();
+    }
+
+    /**
+     * If there are changes that are not in the file yet, because saving them failed or gets delayed by a subclass, or because values got defined without calling {@link #save()} afterwards.
+     */
+    public synchronized boolean hasUnsavedChanges() {
+        return this.dirty;
     }
 
     /**
@@ -196,25 +215,34 @@ public class JsonConfig {
     }
 
     synchronized <T> void setValue(@NotNull ConfigValue<T> value, @NotNull T newValue) {
-        JsonElement serializedValue = this.serialize(newValue, value.getType(), value.getPath());
-        JsonElement previousValue = getElement(this.values, value.getPath());
+        ValuePath path = value.getPath();
+        T limitedValue = value.limitValue(newValue);
+        if (limitedValue == null) {
+            LOGGER.warn("[PERSEPHONE] Ignoring a change of '{}' in config {}, because the new value isn't allowed.", path, this.file);
+            return;
+        }
+        JsonElement serializedValue = this.serialize(limitedValue, value.getType(), path);
+        JsonElement previousElement = getElement(this.values, path);
         T previousStoredValue = value.getStoredValue();
-        boolean wasDirty = this.dirty;
-        if (serializedValue.equals(previousValue)) {
+        // JSON numbers from the file get compared as doubles, which is wrong for floats and big longs. Everything that can be modified without replacing it, like lists, has to be compared as JSON,
+        // because the stored value can be the same object as the new one.
+        boolean unchanged = previousElement != null && (isSimpleValue(limitedValue) ? limitedValue.equals(previousStoredValue) : serializedValue.equals(previousElement));
+        if (unchanged) {
             if (this.dirty || Files.notExists(this.file)) this.save();
             return;
         }
 
-        boolean hadPendingChange = this.pendingChanges.containsKey(value.getPath());
-        JsonElement previousPendingChange = this.pendingChanges.get(value.getPath());
-        this.changeElement(value.getPath(), serializedValue);
-        value.setStoredValue(newValue);
-        if (!this.save()) {
-            this.restoreElement(value.getPath(), previousValue);
-            this.restorePendingChange(value.getPath(), hadPendingChange, previousPendingChange);
+        T previousValue = value.getValueOrNull();
+        PendingChange previousChange = this.pendingChanges.get(path);
+        boolean wasDirty = this.dirty;
+        this.changeElement(path, new PendingChange(serializedValue, false));
+        value.setStoredValue(limitedValue);
+        if (!this.save() && this.revertsFailedChanges()) {
+            this.revertChange(path, previousElement, previousChange, wasDirty);
             value.setStoredValue(previousStoredValue);
-            this.dirty = wasDirty;
+            return;
         }
+        if (!limitedValue.equals(previousValue) || limitedValue == previousStoredValue) value.onValueChanged(previousValue, limitedValue);
     }
 
     synchronized <T> void updateValue(@NotNull ConfigValue<T> value, @NotNull UnaryOperator<T> updater) {
@@ -222,21 +250,23 @@ public class JsonConfig {
         value.setValue(Objects.requireNonNull(updater.apply(value.getValue())));
     }
 
-    synchronized void removeValue(@NotNull ConfigValue<?> value) {
-        JsonElement previousValue = getElement(this.values, value.getPath());
-        if (previousValue == null) return;
-        Object previousStoredValue = value.getStoredValue();
+    synchronized <T> void removeValue(@NotNull ConfigValue<T> value) {
+        ValuePath path = value.getPath();
+        JsonElement previousElement = getElement(this.values, path);
+        if (previousElement == null) return;
+        T previousStoredValue = value.getStoredValue();
+        T previousValue = value.getValueOrNull();
+        PendingChange previousChange = this.pendingChanges.get(path);
         boolean wasDirty = this.dirty;
-        boolean hadPendingChange = this.pendingChanges.containsKey(value.getPath());
-        JsonElement previousPendingChange = this.pendingChanges.get(value.getPath());
-        this.changeElement(value.getPath(), null);
+        this.changeElement(path, new PendingChange(null, false));
         value.setStoredValue(null);
-        if (!this.save()) {
-            this.restoreElement(value.getPath(), previousValue);
-            this.restorePendingChange(value.getPath(), hadPendingChange, previousPendingChange);
-            this.restoreStoredValue(value, previousStoredValue);
-            this.dirty = wasDirty;
+        if (!this.save() && this.revertsFailedChanges()) {
+            this.revertChange(path, previousElement, previousChange, wasDirty);
+            value.setStoredValue(previousStoredValue);
+            return;
         }
+        T newValue = value.getValueOrNull();
+        if (!Objects.equals(previousValue, newValue)) value.onValueChanged(previousValue, newValue);
     }
 
     /**
@@ -249,37 +279,98 @@ public class JsonConfig {
 
     @NotNull
     private synchronized <T> ConfigValue<T> define(@Nullable String section, @NotNull String key, @NotNull Type type, @Nullable T defaultValue, boolean hasDefaultValue) {
-        String validatedSection = section != null ? requireName(section, "section") : null;
-        ValuePath path = new ValuePath(validatedSection, requireName(key, "key"));
-        Objects.requireNonNull(type);
-        if (this.registeredValues.containsKey(path)) throw new IllegalArgumentException("Config value '" + path + "' is already defined.");
+        return this.addValue(this.createValue(ValuePath.of(section, key), Objects.requireNonNull(type), defaultValue, hasDefaultValue));
+    }
 
-        ConfigValue<T> value = this.createValue(path, type, defaultValue, hasDefaultValue);
-        if (hasDefaultValue) {
-            this.serialize(Objects.requireNonNull(defaultValue), type, path);
-        }
+    /**
+     * Defines a value that a subclass created by itself, for its own ways to define values. All other ones use {@link #createValue}.
+     */
+    @NotNull
+    protected final synchronized <T, V extends ConfigValue<T>> V addValue(@NotNull V value) {
+        ValuePath path = value.getPath();
+        if (value.getConfig() != this) throw new IllegalArgumentException("Config value '" + path + "' belongs to another config.");
+        if (this.registeredValues.containsKey(path)) throw new IllegalArgumentException("Config value '" + path + "' is already defined.");
+        // Fails right away if the default can't be stored
+        if (value.hasDefaultValue()) this.serialize(value.getDefaultValue(), value.getType(), path);
         this.registeredValues.put(path, value);
-        this.restoreDefaultIfNeeded(value);
+        this.loadValue(value);
         return value;
     }
 
-    private <T> void restoreDefaultIfNeeded(@NotNull ConfigValue<T> value) {
-        JsonElement storedValue = getElement(this.values, value.getPath());
-        T deserializedValue = storedValue != null && !storedValue.isJsonNull() ? this.deserialize(storedValue, value.getType(), value.getPath()) : null;
-        if (deserializedValue != null) {
-            value.setStoredValue(deserializedValue);
+    private <T> void reloadValue(@NotNull ConfigValue<T> value) {
+        T previousValue = value.getValueOrNull();
+        this.loadValue(value);
+        T newValue = value.getValueOrNull();
+        if (!Objects.equals(previousValue, newValue)) value.onValueChanged(previousValue, newValue);
+    }
+
+    /**
+     * Sets a value to what the document has for it, or to its default if there is nothing usable.
+     */
+    private <T> void loadValue(@NotNull ConfigValue<T> value) {
+        ValuePath path = value.getPath();
+        if (this.loadValueFrom(value, path)) return;
+        List<ValuePath> previousPaths = value.getPreviousPaths();
+        for (ValuePath previousPath : previousPaths) {
+            // Another value can use the old name by now
+            if (this.registeredValues.containsKey(previousPath) || !this.loadValueFrom(value, previousPath)) continue;
+            this.changeElement(previousPath, new PendingChange(null, false));
             return;
         }
+        if (this.loadValueFromLegacySection(value, path) || previousPaths.stream().anyMatch(previousPath -> this.loadValueFromLegacySection(value, previousPath))) {
+            // The old file is already gone, and only the first start knows the old sections, so the value would be lost if nobody saves it. Not save(), because this can run in the constructor.
+            this.saveDocument();
+            return;
+        }
+
         value.setStoredValue(null);
         if (!value.hasDefaultValue()) return;
         T defaultValue = value.getDefaultValue();
-        this.changeElement(value.getPath(), this.serialize(defaultValue, value.getType(), value.getPath()));
+        // If the document has a value here, it's a broken one that needs to be replaced
+        this.changeElement(path, new PendingChange(this.serialize(defaultValue, value.getType(), path), isMissing(getElement(this.values, path))));
         value.setStoredValue(defaultValue);
     }
 
-    @SuppressWarnings("unchecked")
-    private <T> void restoreStoredValue(@NotNull ConfigValue<T> value, @Nullable Object storedValue) {
-        value.setStoredValue((T) storedValue);
+    /**
+     * Konkrete found values by their key alone and left them in the category they had when they got saved the first time. So values that got moved to another category since then are still in the old one.
+     * The old place doesn't get emptied, because it could belong to a value with the same key that gets defined later.
+     */
+    private <T> boolean loadValueFromLegacySection(@NotNull ConfigValue<T> value, @NotNull ValuePath path) {
+        String legacySection = this.legacySections.get(path.key);
+        if (legacySection == null) return false;
+        ValuePath legacyPath = new ValuePath(legacySection, path.key);
+        return !this.registeredValues.containsKey(legacyPath) && this.loadValueFrom(value, legacyPath);
+    }
+
+    /**
+     * @return If the document has a usable value at the source, which can be an old place of the value.
+     */
+    private <T> boolean loadValueFrom(@NotNull ConfigValue<T> value, @NotNull ValuePath source) {
+        JsonElement element = getElement(this.values, source);
+        if (isMissing(element)) return false;
+        T storedValue = this.deserialize(element, value.getType(), source);
+        T limitedValue = storedValue != null ? this.limitLoadedValue(value, storedValue, source) : null;
+        if (limitedValue == null) return false;
+        // Never writes a value back that is fine, because Java can store numbers differently, and objects can have properties their class doesn't know
+        if (!limitedValue.equals(storedValue)) {
+            this.changeElement(value.getPath(), new PendingChange(this.serialize(limitedValue, value.getType(), value.getPath()), false));
+        } else if (!source.equals(value.getPath())) {
+            this.changeElement(value.getPath(), new PendingChange(element.deepCopy(), false));
+        }
+        value.setStoredValue(limitedValue);
+        return true;
+    }
+
+    @Nullable
+    private <T> T limitLoadedValue(@NotNull ConfigValue<T> value, @NotNull T storedValue, @NotNull ValuePath source) {
+        try {
+            T limitedValue = value.limitValue(storedValue);
+            if (limitedValue == null) LOGGER.warn("[PERSEPHONE] Ignoring value '{}' in config {}, because it isn't allowed.", source, this.file);
+            return limitedValue;
+        } catch (RuntimeException ex) {
+            LOGGER.warn("[PERSEPHONE] Ignoring value '{}' in config {}, because checking it failed.", source, this.file, ex);
+            return null;
+        }
     }
 
     private void loadInitialValues() {
@@ -294,10 +385,14 @@ public class JsonConfig {
             LegacyConfigReader.Result result = LegacyConfigReader.read(this.legacyFile);
             this.values = result.getValues();
             this.dirty = true;
+            for (Map.Entry<String, JsonElement> section : this.values.entrySet()) {
+                for (String key : section.getValue().getAsJsonObject().keySet()) {
+                    this.legacySections.put(key, section.getKey());
+                }
+            }
             if (!result.isComplete()) {
-                this.migrationBlocked = true;
-                LOGGER.error("[PERSEPHONE] Legacy config {} contains unrecognized data. Its parsed values will be used in memory, but no files will be replaced.", this.legacyFile);
-                return;
+                this.migrationPending = false;
+                LOGGER.warn("[PERSEPHONE] Legacy config {} contains unrecognized data. Everything else gets converted, and the old file doesn't get removed.", this.legacyFile);
             }
         } catch (IOException | RuntimeException ex) {
             this.migrationBlocked = true;
@@ -317,9 +412,9 @@ public class JsonConfig {
 
     @Nullable
     private JsonObject readDocumentOrNull() {
-        try (Reader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
-            JsonElement root = JsonParser.parseReader(reader);
-            if (root != null && root.isJsonObject()) return root.getAsJsonObject();
+        try {
+            JsonElement root = JsonParser.parseString(FileUtils.readText(this.file));
+            if (root.isJsonObject()) return root.getAsJsonObject();
             LOGGER.warn("[PERSEPHONE] Ignoring config {} because its JSON root is not an object.", this.file);
         } catch (IOException | RuntimeException ex) {
             LOGGER.warn("[PERSEPHONE] Failed to read config {}. It will be repaired when a value is next saved.", this.file, ex);
@@ -328,34 +423,16 @@ public class JsonConfig {
     }
 
     /**
-     * Replaces the file through a temporary file, so it never is incomplete. Deliberately doesn't use {@link de.keksuccino.persephone.file.FileUtils#writeText(Path, String)},
-     * because that waits for the drive on every write, and values get saved on every change, for example for every step while dragging a slider in the render thread.
+     * Doesn't wait for the drive, because values get saved on every change, for example for every step while dragging a slider in the render thread.
      */
     private boolean writeDocument() {
         synchronized (FILE_WRITE_LOCK) {
-            Path temporaryFile = null;
             try {
-                JsonObject document = this.createDocumentToWrite();
-                Path parent = this.file.getParent();
-                Files.createDirectories(parent);
-                String temporaryPrefix = this.file.getFileName().toString();
-                // Files.createTempFile requires at least three prefix characters, including for otherwise valid one-character file names.
-                if (temporaryPrefix.length() < 3) temporaryPrefix = (temporaryPrefix + "___").substring(0, 3);
-                temporaryFile = Files.createTempFile(parent, temporaryPrefix, ".tmp");
-                Files.writeString(temporaryFile, this.gson.toJson(document) + System.lineSeparator(), StandardCharsets.UTF_8);
-                this.replaceWith(temporaryFile);
+                FileUtils.writeTextWithoutWaiting(this.file, this.gson.toJson(this.createDocumentToWrite()) + System.lineSeparator());
                 return true;
             } catch (IOException | RuntimeException ex) {
                 LOGGER.error("[PERSEPHONE] Failed to write config {}.", this.file, ex);
                 return false;
-            } finally {
-                if (temporaryFile != null) {
-                    try {
-                        Files.deleteIfExists(temporaryFile);
-                    } catch (IOException ex) {
-                        LOGGER.warn("[PERSEPHONE] Failed to clean up temporary config file {}.", temporaryFile, ex);
-                    }
-                }
             }
         }
     }
@@ -363,29 +440,28 @@ public class JsonConfig {
     /**
      * Applies this instance's pending changes to the current file content instead of writing the in-memory document as a whole.
      * Other values in the file may have been edited by hand or written by another instance since this instance loaded the file.
-     * The in-memory document is only written as a whole when the file is missing or unreadable, which also repairs a damaged file.
+     * The in-memory document is only written as a whole when the file is missing or damaged, which also repairs it.
+     *
+     * @throws IOException If the damaged file can't get a backup. It must not be replaced then, because a small typo in it would cost the user all settings.
      */
     @NotNull
-    private JsonObject createDocumentToWrite() {
-        JsonObject document = Files.exists(this.file) ? this.readDocumentOrNull() : null;
-        if (document == null) return this.values.deepCopy();
-        for (Map.Entry<ValuePath, JsonElement> change : this.pendingChanges.entrySet()) {
-            if (change.getValue() == null) {
-                removeElement(document, change.getKey());
-            } else {
-                putElement(document, change.getKey(), change.getValue().deepCopy());
+    private JsonObject createDocumentToWrite() throws IOException {
+        if (!Files.exists(this.file)) return this.values.deepCopy();
+        JsonObject document = this.readDocumentOrNull();
+        if (document == null) {
+            if (Files.size(this.file) > 0L) LOGGER.warn("[PERSEPHONE] Replacing damaged config {}. Its old content is in {}.", this.file, FileBackups.createBackup(this.file));
+            return this.values.deepCopy();
+        }
+        for (Map.Entry<ValuePath, PendingChange> entry : this.pendingChanges.entrySet()) {
+            ValuePath path = entry.getKey();
+            PendingChange change = entry.getValue();
+            if (change.value == null) {
+                removeElement(document, path);
+            } else if (!change.onlyIfMissing || isMissing(getElement(document, path))) {
+                putElement(document, path, change.value.deepCopy());
             }
         }
         return document;
-    }
-
-    private void replaceWith(@NotNull Path temporaryFile) throws IOException {
-        // Keeping the temporary file beside the target guarantees that an atomic move cannot cross file-system boundaries.
-        try {
-            Files.move(temporaryFile, this.file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException ex) {
-            Files.move(temporaryFile, this.file, StandardCopyOption.REPLACE_EXISTING);
-        }
     }
 
     private void finishMigration() {
@@ -425,32 +501,38 @@ public class JsonConfig {
     }
 
     /**
-     * Changes a value in memory and marks it for the next save. A null value removes it.
+     * Changes a value in memory and marks it for the next save.
      */
-    private void changeElement(@NotNull ValuePath path, @Nullable JsonElement value) {
-        if (value == null) {
-            removeElement(this.values, path);
-        } else {
-            putElement(this.values, path, value);
-        }
-        this.pendingChanges.put(path, value);
+    private void changeElement(@NotNull ValuePath path, @NotNull PendingChange change) {
+        putOrRemoveElement(this.values, path, change.value);
+        this.pendingChanges.put(path, change);
         this.dirty = true;
     }
 
-    private void restoreElement(@NotNull ValuePath path, @Nullable JsonElement previousValue) {
-        if (previousValue == null) {
-            removeElement(this.values, path);
-        } else {
-            putElement(this.values, path, previousValue);
-        }
-    }
-
-    private void restorePendingChange(@NotNull ValuePath path, boolean hadPendingChange, @Nullable JsonElement previousPendingChange) {
-        if (hadPendingChange) {
-            this.pendingChanges.put(path, previousPendingChange);
+    private void revertChange(@NotNull ValuePath path, @Nullable JsonElement previousElement, @Nullable PendingChange previousChange, boolean wasDirty) {
+        putOrRemoveElement(this.values, path, previousElement);
+        if (previousChange != null) {
+            this.pendingChanges.put(path, previousChange);
         } else {
             this.pendingChanges.remove(path);
         }
+        this.dirty = wasDirty;
+    }
+
+    private static void putOrRemoveElement(@NotNull JsonObject document, @NotNull ValuePath path, @Nullable JsonElement value) {
+        if (value != null) {
+            putElement(document, path, value);
+        } else {
+            removeElement(document, path);
+        }
+    }
+
+    private static boolean isMissing(@Nullable JsonElement element) {
+        return element == null || element.isJsonNull();
+    }
+
+    private static boolean isSimpleValue(@NotNull Object value) {
+        return value instanceof Boolean || value instanceof String || value instanceof Enum<?> || value instanceof Integer || value instanceof Float || value instanceof Double || value instanceof Long || value instanceof Character || value instanceof Short || value instanceof Byte;
     }
 
     @Nullable
@@ -510,6 +592,13 @@ public class JsonConfig {
     }
 
     /**
+     * @param value The new value, or {@code null} if it got removed.
+     * @param onlyIfMissing True for defaults of values that weren't in the file when it got loaded. If the file has a value by now, or couldn't be read back then, the default must not replace it.
+     */
+    private record PendingChange(@Nullable JsonElement value, boolean onlyIfMissing) {
+    }
+
+    /**
      * The place of a value in the document.
      */
     public static final class ValuePath {
@@ -521,6 +610,14 @@ public class JsonConfig {
         private ValuePath(@Nullable String section, @NotNull String key) {
             this.section = section;
             this.key = key;
+        }
+
+        /**
+         * @param section The name of the section, or {@code null} for values at the document root.
+         */
+        @NotNull
+        public static ValuePath of(@Nullable String section, @NotNull String key) {
+            return new ValuePath(section != null ? requireName(section, "section") : null, requireName(key, "key"));
         }
 
         /**

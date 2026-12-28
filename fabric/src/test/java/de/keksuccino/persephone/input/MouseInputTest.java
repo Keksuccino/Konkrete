@@ -1,76 +1,75 @@
 package de.keksuccino.persephone.input;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lwjgl.sdl.SDLMouse;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MouseInputTest {
 
-    @BeforeEach
     @AfterEach
-    void resetState() {
-        MouseInput.resetScreenMouseButtons();
+    void releaseAll() {
+        MouseInput.releaseAll();
     }
 
     @Test
-    void leftPressAndReleaseUseSdlButtonIds() {
-        MouseInput.updateScreenMouseButton(SDLMouse.SDL_BUTTON_LEFT, true);
-        assertTrue(MouseInput.isLeftMouseDown());
-        assertFalse(MouseInput.isRightMouseDown());
+    void tracksEveryButtonOnItsOwn() {
+        MouseInput.trackButton(InputConstants.MOUSE_BUTTON_LEFT, InputConstants.PRESS);
+        MouseInput.trackButton(InputConstants.MOUSE_BUTTON_RIGHT, InputConstants.PRESS);
+        assertTrue(MouseInput.isLeftDown());
+        assertTrue(MouseInput.isRightDown());
+        assertFalse(MouseInput.isMiddleDown());
 
-        MouseInput.updateScreenMouseButton(SDLMouse.SDL_BUTTON_LEFT, false);
-        assertButtonsReleased();
+        MouseInput.trackButton(InputConstants.MOUSE_BUTTON_LEFT, InputConstants.RELEASE);
+        assertFalse(MouseInput.isLeftDown());
+        assertTrue(MouseInput.isRightDown());
     }
 
     @Test
-    void rightPressAndReleaseUseSdlButtonIds() {
-        MouseInput.updateScreenMouseButton(SDLMouse.SDL_BUTTON_RIGHT, true);
-        assertFalse(MouseInput.isLeftMouseDown());
-        assertTrue(MouseInput.isRightMouseDown());
-
-        MouseInput.updateScreenMouseButton(SDLMouse.SDL_BUTTON_RIGHT, false);
-        assertButtonsReleased();
+    void supportsAllButtonsOfSdl() {
+        MouseInput.trackButton(32, InputConstants.PRESS);
+        assertTrue(MouseInput.isDown(32));
+        assertFalse(MouseInput.isDown(31));
     }
 
+    // Java only uses the lowest 5 bits when shifting, so without a check, 33 would be the left button
     @ParameterizedTest
-    @ValueSource(ints = {0, SDLMouse.SDL_BUTTON_MIDDLE, SDLMouse.SDL_BUTTON_X1, SDLMouse.SDL_BUTTON_X2})
-    void otherButtonsAreNeitherLeftNorRight(int button) {
-        MouseInput.updateScreenMouseButton(button, true);
-        assertButtonsReleased();
-        MouseInput.updateScreenMouseButton(button, false);
-        assertButtonsReleased();
+    @ValueSource(ints = {Integer.MIN_VALUE, -31, -1, 0, 33, 65})
+    void impossibleButtonsAreNeverDown(int button) {
+        MouseInput.trackButton(button, InputConstants.PRESS);
+        assertFalse(MouseInput.isDown(button));
+        assertFalse(MouseInput.isLeftDown());
+        assertEquals(0, MouseInput.getClicksPerSecond(button));
     }
 
     @Test
-    void eachScreenEventReplacesPreviousEventState() {
-        MouseInput.updateScreenMouseButton(SDLMouse.SDL_BUTTON_LEFT, true);
-        MouseInput.updateScreenMouseButton(SDLMouse.SDL_BUTTON_RIGHT, true);
-        assertFalse(MouseInput.isLeftMouseDown());
-        assertTrue(MouseInput.isRightMouseDown());
-
-        MouseInput.updateScreenMouseButton(SDLMouse.SDL_BUTTON_MIDDLE, true);
-        assertButtonsReleased();
+    void losingTheFocusReleasesAllButtonsBeforeListenersRun() {
+        AtomicInteger calls = new AtomicInteger();
+        MouseInput.trackButton(InputConstants.MOUSE_BUTTON_LEFT, InputConstants.PRESS);
+        InputHook.Listener listener = InputHooks.onFocusLost(() -> {
+            assertFalse(MouseInput.isLeftDown());
+            calls.incrementAndGet();
+        });
+        InputDispatcher.loseFocus();
+        listener.remove();
+        InputDispatcher.loseFocus();
+        assertEquals(1, calls.get());
+        assertFalse(MouseInput.isLeftDown());
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {SDLMouse.SDL_BUTTON_LEFT, SDLMouse.SDL_BUTTON_RIGHT})
-    void screenLifecycleResetClearsButtonState(int button) {
-        MouseInput.updateScreenMouseButton(button, true);
-        MouseInput.resetScreenMouseButtons();
-        assertButtonsReleased();
-        MouseInput.resetScreenMouseButtons();
-        assertButtonsReleased();
-    }
-
-    private static void assertButtonsReleased() {
-        assertFalse(MouseInput.isLeftMouseDown());
-        assertFalse(MouseInput.isRightMouseDown());
+    @Test
+    void convertsWindowCoordinatesWithPixelDensityAndFractionalScale() {
+        // A display with two pixels per window coordinate and a GUI scale of 2.5
+        assertEquals(80.0D, MouseInput.toGuiUnits(100.0D, 1600, 800, 2.5D));
+        assertEquals(-0.5D, MouseInput.toGuiUnits(-1.0D, 800, 800, 2.0D));
+        // Minimized window
+        assertEquals(0.0D, MouseInput.toGuiUnits(100.0D, 0, 0, 2.0D));
     }
 
 }

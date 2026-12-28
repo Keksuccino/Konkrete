@@ -6,6 +6,8 @@ import org.jetbrains.annotations.NotNull;
  * Works with the formatting codes of Minecraft, like {@code §a} for green or {@code §l} for bold text. Codes are {@code 0-9}, {@code a-f}, {@code k-o} and {@code r}.<br>
  * Minecraft also accepts upper case codes after {@code §}. After all other prefixes, like the {@code &} that people can type more easily, only lower case codes count,
  * so names like {@code R&B} stay the way they are.
+ * <p>
+ * The codes that mods add with {@link CustomFormattingCodes} count too, but only after {@code §}.
  */
 public final class FormattingCodes {
 
@@ -29,13 +31,16 @@ public final class FormattingCodes {
         if ((index < 0) || ((index + 1) >= text.length()) || (text.charAt(index) != prefix)) return false;
         char code = text.charAt(index + 1);
         if (prefix != PREFIX) return isCode(code);
-        if (!isCode(Character.toLowerCase(code))) return false;
+        if (!isCode(Character.toLowerCase(code)) && (CustomFormattingCodes.get(code) == null)) return false;
         // Minecraft always skips the character after a prefix, also if it is another prefix. So "§§a" is an unknown code and a normal "a".
         int firstPrefix = index;
         while ((firstPrefix > 0) && (text.charAt(firstPrefix - 1) == PREFIX)) firstPrefix--;
         return ((index - firstPrefix) % 2) == 0;
     }
 
+    /**
+     * Only knows the codes of Minecraft itself, in lower case.
+     */
     static boolean isCode(int character) {
         return ((character >= '0') && (character <= '9')) || ((character >= 'a') && (character <= 'f')) || ((character >= 'k') && (character <= 'o')) || (character == 'r');
     }
@@ -45,7 +50,7 @@ public final class FormattingCodes {
     }
 
     /**
-     * Removes all formatting codes of Minecraft.
+     * Removes all formatting codes that Minecraft would read, also the ones of {@link CustomFormattingCodes}.
      */
     @NotNull
     public static String removeCodes(@NotNull String text) {
@@ -97,7 +102,7 @@ public final class FormattingCodes {
     }
 
     /**
-     * Converts {@code §a} to {@code &a}, for text that people should be able to edit.
+     * Converts {@code §a} to {@code &a}, for text that people should be able to edit. Custom codes keep their {@code §}, because {@link #fromAmpersands(String)} couldn't convert them back.
      */
     @NotNull
     public static String toAmpersands(@NotNull String text) {
@@ -105,7 +110,7 @@ public final class FormattingCodes {
     }
 
     /**
-     * Replaces the prefix of all formatting codes. The same prefix without a code after it stays, for example in {@code this & that}.
+     * Replaces the prefix of all formatting codes of Minecraft. The same prefix without a code after it stays, for example in {@code this & that}.
      *
      * @param oldPrefix The current prefix, which can have any length.
      * @param newPrefix The new prefix, which can have any length.
@@ -120,7 +125,7 @@ public final class FormattingCodes {
             int codeIndex = prefix + oldPrefix.length();
             if (codeIndex >= text.length()) break;
             char code = text.charAt(codeIndex);
-            if (minecraftPrefix ? isCodeAt(text, prefix) : isCode(code)) {
+            if (minecraftPrefix ? (isCode(Character.toLowerCase(code)) && isCodeAt(text, prefix)) : isCode(code)) {
                 if (result == null) result = new StringBuilder(text.length() + 16);
                 // Other prefixes only support lower case codes, so upper case ones have to change too
                 result.append(text, copiedUntil, prefix).append(newPrefix).append(Character.toLowerCase(code));

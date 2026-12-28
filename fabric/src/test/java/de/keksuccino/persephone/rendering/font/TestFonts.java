@@ -1,0 +1,146 @@
+package de.keksuccino.persephone.rendering.font;
+
+import net.minecraft.SharedConstants;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.network.chat.Style;
+import net.minecraft.server.Bootstrap;
+import org.jetbrains.annotations.NotNull;
+import java.io.FileNotFoundException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
+
+/**
+ * Builds fonts from the bundled files without a running game. Minecraft's font draws every character with the same width here.
+ */
+final class TestFonts {
+
+    static final String BASE = "noto_sans/noto_sans.ttf";
+    static final String JAPANESE = "noto_sans/noto_sans_jp.ttf";
+    static final String COLOR_EMOJI = "noto_sans/noto_color_emoji.ttf";
+    static final String MONO_EMOJI = "noto_sans/noto_sans_emoji.ttf";
+    static final String MATERIAL_ICONS = "material_icons.ttf";
+    static final float MINECRAFT_ADVANCE = 0.6F;
+    static final float EMOJI_SCALE = 0.86F;
+
+    static {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    private TestFonts() {
+    }
+
+    @NotNull
+    static InputStream open(@NotNull String file) throws FileNotFoundException {
+        InputStream in = TestFonts.class.getResourceAsStream("/assets/persephone/font/" + file);
+        if (in == null) throw new FileNotFoundException(file);
+        return in;
+    }
+
+    @NotNull
+    static byte[] read(@NotNull String file) throws Exception {
+        try (InputStream in = open(file)) {
+            return in.readAllBytes();
+        }
+    }
+
+    /**
+     * Files with "emoji" in their name become emoji files. Nothing loads in the background.
+     */
+    @NotNull
+    static SmoothFont font(@NotNull String... files) {
+        return font(new Environment(), builder -> builder, files);
+    }
+
+    @NotNull
+    static SmoothFont font(@NotNull Environment environment, @NotNull UnaryOperator<SmoothFont.Builder> settings, @NotNull String... files) {
+        List<FontFile> regular = Arrays.stream(files).filter(file -> !file.contains("emoji")).map(environment::file).toList();
+        FontFile[] emojis = Arrays.stream(files).filter(file -> file.contains("emoji")).map(environment::file).toArray(FontFile[]::new);
+        return settings.apply(SmoothFont.builder(() -> regular).emojis(emojis).emojiScale(EMOJI_SCALE).backgroundLoading(false)).build(environment);
+    }
+
+    @NotNull
+    static TextContent content(@NotNull String text) {
+        return content(text, LayoutOptions.MULTILINE);
+    }
+
+    @NotNull
+    static TextContent content(@NotNull String text, @NotNull LayoutOptions options) {
+        TextContent content = new TextContent(4).reset(options);
+        LayoutCache.readFormatted(text, content);
+        return content;
+    }
+
+    @NotNull
+    static GlyphLayout layout(@NotNull SmoothFont font, @NotNull String text) {
+        return font.layouts().get(text, LayoutOptions.MULTILINE);
+    }
+
+    static final class Environment implements FontEnvironment {
+
+        final Map<String, Integer> loads = new ConcurrentHashMap<>();
+        final List<Texture> textures = new ArrayList<>();
+        String language = "en_us";
+
+        @NotNull
+        FontFile file(@NotNull String file) {
+            return FontFile.of(file, () -> {
+                this.loads.merge(file, 1, Integer::sum);
+                return open(file);
+            });
+        }
+
+        int loadsOf(@NotNull String file) {
+            return this.loads.getOrDefault(file, 0);
+        }
+
+        @Override
+        @NotNull
+        public String language() {
+            return this.language;
+        }
+
+        @Override
+        public float minecraftAdvance(int codepoint, @NotNull Style style) {
+            return MINECRAFT_ADVANCE;
+        }
+
+        @Override
+        @NotNull
+        public GlyphTexture createTexture(@NotNull String fontName, int size) {
+            Texture texture = new Texture();
+            this.textures.add(texture);
+            return texture;
+        }
+
+    }
+
+    static final class Texture implements GlyphTexture {
+
+        boolean closed;
+
+        @Override
+        public void write(@NotNull ByteBuffer rgba, int x, int y, int width, int height) {
+            if (this.closed || (rgba.remaining() != (width * height * 4))) throw new IllegalStateException();
+        }
+
+        @Override
+        @NotNull
+        public TextureSetup setup() {
+            return TextureSetup.noTexture();
+        }
+
+        @Override
+        public void close() {
+            this.closed = true;
+        }
+
+    }
+
+}

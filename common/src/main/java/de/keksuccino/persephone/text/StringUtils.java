@@ -52,6 +52,20 @@ public final class StringUtils {
         return isBlank(text) ? fallback : text;
     }
 
+    // ---------------------------------------- Parsing ----------------------------------------
+
+    /**
+     * Only accepts {@code true} and {@code false}, in any case and with whitespace around them. {@link Boolean#parseBoolean(String)} returns {@code false} for everything else instead.<br>
+     * Use {@link de.keksuccino.persephone.math.MathUtils#parseInt(String, int)} and its other methods for numbers.
+     *
+     * @return The value, or the fallback if the text is NULL or something else.
+     */
+    public static boolean parseBoolean(@Nullable String text, boolean fallback) {
+        if (text == null) return fallback;
+        String value = text.strip();
+        return value.equalsIgnoreCase("true") || (fallback && !value.equalsIgnoreCase("false"));
+    }
+
     // ---------------------------------------- Ignoring Case ----------------------------------------
 
     public static boolean containsIgnoreCase(@NotNull String text, @NotNull String search) {

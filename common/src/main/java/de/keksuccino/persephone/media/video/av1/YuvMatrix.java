@@ -1,0 +1,77 @@
+package de.keksuccino.persephone.media.video.av1;
+
+import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
+import org.jetbrains.annotations.NotNull;
+
+/**
+ * Calculates how to turn the YUV pixels of a video into RGB pixels.
+ */
+public final class YuvMatrix {
+
+    /** Three rows with four numbers. */
+    public static final int VALUES = 12;
+
+    // matrix_coefficients of the AV1 specification, section 6.4.2
+    private static final int MATRIX_IDENTITY = 0;
+    private static final int MATRIX_UNSPECIFIED = 2;
+    private static final int MATRIX_FCC = 4;
+    private static final int MATRIX_BT_601 = 6;
+    /** Videos without color information use BT.601 up to this height (PAL DVDs), and BT.709 above it. */
+    private static final int MAX_SD_HEIGHT = 576;
+
+    private YuvMatrix() {
+    }
+
+    /**
+     * Returns three rows that turn {@code (Y, U, V, 1)} into red, green and blue, one row after the other. All colors go from 0 to 1, results outside of that have to get clamped.
+     *
+     * @param height Height of the video, because videos often don't tell which colors they use.
+     */
+    public static float @NotNull [] create(@NotNull SequenceHeader sequence, int height) {
+        // Limited range uses 16 to 235 for luma and 16 to 240 for chroma. Zero chroma is 128 in both ranges.
+        double lumaScale = sequence.fullColorRange ? 1.0D : (255.0D / 219.0D);
+        double lumaOffset = sequence.fullColorRange ? 0.0D : (-16.0D / 219.0D);
+        double chromaScale = sequence.fullColorRange ? 1.0D : (255.0D / 224.0D);
+        double chromaOffset = chromaScale * (-128.0D / 255.0D);
+        float[] matrix = new float[VALUES];
+        if (sequence.monoChrome) {
+            for (int row = 0; row < 3; row++) {
+                putRow(matrix, row, lumaScale, 0.0D, 0.0D, lumaOffset);
+            }
+            return matrix;
+        }
+        if (sequence.matrixCoefficients == MATRIX_IDENTITY) {
+            // The planes are green, blue and red, and all of them use the range of luma
+            putRow(matrix, 0, 0.0D, 0.0D, lumaScale, lumaOffset);
+            putRow(matrix, 1, lumaScale, 0.0D, 0.0D, lumaOffset);
+            putRow(matrix, 2, 0.0D, lumaScale, 0.0D, lumaOffset);
+            return matrix;
+        }
+        // How much red and blue add to the brightness, BT.601 or BT.709
+        boolean sd = isSd(sequence.matrixCoefficients, height);
+        double kr = sd ? 0.299D : 0.2126D;
+        double kb = sd ? 0.114D : 0.0722D;
+        double kg = 1.0D - kr - kb;
+        double redV = 2.0D * (1.0D - kr);
+        double blueU = 2.0D * (1.0D - kb);
+        double greenU = -blueU * kb / kg;
+        double greenV = -redV * kr / kg;
+        putRow(matrix, 0, lumaScale, 0.0D, redV * chromaScale, lumaOffset + (redV * chromaOffset));
+        putRow(matrix, 1, lumaScale, greenU * chromaScale, greenV * chromaScale, lumaOffset + ((greenU + greenV) * chromaOffset));
+        putRow(matrix, 2, lumaScale, blueU * chromaScale, 0.0D, lumaOffset + (blueU * chromaOffset));
+        return matrix;
+    }
+
+    private static boolean isSd(int matrixCoefficients, int height) {
+        if (matrixCoefficients == MATRIX_UNSPECIFIED) return height <= MAX_SD_HEIGHT;
+        return (matrixCoefficients >= MATRIX_FCC) && (matrixCoefficients <= MATRIX_BT_601);
+    }
+
+    private static void putRow(float @NotNull [] matrix, int row, double y, double u, double v, double offset) {
+        matrix[row * 4] = (float) y;
+        matrix[(row * 4) + 1] = (float) u;
+        matrix[(row * 4) + 2] = (float) v;
+        matrix[(row * 4) + 3] = (float) offset;
+    }
+
+}

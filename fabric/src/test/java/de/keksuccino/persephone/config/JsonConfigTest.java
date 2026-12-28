@@ -3,12 +3,15 @@ package de.keksuccino.persephone.config;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -136,6 +139,38 @@ class JsonConfigTest {
     }
 
     @Test
+    void keepsLegacyValuesThatMovedToAnotherSectionEvenIfNobodySaves() throws IOException {
+        Files.writeString(this.getLegacyFile(), "##[old]\nI:count = '9';\n", StandardCharsets.UTF_8);
+        for (int start = 0; start < 2; start++) {
+            JsonConfig config = new JsonConfig(this.getConfigFile(), this.getLegacyFile());
+            assertEquals(9, config.section("new").option("count", 1).getValue(), "Start " + start);
+        }
+    }
+
+    @Test
+    void keepsLinksAndProtectedFiles() throws IOException {
+        Path file = this.getConfigFile();
+        Path linked = file.resolveSibling("linked.json");
+        Files.writeString(linked, "{\"count\": 1}", StandardCharsets.UTF_8);
+        try {
+            Files.createSymbolicLink(file, linked);
+        } catch (IOException | UnsupportedOperationException ex) {
+            Assumptions.abort("Links are not allowed here");
+        }
+        ConfigValue<Integer> count = new JsonConfig(file, null).option("count", 1);
+
+        count.setValue(2);
+
+        assertTrue(Files.isSymbolicLink(file));
+        assertTrue(Files.readString(linked).contains("2"));
+        assertTrue(linked.toFile().setWritable(false));
+        count.setValue(3);
+        assertEquals(2, count.getValue());
+        assertTrue(Files.readString(linked).contains("2"));
+        assertTrue(linked.toFile().setWritable(true));
+    }
+
+    @Test
     void fillsDefaultsForVariablesMissingFromTheLegacyFile() throws IOException {
         Path file = this.getConfigFile();
         Path legacyFile = this.getLegacyFile();
@@ -177,16 +212,61 @@ class JsonConfigTest {
     }
 
     @Test
-    void preservesLegacyFileWhenAnyEntryCannotBeConverted() throws IOException {
+    void convertsWhatIsReadableAndKeepsTheLegacyFileWhenAnyEntryCannotBeConverted() throws IOException {
         Path file = this.getConfigFile();
         Path legacyFile = this.getLegacyFile();
         Files.writeString(legacyFile, "##[general]\nI:count = '8';\nnot a legacy entry\n", StandardCharsets.UTF_8);
 
         TestConfig config = new TestConfig(file, legacyFile);
+        assertEquals(8, config.count.getValue());
+        config.enabled.setValue(false);
+
+        assertTrue(Files.exists(legacyFile));
+        TestConfig reloadedConfig = new TestConfig(file, legacyFile);
+        assertEquals(8, reloadedConfig.count.getValue());
+        assertFalse(reloadedConfig.enabled.getValue());
+    }
+
+    @Test
+    void convertsLegacyFilesWithBrokenCharactersAndByteOrderMark() throws IOException {
+        Path legacyFile = this.getLegacyFile();
+        // An umlaut in the encoding of old Windows editors, which is invalid in UTF-8
+        byte[] content = "\uFEFF##[general]\nS:title = 'M#ller';\nI:count = '8';\n".getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i < content.length; i++) {
+            if (i > 15 && content[i] == '#') content[i] = (byte) 0xFC;
+        }
+        Files.write(legacyFile, content);
+
+        TestConfig config = new TestConfig(this.getConfigFile(), legacyFile);
 
         assertEquals(8, config.count.getValue());
-        assertFalse(Files.exists(file));
-        assertTrue(Files.exists(legacyFile));
+        assertFalse(Files.exists(legacyFile));
+    }
+
+    @Test
+    void findsLegacyValuesThatAreInAnotherCategoryNow() throws IOException {
+        Path file = this.getConfigFile();
+        Path legacyFile = this.getLegacyFile();
+        Files.writeString(legacyFile, "##[old]\nI:count = '8';\n\n##[general]\nB:enabled = 'false';\n", StandardCharsets.UTF_8);
+
+        assertEquals(8, new TestConfig(file, legacyFile).count.getValue());
+
+        TestConfig reloadedConfig = new TestConfig(file, legacyFile);
+        assertEquals(8, reloadedConfig.count.getValue());
+        assertFalse(reloadedConfig.enabled.getValue());
+    }
+
+    @Test
+    void legacyValuesNeverGetTakenAwayFromTheValueInTheirOwnCategory() throws IOException {
+        Path legacyFile = this.getLegacyFile();
+        Files.writeString(legacyFile, "##[general]\nB:enabled = 'false';\n", StandardCharsets.UTF_8);
+        JsonConfig config = new JsonConfig(this.getConfigFile(), legacyFile);
+
+        ConfigValue<Boolean> general = config.section("general").option("enabled", true);
+        ConfigValue<Boolean> hud = config.section("hud").option("enabled", true);
+
+        assertFalse(general.getValue());
+        assertTrue(hud.getValue());
     }
 
     @Test
@@ -289,6 +369,60 @@ class JsonConfigTest {
         assertEquals(3, savedGeneral.get("count").getAsInt());
         assertTrue(savedGeneral.get("enabled").getAsBoolean());
         assertEquals(2, savedGeneral.getAsJsonArray("names").size());
+    }
+
+    @Test
+    void damagedFilesGetABackupBeforeTheyGetReplaced() throws IOException {
+        Path file = this.getConfigFile();
+        String damagedText = "{\"general\": {\"count\": 5 \"enabled\": false}}";
+        Files.writeString(file, damagedText, StandardCharsets.UTF_8);
+
+        new TestConfig(file);
+
+        assertEquals(1, this.readJson(file).getAsJsonObject("general").get("count").getAsInt());
+        assertEquals(damagedText, Files.readString(this.temporaryDirectory.resolve("config_old.json"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void defaultsNeverReplaceValuesOfAFileThatGotReadableAgain() throws IOException {
+        Path file = this.getConfigFile();
+        Files.writeString(file, "{\"general\": {\"count\": 5 \"enabled\": false}}", StandardCharsets.UTF_8);
+        JsonConfig config = new JsonConfig(file);
+        ConfigValue<Integer> count = config.section("general").option("count", 1);
+        ConfigValue<Boolean> enabled = config.section("general").option("enabled", true);
+        ConfigValue<Integer> added = config.section("general").option("added", 3);
+
+        Files.writeString(file, "{\"general\": {\"count\": 5, \"enabled\": false}}", StandardCharsets.UTF_8);
+        count.setValue(7);
+
+        assertTrue(enabled.getValue());
+        JsonObject savedGeneral = this.readJson(file).getAsJsonObject("general");
+        assertEquals(7, savedGeneral.get("count").getAsInt());
+        assertFalse(savedGeneral.get("enabled").getAsBoolean());
+        assertEquals(added.getValue(), savedGeneral.get("added").getAsInt());
+    }
+
+    @Test
+    void savesChangesThatAreTooSmallForADouble() throws IOException {
+        Path file = this.getConfigFile();
+        Files.writeString(file, "{\"id\": 9007199254740993}", StandardCharsets.UTF_8);
+
+        new JsonConfig(file).option("id", 0L).setValue(9007199254740992L);
+
+        assertEquals(9007199254740992L, new JsonConfig(file).option("id", 0L).getValue());
+    }
+
+    @Test
+    void savesListsThatGotModifiedWithoutReplacingThem() {
+        Type listType = new TypeToken<List<String>>() { }.getType();
+        ConfigValue<List<String>> names = new JsonConfig(this.getConfigFile()).option("names", listType, List.of());
+        List<String> list = new ArrayList<>(List.of("first"));
+        names.setValue(list);
+
+        list.add("second");
+        names.setValue(list);
+
+        assertEquals(List.of("first", "second"), new JsonConfig(this.getConfigFile()).option("names", listType, List.<String>of()).getValue());
     }
 
     @Test

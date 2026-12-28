@@ -10,4 +10,8 @@ public interface AccessorMixinKeyMapping {
 
     @Accessor("key") InputConstants.Key get_key_Persephone();
 
+    @Accessor("clickCount") int get_clickCount_Persephone();
+
+    @Accessor("clickCount") void set_clickCount_Persephone(int clickCount);
+
 }

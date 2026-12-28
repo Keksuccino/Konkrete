@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Locale;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.DosFileAttributeView;
@@ -435,6 +436,16 @@ final class FilePrimitives {
             Files.setLastModifiedTime(file, lastModified);
         } catch (IOException ex) {
             LOGGER.debug("[PERSEPHONE] Failed to set modification time of file: {}", file, ex);
+        }
+    }
+
+    static boolean isCaseSensitive(@NotNull Path directory) throws IOException {
+        Path upperCase = createTempPath(directory.resolve("PERSEPHONE"));
+        Files.createFile(upperCase);
+        try {
+            return !Files.exists(upperCase.resolveSibling(PathUtils.getFileName(upperCase).toLowerCase(Locale.ROOT)));
+        } finally {
+            discardQuietly(upperCase);
         }
     }
 

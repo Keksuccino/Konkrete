@@ -202,6 +202,18 @@ public final class FileUtils {
      * @throws IOException If the content could not get written. The file keeps its old content then.
      */
     public static void write(@NotNull Path file, @NotNull ContentWriter content) throws IOException {
+        write(file, content, true);
+    }
+
+    /**
+     * Like {@link #writeText(Path, String)}, but doesn't wait until the content really is on the drive. So it's fast enough for files that get written all the time and in the render thread,
+     * like settings. The file is never incomplete if the game crashes, but after a power loss, it can be.
+     */
+    public static void writeTextWithoutWaiting(@NotNull Path file, @NotNull String text) throws IOException {
+        write(file, out -> out.write(text.getBytes(StandardCharsets.UTF_8)), false);
+    }
+
+    private static void write(@NotNull Path file, @NotNull ContentWriter content, boolean waitForDrive) throws IOException {
         Path target = FilePrimitives.resolveLink(file);
         // Replacing a file only needs access to its directory, so without this check, files that users protected on purpose would get replaced
         if (Files.exists(target) && !Files.isWritable(target)) throw new AccessDeniedException(target.toString(), null, "The file is read-only");
@@ -211,7 +223,7 @@ public final class FileUtils {
             try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(tempFile, StandardOpenOption.WRITE), BUFFER_SIZE)) {
                 content.writeTo(CloseShieldOutputStream.wrap(out));
             }
-            FilePrimitives.flushToDrive(tempFile);
+            if (waitForDrive) FilePrimitives.flushToDrive(tempFile);
             FilePrimitives.copyPermissionsQuietly(target, tempFile);
         });
     }

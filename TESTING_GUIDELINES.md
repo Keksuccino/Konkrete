@@ -53,6 +53,9 @@ JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh neoforge
 - `MixinInputConstants` skips the game's mouse grab and release. SDL would move the real cursor even for the hidden window,
   for example when a test enters or leaves a world.
 - `file/FileOpener` and `web/LinkOpener` only log what they would open (`Off-screen test client mode: Skipped opening ...`).
+- `file/NativeFileDialog` only logs that it skipped the dialog, and acts as if the user cancelled it.
+- `MixinCursorType` and `MixinMouseHandler` keep the real mouse cursor as it is, so it never changes its look or gets hidden. The game still remembers which cursor it selected, so tests can check it
+  with `window/cursor/MouseCursors#getActive`.
 
 ### Writing in-game tests
 

@@ -3,11 +3,15 @@ package de.keksuccino.persephone.config;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.Type;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 
 /**
- * A typed handle to one value in a {@link JsonConfig}. Override {@link JsonConfig#createValue(JsonConfig.ValuePath, Type, Object, boolean)} to use an own subclass.
+ * A typed handle to one value in a {@link JsonConfig}. Reading it is fast enough for every frame. It can be read and changed from every thread.
+ *
+ * <p>Override {@link JsonConfig#createValue(JsonConfig.ValuePath, Type, Object, boolean)} to use an own subclass, for example to limit values or to react to changes.
+ * {@link de.keksuccino.persephone.config.options.Option} already does both.</p>
  */
 public class ConfigValue<T> {
 
@@ -147,6 +151,31 @@ public class ConfigValue<T> {
     @NotNull
     public JsonConfig.ValuePath getPath() {
         return this.path;
+    }
+
+    /**
+     * Gets called for every value that gets set or loaded. Override this to limit what the value can be.
+     *
+     * @return The value itself, another one to use instead, or {@code null} to reject it. A rejected change gets ignored, and a rejected value in the file gets replaced with the default.
+     */
+    @Nullable
+    protected T limitValue(@NotNull T value) {
+        return value;
+    }
+
+    /**
+     * The places this value had in older versions of the config, newest first. If the file has no usable value at the current place, it gets moved from the first of them that has one.
+     */
+    @NotNull
+    protected List<JsonConfig.ValuePath> getPreviousPaths() {
+        return List.of();
+    }
+
+    /**
+     * Gets called after {@link #getValueOrNull()} started to return something else, also because of {@link JsonConfig#reload()}, but not when the value gets defined.
+     * The config is locked while this runs, so waiting for other threads in here can freeze the game.
+     */
+    protected void onValueChanged(@Nullable T previousValue, @Nullable T newValue) {
     }
 
     /**

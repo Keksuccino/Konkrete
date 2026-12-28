@@ -10,6 +10,9 @@ import de.keksuccino.persephone.config.JsonConfig;
 import de.keksuccino.persephone.config.LegacyConfigReader;
 import de.keksuccino.persephone.config.gui.ConfigScreen;
 import de.keksuccino.persephone.config.gui.ConfigSlider;
+import de.keksuccino.persephone.config.options.ModOptions;
+import de.keksuccino.persephone.config.options.Option;
+import de.keksuccino.persephone.config.options.OptionSection;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
@@ -60,8 +63,9 @@ class ConfigExtensionTest {
 
         assertEquals(10, config.amount.setValue(50).getValue());
         assertEquals(10, config.amount.update(value -> value + 1).getValue());
+        assertEquals(8, config.amount.update(value -> value - 2).getValue());
         assertEquals(5, config.amount.resetToDefault().getValue());
-        assertEquals(List.of(10, 10, 5), config.changes);
+        assertEquals(List.of(10, 8, 5), config.changes);
     }
 
     @Test
@@ -104,6 +108,24 @@ class ConfigExtensionTest {
 
         assertEquals(0, config.first.getValue());
         assertEquals(0, config.second.getValue());
+    }
+
+    @Test
+    void optionsOfAModWorkOutsideOfTheConfigPackage() throws IOException {
+        Files.writeString(this.file(), "{\"general\": {\"alpha\": 0.5}}");
+        ExampleOptions options = new ExampleOptions(this.file());
+        List<Level> levels = new ArrayList<>();
+        Option.Listener listener = options.level.onChange(levels::add);
+
+        options.level.setValue(Level.HIGH);
+        listener.remove();
+        options.level.resetToDefault();
+
+        assertEquals(0.5F, options.opacity.getValue());
+        assertEquals(10_000, options.maxMessages.setValue(50_000).getValue());
+        assertEquals("Hello!", options.welcomeMessage.setValue(" ").getValue());
+        assertEquals(List.of(Level.HIGH), levels);
+        assertEquals(10_000, new ExampleOptions(this.file()).maxMessages.getValue());
     }
 
     @Test
@@ -153,6 +175,21 @@ class ConfigExtensionTest {
 
     }
 
+    private static final class ExampleOptions extends ModOptions {
+
+        private final OptionSection general = this.section("general");
+        private final OptionSection hud = this.section("hud");
+        private final Option<Integer> maxMessages = this.general.define("max_messages", 100).range(1, 10_000).create();
+        private final Option<String> welcomeMessage = this.general.define("welcome_message", "Hello!").limits(text -> text.isBlank() ? null : text).create();
+        private final Option<Float> opacity = this.hud.define("opacity", 0.8F).range(0.0F, 1.0F, 0.05F).renamedFrom("general", "alpha").create();
+        private final Option<Level> level = this.hud.define("level", Level.LOW).allowedValues(Level.values()).create();
+
+        private ExampleOptions(Path file) {
+            super(file);
+        }
+
+    }
+
     private static final class LimitedConfig extends JsonConfig {
 
         private final List<Object> changes = new ArrayList<>();
@@ -166,13 +203,15 @@ class ConfigExtensionTest {
         @Override
         protected <T> ConfigValue<T> createValue(@NotNull ValuePath path, @NotNull Type type, @Nullable T defaultValue, boolean hasDefaultValue) {
             return new ConfigValue<>(this, path, type, defaultValue, hasDefaultValue) {
-                @NotNull
                 @Override
                 @SuppressWarnings("unchecked")
-                public ConfigValue<T> setValue(@Nullable T value) {
-                    T limited = value instanceof Integer number ? (T) (Integer) Math.min(number, 10) : value;
-                    LimitedConfig.this.changes.add(limited);
-                    return super.setValue(limited);
+                protected T limitValue(@NotNull T value) {
+                    return value instanceof Integer number ? (T) (Integer) Math.min(number, 10) : value;
+                }
+
+                @Override
+                protected void onValueChanged(@Nullable T previousValue, @Nullable T newValue) {
+                    LimitedConfig.this.changes.add(newValue);
                 }
             };
         }
@@ -226,10 +265,12 @@ class ConfigExtensionTest {
     private static final class CustomScreen extends ConfigScreen {
 
         private final ConfigValue<Boolean> option;
+        private final ExampleOptions options;
 
-        private CustomScreen(@Nullable Screen parent, ConfigValue<Boolean> option) {
+        private CustomScreen(@Nullable Screen parent, ConfigValue<Boolean> option, ExampleOptions options) {
             super(parent, Component.empty(), "test");
             this.option = option;
+            this.options = options;
         }
 
         @NotNull
@@ -240,7 +281,9 @@ class ConfigExtensionTest {
             Button resetButton = this.buildResetButton(this.option, Component::empty, this::updateKeybindButtons);
             this.optionControls.add(new OptionControl(() -> isOptionDefault(this.option), resetButton));
             tab.addChild(this.buildControlRowLayout(LinearLayout.horizontal(), resetButton));
-            return List.of(tab, this.createTab(Component.empty()));
+            this.addOption(tab, this.options.maxMessages);
+            this.addOption(tab, this.options.opacity, "test.other_key");
+            return List.of(tab, this.createTab(this.options.hud), this.createTab(Component.empty()));
         }
 
         @Override

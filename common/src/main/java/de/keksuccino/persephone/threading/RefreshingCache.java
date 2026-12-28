@@ -14,7 +14,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
+import java.util.function.ToLongBiFunction;
 
 /**
  * Keeps values that take long to load, like everything from the web. Asking for a value never blocks, so it is safe in the main thread and in every frame.
@@ -34,7 +36,7 @@ public final class RefreshingCache<K, V> {
 
     private final Loader<K, V> loader;
     private final String threadName;
-    private final long refreshAfterNanos;
+    private final ToLongBiFunction<K, V> refreshAfterNanos;
     private final long retryAfterNanos;
     private final int maxEntries;
     private final Semaphore loadPermits;
@@ -258,7 +260,7 @@ public final class RefreshingCache<K, V> {
         if (entry.task != null) return false;
         long age = this.clockNanos.getAsLong() - entry.finishedAtNanos;
         if (entry.failure != null) return age >= this.retryAfterNanos;
-        return (entry.value == null) || (age >= this.refreshAfterNanos);
+        return (entry.value == null) || (age >= entry.refreshAfterNanos);
     }
 
     /**
@@ -292,6 +294,7 @@ public final class RefreshingCache<K, V> {
     private void finishLoad(@NotNull K key, @NotNull Entry<V> entry, @Nullable V value, @Nullable Exception failure) {
         V unusedValue = null;
         boolean removed;
+        long refreshAfterNanos = (value != null) ? this.refreshAfterNanos.applyAsLong(key, value) : 0L;
         synchronized (this.entries) {
             removed = entry.removed;
             if (removed) {
@@ -303,6 +306,7 @@ public final class RefreshingCache<K, V> {
                 if (value != null) {
                     unusedValue = entry.value;
                     entry.value = value;
+                    entry.refreshAfterNanos = refreshAfterNanos;
                 }
             }
         }
@@ -325,6 +329,8 @@ public final class RefreshingCache<K, V> {
         @Nullable
         private BackgroundTask<V> task;
         private long finishedAtNanos;
+        /** Belongs to the current value. */
+        private long refreshAfterNanos;
         private long lastUsedNanos;
         private boolean removed = false;
 
@@ -359,7 +365,7 @@ public final class RefreshingCache<K, V> {
 
         private final String threadName;
         private final Loader<K, V> loader;
-        private long refreshAfterNanos = Long.MAX_VALUE;
+        private ToLongBiFunction<K, V> refreshAfterNanos = (key, value) -> Long.MAX_VALUE;
         private long retryAfterNanos = Duration.ofSeconds(30L).toNanos();
         private int maxEntries = 256;
         private int maxParallelLoads = 8;
@@ -377,7 +383,20 @@ public final class RefreshingCache<K, V> {
          */
         @NotNull
         public Builder<K, V> refreshAfter(@NotNull Duration age) {
-            this.refreshAfterNanos = toNanos(age);
+            long nanos = toNanos(age);
+            this.refreshAfterNanos = (key, value) -> nanos;
+            return this;
+        }
+
+        /**
+         * For values that don't get too old at the same speed, like local files and files from the web. Use {@code ChronoUnit.FOREVER.getDuration()} for values that never get too old.
+         *
+         * @param age Gets called once for every loaded value, in the background thread. If it throws an exception, loading the value failed.
+         */
+        @NotNull
+        public Builder<K, V> refreshAfter(@NotNull BiFunction<? super K, ? super V, Duration> age) {
+            Objects.requireNonNull(age);
+            this.refreshAfterNanos = (key, value) -> toNanos(age.apply(key, value));
             return this;
         }
 

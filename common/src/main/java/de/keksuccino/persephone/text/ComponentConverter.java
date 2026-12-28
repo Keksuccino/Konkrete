@@ -31,7 +31,8 @@ import java.util.function.Supplier;
 /**
  * Converts text components of Minecraft to other formats and back. Works on the client and the server.<br>
  * "Legacy text" is normal text with formatting codes, like {@code §aHello}. All methods read codes exactly like Minecraft does when it shows the text, also in literal components.
- * That includes hiding every {@code §} with the character after it, even if that is no code. See {@link FormattingCodes} for working with the codes themselves.
+ * That includes the codes of {@link CustomFormattingCodes}, and hiding every {@code §} with the character after it, even if that is no code. See {@link FormattingCodes} for working
+ * with the codes themselves.
  */
 public final class ComponentConverter {
 
@@ -138,7 +139,7 @@ public final class ComponentConverter {
         return (component.getSiblings().size() == 1) ? component.getSiblings().getFirst().copy() : component;
     }
 
-    private static void visitParts(@NotNull FormattedText text, @NotNull BiConsumer<Style, String> visitor) {
+    static void visitParts(@NotNull FormattedText text, @NotNull BiConsumer<Style, String> visitor) {
         text.visitUnbounded((style, content) -> {
             splitAtCodes(content, style, visitor);
             return Optional.empty();
@@ -148,6 +149,7 @@ public final class ComponentConverter {
     /**
      * Has to follow the rules of {@link net.minecraft.util.StringDecomposer#iterateFormatted(String, int, Style, Style, net.minecraft.util.FormattedCharSink)}, because
      * that is how Minecraft reads codes when it draws text: colors turn off all other formatting, a reset goes back to the style of the component, and unknown codes are invisible.
+     * Persephone's hook in there adds the custom codes.
      */
     private static void splitAtCodes(@NotNull String text, @NotNull Style baseStyle, @NotNull BiConsumer<Style, String> visitor) {
         Style style = baseStyle;
@@ -155,8 +157,14 @@ public final class ComponentConverter {
         for (int prefix = text.indexOf(FormattingCodes.PREFIX); prefix >= 0; prefix = text.indexOf(FormattingCodes.PREFIX, prefix + 2)) {
             if (prefix > partStart) visitor.accept(style, text.substring(partStart, prefix));
             partStart = Math.min(text.length(), prefix + 2);
-            ChatFormatting formatting = ((prefix + 1) < text.length()) ? ChatFormatting.getByCode(text.charAt(prefix + 1)) : null;
-            if (formatting != null) style = (formatting == ChatFormatting.RESET) ? baseStyle : style.applyLegacyFormat(formatting);
+            if ((prefix + 1) == text.length()) break;
+            char code = text.charAt(prefix + 1);
+            ChatFormatting formatting = ChatFormatting.getByCode(code);
+            if (formatting == null) {
+                style = CustomFormattingCodes.apply(code, style);
+            } else {
+                style = (formatting == ChatFormatting.RESET) ? baseStyle : style.applyLegacyFormat(formatting);
+            }
         }
         if (partStart < text.length()) visitor.accept(style, text.substring(partStart));
     }

@@ -1,0 +1,33 @@
+package de.keksuccino.persephone.level;
+
+import net.minecraft.world.level.storage.LevelResource;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import java.nio.file.Path;
+
+/**
+ * The time a player spends in a local world or on a server, see {@link LevelSessions}. Changing the dimension doesn't start a new one.
+ *
+ * @param name The name of the world, or the name of the server in the server list.
+ * @param directory The absolute path of the world folder. NULL for servers.
+ * @param address The address of the server, like the player entered it. NULL for local worlds, and if the address is unknown.
+ * @param newWorld If the local world got created right before joining it. Always FALSE for servers.
+ */
+public record LevelSession(@NotNull String name, @Nullable Path directory, @Nullable String address, boolean newWorld) {
+
+    /**
+     * Also TRUE if the world is open for other players.
+     */
+    public boolean isLocal() {
+        return this.directory != null;
+    }
+
+    /**
+     * @return The absolute path of the icon of the local world, which doesn't have to exist. NULL for servers.
+     */
+    @Nullable
+    public Path iconFile() {
+        return (this.directory != null) ? this.directory.resolve(LevelResource.ICON_FILE.id()) : null;
+    }
+
+}

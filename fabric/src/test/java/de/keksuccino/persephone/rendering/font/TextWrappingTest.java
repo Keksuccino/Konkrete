@@ -1,0 +1,199 @@
+package de.keksuccino.persephone.rendering.font;
+
+import net.minecraft.client.resources.language.FormattedBidiReorder;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.util.FormattedCharSequence;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import java.net.URI;
+import java.util.List;
+import java.util.function.Supplier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class TextWrappingTest {
+
+    private static final float SIZE = 10.0F;
+    private static final float MARGIN = 0.1F;
+    private static final String FAMILY = "👨‍👩‍👧";
+
+    private static SmoothFont font;
+
+    @BeforeAll
+    static void loadFont() {
+        font = TestFonts.font(TestFonts.BASE, TestFonts.JAPANESE, TestFonts.COLOR_EMOJI);
+    }
+
+    @Test
+    void linesBreakAtSpaces() {
+        assertEquals(List.of("alpha beta", "gamma"), wrap("alpha beta   gamma", "alpha beta"));
+    }
+
+    @Test
+    void longWordsBreakAnywhere() {
+        assertEquals(List.of("abcde", "fghij"), wrap("abcdefghij", "abcde"));
+        assertEquals(List.of("a", "abcde", "fg"), wrap("a abcdefg", "abcde"));
+    }
+
+    @Test
+    void emojisNeverBreak() {
+        assertEquals(List.of("aa", FAMILY), wrap("aa" + FAMILY, "aa"));
+        assertEquals(List.of(FAMILY), wrap(FAMILY, "a"), "every line has at least one character");
+    }
+
+    @Test
+    void indentationDoesntAddEmptyLines() {
+        assertEquals("  ab", wrap("  abcdefgh", "  ab").getFirst());
+    }
+
+    @Test
+    void japaneseBreaksBetweenCharactersButNotInFrontOfPunctuation() {
+        assertEquals(List.of("Hi 日本", "語です"), wrap("Hi 日本語です", "Hi 日本"));
+        assertEquals(List.of("日本", "語。"), wrap("日本語。", "日本語"));
+    }
+
+    @Test
+    void lineBreaksAndEmptyLinesStay() {
+        assertEquals(List.of("a", "", "b"), wrap("a\n\nb", "wwwwwwwwww"));
+        assertEquals(List.of(""), wrap("", "a"));
+    }
+
+    @Test
+    void allLinesFit() {
+        // Narrow letters in front of wide ones are the hardest case, because less space gets free when a line breaks behind them
+        String text = "i i i WWWW i WW iiii W The quick brown fox jumps over the lazy dog, again and again.";
+        for (float maxWidth = 12.0F; maxWidth < 120.0F; maxWidth += 3.7F) {
+            for (Component line : SmoothTextRenderer.wrap(font, Component.literal(text), SIZE, maxWidth)) {
+                assertTrue(SmoothTextRenderer.getWidth(font, line, SIZE) <= (maxWidth + 0.01F), line.getString() + " in " + maxWidth);
+            }
+        }
+    }
+
+    @Test
+    void stylesStay() {
+        ClickEvent event = new ClickEvent.OpenUrl(URI.create("https://example.com"));
+        Component text = Component.literal("alpha ").append(Component.literal("beta gamma").withStyle(style -> style.withClickEvent(event)));
+        List<Component> lines = SmoothTextRenderer.wrap(font, text, SIZE, width("alpha beta") + MARGIN);
+        assertEquals(2, lines.size());
+        assertEquals(event, lines.getFirst().getSiblings().getLast().getStyle().getClickEvent());
+        assertEquals(event, lines.getLast().getStyle().getClickEvent());
+    }
+
+    @Test
+    void textWithTooManyLinesGetsShortened() {
+        TextSettings settings = TextSettings.builder().maxWidth(width("alpha beta…") + MARGIN).maxLines(2).build();
+        SmoothText text = SmoothText.of(font, "alpha beta gamma delta epsilon", settings);
+        assertEquals(2, text.getLineCount());
+        assertTrue(text.isShortened());
+        assertTrue(text.getWidth() <= settings.getMaxWidth());
+        String lastLine = text.getText().substring(text.getLineStart(1), text.getLineEnd(1));
+        // Uses the whole line, not only complete words
+        assertTrue(lastLine.startsWith("gamma d"), lastLine);
+        assertTrue(width("gamma delta".substring(0, lastLine.length() + 1) + "…") > settings.getMaxWidth());
+        assertEquals(width(lastLine + "…"), text.getLineWidth(1), MARGIN);
+        assertFalse(SmoothText.of(font, "alpha beta gamma", settings).isShortened());
+    }
+
+    @Test
+    void singleLinesGetShortened() {
+        TextSettings settings = TextSettings.builder().maxWidth(width("alpha…") + MARGIN).maxLines(1).build();
+        SmoothText text = SmoothText.of(font, "alpha beta", settings);
+        assertEquals(1, text.getLineCount());
+        assertEquals("alpha".length(), text.getLineEnd(0));
+        // Hidden text also counts if it starts with a new line
+        assertTrue(SmoothText.of(font, "a\nb", settings).isShortened());
+        // Not even the dots fit
+        assertEquals(0.0F, SmoothText.of(font, "alpha", settings.toBuilder().maxWidth(1.0F).build()).getWidth());
+    }
+
+    @Test
+    void languagesFromRightToLeftWrapInReadingOrder() {
+        // The first word has to be in the first line, even though it is on the right side
+        Component text = Component.literal("אבגד הוזח");
+        float maxWidth = 5.0F * TestFonts.MINECRAFT_ADVANCE * SIZE;
+        List<Component> lines = SmoothTextRenderer.wrap(font, text, SIZE, maxWidth);
+        assertEquals(List.of("אבגד", "הוזח"), lines.stream().map(Component::getString).toList());
+        // Even in text that normally only has one line, wrapping has to add line breaks
+        TextSettings settings = TextSettings.builder().maxWidth(maxWidth).multiline(false).build();
+        SmoothText wrapped = withRightToLeftLanguage(() -> SmoothText.of(font, text, settings), 2);
+        assertEquals(reverse("אבגד") + "\n" + reverse("הוזח"), wrapped.getText());
+        withRightToLeftLanguage(() -> SmoothText.of(font, "אבגד\nהוזח", settings.toBuilder().maxWidth(1000.0F).build()), 1);
+    }
+
+    @Test
+    void languagesFromRightToLeftKeepTheirStartWhenTheyGetShortened() {
+        TextSettings settings = TextSettings.builder().maxWidth((3.0F * TestFonts.MINECRAFT_ADVANCE * SIZE) + width("…") + MARGIN).maxLines(1).build();
+        SmoothText text = withRightToLeftLanguage(() -> SmoothText.of(font, "אבגד הוזח", settings), 1);
+        assertTrue(text.isShortened());
+        assertEquals("…" + reverse("אבג"), text.getText());
+        assertTrue(text.getWidth() <= settings.getMaxWidth());
+        assertFalse(SmoothText.of(font, "אב", settings).isShortened());
+    }
+
+    /**
+     * The language of the tests never changes the order of the text, so this uses one that does it like the game.
+     */
+    private static SmoothText withRightToLeftLanguage(Supplier<SmoothText> text, int expectedLines) {
+        Language previous = Language.getInstance();
+        Language.inject(new RightToLeftLanguage());
+        try {
+            SmoothText result = text.get();
+            // Also calculates the layout
+            assertEquals(expectedLines, result.getLineCount());
+            return result;
+        } finally {
+            Language.inject(previous);
+        }
+    }
+
+    private static String reverse(String text) {
+        return new StringBuilder(text).reverse().toString();
+    }
+
+    /**
+     * @param widestLine a text that fits into the lines exactly
+     */
+    private static List<String> wrap(String text, String widestLine) {
+        List<Component> lines = SmoothTextRenderer.wrap(font, Component.literal(text), SIZE, width(widestLine) + MARGIN);
+        // Drawing the text directly has to give the same result as wrapping it first
+        SmoothText smoothText = SmoothText.of(font, text, TextSettings.builder().size(SIZE).maxWidth(width(widestLine) + MARGIN).build());
+        for (int i = 0; i < smoothText.getLineCount(); i++) {
+            assertEquals(lines.get(i).getString(), smoothText.getText().substring(smoothText.getLineStart(i), smoothText.getLineEnd(i)));
+        }
+        return lines.stream().map(Component::getString).toList();
+    }
+
+    private static float width(String text) {
+        return SmoothTextRenderer.getWidth(font, text, SIZE);
+    }
+
+    private static final class RightToLeftLanguage extends Language {
+
+        @Override
+        public String getOrDefault(String key, String defaultValue) {
+            return defaultValue;
+        }
+
+        @Override
+        public boolean has(String key) {
+            return false;
+        }
+
+        @Override
+        public boolean isDefaultRightToLeft() {
+            return true;
+        }
+
+        @Override
+        public FormattedCharSequence getVisualOrder(FormattedText text) {
+            return FormattedBidiReorder.reorder(text, true);
+        }
+
+    }
+
+}

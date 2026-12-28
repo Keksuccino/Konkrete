@@ -7,6 +7,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(MouseHandler.class)
 public interface AccessorMixinMouseHandler {
 
-    @Accessor("lastClickButton") int get_lastClickButton_Persephone();
+    @Accessor("xpos") double get_xpos_Persephone();
+
+    @Accessor("ypos") double get_ypos_Persephone();
 
 }

@@ -187,6 +187,21 @@ class ZipUtilsTest {
     }
 
     @Test
+    void filesThatOnlyDifferInCaseNeverGetLost() throws Exception {
+        createZip(StandardCharsets.UTF_8, "first.txt", "Readme.txt", "readme.txt");
+        Files.createDirectories(this.target);
+        if (FilePrimitives.isCaseSensitive(this.target)) {
+            ZipUtils.unzip(this.zipFile, this.target);
+            assertEquals(3, tree(this.target).size());
+        } else {
+            assertThrows(ZipException.class, () -> ZipUtils.unzip(this.zipFile, this.target));
+            assertEquals(List.of(), tree(this.target));
+            ZipUtils.unzip(this.zipFile, this.target, FileConflictStrategy.RENAME, null, Long.MAX_VALUE, null);
+            assertEquals(3, tree(this.target).size());
+        }
+    }
+
+    @Test
     void noticesFilesAndDirectoriesInTheWayBeforeWritingAnything() throws Exception {
         createZip(StandardCharsets.UTF_8, "first.txt", "blocked/file.txt");
         writeFile(this.target.resolve("blocked"), "file");

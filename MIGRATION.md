@@ -1,7 +1,8 @@
 # Migrating FancyMenu to Persephone
 
 For the agent that later replaces Konkrete and FancyMenu's own utility classes with Persephone. This document only covers what code and Javadoc
-don't show: what replaces what, where the results differ, what has to stay in FancyMenu, and known FancyMenu bugs in the affected code.
+don't show: what replaces what, where the results differ, what has to stay in FancyMenu, and which FancyMenu bugs the switch fixes. Bugs that need a fix of
+their own don't belong in here.
 
 - FancyMenu paths are relative to `common/src/main/java/de/keksuccino/fancymenu/` and match commit `b4dcdb748` of `fancymenu-26.4.0`.
 - Persephone classes are relative to `de.keksuccino.persephone`.
@@ -14,8 +15,82 @@ Name classes and methods instead of line numbers, and only add points that were 
 - Konkrete is declared in `gradle.properties`, `build.gradle` (root, `common`, `fabric`, `neoforge`), `fabric.mod.json`, `neoforge.mods.toml` and
   `mod_upload_config.json`. The new mod ID is `persephone`.
 - Changing the import from `de.keksuccino.konkrete` to `de.keksuccino.persephone` is not enough. Most classes were reworked, renamed or moved.
-- `file.FileOpener` and `web.LinkOpener` only stay silent in test clients if `PERSEPHONE_TEST_OFFSCREEN` is set. FancyMenu's `offscreen_client.sh` has to set it together with
+- `file.FileOpener`, `file.NativeFileDialog` and `web.LinkOpener` only stay silent in test clients if `PERSEPHONE_TEST_OFFSCREEN` is set. FancyMenu's `offscreen_client.sh` has to set it together with
   `FANCYMENU_TEST_OFFSCREEN`, otherwise tests open files and links on the real screen. Both mods then change the game window with their own mixins, which wasn't tested together yet.
+
+## `config` and `config.options`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| Konkrete `Config`, `util/AbstractOptions` | `ModOptions` |
+| `AbstractOptions.Option` | `Option`, which has the same methods. `getCategory` is `getSection`. |
+| `new Option<>(config, "key", value, "ui")` in `Options` | `this.ui.option("key", value)` with `OptionSection ui = this.section("ui")` declared above all options |
+| `Config#syncConfig` after registering all options | Nothing, happens on its own |
+| `FancyMenu#reloadOptions` | `reload()` on the existing instance |
+| `SettingsAiExporter#collectOptions` (reflection) | `ModOptions.getOptions` |
+| `LegacyHandler.LegacyCheckList` | Its own `ModOptions` class with its own file, `updateCheckList` becomes `reload()` |
+
+Pass `options.txt` as legacy file to the constructor, so it gets converted to `options.json`. The same goes for `legacy_checklist.txt`. Don't change the keys.
+
+### Different behavior
+
+**Can break things:**
+
+- **Reloading:** Never create a second instance like `reloadOptions` does, because it has none of the listeners of the first one.
+- **Format of the file:** `ProfilePersonalOptions#copyPersonalCategories` copies lines of `options.txt`. It needs to copy the sections of `options.json` instead, but stored and
+  imported profiles of older versions still have an `options.txt`. If a profile has both files, only the JSON file counts. The text in `SettingsAiExporter#export` names the
+  old file too.
+- **`NaN` and infinite numbers:** `setValue` throws an `IllegalArgumentException` for them if the option has no range. Konkrete stored them. Give all float and double options a range.
+
+**Smaller differences:**
+
+- Options that don't exist anymore stay in the file, `clearUnusedValues` removed them.
+- `show_debug_overlay` is still in the category `customization` in older files, because Konkrete never moves options. Persephone finds such options by their key, so they
+  don't need `renamedFrom`. The old entry stays in the new file and does nothing.
+- `Option` is final. For limits and reactions to changes, use `define(...)` and `onChange`.
+- If a line in `options.txt` can't be read, everything else gets converted, and the old file stays next to the new one.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- **Data loss:** `Config#syncConfig` empties `options.txt` before writing it, so a crash in that moment loses all settings. It creates a `.backup` file before, but nothing
+  ever reads it.
+- Every `setValue` writes two files in the main thread, also for every step while dragging a slider in `LayoutEditorUI` and `CustomizationOverlayUI`. `ModOptions` only writes one.
+- `Config#getOrDefault` parses the text of an option again on every read, numbers even twice, and many options get read every frame.
+
+## `cycle`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/cycle/*` | `ValueCycle` |
+| `CommonCycles#cycle(key, values, selected)` | `ValueCycle.of(values).label(key).select(selected)` |
+| `CommonCycles#cycleOrangeValue` | The same with `valueStyle(value -> LocalizedEnum.WARNING_TEXT_STYLE.get())` |
+| `CommonCycles#cycleOnOff`, `cycleEnabledDisabled` | `ValueCycle.ofBoolean(selected)` with `label`, `valueText` and `valueStyle` |
+| `LocalizedCycleEnum#cycle(selected)` | `ValueCycle.of(List.of(values())).label(key).valueText(LocalizedEnum::getValueComponent).select(selected)` |
+| `getCycleComponent`, `getCurrentValueComponent`, `current` | `getLabel`, `getValueText`, `getSelected` |
+| `setValueNameSupplier`, `setValueComponentStyleSupplier`, `addCycleListener` | `valueText` (returns a component), `valueStyle`, `onChange` |
+
+### Different behavior
+
+**Can break things:**
+
+- **Listeners:** `setCurrentValue(value)` calls the listeners, `select(value)` doesn't. Use `select(value, true)` for that.
+- **On and off:** `ofBoolean` shows the "ON" and "OFF" of Minecraft without colors. To keep the current look, use the translations of `fancymenu.general.cycle` as `valueText` and the theme colors as
+  `valueStyle`, best in one shared method. The value also is a `Boolean` now, so `getAsBoolean` in the listeners has to go.
+
+**Smaller differences:**
+
+- `setCycleComponentStyleSupplier` has no replacement. Call `getLabel().withStyle(style)` instead.
+
+### Stays in FancyMenu
+
+- `CycleButton` and `ContextMenu.ValueCycleContextMenuEntry`, because they belong to FancyMenu's own UI.
+- `NamedEnum`, `LocalizedEnum` and `LocalizedCycleEnum`, because their names are part of saved layouts. New enums can use `ValueCycle.ofEnum(type).localized(key)` without them.
 
 ## `file`
 
@@ -47,28 +122,34 @@ All methods take a `Path` instead of a `File` or `String`, and most of them thro
 | `ProfileStorage#writeMetadata`, `ProfileIconProcessor#writeIcon` | `FileUtils.writeText`, `FileUtils.write` |
 | `FFMPEGDownloader#extractZip`, `#computeZipUncompressedSize`, `#activateInstall` | `ZipUtils.unzip`, `ZipUtils.getUnpackedSize`, `FileUtils.replaceDirectory` |
 | `FFMPEGDownloader#findBinary`, `#ensureExecutable`, `#formatBytes` | `FileFinder.findFile`, `FileUtils.setExecutable`, `FileUtils.formatSize` |
-| `FileMd5Placeholder` (hashing) | `HashAlgorithm.MD5.hash(file)`, gives the same hashes |
-| `LocalLevelCache.FileState` | `FileSnapshot`. It is never NULL, missing files have their own state. |
 | `Mp4Video#writeInputStreamToTempFile` | `TempPath.copyOf` |
-| `StreamSource#createFile`, `AnimatedImageFileSource#copyToTempFile` | `TempPath.openChannel` |
 | `VideoPreviewWorld#create` (shutdown hook) | `TempPath.deleteOnExit` |
 | `RinkuVideoManager#extractResourceInternal` | `FileUtils.extractResource(FancyMenu.class, path, target, false)` |
+| `util/file/LocalSourcePathResolver`, `GameDirectoryActionPathResolver` | One `UserPathResolver` for both: `UserPathResolver.forGameDirectory().addMinecraftDirectory().relocatable(FancyMenu.MOD_DIR_PATH, FancyMenu.INSTANCE_DATA_DIR_PATH).protection(PathProtection.MINECRAFT).build()`. Leave out `addMinecraftDirectory()` for `createForGameDirectory` (`JsonPlaceholder`, `WindowHandler`). |
+| `ResolvedPath#allowedRoot` | `ResolvedPath.prefix()`, which is `.minecraft` or NULL for the game directory |
+| `ResolvedPath#displayPath`, `ListenerPathFormatter#toFriendlyPath` | `ResolvedPath.toUserPath()`, `UserPathResolver.toUserPath(path)`. Keep the checks for NULL, blank and already shortened paths of `ListenerPathFormatter`. |
+| `util/file/ProtectedGameFiles` | `PathProtection.MINECRAFT`, has the same rules. The accounts of the vanilla launcher also can't get read anymore, and `fabric-server-launcher.properties` and `user_jvm_args.txt` can't change. |
+| `util/file/RecentlyOpenedPaths` | Built into `FileOpener` and `PathProtection` |
+| `SafetyBlockedException` of file features | `ProtectedPathException`. The reasons `RESTRICTED_FOLDER`, `MODS_FOLDER`, `PROTECTED_PARENT` and `PROGRAM_FILE` are `NO_ACCESS`, `RENAME_ONLY`, `CONTAINS_PROTECTED` and `PROGRAM`. |
+| `GameDirectoryUtils#getAbsoluteGameDirectoryPath`, `#getPathWithoutGameDirectory`, `#isExistingGameDirectoryPath` | `UserPathResolver.resolve(path).path()`, `toUserPath(path)`, `Files.exists` with the resolved path |
+| `util/file/ReleasableFileInputStream`, `ReleasableZipFile` | Same names. `ReleasableZipFile.open(file)` opens the file itself. |
+| `util/file/NativeFileDialog` | `NativeFileDialog.openFile().title(title).filter(name, extensions).show(listener)`. Also has dialogs for multiple files, saving and directories. The extensions can stay like `*.png`. |
+| `FileFilter` for images, audio, video and text | `file -> FileTypeGroup.IMAGES.findByName(file) != null` and so on. `RESOURCE_NAME_FILTER` needs `CharacterFilter.LOWERCASE_NAME`. |
 
-Delete `ConfinedPathResolverTest`, `FileTypeRulesTest`, `FileUtilsTest` and `AtomicVariableDatabaseTest` together with their classes. `SafeFileAccessTest`
-stays, because it also tests the safety rules of FancyMenu.
+Delete `ConfinedPathResolverTest`, `FileTypeRulesTest`, `FileUtilsTest` and `AtomicVariableDatabaseTest` together with their classes.
 The methods of `DotMinecraftUtils` that aren't mentioned in this section have no callers outside of it.
+
+Delete `LocalSourcePathResolverTest`, `GameDirectoryActionPathResolverTest`, `GameDirectoryActionPathResolverFixture`, `SafeFileAccessTest`, `ReleasableFileInputStreamTest`, `ReleasableZipFileTest` and
+`NativeFileDialogTest`. `FileActionSafetyTest` stays, because it tests the actions.
 
 ### Different behavior
 
 **Can break things:**
 
-- **Opening files:** Keep `openSafely` as a small wrapper around `FileOpener.open`. It has to add the real path to `RecentlyOpenedPaths` first, otherwise
-  `ProtectedGameFiles` doesn't protect it from getting replaced while the system opens it. It also has to turn the `UnsafeFileException` into a
+- **Opening files:** Keep `openSafely` as a small wrapper around `FileOpener.open`. It has to turn the `UnsafeFileException` into a
   `SafetyBlockedException`, which the callers and the message for the user need.
 - **Variables:** Never use `readTextOrDefault` for `user_variables.db`. `VariableStore` has to know if the file is missing (`NoSuchFileException`) or can't get
   read.
-- **`projectRealPath`:** `ProtectedGameFiles.Root#capture` uses this method of `ConfinedPathResolver`, which isn't public in Persephone. The entries exist
-  there, so `entry.toRealPath()` gives the same.
 - **Links in profiles:** `FileUtils.copy` copies links, `copyDirectoryContent` leaves them out. On Windows, most users can't create links, so copying would
   fail. Reject links in the filter.
 - **Profile archives:** `ZipUtils.unzip` throws a `ZipException` for everything, but `ProfileActions#showError` needs `InvalidProfileArchiveException` and
@@ -77,7 +158,7 @@ The methods of `DotMinecraftUtils` that aren't mentioned in this section have no
 - **Profiles in profiles:** Use `ProfileArchive#isSkippedEntry` as filter for `unzip`. The names it gets always have `/` as separator, but can still start with
   `./`.
 - **`ExtractZipFileAction`:** Check all names of `ZipUtils.listEntries` with `resolveRelativeChild(name).requireCreateAccess()` before calling `unzip`, not in
-  its filter. `unzip` would turn the `SafetyBlockedException` into a `ZipException`, so the user would get no message. Leave out names with a `:`, like the
+  its filter. `unzip` would turn the `ProtectedPathException` into a `ZipException`, so the user would get no message. Leave out names with a `:`, like the
   action does now.
 - **Progress:** `copy`, `move`, `delete`, `zip` and `unzip` add the total size on their own. Remove `setTotalBytes` from `ProfileTasks#copyProfile`, otherwise
   it counts twice.
@@ -85,11 +166,21 @@ The methods of `DotMinecraftUtils` that aren't mentioned in this section have no
   progress regularly instead, and cancelling the download has to call `requestCancel`.
 - **Linked directories:** `FileFinder.findFiles` never goes into linked subdirectories. `LayoutHandler#collectLayoutsInDirectory` does, so keep it, otherwise
   layouts in linked directories disappear.
-- **Order:** `FileFinder` sorts `2.png` before `10.png` and ignores case. Keep the old order where it has a meaning: the primary font in
-  `SmoothFontManager#listFontFiles`, and which file wins in `CustomLocalizationLoader`. In `ExternalTextureSlideshowRenderer`, it changes the order of existing
+- **Order:** `FileFinder` sorts `2.png` before `10.png` and ignores case. Keep the old order in
+  `CustomLocalizationLoader`, because it decides which file wins. In `ExternalTextureSlideshowRenderer`, it changes the order of existing
   slideshows from `1, 10, 2` to `1, 2, 10`.
 - **Temp directory:** `FileUtils.clearDirectory` can replace the deleting in `FancyMenu.TEMP_DATA_DIR`, but it stops with an exception at the first file it
   can't delete. Only log it, a locked file must not prevent FancyMenu from loading.
+- **Blocked actions:** All file actions, `OpenFileFolderAction` and `SelectFileAction` only tell the user about a `SafetyBlockedException`. A `ProtectedPathException` is no subclass of it, so they have to
+  handle both, or convert it, otherwise the user gets no dialog. `Reason.getDescription()` has a localized text without the name of FancyMenu.
+- **Saved sources:** `ResourceSource#resolveLocalPath` saves paths in the game directory without a `/` at the start, `toUserPath()` always adds one. Remove it there, because the text is also the key
+  of the resource in `ResourceHandler`.
+- **Creating resolvers:** `LocalSourcePathResolver` has its own cache, `UserPathResolver` doesn't, and creating one lists the game directory. `ResourceSource#of` runs very often, so keep one resolver
+  for all sources. The actions should still create a new one every time, so the rules know the current links.
+- **Opening files:** `FileOpener` and `PathProtection` only know what Persephone opened. Replace `FileUtils#openSafely` and `ProtectedGameFiles` together.
+- **Limits for ZIP files:** `ReleasableZipFile.readEntry` needs a maximum size. It throws an exception if the checksum of a file is wrong, so damaged frames of FMA and old AFMA files don't load anymore.
+- **Tests of the decoders:** `ReleasableZipFile` uses the ZIP support of Java instead of Commons Compress, so `FmaDecoder#openZipFile`, `AfmaDecoder#openZipFile`, `GatedZipChannel`, `GatedFmaDecoder` and
+  `GatedAfmaDecoder` don't work anymore. `ReleasableZipFileTest` in Persephone tests closing while another thread reads.
 
 **Smaller differences:**
 
@@ -105,21 +196,24 @@ The methods of `DotMinecraftUtils` that aren't mentioned in this section have no
   longer.
 - `FmaDecoder#spoolToTempArchive` and `AfmaDecoder#spoolToTempArchive` stop copying when the file gets released. With `TempPath.createFile` and
   `FileUtils.transfer`, that works through `FileTaskProgress#requestCancel`, which throws a `CancellationException` instead of an `IOException`.
+- `LocalSourcePathResolver` rejects every path with `..` in it. `UserPathResolver` only rejects the ones that lead out of the directory.
+- On macOS and Linux, complete paths that start with the parent directory of the game directory or the default Minecraft directory get rejected. The old classes only do that if the name of the directory starts
+  the same way, and treat all others as paths in the game directory.
+- Complete paths with all links resolved also work if the game directory is in a linked directory.
+- Interrupting a thread that reads from a `ReleasableZipFile` is harmless.
+- File dialogs open at the start of the next frame, can get opened from every thread, and return `Path`s.
 
 ### Stays in FancyMenu
 
-- `ProtectedGameFiles`, `RecentlyOpenedPaths`, `LocalSourcePathResolver` and `GameDirectoryActionPathResolver`, on top of Persephone's `ConfinedPathResolver`
-  and `FileTypeRules`.
 - The planning in `CopyFileAction`, `MoveFileAction` and `DeleteFileAction`. They check every single file with these rules before they change the first one,
   which `FileUtils` can't do.
-- All other methods of `GameDirectoryUtils`. They see `/config/x` as path inside the game directory, `PathUtils.getRelativePath` as path on the drive.
-- `DotMinecraftUtils#resolveMinecraftPath` for the `.minecraft/` short form.
 - All moving and deleting in `ProfileFiles`, with `ProfileStorage#moveReplacing` for `ProfileSwitchJournal`. `FileUtils.move` has no rollback, doesn't replace
   directories with files and copies between drives, and the tests make single steps fail through `ProfileFiles#operationHook`.
 - `ProfileUiRendering#formatBytes`, because its units are localized.
-- `GlslShaderSourceTransformer#contentIdentity`, which hashes the length of every part as well.
 - The hashes of `AfmaPayloadMetricsHelper` and `AfmaStoredPayload`. `AfmaEncodeStandaloneTool` uses them too, so they have to work without Persephone.
-- `ReleasableFileInputStream`, `ReleasableZipFile`, `NativeFileDialog` and `HeldDirectoryLocks`.
+- `ResourceFile`. It is a mix of a path, a file type and the source prefixes of FancyMenu, and all of its general parts are in `UserPathResolver` and `FileTypeGroup`.
+- `DotMinecraftUtils#resolveMinecraftPath`, but only for `FileExistsRequirement`, which also checks paths outside of the game directory.
+- `SafetyBlockNotifier`, and `SafetyBlockedException` for `UNSAFE_LINK` and `UNSAFE_FILE_TYPE`.
 
 ### FancyMenu bugs
 
@@ -133,26 +227,180 @@ The methods of `DotMinecraftUtils` that aren't mentioned in this section have no
   replaces that character.
 - Files for `PropertiesParser` don't load if they start with a byte order mark, which some Windows editors add. Affects layouts and the `properties.txt` of
   slideshows and panoramas.
-- `FileTextPlaceholder` and `RandomTextPlaceholder` show nothing if a file isn't valid UTF-8. With `readLines`, only the broken characters are wrong.
-- `writeTextToFile` empties the file before writing, so a crash in that moment loses its content. The same goes for the classes that save with `FileWriter` or
-  `Files.writeString`: `CheckboxStatesHandler`, `ScrollScreenNormalizerHandler`, `DraggerElementHandler`, `BuddySerializer`, `LevelingManager`,
-  `FmDataServerListenerHandler` and `FmDataWelcomeDataHandler`. Use `FileUtils.writeText` there too.
+- `writeTextToFile` empties the file before writing, so a crash in that moment loses its content.
+- **Safety:** `GameDirectoryActionPathResolver.ResolvedPath#requireRenameAccess` doesn't check `RecentlyOpenedPaths` for files in the mods folder. A modpack can open a folder in there and replace it with a
+  file of the same name before the system opens it.
+- **Safety:** `ProtectedGameFiles#checkCreate` only looks at the last name of the real path, so files can still get into an existing app bundle through a link with a harmless name.
+- `NativeFileDialog` opens a real dialog on the screen of the user in off-screen test clients.
+- `NativeFileDialog` can't open if an extension has a character that SDL doesn't support, like in `c++`.
 
-**Need their own fix:**
+## `file.type`
 
-- **Data loss:** `LayoutHandler#saveLayoutToFile` deletes the old layout before saving. `PropertiesParser#serializeSetToFile` only logs errors, so if saving
-  fails, the layout is gone and the editor still reports success. Remove the `delete` and let `serializeSetToFile` throw.
-- **Data loss:** `SelectFileAction` and `WriteFileAction` empty an existing file before they write it. `FileUtils.writeStream` and `writeText` keep the old
-  content if something fails.
-- `GameDirectoryUtils#getPathWithoutGameDirectory` and `AbstractFileBrowserWindowBody#isInRootOrSubOfRoot` only compare the start of the text. With the game
-  directory `/games/mc`, `/games/mc-old/config` counts as inside of it and becomes `-old/config`. `PathUtils.getRelativePath` returns NULL for such paths.
-- The directory watcher of the file browser ignores `OVERFLOW` events, so it misses changes if many files change at once. `DirectoryWatcher` reports the
-  directory itself then.
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/file/type/FileType` | `FileType`. It only describes the format, codecs are separate now. |
+| `ImageFileType`, `AudioFileType`, `VideoFileType`, `TextFileType`, `FileMediaType` | `FileType.getKind()` and `MediaKind` |
+| `FileTypes` constants | `FileTypes`. Some have other names: `PNG_IMAGE` is `PNG`, `TXT_TEXT` is `PLAIN_TEXT`, and so on. |
+| `FileTypes#UNKNOWN` | NULL |
+| `FileTypeRegistry` | `FileTypeRegistry`, with an `Identifier` instead of a text as ID |
+| `FileTypes#getAllImageFileTypes` and similar | `FileTypeRegistry.getAll(MediaKind.IMAGE)`, or the group of the codecs, see below |
+| `FileTypes#getLocalType`, `#getLocationType`, `FileType#isFileTypeLocal`, `#isFileTypeLocation` | `FileTypeGroup.ALL.findByName`, `FileType.matchesName` |
+| `FileTypes#getWebType`, `FileType#isFileTypeWeb`, `#isFileTypeWebAdvanced` | `FileTypeGroup.findByUrl`, or `detectWeb` with asking the server |
+| `FileTypeGroup`, `FileTypeGroups` | `FileTypeGroup` with `IMAGES`, `AUDIO`, `VIDEOS`, `TEXT` and `ALL` |
+| The label with all extensions in `AbstractFileBrowserWindowBody#updateFileTypeScrollArea` and `ResourceChooserWindowBody` | `FileTypeGroup.getDisplayNameWithExtensions` |
+| `FileCodec`, and the codecs in the constants of `FileTypes` | `FileCodec`, and one `FileCodecs` per resource class |
+
+How to connect FancyMenu's resources:
+
+- Create one `FileCodecs<ITexture>`, `FileCodecs<IAudio>`, `FileCodecs<IVideo>` and `FileCodecs<IText>`, and register the current codecs in them. `getGroup()` then replaces `ResourceHandler#getAllowedFileTypes`,
+  and `fallback` replaces `#getFallbackFileType`.
+- The codecs have to override all four methods of `FileCodec`, because the resource classes load in the background and close their streams on their own.
+- Register own types for FMA, AFMA, `local` files and profile archives. Videos of YouTube need their own type as well, with `FileTypes#isYouTubeVideoUrl` in `FileType.Builder.urls` and the codec of `Mp4Video`. Add it to
+  the group for game intros.
+
+### Different behavior
+
+**Can break things:**
+
+- **Unsupported types in choosers:** Persephone knows more types than FancyMenu can load, like WebP and MP3. Use the groups of the `FileCodecs` for all choosers and previews, not `FileTypeGroup.IMAGES` and similar.
+- **Loading by content:** `FileCodecs.read` reads the start of the file first to find its type. That blocks, and also finds other types than now: an animated PNG with the extension `png` counts as APNG. In
+  `ResourceHandler#readResource`, use `getGroup().findByName` and `findByUrl` with `FileCodecs.get(type)` instead, to keep the look of existing layouts.
+- **Failures:** Codecs throw an `IOException` and never return NULL.
+- **Allowed sources:** Types have no `isWebAllowed`, `isLocalAllowed` and `isLocationAllowed` anymore. FancyMenu never changes them, but addons could.
+
+**Smaller differences:**
+
+- Files that only consist of an extension, like `.png`, have no type.
+- URLs with a query, like `image.png?size=2`, get recognized without asking the server.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes.** The different results are intended:
+
+- `FileType#isFileTypeWebAdvanced` returns TRUE for all types without MIME type, so `FileTypes#getType` thinks that every unknown web source is a log file.
+- `FileTypes#getType`, `FileTypes#getWebType` and `ResourceHandler#readResource` send a new request for every single type, until one fits.
+- `FileType#isFileTypeWeb` also looks at the domain, so `https://example.md/` counts as Markdown file.
+
+## `input`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| Konkrete `MouseInput#getMouseX`, `#getMouseY` | `(int) MouseInput.getX()`, `getY()` |
+| Konkrete `MouseInput#isLeftMouseDown`, `#isRightMouseDown`, `util/MouseUtil#isLeftMouseDown`, `#isRightMouseDown` | `MouseInput.isLeftDown`, `isRightDown` |
+| `util/input/InputUtils#isMouseButtonDown` | `MouseInput.isDown` |
+| `MouseUtil#getGuiScaledMouseX`, `util/input/MouseUtils#getScaledMouseX` and the same for Y | `MouseInput.getX`, `getY` |
+| `MouseUtil#getMouseX`, `#getMouseY` (window coordinates, used by `UIComponent`) | `MouseInput.getWindowX`, `getWindowY` |
+| `MouseUtil#addClickListener` (`ElementScrolling`) | `InputHooks.MOUSE_PRESS.after` |
+| `util/input/ClicksPerSecondTracker` | `MouseInput.getClicksPerSecond(button)` |
+| `util/input/FileDragTracker` | `FileDrag`. `getLastGuiPosition() != null` becomes `isPositionKnown()`. |
+| `InputUtils#getActiveModifiers`, `#isGuiShortcutModifierDown()` | `KeyInput.getModifiers`, `isShortcutDown` |
+| `InputUtils#isOnlyGuiShortcutModifierDown(modifiers) && (getShortcutKey(...) == SDLK_Z)` | A `KeyShortcut` constant |
+| `InputUtils#isCopy`, `#isPaste`, `#isCut`, `#isSelectAll` | The methods of vanilla's `KeyEvent` with the same names |
+| `InputConstants#isKeyDown` | `KeyInput.isDown` |
+| `util/VanillaEvents#mouseButtonEvent(x, y, button)`, `#mouseButtonEvent(button)` | `MouseInput.createEvent` |
+| `VanillaEvents#keyEvent(key, 0, 0)` (`AbstractBrowserWindowBody`) | `KeyInput.createEvent` |
+| `util/input/KeyMappingUtils#getKeyMappings`, `#findKeyMapping` | `KeyMappings.getAll`, `find` |
+| `MimicKeybindAction#triggerKeybind` and everything it calls | `KeyMappings.press(keyMapping)` or `press(keyMapping, duration)` |
+| `util/input/TextValidators` | `TextValidators` with constants: `NOT_BLANK`, `NOT_EMPTY`, `WEB_URL`, `COLOR`, `INTEGER`, `DECIMAL` |
+| `util/input/InputConstants#KEY_ENTER` | Vanilla's `InputConstants.KEY_RETURN` |
+
+The mixin hooks move to `InputHooks`:
+
+| Hook in FancyMenu | Persephone |
+| --- | --- |
+| `MixinKeyboardHandler#head_keyPress_FancyMenu`, `#head_charTyped_FancyMenu` | `KEY_PRESS`, `KEY_RELEASE` and `CHARACTER` with `before`, and `consume()` if `ScreenOverlayHandler` used the input |
+| `MixinKeyboardHandler#wrap_keyPressed_in_keyPress_FancyMenu`, `#wrap_keyReleased_in_keyPress_FancyMenu`, `util/input/ScreenKeyEventDispatcher` | `KEY_PRESS` and `KEY_RELEASE` with `after`. Only post `ScreenKeyPressedEvent` and `ScreenKeyReleasedEvent` if `reachedScreen()` is true. `ScreenKeyEventDispatcher` also is the only one that calls `GameIntroOverlay#keyPressed`, so do that there too if the overlay is a `GameIntroOverlay`, or nobody can skip the intro with a key anymore. |
+| `MixinKeyboardHandler#triggerKeyListeners_FancyMenu` | `KEY_PRESS` and `KEY_RELEASE` with `after` |
+| `MixinFabricKeyboardHandler`, `MixinNeoForgeKeyboardHandler` | `before` with a lower priority than the one for `ScreenOverlayHandler`. Skip key presses that match `keyFullscreen`, `keyScreenshot` or `keyFriends`, because `before` runs in front of these shortcuts and the browser takes every key. `ScreenCharTypedEvent` can move to `CHARACTER.after` with `reachedScreen()`. |
+| `MixinMouseHandler#before_getOverlay_in_onButton_FancyMenu` | `MOUSE_PRESS` and `MOUSE_RELEASE` with `before` |
+| `MixinMouseHandler#return_onButton_FancyMenu` | `MOUSE_PRESS` and `MOUSE_RELEASE` with `after` |
+| `MixinMouseHandler#head_onScroll_FancyMenu`, `#before_mouseScrolled_in_onScroll_FancyMenu`, `#wrap_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.before` with three priorities in this order |
+| `MixinMouseHandler#after_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.after` with `reachedScreen()` |
+| `MixinMouseHandler#before_mouseMoved_in_handleAccumulatedMovement_FancyMenu` | `MOUSE_MOVE.after` with `reachedScreen()` |
+| `MixinMouseHandler#wrap_mouseDragged_in_handleAccumulatedMovement_FancyMenu` | `MOUSE_DRAG.before` |
+| `MixinMouseHandler#wrap_onDrop_FancyMenu` | `FILE_DROP.before` |
+| `MixinWindow#before_onFocus_FancyMenu` | `InputHooks.onFocusLost` |
+
+`MixinSDLEventHandler`, `MixinMouseHandler#head_onButton_FancyMenu`, `MouseUtil#tick` in `MixinMinecraft`, `IMixinMouseHandler` and `IMixinKeyboardHandler` have no other job and can go.
+Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest` together with their classes. `ScreenOverlayHandlerTest` uses `VanillaEvents` and needs changes.
+
+### Different behavior
+
+**Can break things:**
+
+- **Movement in worlds:** `MOUSE_MOVE` also runs in worlds and below loading overlays. Without a check for `reachedScreen()`, the "on mouse moved" listener and `BrowserHandler#mouseMoved` would also get camera movement.
+- **Loading overlays:** `before` listeners also run while an overlay like the loading screen covers the screen. `ScreenMouseScrollEvent.Pre` and `FancyMenuInputRouter#routeMouseScrolled` don't get called then
+  today, so they need a check for `Gui#overlay()`.
+- **Order of scrolling:** `ScreenMouseScrollEvent.Pre` and `routeMouseScrolled` now come before the scroll events of NeoForge and Fabric API.
+- **Web links:** `BASIC_URL_TEXT_VALIDATOR` accepts everything that starts with `http://` or `https://` and has a dot somewhere. `WEB_URL` checks if the link is valid, see `WebUrls.parse`. It also accepts
+  links without a dot, like `http://localhost`. This affects all resource classes, `FileType`, `FileTypes` and `ResourceSourceType`.
+- **Shortcuts with Alt:** `CustomizationOverlay` ignores Shift, `KeyShortcut` doesn't. `Ctrl + Alt + Shift + C` stops working.
+
+**Smaller differences:**
+
+- Positions are exact now. The ones that vanilla gives to screens are up to 1 unit higher near the right and bottom edges, so they can differ from the ones of the hooks.
+- Konkrete's `MouseInput` only knows the button of the last click on a screen, and forgets it when a screen opens or resizes. `MouseInput.isDown` returns true until the button gets released, also in worlds.
+  This changes `MouseClickedRequirement`, which stays true for the click that opened the screen.
+- `ClicksPerSecondTracker` doesn't count clicks that an overlay used, `MouseInput.getClicksPerSecond` counts all of them.
+- `COLOR` also accepts HTML names like `red`. `AnchorPointOverlay` and `LayoutEditorUI` pass the text to `DrawableColor#of`, which doesn't know them.
+- `NOT_BLANK` also rejects text that only has tabs or line breaks.
+- If another NeoForge mod cancels a click, `before` listeners don't run. `ScreenOverlayHandler#prepareMousePress` also gets called for those today. `mouseClicked` calls it again, so nothing else is needed.
+
+### Stays in FancyMenu
+
+- `ScreenOverlayHandler`, `FancyMenuInputRouter`, `GameIntroOverlay` and `BrowserOverlayInputConsumers`, connected to the hooks as above.
+- `Utf16CodeUnitDispatcher`, because only FancyMenu's own `charTyped(char, int)` methods and Rinku need single `char`s.
+- `InputUtils#getKeyName` for `ScreenKeyPressedEvent` and `ScreenKeyReleasedEvent`. `KeyInput.getName` returns localized names.
+- The clipboard calls. They already use vanilla directly.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `MouseUtil#isLeftMouseDown` stays true if the window loses its focus while the button is held, and after clicking a button that loads a world, because vanilla throws away the release. Affects
+  `ScrollableElement`, `NativeVideoElement`, `NativeVideoMenuBackground` and `GameIntroOverlay`.
+- `MouseUtil#getGuiScaledMouseX` and `#getGuiScaledMouseY` are up to one tick old.
+- `VanillaEvents#getLatestVanillaMouseButtonInfoOrDummy` returns modifiers of `-1` before the first click, which means that all modifiers are held.
+- `MimicKeybindAction` sends its key without modifiers, which also resets `InputUtils#getActiveModifiers` while the user still holds one.
+- Keys typed in FancyMenu windows don't count as input for vanilla, so after one minute of typing without moving the mouse, the game limits itself to 30 FPS. Scrolling in them doesn't bring back a hidden cursor.
+- `MimicKeybindAction` does nothing for keybinds without a key. On NeoForge, it triggers the wrong keybind if the right one has a key modifier. With toggled sneaking or sprinting and "keep pressed", it turns
+  them on again right after it turned them off. It also starts a thread that checks the keybind every 10 milliseconds.
+- `IsKeyPressedRequirement` throws an exception for numbers below 0 or above 511, except for `-1`.
+- `INTEGER_TEXT_VALIDATOR` only checks single characters, so the dialog for the layout index in `LayoutEditorUI` accepts empty text and things like `5-5`, but then doesn't save them.
+
+## `item`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/ItemStackUtils#createDisplayStack` | `ItemStackUtils.createDisplayStack` |
+| `customization/element/elements/item/NBTBuilder#buildNbtFromString` | `ItemStackUtils.applyComponents(stack, text, registries)` |
+| `inventory.getItem(slot)` in the slot placeholders | `InventoryUtils.getItem`, which never fails |
+
+### Different behavior
+
+**Smaller differences:**
+
+- The first item without a world makes the game stutter for about a quarter of a second, like before. `ItemStackUtils.prepare` at the start of the game avoids that.
+- `applyComponents` throws an exception instead of returning NULL, and doesn't accept additional text after the components.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Item elements can't use anything that worlds can change in their NBT data, like `[enchantments={sharpness:5}]`, because `NBTBuilder` only knows the static registries. Give `applyComponents` the registries of the current
+  world, or NULL if there is none.
+- `SlotItemPlaceholder` logs an error for negative slots every time it gets replaced.
 
 ## `json`
 
 FancyMenu only uses Konkrete's `JsonUtils` in `JsonPlaceholder`. The user decided that the text of this placeholder must not change, because layouts depend on
-it. So don't use `JsonUtils.getJsonValueByPath` of Persephone there, see "Stays in FancyMenu".
+it. Persephone's `JsonPlaceholder` already returns the old text, so FancyMenu needs none of the two `JsonUtils`. If something else ever uses the one of Persephone, the results are different:
 
 ### Different behavior
 
@@ -165,20 +413,206 @@ it. So don't use `JsonUtils.getJsonValueByPath` of Persephone there, see "Stays 
 - **`null`:** Konkrete returns nothing, so the placeholder shows its error text. Persephone returns the text `null`.
 - **Numbers and quotes:** Konkrete returns `1.23456785E7` for `12345678.5` and removes quotes at the start and end of a text, Persephone doesn't.
 
+## `level` and `level.raid`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/level/BlockCoordinates`, `HeldDirectoryLocks` | Same names and same results |
+| `util/WorldUtils#getLevelsAsData`, `#getLevelCount` and `util/level/LocalLevelCache` | `LocalLevels.getAll`, `count`, `find` |
+| `util/LevelData` | `LevelInfo`, with the same JSON from `toJson` |
+| `WorldUtils#isSingleplayer`, `#isMultiplayer` | `LevelSessions.isSingleplayer`, `isMultiplayer` |
+| `util/level/StructureUtils#getAllStructuresAt`, `#isInStructure` | `StructureUtils.getStructuresAt`, `isInStructure` with `StructurePrecision.CHUNK` |
+| `StructureUtils#getAllStructureKeys`, `#findStructureKey`, `#getStructureKey` | `StructureUtils.getAllStructures`, `findStructure`, `getKey`. The last two return NULL instead of an empty `Optional` or an exception. |
+| The structure tracking in `MixinServerPlayer`, `StructureEventPacket`, `PlayerPosStructuresPacket` | `PlayerStructures.of(StructurePrecision.CHUNK)` for the normal listeners and `IsPlayerInStructureRequirement`, `PIECE` for the "High Precision" ones |
+| `StructuresPacket` | `PlayerStructures.fetchAll` |
+| `util/level/raid/*`, `ActiveRaidPacket`, `ClientSideActiveRaidPacketLogic` | `ActiveRaid.get`, `ActiveRaid.EVENTS` |
+| `customization/listener/listeners/helpers/WorldSessionTracker` and the tracking of the server IP in `MixinMinecraft` | `LevelSessions` |
+| `customization/world/LastWorldHandler` | `LastLevelTracker` |
+| `customization/server/ServerCache` | `ServerStatusCache` |
+| `WorldDayTimeHourPlaceholder#getDayTimeHours`, `WorldDayTimeMinutePlaceholder#getDayTimeMinutes` | `DayTime.of(level)` |
+| The names in `CurrentDimensionPlaceholder` and `CurrentBiomePlaceholder` | `LevelNames` |
+
+Delete `BlockCoordinatesTest`, `HeldDirectoryLocksTest`, `LocalLevelCacheTest`, `LevelDataBrokenWorldTest`, `ActiveRaidClientStateTest`, `RaidAudienceTrackerTest`, `RaidSnapshotTest`, `ActiveRaidPacketTest` and
+`ClientSideActiveRaidPacketLogicTest` together with their classes. `ClientShutdownOrderTest` checks `ServerCache#shutdown`, so it needs changes.
+
+Remove these mixin hooks, Persephone has them now:
+
+- The whole classes `MixinDirectoryLock`, `MixinRaid`, `MixinServerPlayer` and `MixinLevelStorageAccess`
+- `MixinConnectScreen#onStartConnectingFancyMenu`, only the part with `LastWorldHandler`
+- `MixinLevelLoadingScreen#after_onClose_in_tick_FancyMenu`
+- In `MixinMinecraft`: `before_doWorldLoad_FancyMenu`, `afterSetLevelFancyMenu`, `beforeDisconnectFancyMenu`, `beforeLevelClearedWorldLeftFancyMenu`, `beforeClearClientLevelFancyMenu` and everything they call. They
+  also control `SeamlessWorldLoadingHandler`, see below.
+
+### Different behavior
+
+**Can break things:**
+
+- **Who sends what:** Raids and structures now come through the packets of Persephone. Old FancyMenu clients on a server with the new version don't get them anymore, and the other way around.
+- **Only while needed:** The server only does the work for clients that ask for it, which every registered listener of `ActiveRaid.EVENTS` and `PlayerStructures` does. Only register them while a FancyMenu listener
+  has instances, and call `remove` after the last one is gone. A new listener first gets told about the raid and the structures the player already is in, as `ENTERED`.
+- **Last world after updating:** `LastLevelTracker` doesn't know `last_world.fmdata`. Read the old file one last time, call `LastLevelTracker.set` and delete it. Also call `LastLevelTracker.get` once at every start,
+  because the game only saves the last level after something asked for it.
+- **Text of `last_world_server`:** `LastLevel.location` is the address like the player entered it (`mc.example.com`), `LastWorldHandler` always added the port (`mc.example.com:25565`). Layouts can compare with that, so
+  use `ServerAddress.parseString(location)` and put host and port together to keep the text.
+- **`SeamlessWorldLoadingHandler`:** It gets the world for the "Reading world data" screen from `LastWorldHandler`, which already knows it when `LevelStorageAccess` gets created. `LastLevelTracker` only knows it when the
+  world really loads, which is after this screen. `MixinWorldOpenFlows` already has the right path, so use the one from there. `beginWorldLoad` and `beginServerLoad` still need their own hooks, everything
+  else can use `LevelSessions.ENTERED`, `JOINED` and `LEAVING`.
+- **Which event is which:** `ON_WORLD_ENTERED` is `ENTERED` with `session.isLocal()`, `ON_SERVER_JOINED` is `JOINED` without it. `LevelSession.address` is NULL if the address is unknown, the listeners return `ERROR` then.
+  The difficulty and the cheats are not part of `LevelSession`, but the world and the integrated server still exist in `LEAVING`, so the listeners can read both there.
+- **Online or not:** Use `ServerInfo.isOnline`. `pingMillis` is also -1 for servers that are online, but never answer the ping.
+- **Raiders:** `RaidSnapshot.raiders` has IDs and UUIDs instead of text. The placeholder has to build `type#uuid`, separated by `,`, on its own. `RaidSnapshot` never changes, so the text can get cached for each one.
+
+**Smaller differences:**
+
+- `ServerStatusCache` only pings servers while something asks for them. `ServerCache` pings all servers that ever got asked for every 30 seconds, until the game closes.
+- `LocalLevels` checks the saves folder in the background, so changes can show up a bit later than one second.
+- With `StructurePrecision.PIECE`, multiple structures at the same position all count, the old one only knows a single one. When walking from one structure right into another one, the player first enters the new one and
+  leaves the old one a second later.
+- `PlayerStructures` has `Identifier`s. `village_plains` now is the same as `minecraft:village_plains`.
+- `LevelSession.directory` is a clean path. The `world_save_path` variable of the listeners always ended with `/.` before.
+
 ### Stays in FancyMenu
 
-- Konkrete's `JaywayJsonPathUtils#getJsonValueByPath(String, String)`. Copy it into FancyMenu, and only replace `printStackTrace` with the logger. The import of
-  `JsonPath` is `de.keksuccino.com.jayway.jsonpath.JsonPath`, because Persephone's jar contains the library in the same place as the one of Konkrete. The old
-  text can't get rebuilt from the values of Persephone, because they don't show the difference between `1` and `"1"`. Add a test for the old results above.
+- `EntityEventPacket` with `MixinServerLevel` and the server-side `MixinLivingEntity`, because only FancyMenu's own listeners need them.
+- `SeamlessWorldLoadingHandler`.
+- The position, biome, weather and fluid tracking in `MixinLocalPlayer`, because it only exists for the listeners.
+- `util/rendering/entity`, because it needs the library Fancy Entity Renderer.
 
 ### FancyMenu bugs
 
-**Need their own fix:**
+**Fixed by switching to the new classes.** The different results are intended:
 
-- `JsonPlaceholder#readLocalJson` reads and parses the file again every time the placeholder gets replaced. Use a `RefreshingCache`, like for
-  `FileTextPlaceholder`.
+- Editing, deleting or recreating a world counts as playing it, because `LastWorldHandler` gets called for every `LevelStorageAccess`.
+- `ServerCache` never ticks its `ServerStatusPinger`, which is what notices closed connections. So a server that was online once and now closes every connection still counts as online, very old servers don't
+  work, and the list of connections in the pinger grows with every ping.
+- `ServerCache#pingServer` checks for the status right after starting the ping, so a server first counts as unreachable until it answered.
+- Raids and structures of the old server stay active when a proxy sends the player to another server, because the connection stays the same.
+- `MixinServerPlayer` looks for the structures of every player with FancyMenu in every tick, even if nothing uses them.
+- `IsPlayerInStructureRequirement` never suggests any structures in its editor, because no client ever sends the `StructuresPacket` that asks for them. Use `PlayerStructures.fetchAll`.
+
+## `lifecycle`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/MinecraftResourceReloadObserver#addReloadListener` with `STARTING`, `FINISHED` | `ClientHooks.RELOAD_START.register`, `RELOAD_FINISH.register` |
+| `MinecraftResourceReloadObserver#removeReloadListener(id)` | `remove()` of the `ClientHook.Listener` that `register` returns |
+| `ClientTickEvent.Pre`, `.Post` | `ClientHooks.TICK_START`, `TICK_END` |
+| `util/lifecycle/ClientShutdownHandler` | `ClientHooks.onShutdown` for every single thing that has to get freed, best where it gets created |
+| `ClientShutdownHandler#isShuttingDown` | `ClientHooks.isShuttingDown` |
+
+Remove `MixinResourceLoadStateTracker` together with `MinecraftResourceReloadObserver`.
+
+### Different behavior
+
+**Can break things:**
+
+- **Order at shutdown:** `ClientShutdownHandler` has a fixed order, `ClientHooks.onShutdown` runs the newest action first. If something needs another thing while it gets freed, it has to be registered after it. As long as
+  `ClientShutdownHandler` still exists, see "Order at shutdown" in `threading`.
+
+**Smaller differences:**
+
+- A listener that throws an exception doesn't stop the other ones, and only its first failure in a row gets logged.
+- Listeners run in the order they got registered in, `MinecraftResourceReloadObserver` has no fixed order. It also isn't safe to register listeners there from other threads.
+
+## `markdown`
+
+`MarkdownRenderer` shows the texts, `ScrollableMarkdownRenderer` does the same with scroll bars, and `MarkdownParser` reads a text without rendering it. The syntax, the layout and all
+default values are the same as in FancyMenu. 600,000 random texts with random looks, options, widths and scales had exactly the same lines, positions, sizes and styles in both. Images,
+smooth fonts, hovering and the drawing itself were not part of that.
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/rendering/text/markdown/*` with `style/*` | `markdown.*` and `markdown.style.*`. The option classes and enums of the style have the same names, the same keys and the same values. |
+| `MarkdownRenderer#setText` | `setTextWithPlaceholders` in `TextElement` and `TooltipElement`, `setText` everywhere else |
+| `setX`, `setY`, `setOptimalWidth`, `getRealWidth`, `getRealHeight` | `setPosition`, `setWidth`, `getWidth`, `getHeight` |
+| `setTextBaseScale`, `setTextOpacity`, `setAutoLineBreakingEnabled`, `setParseMarkdown` | `setTextScale`, `setOpacity`, `setLineWrapping`, `setMarkdownEnabled` |
+| `setExtendedBulletListMarkersEnabled`, `setNumberedListsEnabled`, `setCalloutsEnabled` | `setExtensions(new MarkdownExtensions(lists, numbers, callouts))` |
+| `MarkdownRenderer.TextCase` | `TextCase.UPPER`, `TextCase.LOWER` or NULL. The elements need their own enum for `cycle` and for saving. |
+| `setUIFontRenderingEnabled(true)` | `setFont(() -> MarkdownFont.smooth(font, size))` with the current UI font and size. It gets asked in every frame, so changes of the options and the UI scale just work. |
+| `setTextEventHandler`, `setHyperlinkFilter` | `setEventHandler(MarkdownEventHandler)` |
+| `getChildAt(x, y)` with `MarkdownTextFragment#takesClickAt` (`TextElement`) | `isClickableAt` |
+| `MarkdownRenderer.MarkdownLineAlignment` | `MarkdownAlignment` |
+| `MarkdownParser#getLineAlignments` (`TextEditorMarkdownFormatting`) | `MarkdownParser.getLineAlignments` |
+| `ScrollableMarkdownRenderer(x, y, width, height)`, `rebuild` | `new ScrollableMarkdownRenderer(renderer)`, `setBounds`. Nothing gets rebuilt, so the style stays and only has to be set once. |
+| `ScrollableMarkdownRenderer#setScrollingAllowed` | `getScrollArea().setScrollingEnabled` |
+| `MarkdownRendererEntry` | `MarkdownScrollAreaEntry` |
+
+These setters are gone, use the options of `getStyle()`:
+
+| Setter | Options |
+| --- | --- |
+| `setTextBaseColor`, `setTextShadow`, `setLineSpacing`, `setBorder` | `textColor`, `textShadow`, `lineSpacing`, `padding` |
+| `setSeparationLineColor`, `setCodeBlockSingleLineColor`, `setCodeBlockMultiLineColor` | `separatorColor`, `inlineCodeBackgroundColor`, `codeBlockBackgroundColor` |
+| `setHyperlinkColor`, `setTextClickEventColor`, `setTextHoverEventColor` | `hyperlinkColor`, `clickEventColor`, `hoverEventColor` |
+| `setQuoteColor` | `quoteTextColor` and `quoteBarColor` |
+| `setQuoteIndent`, `setQuoteItalic`, `setBulletListIndent` | `quoteIndent`, `quoteItalic`, `listIndent` |
+| `setHeadlineLineColor` | `headline(1 to 3).decorationColor` |
+| `setBulletListDotColor` | `listLevel(1 to 3).markerColor` |
+| `setBulletListSpacing` | `listItemSpacing` and `listSpaceAbove` |
+| `setTableLineColor` | `tableLineColor` and `tableHeaderSeparatorColor` |
+| `setTableLineThickness` | `tableLineThickness`, and `tableHeaderSeparatorThickness` with twice the value |
+| `setTableCellPadding`, `setTableMargin` | `tableCellPaddingLeft`, `Right`, `Top` and `Bottom`, `tableSpaceAbove` and `tableSpaceBelow` |
+| `setTableHeaderBackgroundColor`, `setTableRowBackgroundColor`, `setTableAlternateRowColor` | `tableHeaderBackgroundColor`, `tableRowBackgroundColor`, `tableAlternateRowBackgroundColor` |
+| `setTableAlternateRowColors`, `setTableShowHeader` | `tableAlternateRows`, `tableShowHeader` |
+
+Also delete `textures/markdown/code_font.png` and `pixel_art.png`, the translations of `fancymenu.markdown.callout` and `fancymenu.markdown.error`, and the tests in
+`util/rendering/text/markdown`. The other textures belong to the elements. `font/markdown_code.json` has to stay, see below.
+
+### Different behavior
+
+**Can break things:**
+
+- **Placeholders:** `setText` doesn't replace them. Only use `setTextWithPlaceholders` for texts of the user.
+- **Saved fonts:** `code_font` of the pixel look is `persephone:markdown_code` now, but existing layouts contain `fancymenu:markdown_code`. Keep FancyMenu's `font/markdown_code.json`, and let
+  it use `persephone:markdown/code_font.png`. Otherwise, code in these layouts consists of boxes.
+- **UI theme:** The neutral look follows a `MarkdownTheme` instead of `UITheme`. Implement it once with the colors of the theme, `getWidgetCornerRoundingRadius` as `maxCornerRadius`, and
+  set it with `getStyle().setTheme(theme)` before `applyLook`. Without that, the look has the colors of FancyMenu's dark theme.
+- **Images:** The default loader knows the same sources as FancyMenu: local files, web links and resource packs. It only can't load FMA and AFMA images, so these need an own
+  `MarkdownImageLoader` that returns the textures of `ResourceSupplier.image(source)`. It gets asked in every frame for every image, so it has to keep the suppliers. Local files follow the rules of
+  `PlaceholderFiles`, so call `allowRelocated` like described in `placeholder`, or images in directories that the user replaced with links don't load.
+- **Final class:** `MarkdownRenderer` can't be extended, and `skipRefresh`, `refreshRenderer`, `updateSize`, `tick` and `setParentRenderScale` are gone. Setters are always cheap and sizes are always
+  current, so the calls of `refreshRenderer` in both element builders can just go.
+- **Links:** The default handler opens web links with `LinkOpener`. In `ManageProfilesWindowBody`, the filter becomes a handler that checks the link before it opens it.
+- **Clicks:** Only the left mouse button uses links and click events. `isMouseOver` is only true over something clickable, not over all text.
+
+**Smaller differences:**
+
+- Texts can have 500,000 characters instead of 45,000. That limit is for the text after replacing its placeholders.
+- `%!!namespace:font%` works. FancyMenu's parser ignored fonts with a namespace.
+- Colors in texts follow `DrawableColor.parse`, which is a bit less strict.
+- All parts of a link change their color in the same frame, and links outside of the visible part of a scroll area don't react to the mouse.
+- The hand cursor comes from `requestCursor` of Minecraft, so it follows the option of the game for that.
+- Style options ignore values that aren't finite.
+- Rows of long tables that aren't visible don't get drawn.
+- Texts get measured again after resource reloads and when a smooth font finished loading.
+- Cells behind the last column of a table don't exist anymore, see the bugs below.
+
+### Stays in FancyMenu
+
+- `MarkdownSettings` and `MarkdownSettingsMenu`. `getOptions`, `getKey` and `getLookValue` still work the same way.
+- `TextEditorMarkdownFormatting`, except for the alignment.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- **Privacy:** Descriptions of profiles come from other users, but `ManageProfilesWindowBody` shows them with a renderer that replaces placeholders. So opening the profile list can run
+  placeholders that someone else wrote.
+- Table rows with more cells than the header draw the additional ones in the top left corner of the screen.
+- Images in table cells cover the rows below them, and the table doesn't grow when they finish loading.
+- Smooth frames around code blocks and tables have a smaller radius on the outside than the background behind them.
+- `\r\n` counts as two line breaks.
 
 ## `math`
+
+`MathExpression` replaces exp4j, which only `CalculatorPlaceholder` uses. 6,000,000 random expressions had the same results in both, also the invalid ones. Remove `net.objecthunter:exp4j` from `common/build.gradle`,
+`fabric/build.gradle` (`include`) and `neoforge/build.gradle` (`jarJar`).
 
 ### Replacements
 
@@ -192,17 +626,15 @@ it. So don't use `JsonUtils.getJsonValueByPath` of Persephone there, see "Stays 
 | `ManageSchedulerSettingsScreen#parseLongInput` | `MathUtils.tryParseLong`. Trim the text first. |
 | `LegacyOverlayOptions#parseFloat`, `ScrollScrollAreaAction#parsePosition`, `NbtNumericValueFormatter#parseOptionalScale` | `MathUtils.tryParseFloat`, `tryParseDouble` |
 | `GlobalCustomizationHandler#parseLabelScale`, `NbtNumericValueFormatter#parseScale`, `VariableLists#parseNumber` | `MathUtils.parseFloat`, `parseDouble` with fallback (`Double.NaN` for `VariableLists`) |
-| `finiteOr` in `FireflyDecorationOverlay`, `LeavesDecorationOverlay` and `StringLightsDecorationOverlay`, `GuiPoseTransformUtil#finiteOrDefault_FancyMenu` | `MathUtils.finiteOr` |
+| `finiteOr` in `FireflyDecorationOverlay`, `LeavesDecorationOverlay` and `StringLightsDecorationOverlay` | `MathUtils.finiteOr` |
 | `Math.max(0, Math.min(1, x))` (about 70x) | `MathUtils.clamp01` |
 | `PixelMath#floor`, `#lerp`, `#smoothstep`, `#TAU` | `MathUtils.floorToInt`, `lerp`, `smoothstep`, `TAU` |
 | `PixelMath#latticeHash`, `#valueNoise`, `#tri(u)` | `NoiseUtils.hash`, `valueNoise`, `(float) triangleWave(u, MathUtils.TAU)` |
-| `IconAnimations#easeInQuad`, `#easeOutCubic`, `#easeInOutSine`, `#smoothStep`, `#lerp` | `Easing.IN_QUAD`, `OUT_CUBIC`, `IN_OUT_SINE`, `MathUtils.smoothstep`, `lerp`. `#easeInOutCubic` is unused. |
 | `ProgressBarElement#smoothProgress`, the smooth scrolling of `ContentScroller` | `MathUtils.damp`, then `approxEquals` to jump to the target at the end |
 | `AnimationKeyframeInterpolator#interpolate` | `(int) MathUtils.lerp((double) start, end, progress)`. Without the cast to double, Java picks the version for floats. |
 | The `while` loops for 0 to 360 degrees in `AbstractEditorElement#mouseDragged`, the end of `OnWorldSoundTriggeredListener#calculateDirectionDegrees` | `MathUtils.normalizeDegrees` |
 | `AuroraPalette#hueDifference(from, to)` | `-MathUtils.angleDifference(to, from)`. Without swapping them, opposite colors blend in the other direction. |
 | `RenderingUtils#isXYInArea` (about 50x), `BuddyStatusScreen#isMouseOver` | `GeometryUtils.isInRect` |
-| `GlslStd140Layout#roundUp`, the shelf height in `SmoothAtlasPacker` | `MathUtils.ceilToStep` |
 | `GuiBlurPlan#ceilDiv` | `Math.ceilDiv` of Java |
 
 Delete `MathUtilsWholeNumberFormattingTest` together with its class. `PixelMathTest` also tests what stays, so only remove the parts for replaced methods.
@@ -213,7 +645,7 @@ Delete `MathUtilsWholeNumberFormattingTest` together with its class. `PixelMathT
 
 - **Hashes:** Never replace `PixelMath#hash` with `NoiseUtils.hash`. Calls with whole numbers compile with both, but the results are completely different, so string lights, frost,
   petals, embers and plants would look different. Only `latticeHash` is the same function.
-- **Decimals as whole numbers:** `parseInt("5.0", fallback)` returns the fallback. `IntegerProperty#parseInput`, `VariableLists#parseIndex`, `SliderElement` and `LegacyMarkdownSettings`
+- **Decimals as whole numbers:** `parseInt("5.0", fallback)` returns the fallback. `VariableLists#parseIndex`, `SliderElement` and `LegacyMarkdownSettings`
   also accept decimals, and the calculator placeholder returns them by default. Keep the second try with `tryParseDouble` there.
 - **Empty ranges:** `PixelMath#clamp`, `BirdFlock#clampTo` and `CreeperGrower#clamp` return `min` for values below an empty range, `MathUtils.clamp` always returns `max`.
   On elements that are narrower than the sprite, landing leaves (`LeavesDecorationOverlay#land`) and hopping birds (`BirdFlock`) would move past the left edge. The existing calls of
@@ -227,13 +659,9 @@ Delete `MathUtilsWholeNumberFormattingTest` together with its class. `PixelMathT
 
 ### Stays in FancyMenu
 
-- `PixelRandom`: overlays are built from its exact number sequence, and the overlay preview sets its seed. `RandomUtils` would change how they look.
-- The color methods, `hash` and `bayer4` of `PixelMath`.
-- `AspectRatio`, because textures and videos return it. It cuts off decimals, so `GeometryUtils.getFitScale` and `getCoverScale` give slightly different sizes: mostly by 1 pixel,
-  in small areas also more.
-- `RotatedRectangleHitbox`: `GeometryUtils.isInRotatedRect` doesn't support tilted elements.
+- `PixelRandom` moves to `rendering.pixel`. Never replace it with `RandomUtils`, because overlays are built from its exact number sequence, and the overlay preview sets its seed.
+- `PixelMath#hash`. The color methods are in `rendering.pixel` now.
 - `CreeperGrower#angleDifference`, because it uses radians.
-- `MathRoundPlaceholder` and `NumberBaseConvertPlaceholder`: they calculate with the text itself, which is exact for more digits than a double has.
 - `ColorPickerState#parseChannelValue`: it turns numbers that are too big for an integer into 255, `MathUtils.parseInt` returns the fallback.
 - The parse methods of the AFMA standalone tools (`Afma*StandaloneTool`), see `text`.
 
@@ -246,14 +674,1167 @@ Delete `MathUtilsWholeNumberFormattingTest` together with its class. `PixelMathT
   - `SetAudioElementVolumeAction`, `SetVideoElementVolumeAction` and `SetVideoMenuBackgroundVolumeAction`: Gson can't write `NaN`, so no volume of any element gets saved anymore.
 - `getRandomNumberInRange` throws an exception for very big ranges like 0 to 2147483647. Affects `RandomNumberPlaceholder` and the random start delay of `AnimationControllerRuntime`.
 
-**Need their own fix:**
+## `media.image` and `rendering.texture`
 
-- `AudioElement#buildShuffleIndexesList` ignores the weights of the tracks: it adds tracks multiple times, but then removes all duplicates. `RandomUtils.pickWeighted` with the remaining
-  tracks fixes that.
-- `AbsoluteNumberPlaceholder` and `NegateNumberPlaceholder` never reach their code for whole numbers, because `isDouble` accepts them first. So `-5` becomes `5.0`, and very long numbers
-  lose digits. Check `isLong` first.
-- `IsWindowWidthRequirement` and `IsWindowHeightRequirement` accept decimals like `800.0` only in lists, a single one is never met.
-- `CalculatorPlaceholder` returns `1.0E7` for `5000000*2`. `MathUtils.formatDecimal` fixes that, but also turns `5.0` into `5`, which existing layouts could compare with. Ask the user first.
+FancyMenu's resource system stays. `GifTexture` and `ApngTexture` keep their factory methods for `FileTypes`, but only wrap an `ImageTexture`, which loads, decodes, plays and uploads the image.
+Then `AnimatedImageTexture` only needs what `ITexture` and `PlayableResource` want on top: `open`, `isReady`, `waitForReady`, the source for the listeners and the transparent texture.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `AnimatedImageTexture#loadFromLocation`, `#loadFromFile`, `#loadFromWeb`, `#loadFromStream` | `ImageTexture.ofResource`, `ofFile`, `ofUrl` or `ofRequest`, `ofStream`, always with `load()` at the end |
+| `AnimatedImageTexture#isReady`, `#isLoadingCompleted`, `#isLoadingFailed` | `ImageTexture#getState`: not `LOADING`, `READY`, `FAILED` |
+| `AnimatedImageTexture#getResourceLocation`, `#reset` | `ImageTexture#getTextureLocation`, `#restart` |
+| `AnimatedImageTexture#notifyAnimatedTextureStarted`, `#notifyAnimatedTextureFinished` | `ImageTextureListener#onPlayStarted`, `#onPlayFinished` |
+| `GifReader`, `GifImage`, `ApngReader`, `ApngImage`, `AnimatedImage`, `AnimatedFrameStream` and everything around them | The same names in `media.image.gif`, `media.image.apng` and `media.image.animated`. The results are bit-identical. |
+| `AnimatedImageSource`, `AnimatedImageFileSource#open`, `#copyToTempFile` | `ImageSource`, `ImageSource.open`, `ImageSource.copyOf` |
+| `DynamicGpuTexture` | `DynamicGpuTexture`, but see below |
+| `AnimatedGpuTexture` | `WritableGpuTexture` |
+| `TextureManagerReleaseDispatcher#dispatch` | `TextureReleaser.run`, or `release` and `close` |
+| `AfmaTexture#uploadDirtyRect`, the upload of rows in `PixelTextures.GameTexture#upload` | `DynamicGpuTexture#upload(x, y, width, height)` |
+
+Remove `TextureManagerReleaseDispatcher::flushPendingReleases` from `ClientShutdownHandler#shutdown`, Persephone does that itself. Delete all tests in `resources/texture/gif`, `apng` and `animated`.
+`TextureManagerEntryTest` also tests the dispatcher.
+
+### Different behavior
+
+**Can break things:**
+
+- **`stop`:** `AnimatedImageTexture#stop` starts the animation again from the beginning, `ImageTexture#stop` shows the first frame and waits for `play`. Textures are shared, and `MixinAbstractWidget` and
+  `MixinAbstractSliderButton` stop them when their widget changes, so they would stand still everywhere else. That's why `stop` and `reset` of the wrapper both have to call `ImageTexture#restart`.
+- **`play`:** Starts a finished animation again, which did nothing before. `CustomizableWidget` and `CustomizableSlider` call it in every frame, so GIFs that should only play once would never end. The
+  wrapper should only call it if `ImageTexture#isFinished` is false.
+- **No placeholders:** `getTextureLocation` returns NULL after closing the texture instead of a transparent texture, and the size is 0x0 instead of 10x10 until the image is loaded.
+- **`DynamicGpuTexture` registers itself:** The constructor takes the location, `createProvider` is gone and nobody has to call `registerProvider` or `release` anymore. That affects `PixelTextures`,
+  `FmaTexture`, `AfmaTexture` and `TextureManagerEntry`, which can get a lot simpler. A new texture can use the same location as the old one, even if the old one gets closed after that.
+- **Closing waits:** `WritableGpuTexture`, `DynamicGpuTexture` and `TextureReleaser` never free anything right away, not even in the main thread, but at the start of the next frame. The `NativeImage` of
+  a `DynamicGpuTexture` also stays open until then.
+- **`numPlays`:** Can't change anymore after loading. Use `plays(...)` before `load()`.
+
+**Smaller differences:**
+
+- `writeTo` can't replace the image of a texture that has one already. The wrapper has to close its `ImageTexture` and load a new one.
+- `ofUrl` allows 256 MB and 5 minutes, like `BUFFERED_ANIMATED_TEXTURE`.
+- Images that don't come from a file stay in the memory up to 1 MB. Bigger ones go to `.persephone_temp` in the game directory, or to the one of `tempDirectory(...)`.
+- The dispose and blend operations are the enums `AnimatedImageFrame.Disposal` and `Blending` instead of numbers.
+- Animations end after 262144 frames.
+- If a texture gets paused before its first frame is visible, the started event comes when it really starts to play.
+- The threads are called `Persephone-ImageLoader` and `Persephone-ImageDecoder`.
+
+### Stays in FancyMenu
+
+- `ITexture`, `ImageResourceHandler`, `PlayableResource` and the wrappers for them.
+- `FmaTexture`, `AfmaTexture` and `AnimatedTextureResetFrame`, which only they use.
+- `PngTexture`, because `PanoramaCubeMapTexture` and `CursorHandler` need its pixels (`getNativeImage`, `open`), `SkinResourceSupplier` creates it from a `NativeImage`, and `location` uses the texture of
+  the resource pack without copying it.
+- `JpegTexture` can stay too, but could also wrap an `ImageTexture`, which decodes JPEG images without converting them to PNG first. The colors can be slightly different then.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `TextureManagerReleaseDispatcher` closes textures right away in the main thread. If the texture was already part of the current frame, the game renders a closed texture.
+- Closing a texture doesn't stop its download. The whole image still gets downloaded and written to a temporary file.
+- `AnimatedImageTexture#populate` only catches exceptions. After an `OutOfMemoryError`, the texture loads forever.
+- If the last play ends in the main thread at the same moment as another thread calls `reset`, the texture shows its first frame and never plays again.
+- A GIF with millions of tiny frames fills the memory.
+- Images that are loaded but never rendered keep all of their pixels in the memory until they get closed.
+- Images that are bigger than the GPU allows don't get checked before creating the texture.
+
+## `media.video` (decoder)
+
+Covers `av1`, `webm`, `vorbis` and `VideoFormatException`. The player has its own section.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `util/video/VideoFormatException` | `media.video.VideoFormatException`, same problems and details |
+| `util/video/av1`, `util/video/webm`, `util/video/vorbis` | `media.video.av1`, `media.video.webm`, `media.video.vorbis`. Same class and method names, so changing the imports is enough. The pictures are bit-identical. |
+| The HDR check and the frame rate calculation in `WebmMedia` | `WebmColorInfo.isHdr`, `WebmVideoTrack.framesPerSecond` |
+| `util/video/README.md` | The Javadoc of the package `media.video` |
+
+Only the player and the preview in `util/video` use these classes. Delete the three packages, `VideoFormatException`, the README and the tests in `util/video/av1`, `util/video/webm` and
+`util/video/vorbis`. New and without a counterpart in FancyMenu: `VideoReader` (reads pictures without playing them, for thumbnails), `DecodedPicture.toArgb` and `YuvMatrix`.
+
+### Different behavior
+
+**Can break things:**
+
+- **Thread names:** They start with `Persephone-Video` instead of `FancyMenu-Video`. `VideoPreview` searches threads by that prefix for its check `threads after closing`, which would always
+  pass without the new name.
+
+**Smaller differences:**
+
+- The system property for the number of decoder threads is `persephone.video.threads`.
+- `Av1Decoder.submit` refuses more pictures once the ones that nobody picked up need 512 MB (about 40 pictures in 4K). The player never lets more than 12 wait.
+- The timestamp of a cluster has to be among its first 16 elements. It's the first or second one in normal files.
+- `av1.header.BitReader`, `av1.parse.Block`, `MvPredictor`, `ResidualParser`, `av1.recon.DecodedBlocks`, `InterReconstructor`, `IntraReconstructor` and `InverseTransform` are package-private.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `ClusterFinder#readTime`: a broken or malicious WebM file with many clusters without a timestamp makes the demuxer go through the rest of the file for every one of them. 280 KB already take
+  more than 4 seconds, and twice the size takes four times as long.
+- `Av1Decoder#submit`: a packet of a few kilobytes with hundreds of large key frames fills the whole memory, because only the number of waiting pictures is limited (1000).
+- `Av1Decoder#submit`: after an `OutOfMemoryError`, the decoder ignores all following frames until `reset` gets called.
+
+## `media.video.player`
+
+Nothing in FancyMenu plays videos with `util/video/player` yet, only the dev-only preview in `util/video/preview`. So switching means deleting FancyMenu's copy and using Persephone's
+`VideoPlayer` from then on. Delete the package with its tests, `util/video/README.md` (its content is in the Javadoc of `VideoPlayer`), the shader
+`assets/minecraft/shaders/post/fancymenu_video.fsh`, and all `fancymenu.video_player.error.*` translations.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `VideoPlayer#local`, `#location` | `VideoPlayer.ofFile` (takes a `Path`), `ofResource` |
+| `VideoPlayer#web` | `VideoPlayer.ofUrl`, also with other `WebLimits` |
+| `VideoPlayer#of(InputStream, name)`, `#of(ByteSource, name)` | `VideoPlayer.ofStream`, also for a stream that gets opened in the background, and `ofSource` |
+| Calculating the size of the video and calling `GuiGraphicsExtractor#blit` | `VideoPlayer#render` with a `VideoScaling` |
+| `VideoPlayerUpdater#getUpdateStartNanos`, `#getUpdateDurationNanos` | The same methods in `VideoPlayers` |
+
+Persephone has all hooks itself. Remove these calls:
+
+- `VideoPlayerUpdater.onFrameStart` in `MixinGameRenderer#before_render_FancyMenu`
+- `VideoPlayerUpdater::shutdown` in `ClientShutdownHandler#shutdown`
+- `VideoSoundEngineReloadHandler` in `AudioEngineReloadHandler#beforeSoundEngineReload` and `#afterSoundEngineReload`. The calls for `Mp4VideoSoundEngineReloadHandler` and
+  `MixinSoundEngine` have to stay.
+
+### Different behavior
+
+**Can break things:**
+
+- **No placeholder texture:** `VideoPlayer#getTextureLocation` returns NULL until the first picture is there and after closing the player, instead of a transparent texture. It still has to get called
+  for every frame in the meantime, otherwise the first picture never shows up.
+- **Unknown size:** `getAspectRatio` returns 0x0 instead of 10x10 as long as the video isn't loaded.
+- **Listeners:** They run at the start of the next frame instead of before the next client tick.
+
+**Smaller differences:**
+
+- `VideoPlayer` implements `media.Playable` and `rendering.texture.RenderableTexture`. New are `isPaused`, `setPausingWithGame` (the video pauses while a singleplayer world is paused) and
+  `VideoPlayerListener#onFailed`.
+- Players that never get closed cause a warning in development environments, with the place where they got created.
+- The error message for web videos says that the video wasn't found if the server answers with 404 or 410.
+- Temporary files are in `.persephone_temp` in the game directory.
+- The threads are called `Persephone-VideoPlayer`, `Persephone-VideoAudio` and `Persephone-VideoStreamLoader`.
+- The volume of the OpenAL listener doesn't get taken out of the volume anymore. Minecraft 26.4 never changes it, but versions that apply the master volume to the listener need that again.
+
+### Stays in FancyMenu
+
+- `util/video/preview`, which tests the player in an off-screen client. Apart from the new names, `VideoPreview#getTextureForFrame` and `VideoPreviewScreen` have to handle NULL as texture and an unknown size,
+  `VideoPreview#getVideoThreads` looks for the name `FancyMenu-Video`, and `VideoPreviewLog` only counts errors of `de.keksuccino.fancymenu` classes. It would fit better into Persephone.
+- `Mp4Video` and everything else that depends on WaterMedia.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `VideoTexture#close` frees the texture with `Minecraft#schedule`. `Minecraft#disconnect` throws away all waiting tasks, so a video that gets closed at the same time never frees its GPU memory.
+- `VideoPlayerUpdater#shutdown` doesn't wait for the audio thread, so it can still use OpenAL while the game destroys the context. When the game crashes, `Minecraft#crash` destroys the context without
+  telling the players at all.
+- Videos can't play before the first resource reload is done, for example in the loading screen. The shader isn't loaded yet, so the player fails for good.
+- If the size of the pictures changes in the middle of a video and the GPU can't create the new texture, `VideoGpuTexture` has closed the old one already. The game crashes when something still draws it.
+
+## `nbt`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/nbt/NbtNumericValueFormatter#format` | `NbtNumbers.format` |
+| `NbtNumericValueFormatter#parseScale`, `#parseOptionalScale` | `MathUtils.parseDouble`, `tryParseDouble`, see `math` |
+
+Delete `NbtNumericValueFormatterTest` together with its class.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Scaled numbers that don't fit into their type anymore are wrong: `100b` with a scale of 10 becomes `-24b`. Now, it becomes `1000s`.
+
+## `networking`
+
+FancyMenu gets its own `PacketChannel`. With exactly these settings, it stays compatible to clients and servers with the old networking code. All of it was compared with the compiled classes of
+FancyMenu: same bytes for the handshake, small and chunked messages, and both sides can read what the other one sends.
+
+```java
+PacketChannel.builder("fancymenu")
+        .payloadIds(Identifier.parse("fancymenu:fancymenu_bridge_packet"), Identifier.parse("fancymenu:fancymenu_bridge_chunk"))
+        .handshakeName("fancymenu_handshake")
+        .neoForgeVersion("fancymenu")
+        .onPlayerReady((player, info) -> FmDataWelcomeDataHandler.onFancyMenuClientJoined(player))
+        .build();
+```
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `networking/PacketHandler`, `PacketRegistry`, `packets/Packets` | `PacketChannel` |
+| `PacketCodec` and all `*PacketCodec` classes | `clientbound(name, class)` and `serverbound(name, class)`. The name is the packet identifier of the old codec. |
+| `Packet#processPacket`, `#processClientPacket` | The handler of `register`. The packet classes don't need a common super class anymore. |
+| `PacketHandler#sendToServer`, `#sendToClient`, `#sendToAllFancyMenuClients` | `sendToServer`, `sendToPlayer`, `sendToAll` |
+| `PacketHandler#isFancyMenuClient` | `isPlayerReady` |
+| `networking/bridge/*`, `NetworkCapabilityLifecycle`, `ServerHandshakeNegotiationTracker`, `OptionalPayloadSender`, `BridgeSendLogic`, `PacketData`, `packets/handshake/*` | Part of `PacketChannel` |
+| `PacketsFabric`, `PacketsNeoForge`, `PacketHandlerNeoForge` | Part of Persephone's loader modules |
+
+Remove all calls of `PacketHandler` in `FancyMenuFabricClientEvents`, `FancyMenuFabricServerEvents`, `FancyMenuNeoForgeClientEvents` and `FancyMenuNeoForgeServerEvents` (join, leave, server start and stop).
+`WebUtils.shutdown` in the stop events of the server stays. Delete `OptionalPayloadSenderTest`, `ServerHandshakeNegotiationTrackerTest`, `NetworkCapabilityLifecycleTest`, `HandshakePacketTest` and the
+tests of `networking/bridge`.
+
+### Different behavior
+
+**Can break things:**
+
+- **Compatibility:** The names of the packets, and the names of the fields and enum constants in the packet classes, are part of the network format. Don't rename them. A different `neoForgeVersion` makes
+  NeoForge refuse the connection between old and new versions.
+- **Persephone's own packets:** They need Persephone on both sides. As long as FancyMenu should work with older versions on the other side, it has to keep its own packets for structures, raids, NBT and
+  gamerules, or lose these features there.
+- **When to register:** The channel and all packets have to exist when the game finished loading. Do it where `PacketsFabric.init` and `PacketsNeoForge.init` get called now, not in `FancyMenu.init`,
+  which runs from `MixinMinecraft` on NeoForge.
+- **Packets for both directions:** `StructuresPacket` and `PlayerPosStructuresPacket` have to get registered twice, as `clientbound` and as `serverbound`, with the same name and class.
+- **Dedicated servers:** Handlers of clientbound packets have to be lambdas and not method references if they use client classes.
+- **Timing:** Handlers of clientbound packets run while the client handles its packets, in the same order as the packets of Minecraft. Before, they ran after the tick.
+- **Not registered packets:** Sending one throws an `IllegalArgumentException` instead of only logging it.
+
+**Smaller differences:**
+
+- Clients can send 128 MiB at once, which refill with 16 MiB per second. The server ignores packets that are too much.
+- The messages about joined clients and servers with FancyMenu are only logged as debug, and without the name of FancyMenu. Log them in `onPlayerReady` and `onServerReady` if they are still wanted.
+
+### Stays in FancyMenu
+
+- The packet classes and everything their handlers do, except where the sections of `level` and `placeholder` say otherwise.
+- `Packet#sendChatFeedback` and `ClientPacketUtils#getConnectedConnection`. `ClientPacketUtils#getConnectedServerIp` has no callers.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- **Server crash:** Every client can crash dedicated Fabric servers by sending a packet that is only meant for clients, for example `close_gui_command`, `open_gui_command`, `layout_command`,
+  `variable_command` or `nbt_placeholder_response`. `processPacket` doesn't check the direction and loads client classes, and nothing catches the `NoClassDefFoundError`. (Read in the code, not tried out.)
+- **Guests control the host:** In LAN worlds, the same packets run on the client of the host, so guests can change its variables and layouts and open or close its screens.
+- **Log spam:** `onPacketReceived` logs every unknown packet with its complete name and a stack trace, so clients can fill the disk of the server. Now there are only a few short messages per connection.
+- **Memory leak:** On Fabric, `ServerPlayConnectionEvents.DISCONNECT` doesn't run if the server sends a player back to the configuration phase. `NetworkCapabilityLifecycle` and `BridgeChunkReassembler`
+  keep the old connection of the player until the server stops.
+- **Wrong server:** `NetworkCapabilityLifecycle` knows the client's session by its `Connection`, which stays the same if a proxy sends the player to another server. `isFancyMenuServer` then stays true, even
+  if the new server doesn't have FancyMenu.
+
+## `options`
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `util/minecraftoptions/MinecraftOptions#getOption`, `#getOptions` | `options.MinecraftOptions.get`, `getAll` |
+| `util/minecraftoptions/MinecraftOption` | `options.MinecraftOption` |
+
+Delete `IMixinOptions`, and the entries for `Options$FieldAccess` in `fancymenu.accesswidener` and `accesstransformer.cfg`.
+
+### Different behavior
+
+**Smaller differences:**
+
+- `MinecraftOptions` also knows the options that only are fields, like `lang`, `pauseOnLostFocus` and `resourcePacks`, so `EditMinecraftOptionAction` suggests more names.
+- `set` returns FALSE if the option doesn't support the value, so `EditMinecraftOptionAction` can log that instead of doing nothing.
+- `get` returns the same texts, but an empty one instead of NULL if there is no value. `getText` leaves out the quotes that some options have, like `"left"` for `mainHand`. `MinecraftOptionValuePlaceholder` has
+  to stay with `get`, otherwise existing layouts that compare the value break.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- After `EditMinecraftOptionAction` changed a key, the old key still works and the new one doesn't, until the game restarts or something else calls `KeyMapping#resetMapping`.
+- On NeoForge, `EditMinecraftOptionAction` can't set keys with a modifier, like `key.keyboard.g:CONTROL`, and keeps the old modifier if it sets a key without one.
+- Values that an option doesn't allow reset it to its default value, like an unknown device for `soundDevice`.
+- `MinecraftOptions` keeps the first list of keys forever, so keys that mods add after the first use are missing.
+
+## `placeholder`
+
+The core of the placeholder system. Scanning, nesting, escaping, evaluation order, memo, caches, limits and error texts are the same: a random comparison of 300,000 texts between both
+parsers had identical results. All mods share one parser and one registry.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `customization/placeholder/PlaceholderParser`, `PlaceholderRegistry`, `Placeholder`, `DeserializedPlaceholderString`, `RawValuePlaceholderResolver`, `BoundedConcurrentCache`, `LogCooldownTracker` | Same names |
+| `customization/FreshValuesScope` | `placeholder.FreshValuesScope`. `RequirementContainer` and all action blocks have to use this one, otherwise the parser doesn't see their scope. |
+| `PlaceholderParser.ParsedPlaceholder` | `ParsedPlaceholder` |
+| `PlaceholderParser#findPlaceholders(text, new HashMap<>())` | `PlaceholderParser.findPlaceholders(text)` |
+| `ShortReferenceResolver` | `VariableReferences` |
+| `ShortReferenceResolver.NameLookup` (`ValuePlaceholderHolder`) | `VariableReferences.find(text, nameStart)`, whose `nameLength()` also respects the variables of other mods |
+| `PlaceholderParser#resolveVariableReferences` | `VariableReferences.resolve(text)` |
+| `PlaceholderCachingController`, `setPlaceholderCachingController` | `PlaceholderParser.setCachingDuration("fancymenu", () -> FancyMenu.getOptions().placeholderCachingDurationMs.getValue())` |
+| `isCachingPlaceholders`, `getPlaceholderCachingDurationMs` | `PlaceholderParser.getCachingDuration() > 0`, `getCachingDuration()` |
+| `ConsumingSupplier<String, String>` of the parsing processors | `UnaryOperator<String>` |
+| `TextEditorWindowBody#getPlaceholdersOrderedByCategories` | `PlaceholderRegistry.getPlaceholdersByCategory(LayoutEditorScreen.getCurrentInstance())` |
+| `SerializationHelper#deserializeNumber` and `#deserializeBoolean` with `dps.values.get(name)` | `dps.getInt(name, fallback)`, `getLong`, `getFloat`, `getDouble`, `getBoolean` |
+| Name, description and category methods of most placeholders | `LocalizedPlaceholder`, or `SimplePlaceholder` for placeholders without an own class |
+
+FancyMenu has to register these things once, before the first text gets parsed:
+
+- `PlaceholderParser.addParsingProcessor(BEFORE_REPLACING_PLACEHOLDERS, TextEditorWindowBody::compileSingleLineString)`.
+- The caching duration from the table above.
+- A `VariableSource` for the variables with `VariableReferences.addSource`. `find` looks up one variable in `VariableStore`, `resolve` has to call `VariableStore#resolveReferences`, so all variables of
+  a text still get their values from the same moment under one lock, and `getRevision` returns the revision of the variables. Without `getRevision`, `MarkdownRenderer` parses its texts every frame.
+- `PlaceholderParser.addSkipListener` with the dialog from `Placeholder#checkAsync`. The listener runs in the thread that parsed the text, so the dialog has to be opened in the main thread.
+
+Delete all tests that are directly in `customization/placeholder`, plus `FreshValuesScopeTest`. `ValuePlaceholderHolderTest`, `ScriptValueFreshValuesScopeTest` and the tests of the variables stay.
+
+### Different behavior
+
+**Can break things:**
+
+- **Shared settings:** If another mod also sets a caching duration, the shortest one counts. Processors and variables of FancyMenu also affect the texts of other mods, and the other way around.
+  At every `$$`, the longest name of all mods wins.
+- **Signatures:** `shouldShowUpInPlaceholderMenu` gets an `Object`, which is whatever was passed to `getPlaceholdersByCategory`. `DeserializedPlaceholderString` has no empty constructor anymore (32 calls), use
+  `DeserializedPlaceholderString.of(id, "name", "value")` or `build(id, map)`. Constructor and `build` copy the map.
+- **Category names:** `getPlaceholdersByCategory` puts placeholders without category into `PlaceholderCategory.OTHER`. Placeholders that stay in FancyMenu should use the names of `PlaceholderCategory`
+  too, otherwise the list shows a category twice as soon as one of the translations changes.
+
+**Smaller differences:**
+
+- `ParsedPlaceholder` can't be extended anymore. Every `getReplacement()` is its own parse with the current processors and has its own memo.
+- Placeholders that return each other in a cycle (`a` returns `b`, `b` returns `a`) freeze the game in FancyMenu. The parser now stops there and logs it, also if the text gets longer in every round.
+- The first skip of a main-thread-only placeholder also gets logged.
+- `getDefaultPlaceholderString` isn't abstract anymore. By default, all values are empty.
+- Placeholders in the results of placeholders get replaced like in FancyMenu, for all placeholders and no matter who wrote the text. More than a million random nested and chained texts had the same results in
+  both parsers.
+- Texts are still limited to 100,000 characters with the same error text, but it now comes from `persephone.placeholders.error.text_too_long`.
+
+### Stays in FancyMenu
+
+- `TextEditorWindowBody#compileSingleLineString` with its cache, `VariableStore`, `VariableNameIndex`, `ValuePlaceholderHolder` and the option for the caching duration.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- A placeholder whose result contains itself fills the memory until the game crashes, for example a sword with the name `{"placeholder":"lastdeathmessage"}` that kills someone whose layout shows the last
+  death message. (Confirmed with the same loop in Persephone and by reading FancyMenu's code.) The parser now stops there.
+
+## `placeholder.placeholders`: all other placeholders
+
+80 placeholders with the same identifiers, value names and default values as in FancyMenu. Persephone registers them on its own. A comparison with random values had the same results for all text, number and time
+placeholders, except for the differences below. `json` still returns exactly what Konkrete's `JsonUtils` returned, `JsonPlaceholderTest` checks that.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| The placeholders in `customization/placeholder/placeholders/advanced`, `client`, `gui`, `other` and `realtime`, except for the ones in "Stays in FancyMenu" | `Placeholders`, and `ClientPlaceholders` for the ones that only work on the client |
+| `FileTextPlaceholder#clearCache`, `RandomTextPlaceholder#clearCache` (`ProfileRuntimeReloader#resume`) | `Placeholders.clearLoadedContent()` |
+| `JsonPlaceholder#onReload`, `WebTextPlaceholder#onReload` | A listener for `ModReloadEvent` that calls `Placeholders.clearLoadedContent()` |
+| `CalculatorPlaceholder` with exp4j | `math.MathExpression`, see `math` |
+
+FancyMenu has to register these things once, before the first text gets parsed. All of them affect the placeholders of all mods:
+
+- `PlaceholderFiles.allowRelocated(FancyMenu.MOD_DIR_PATH, FancyMenu.INSTANCE_DATA_DIR_PATH)`. Without it, placeholders can't read files in these directories if the user replaced them with links.
+- `PlaceholderFiles.addPathConverter(ResourceSourceType::getWithoutSourcePrefix)`. Without it, paths like `[source:local]/config/file.txt` stop working.
+- `LocalizationPlaceholder.addFallback(CustomLocalsHandler::localize)` for the custom localizations. Has to return NULL or the key itself for unknown keys.
+- `MousePositionPlaceholder.freezeWhile(...)` with a check for `LayoutEditorScreen`. Without it, elements follow the mouse in the editor.
+
+In `Placeholders`, only the 29 placeholders in "Stays in FancyMenu" are left. The texts `fancymenu.placeholders.<name>` of all others can go. Texts about layouts, custom localizations and the security of FancyMenu are not in the
+new descriptions.
+
+Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceholderTest`, `JsonPlaceholderWebCacheTest`, `TextCasePlaceholdersFormattingCodesTest`, `SplitTextPlaceholderTest`, `TextWidthPlaceholderTest`,
+`WebTextPlaceholderCacheTest`, `RandomTextPlaceholderTest`, `TextHeightPlaceholderTest` and `KeybindKeyPlaceholderTest`. The other tests in this package belong to the world placeholders or to classes that stay.
+
+### Different behavior
+
+**Can break things:**
+
+- **Local files load in the background** in `json`, `file_size` and `file_md5`. They return an empty text (`file_size`: `0`) until then, which mostly takes one frame. Before, they blocked the game while reading. Scripts still get the
+  value right away, but only inside of the `FreshValuesScope` of Persephone, see `placeholder`.
+- **Whole numbers in `absnum` and `negnum`** stay whole numbers, so `-5` becomes `5` instead of `5.0`. Layouts that compare the result with `5.0` as text don't match anymore.
+- **`snake_case_text`, `kebab_case_text`** and the other cases have the results of `TextCase`, see `text`.
+- **`cpuinfo`** is empty until the details are loaded. Scripts wait for them.
+
+**Smaller differences:**
+
+- `json` and `webtext` try failed links again on their own. Before, one failure turned them off until the next reload. The text still keeps the placeholder until loading works.
+- `json` also accepts the source prefixes of FancyMenu, because all file placeholders use the same path converters.
+- `randomtext` shows normal text right away instead of being empty at first, and notices changed local files after 1 second instead of 30.
+- `file_text` and `randomtext` also show files that aren't valid UTF-8, and keep their text while the file or website can't get read.
+- `crop_text` counts missing, invalid and negative numbers as 0 instead of keeping the placeholder.
+- `switch_case` supports results with a colon and empty ones, like `1:https://example.com,2:`.
+- The case placeholders keep `%n%`.
+- `calc` never uses the scientific notation, so `5000000*2` is `10000000` instead of `1.0E7`. All results that didn't use it before are the same, also `5.0`.
+- `math_round` accepts very high numbers for `decimals`, and keeps the placeholder if the result has more than 100,000 digits.
+- `random_number` works for all ranges.
+- `minecraft_option_value` also finds options without an `OptionInstance`, like `lang`. `keybind_key` also finds keybinds that aren't in the controls menu.
+- `loadedmods` and `totalmods` work in every thread. `totalmods` doesn't add OptiFine anymore.
+- `clipboard_content` outside of the main thread returns the last known content, because SDL doesn't allow reading it there.
+- `jvmcpu` and `oscpu` get measured at most every 0.5 seconds.
+- Errors get logged at most every 10 seconds per placeholder instead of every time it gets replaced.
+- The examples of `file_text`, `file_size`, `file_md5`, `randomtext`, `replace_text` and `sentence_case_text` don't mention FancyMenu anymore. Only new placeholders from the list are affected.
+
+### Stays in FancyMenu
+
+| Placeholders | Reason |
+| --- | --- |
+| `screenid` | Uses the universal screen identifiers and custom GUIs |
+| `elementwidth`, `elementheight`, `elementposx`, `elementposy`, `text_input_field_value`, `text_element_content_height`, the 3 for scroll areas | Read elements of the current layout |
+| `vanillabuttonlabel` | Reads widgets through the layout system |
+| `getvariable`, `list_get`, `list_size`, `list_index_of`, `list_join` | Read `VariableHandler` |
+| The 5 in `placeholders/audio` | Read audio elements |
+| The 8 in `placeholders/video` | Read video elements and video menu backgrounds |
+
+They can extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Persephone, because it uses the localization keys of Persephone.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes.** The different results are intended:
+
+- `ClipboardContentPlaceholder` reads the clipboard in every thread, but SDL only supports the main thread.
+- `Base64EncodePlaceholder` and `Base64DecodePlaceholder` remember every text forever, so texts that change all the time slowly fill the memory.
+- `MathRoundPlaceholder` calculates and writes all digits of numbers like `1e10000000`, which froze it for 15 seconds in a test.
+- `UnixTimestampPlaceholder` shows the wrong description.
+- `CalculatorPlaceholder` returns very big and very small results in the scientific notation, like `1.0E7` for `5000000*2`.
+
+## `placeholder.placeholders`: world, player, server and NBT
+
+All 87 placeholders have the same identifiers, value names, example values and results as in FancyMenu, except for the differences below. Persephone registers them on its own.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| Everything in `customization/placeholder/placeholders/world`, `player` and `server` | `WorldPlaceholders`, `PlayerPlaceholders`, `ServerPlaceholders` |
+| `client/WorldLoadProgressPlaceholder`, `client/LastWorldOrServerPlaceholder` | Same names in `placeholders.client` |
+| `advanced/ClientSideNbtDataGetPlaceholder`, `advanced/ServerSideNbtDataGetPlaceholder` | `ClientNbtPlaceholder`, `ServerNbtPlaceholder` |
+| `GameruleValueResolver` | `GameruleValues` |
+| `networking/packets/placeholders/nbt` and `gamerule` | `ServerValueRequests` (client) with `ServerNbtReader` and `ServerGameruleReader` (server). Keep the old packets for older versions, see below. |
+
+Delete all of these classes with their fields and `register` calls in `Placeholders`, and `ActiveEffectPlaceholderTest`, `ActiveRaidPlaceholdersTest`, `GameruleValueResolverTest`,
+`SlotItemDisplayNameFmPlaceholderTest`, `ClientSideNbtDataGetPlaceholderTest` and `LastWorldOrServerPlaceholderTest`. `IMixinLevelLoadingScreen` and `IMixinProgressScreen` can go if nothing else uses them.
+The names in lists don't have the "(FM)" at the end anymore, the identifiers still have their `_fm`.
+
+### Different behavior
+
+**Can break things:**
+
+- **NBT data needs a permission (`nbt_data_get_server`), the user has to know this:** Players without the permission for `/data get` (`Permissions.COMMANDS_GAMEMASTER`, level 2) got values before and don't get them
+  anymore for:
+  - other players and entities by name or UUID
+  - all blocks (`block`) and command storages (`storage`)
+  - secret parts of their own data, like `XpSeed`, `Tags`, `data`, `Brain`, `RootVehicle` and everything from mods, see `OwnPlayerData`
+
+  For example, a HUD can't show the command storage of a data pack to normal players anymore. The rest of the own data works for everyone, also with `@s`, which only worked for operators before.
+- **Singleplayer without cheats** is the same case, because the player has no permission there either. If the user wants to keep it working in own worlds, register this on both sides:
+  `ServerNbtReader.addAccessRule((player, target) -> player.level().getServer().isSingleplayerOwner(player.nameAndId()))`.
+- **Gamerules need a permission on servers (`gamerule_value`), the user has to know this:** Players without permission only get `immediate_respawn`, `limited_crafting` and `reduced_debug_info`, which are the only ones
+  Minecraft sends to every client. All others are empty for them now, also the example `advance_time`. Local worlds are not affected.
+  `ServerGameruleReader.addAccessRule((player, rule) -> true)` brings back the old behavior, but the server has to run a mod that does this.
+- **Mixed versions:** Both placeholders now ask through the channel of Persephone, so they are empty if the server only has an old FancyMenu, and old clients get nothing from Persephone. To stay compatible, FancyMenu has
+  to keep `nbt_placeholder_request`, `nbt_placeholder_response`, `gamerule_placeholder_request` and `gamerule_placeholder_response` on its own channel:
+  - New server, old client: The old handlers only convert the packet to a `NbtQuery` or `GameruleQuery` and answer with `ServerNbtReader.read` or `ServerGameruleReader.read`, so the same rules count for old clients.
+    Limit both packets with `maxPerSecond` and don't answer if `ServerNbtReader.read` returns NULL. The response has to repeat the `placeholder` of the request, so ignore requests where it
+    is longer than a few thousand characters.
+  - New client, old server: `ServerNbtPlaceholder.addFallbackSource` and `GameruleValuePlaceholder.addFallbackSource` with a `ServerValueSource` that sends the old packets. They have no ID, so put a counter into `placeholder`
+    and keep the futures in a map. `isAvailable` has to be true only if the FancyMenu channel is ready, and the futures have to fail if the player leaves.
+
+**Smaller differences:**
+
+- Values from the server get forgotten when the player leaves. Before, they stayed forever, so other servers without FancyMenu showed the ones of the last server.
+- `boss_name` and `current_title` without `as_json` use `ComponentConverter.toLegacyText`, see `text`. With `as_json`, click events that could open files are missing.
+- `servermotd` returns the first line of a description that ends with a line break.
+- `serverplayercount` always is `0/0` for servers that are offline. Before, it was empty or the last known number, depending on why the server is offline.
+- `serverversion` is empty for servers that are offline or didn't answer yet. Before, it was the version of the client or the last known one of the server.
+- `serverstatus` is online for all servers that send their infos, also if they never answer the ping, like very old ones.
+- `world_daytime_minute` is `59` in the last 4 ticks of every hour instead of `00`. All other ticks have the same minute as before.
+- `player_item_use_progress_fm` is the power of the shot for bows, so it reaches `1.0` after one second. Before, it stayed almost 0. All other items have the same value as before.
+- `last_world_server` returns an absolute path, also if the launcher uses a relative game folder.
+- `level_save_names` and `level_save_data` work in every thread.
+- NBT placeholders with a scale return a bigger number type if the result doesn't fit, see `nbt`. `nbt_data_get` logs invalid selectors, positions and paths only once.
+- Dimensions with a `/` in their ID find their name with dots in the translation key, like biomes do.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes.** The different results are intended:
+
+- `ItemCategoryPlaceholder` fills the tabs of the creative inventory. If it does that before the player opens the inventory, `CreativeModeInventoryScreen` thinks that everything is up to date and never fills its search, so searching finds
+  nothing. The placeholder also keeps the names of the old language after changing it.
+- `ServerSideNbtDataGetPlaceholder` with the default selector `@s` doesn't work for normal players, because Minecraft needs a permission for all selectors.
+- `ClientSideNbtDataGetPlaceholder` and `ServerSideServerNbtDataRequestPacketLogic#handle` log an error with stack trace every time nothing exists at the path, so up to 30 times per second.
+- `ClientSideNbtDataGetPlaceholder` converts the whole entity for every single placeholder, which takes long for players with many items.
+- `ServerVersionPlaceholder` returns the version of the client for servers that are offline, because every new `ServerData` starts with it.
+- `ServerStatusPlaceholder` returns offline for servers that send their infos, but never answer the ping.
+- `WorldDayTimeMinutePlaceholder` returns `00` in the last 4 ticks of every hour.
+- `PlayerItemUseProgressFmPlaceholder` divides the time a bow is drawn by the hour that players can hold it, so the value stays almost 0.
+
+## `platform`, `platform.mod`
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `platform/Services`, `IPlatformHelper`, `IPlatformCompatibilityLayer` and their implementations | Same names. All methods that aren't listed here have the same name and result. |
+| `UniversalModContainer` | `platform.mod.ModInfo` |
+| `IPlatformHelper#getItemKey`, `#getEffectKey`, `#getEntityKey` | `BuiltInRegistries.ITEM`, `MOB_EFFECT` and `ENTITY_TYPE` with `getKey`, which is all these methods did |
+| `IPlatformHelper#getLoadedClientResourceLocations`, `util/resource/ClientResourceIndex`, `ClientResourceIndexBuilder` | `platform.LoadedResources.getLocations`, or `loadLocations` to not block the main thread |
+| `util/CommandUtils#getStringSuggestions` | Minecraft's `SuggestionContext.suggest(suggestions, builder)` |
+
+Delete `MixinFilePackResources`, `MixinPathPackResources`, `MixinFixedPathPackResources` and `PackResourcesRootEnumeration`, Persephone has the same hooks. `FancyMenuResourceReload` still has to run its
+own listeners, but doesn't need the `PreparedIndex` anymore, so its listener only has to do something in `apply`. Delete `FabricPlatformHelperTest`, `ClientResourceIndexTest` and
+`PackResourcesRootEnumerationTest` together with their classes. `CommandUtils#buildStringSuggestionsList` has no callers.
+
+### Different behavior
+
+**Smaller differences:**
+
+- `LoadedResources` only collects the locations when someone asks for them, and again after a reload, instead of with every reload. `ResourcePickerWindowBody` waits for that in its first
+  `getAllResourceLocations()`, so call `loadLocations()` earlier or show the list as soon as it is there.
+- `getLoadedMods` creates its list only once, so `getLoadedMod` is fast enough for every frame. On Fabric, `getLoadedMod` also finds mods by their aliases (`provides`).
+- `ModInfo.license` separates multiple licenses with commas instead of line breaks. The checks of `ModValidator` give the same results.
+- `ModInfo.description` is empty on NeoForge if a mod has none, instead of `MISSING DESCRIPTION`, and has no empty lines at the end.
+- `SuggestionContext.suggest` only returns the suggestions that match the typed text. `CommandUtils` returns all of them.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `NeoForgePlatformHelper#getLoadedMods` returns NULL as authors.
+- `MixinFilePackResources` wraps a call that runs for every single file of a ZIP pack each time Minecraft lists a directory. Persephone's hook only runs once per listed directory.
+
+## `player`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/player/CameraRotationObserver`, `PlayerPositionObserver` | `CameraMovement`. Rotation X is `getDeltaPitch`, Y is `getDeltaYaw`. |
+| `MixinMinecraft#tail_onPick_FancyMenu`, `#findExtendedEntityHit_FancyMenu` | One `LookTargetTracker` with 20 blocks, or `LookTargets.find` |
+| `customization/placeholder/placeholders/player/LastDeathMessageTracker` | `PlayerDeaths.getLast` |
+| The hook for `ON_DEATH` in `MixinClientPacketListener` | `PlayerDeaths.DIED` |
+| `util/LocalPlayerUtils#sendPlayerCommand`, `#sendPlayerChatMessage` | `ChatSender.send` |
+| `LocalPlayerUtils#getMaxAbsorption` | `player.getMaxAbsorption()` |
+| `IMixinHud`, `IMixinBossHealthOverlay`, `IMixinSpectatorGui` | `HudInfo` |
+| `IMixinAbstractContainerScreen` | `AccessorMixinAbstractContainerScreen` |
+| `ActiveEffectPlaceholder#getEffectAt`, the calculation in `PlayerItemUseProgressFmPlaceholder` | `PlayerUtils.getEffects`, `getItemUseProgress` |
+
+Remove `CameraRotationObserver.tick`, `PlayerPositionObserver.tick`, `tail_onPick_FancyMenu` and both `stopLooking` methods from `MixinMinecraft`, and `after_handlePlayerCombatKillSetScreen_FancyMenu` from
+`MixinClientPacketListener`.
+
+### Different behavior
+
+**Can break things:**
+
+- **`&` codes:** `ChatSender` removes characters that the chat doesn't allow, also `§`. `SendMessageAction` still has to convert `§` to `&` first.
+- **Looking at things:** Only run the `LookTargetTracker` while one of the four listeners has instances, and call `stop` after that. It doesn't tell about the target the player already looks at when it starts, which is what the
+  listeners do now too.
+
+**Smaller differences:**
+
+- `LookTargetTracker` checks once per tick instead of also in every frame. An entity always hides the block behind it, not only if there is a listener for entities.
+- `CameraMovement` returns 0 for the first tick after nothing used it for 5 seconds.
+- `PlayerDeath.plainText` has no formatting codes.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes.** The different results are intended:
+
+- The position and rotation placeholders return a huge jump in the first tick after joining a world, because the observers start at 0, and also if the camera switches to another entity.
+- `ON_STOP_LOOKING_AT_ENTITY` doesn't fire when the player looks from one entity directly to another one.
+- The last death message and `ON_DEATH` are missing in worlds with immediate respawn, because the hook only runs if the death screen opens.
+- `SendMessageAction` disconnects the player if the message is longer than 256 characters or contains line breaks.
+
+## `properties` and `properties.types`
+
+The file format is the same: 3 million random texts gave exactly the same results as FancyMenu's parser, and 1 million random files got written the same way, except for values that end with `{`, see below.
+Persephone's `Property` has no user interface. How to build it on top is described under "Stays in FancyMenu".
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `PropertiesParser#deserializeSetFromFile`, `#deserializeSetFromStream` | `PropertiesParser.read(path)`, `read(stream)` |
+| `PropertiesParser#deserializeSetFromFancyString` | `PropertiesParser.parse` |
+| `VariableStore#isStructurallyComplete`, then `#deserializeSetFromFancyString` | `PropertiesParser.parseStrict` |
+| `PropertiesParser#serializeSetToFancyString`, `#serializeSetToFile` | `serialize(set)`, `write(path, set)` |
+| `PropertyContainer#setInvulnerableProperties` | `setOverwriteProtected` |
+| Loops that copy all entries of `getProperties()` (`LayoutBase#convertContainerToSerializedElement`, `WidgetSettings`, `WidgetIdentifierMigration`, `RequirementContainer`, `Executable`) | `putAll(container)` |
+| `Objects.requireNonNullElse(container.getValue(name), fallback)` | `container.getValue(name, fallback)` |
+| `Property.integerProperty(key, value, label, behavior)` and the other factories for normal types | `new IntegerProperty(key, value, behavior)`, `LongProperty`, `FloatProperty`, `DoubleProperty`, `BooleanProperty`, `StringProperty`, `ColorProperty`. The label moves to `setLabelKey`, the current value to `set`. |
+| `Property#optionalHexColorProperty` | `new ColorProperty(key, hex).setOptional(true)`. `hasColor()` replaces the own checks for empty text. |
+| `Property#enumProperty` | `CycleProperty.ofEnum(key, value)` |
+| `Property#soundSourceProperty` | `CycleProperty.ofNames(key, value, List.of(SoundSource.values()), SoundSource::getName)` |
+| `NumericInputBehavior.<Float>builder().rangeInput(a, b).step(c).build()` | `NumericInputBehavior.range(a, b).withStep(c)`, also `free()` and `cycle(values)` |
+| `#tryGetNonNull`, `#tryGetNonNullElse` | `getOrDefault`, `getOrElse` |
+| `#forceSet` | `setUnchecked`, but see below |
+| `#addValueSetListener`, `Property.ValueSetListener` | `addListener`, `PropertyListener`. A listener for `Object` fits every property without a cast. |
+| `#setValueSetProcessor`, `#setValueGetProcessor` | `setSetProcessor`, `setGetProcessor`. For fixed ranges: `setSetProcessor(behavior::clamp)`. |
+| `#setUserInputTextValidator`, `#getContextMenuEntryLocalizationKeyBase` | `setInputValidator`, `getLabelKey` |
+| `#setDeserializationCodec`, `#setSerializationCodec` | A `PropertyCodec` in the constructor |
+| `#getRawInputOrFormattedValue` | `getInputText` |
+| `ManualInputSnapshot`, `#createValueSnapshot`, `#applyValueSnapshot` | `PropertySnapshot`, `createSnapshot`, `applySnapshot`, for all properties |
+| `Property#toString` (returns the saved text) | `getSerializedValue` |
+| Loops over `getPropertyMap()` that call `serialize` or `deserialize` | `serializeProperties(container)`, `deserializeProperties(container)` |
+| `(IntegerProperty) holder.getProperty(key)` with NULL checks | `holder.getProperty(key, IntegerProperty.class)` |
+| The anonymous `PropertyHolder` in `CustomizationOverlayUI` | `PropertyHolder.create()` |
+| `RuntimePropertyContainer` | Same name and same methods |
+
+`PropertiesParser#stringifyFancyString`, `#unstringify` and `Property#clone` have no callers.
+Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `OptionalColorPropertyTest` and `NumericInputBehaviorTest` together with their classes. `BooleanPropertyToggleModeTest` stays.
+
+### Different behavior
+
+**Can break things:**
+
+- **`setUnchecked` removes the manual input, `forceSet` kept it.** `VanillaWidgetElementBuilder#stackElements` first copies some values with `copyValueFrom`, and then calls `forceSet(property.get())` for all
+  changed properties. With `setUnchecked`, all placeholders of these values would be gone. Replace the whole loop with `stack.copyPropertyValuesFrom(e, property -> !property.isDefault())`.
+- **Order in `PropertySnapshot`:** The value comes first, then the manual input. `ManualInputSnapshot` has them the other way round (`ShapeBlurRadiusTest`).
+- **`getProperties()` of `PropertyContainer`:** It is unmodifiable, and its values have real line breaks instead of `%%!serialized_property_newline!%%`. Copying entries with `putProperty` still works.
+- **`PropertiesParser.write` throws** an `IOException`, `serializeSetToFile` only printed it. `ScreenCustomization` (saving `customizable_menus`) and `LayoutHandler#saveLayoutToFile` have no `catch`.
+- **`PropertyHolder#getProperties`** returns the live values of the map instead of a copy.
+- **`setTextResolver(null)`:** `getString()` replaces placeholders for all properties by default, like today. Don't turn it off for properties that only have `placeholders` set to false, because for sound
+  channels, panoramas and slideshows (`soundSource`, `panoramaName`, `slideshowName`) `getString()` replaces them today as well. Keep the flag in the user interface instead.
+
+**Smaller differences:**
+
+- Values that end with `{` get an invisible character (`U+200C`) at the end in files. Persephone removes it when it reads them. Older FancyMenu versions load the whole file, keep the character in the value, and
+  Minecraft's font draws it with a width of 0. Files that older versions already tore apart load the same way as before.
+- Listeners run after the value got stored. All existing listeners were checked, none of them needs the old value in the property. They also get the values of manual inputs as `oldValue` now.
+- `getInteger`, `getFloat` and so on ignore placeholders that return `NaN` or infinite numbers, and use the normal value instead. Saved values can still be `NaN`.
+- Unknown names of enums and sound channels become the current default value, not the one the property got created with. Only matters after `setDefault` (`MarkdownSettings`).
+- `ColorProperty` also understands color names and short hex colors, which were white before.
+- `copy()` leaves out listeners.
+- Damaged files log a warning. Unlike before, the log never contains the content of the file.
+
+### Stays in FancyMenu
+
+- The whole user interface of `Property`. Move it to one class next to `ContextMenuBuilder`, for example `PropertyMenus`, with a method `addEntry(menu, builder, property)` that replaces the
+  363 calls of `buildContextMenuEntryAndAddTo`:
+  - It picks the entry by the class of the property: `BooleanProperty`, `NumberProperty`, `ColorProperty`, `StringProperty`, `CycleProperty`. Everything it needs is in the property: `getLabelKey`, `getInputBehavior`,
+    `isOptional`, `isMultiLine`, `getInputSuggestions`, `isValidInput`. It also hides the entry if `isDisabled` is true.
+  - The four copies of the number entry and their `ValueAdapter`s become one for `NumberProperty`, with `getCodec().decode`, `fromDouble` and `isWholeNumber`.
+  - `setContextMenuEntrySupplier` (`DecorationOverlayOptions.Size`) becomes a `PropertyAttachment<ContextMenuEntrySupplier<?, ?>>`, which this method checks first. The value names of `enumProperty` and the
+    `placeholders` flag also fit in attachments.
+  - `ToggleMode`, `resolveNumberPropertyPreviewValue` and `isEmptyNumberValue` only belong to these entries. `Integer.MIN_VALUE` still means "not set" in `advancedX` and similar properties.
+- `resourceSourceProperty` and `resourceSupplierProperty`: normal `Property` objects with a codec, like `PropertyCodec.of(ResourceSource::of, ResourceSource::getSerializationSource)`, and an attachment for the entry.
+- `requirementContainerProperty` and `executableBlockProperty`: they save more than one line, so they still have to extend `Property` and override `serialize` and `deserialize`. `getStoredValue()` replaces `currentValue`.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes.** The different results are intended:
+
+- **Data loss:** `PropertyContainer` doesn't protect values that end with `{`. `VariableStore#isStructurallyComplete` then rejects the whole file, so no variable loads, and the next change overwrites
+  the file. In layouts, `PropertiesParser` tears the element apart.
+- `Property#set` calls the listeners before it stores the value, so listeners that read the property still get the old one: `SliderElement#buildSlider`, `InputFieldElement#updateWidgetMaxLength`,
+  `BuddyDecorationOverlay#applyStatConfig` and `AudioElement#updateVolume`. So changing the range of a slider builds it with the old range.
+- `ActionInstance`, `RequirementContainer` and `AudioInstance` read their values from `getProperties()`, which still have `%%!serialized_property_newline!%%` in them. So a line break in such a value is broken after loading.
+- `LongProperty` doesn't accept decimals from placeholders, unlike `IntegerProperty`. If the delay of a ticker comes from the calculator placeholder, `500.0` counts as invalid, so it runs without a delay.
+
+## `rendering`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `DrawableColor.of(text)`, `DrawableColor.ofHtml(text)`, then comparing with `DrawableColor.EMPTY` | `DrawableColor.parse(text)`, which returns NULL if the text is no color, or `parse(text, DrawableColor.WHITE)` |
+| `DrawableColor#getColorInt`, `#getHex`, `#getColor`, `#getAsFloats`, `FULLY_TRANSPARENT` | `argb`, `toHex`, `toAwtColor`, `redFloat` and so on, `TRANSPARENT` |
+| `DrawableColor#getColorIntWithAlpha`, `RenderingUtils#replaceAlphaInColor(color, float)` | `color.withOpacity(opacity).argb()`, `DrawableColor.withOpacity(argb, opacity)` |
+| `RenderingUtils#replaceAlphaInColor(color, int)`, `#multiplyAlphaInColor` | `DrawableColor.withAlpha(argb, alpha)`, `DrawableColor.multiplyOpacity(argb, opacity)` |
+| `RenderingUtils#setShaderColor`, `#resetShaderColor`, `#getShaderColor`, `#applyShaderColor`, `DrawableColor#setAsShaderColor` | `GuiShaderColor.set`, `reset`, `get`, `apply`, best `runWith(argb, action)` |
+| `RenderingUtils#blitF` | `GuiTextures.blit`, with the same order of parameters. If the whole texture gets drawn (`u` and `v` are 0 and the texture has the size of the area), use the short version without `u` and `v`. |
+| `RenderingUtils#blitMirrored`, `#blitMirroredScaled` | `GuiTextures.blitMirrored`. The size on the screen comes before the size in the texture. |
+| `RenderingUtils#blitRepeat` | `GuiTextures.blitTiled` |
+| `RenderingUtils#blitNineSlicedTexture` | `GuiTextures.blitNineSliced` with `NineSlice.tiled(...)` or `NineSlice.stretched(...)` |
+| `GuiTextureCoverRenderer#render` | `GuiTextures.blitCover`, or `GuiTextures.blit` if the aspect ratio doesn't get preserved |
+| `RenderingUtils#renderMissing` | `GuiTextures.blit(graphics, RenderableTexture.MISSING_TEXTURE, x, y, width, height, -1)` |
+| `RenderingUtils#fillF`, `#fillGradientHorizontal` | `GuiFills.fill`, `GuiFills.fillGradientHorizontal` |
+| `FloatBlitRenderState`, `FloatColoredRectangleRenderState` | `FloatBlitRenderState`, `FloatRectangleRenderState` |
+| `IMixinGuiGraphicsExtractor#get_guiRenderState_FancyMenu().addGuiElement`, `GuiScissorUtil#getActiveScissor` | `GuiElements.add`, `GuiElements.getScissor`, and `GuiElements.getBounds` for the bounds of own render states |
+| `GuiRenderPhaseAction#executeRender_FancyMenu` | `GuiRenderAction.execute` |
+| `GuiMouse#extractWithMouse`, `#extractRenderState` | `GuiMouse.extractWithMouse`, see "Windows" below |
+| `RenderingUtils#setTooltipRenderingBlocked(true)` and `(false)` around code, `#isTooltipRenderingBlocked` | `TooltipBlocker.runWithoutTooltips(action)`, `TooltipBlocker.isBlocked` |
+| `GuiTextureSamplerUtil#clampToEdge`, `NativeImageUtil#asByteArray` | `TextureSamplers.clampToEdge`, `NativeImageUtils.toPng` |
+| `RenderFrameCounter` | `FrameCounter.get`. Tests count a frame with `ClientHooks.FRAME_START.run()`. |
+| `EarlyShaderSource` | Nothing to do, but see "Shaders" below |
+| `RenderingUtils#resetGuiScale` | `GuiScale.reset` |
+| `AspectRatio#getAspectRatioWidth`, `#getAspectRatioHeight`, `#getAspectRatioSizeByMinimumSize`, `#getAspectRatioSizeByMaximumSize` | `AspectRatio.getWidthFor`, `getHeightFor`, `cover`, `fit`. The results are the same, but `cover` and `fit` return a `Size` instead of an array. If the original size is 0, the results are 0 too. |
+| `RenderableResource#getResourceLocation`, `PlayableResource` | `RenderableTexture.getTextureLocation`, `media.Playable`. The interfaces of the resource system can extend them, so everything in Persephone also accepts the resources of FancyMenu. |
+| `RenderableResource#MISSING_TEXTURE_LOCATION` | `RenderableTexture.MISSING_TEXTURE` |
+
+Delete `EarlyShaderSourceTest`, `GuiTextureCoverRendererTest` and `RenderingUtilsColorTest` together with their classes.
+
+Remove these mixins and hooks, Persephone has them now:
+
+- `MixinGuiGraphicsExtractor`, `MixinGuiGraphicsExtractor_ScissorStack`, `MixinScreenRectangle` and `MixinPoseStack` completely
+- Everything in `MixinGuiRenderer` except for the panorama renderer and the call of `JsonModelGuiDraw#close`
+- `MixinGameRenderer#after_init_FancyMenu`, `MixinGameRenderer#wrap_newFallbackPipelineCache_FancyMenu`
+- `AccessorMixinGameRenderer`, `IMixinGuiGraphicsExtractor`, `IMixinGuiRendererDraw`, `IMixinBufferBuilder`, `IMixinByteBufferBuilder` and `IMixinNativeImage`, as soon as nothing uses them anymore
+
+### Different behavior
+
+**Can break things:**
+
+- **Shaders:** Pipelines only work before the first resource reload if their shaders are in the namespace of the mod. FancyMenu's shaders are in the one of Minecraft (`core/fancymenu_gui_panorama`). Move
+  the ones that stay to `assets/fancymenu/shaders/` and use `Identifier.fromNamespaceAndPath("fancymenu", ...)` in their pipelines, or the panorama fails in customized loading screens.
+- **Windows:** `PiPWindow` and `AbstractLayoutEditorWidget` give their content a mouse position relative to their body, and the hook for `containsPointInScissor` maps it back. Persephone does that with the
+  pose: `GuiMouse.extractInPose(graphics, () -> GuiMouse.extractWithMouse(graphics, localMouseX, localMouseY, screen))`, called after the pose got moved and scaled. Without the outer call, nothing in a
+  window reacts to the mouse if it isn't in the scissor by chance.
+- **Tinted twice:** Textures always get tinted with the shader color, also if they have a color of their own. `blitF` with a color ignored the shader color before. The versions without a color are gone, use
+  `-1` and not `GuiShaderColor.get()`, or the color gets applied twice.
+- **Images with transparency:** `ImageElement` and `ProgressBarElement` show repeated and nine-sliced textures with their real opacity now, see the bugs below. In existing layouts, they get more visible.
+- **Integers without alpha:** `DrawableColor.of(int)` uses the alpha channel for everything, also for the text. Use `ofRgb` for integers like `0xFFFFFF`.
+
+**Smaller differences:**
+
+- `toHex` always returns `#RRGGBBAA` in upper case. `getHex` returned what the user typed, so saved colors can look different, but they are the same color.
+- `parse` also accepts `#RGB`, `#RGBA` and color names everywhere, not only in Markdown. Digits with a sign in front, like `+f`, are no color anymore.
+- The shader color goes back to white at the start of every frame.
+- Repeated textures also repeat if their sampler doesn't do that on its own.
+- `blitCover` cuts the texture instead of drawing over the edges with a scissor. The size isn't rounded to whole units anymore, so the texture can be moved by less than one unit.
+- Nine-sliced textures that are smaller than their borders cut the borders instead of drawing them over each other.
+- `FrameCounter` goes up before screens collect what they render. Something from the last frame is always exactly one count behind, and not sometimes zero.
+- `renderMissing` had pink in the top left corner, the texture of Minecraft has black there.
+
+### Stays in FancyMenu
+
+- The panorama renderer, `JsonModelGuiDraw`, and the deferred tasks of `RenderingUtils` (`#addDeferredScreenRenderingTask`), which `MixinScreen` runs.
+- `RenderingUtils#restoreRawRenderStateDefaults`, because it repairs the state of OpenGL behind Minecraft's back.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `blitRepeat` and `blitNineSlicedTexture` without a color apply the shader color twice. An `ImageElement` with an opacity of 50% only has 25% if it's repeated or nine-sliced.
+- `GuiRenderPhaseAction`s next to the blur of menus get lost. If only actions come before the blur, they never run. If only actions come after it, they don't run and the blur is missing. If there is nothing
+  but actions, all of them run without the blur in between.
+- The bounds of elements with decimals can be one unit too small, because they get rounded before the pose moves them. Things that overlap there can get drawn in the wrong order.
+- `DrawableColor.of(int)` loses the transparency in `getHex` and `getColor`.
+- `replaceAlphaInColor` turns negative values into a visible color.
+- `fillGradientHorizontal` creates one element per column. The color picker creates hundreds of them every frame, and Minecraft compares each new element with the other ones.
+
+## `rendering.blur`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| All `renderBlurArea...` methods of `GuiBlurRenderer` | `GuiBlur.render(graphics, x, y, width, height, style)`, see "Pose" below |
+| The parameters for radius, corners, tint and opacity | `BlurStyle.of(radius).withCorners(corners).withTint(argb).withOpacity(opacity)`. The partial tick is gone, it was never used. |
+| `renderBlurAreaCircle`, `renderBlurAreaCircleScaled` with roundness | `BlurStyle.withEllipse(exponent)`, with the same numbers |
+| `renderBlurAreaWithIntensityAndHeader`, `renderBlurAreaWithIntensityAndHeaderScaled` | `BlurStyle.withHeader(height, argb)` |
+| All `renderBlurAreaWithIntensity...` methods | Multiply the radius with `uiBlurIntensity` before it goes into the style, best in one method of `UIBase` |
+| `RenderingUtils#extractVanillaLikeFullscreenBlur` | `VanillaMenuBlur.render(graphics, 0, 0, screen.width, screen.height)` |
+| `RenderingUtils#convertVanillaBackgroundBlurrinessToGuiBlurRadius` | `VanillaMenuBlur.getRadius` |
+| `RenderingUtils#setVanillaMenuBlurringBlocked(true)` and `(false)` around code (`PiPWindow`, `CustomGuiBaseScreen`), `#setMenuBlurringBlocked` | `VanillaMenuBlur.runWithout(action)` |
+| `GuiBlurRenderer#convertFramebufferBlurRadiusToGui` | Divide by `GuiScale.get()` |
+
+Delete `GuiBlurKernel`, `GuiBlurPasses`, `GuiBlurPlan`, `GuiBlurRadius` and `GuiBlurRenderer`, `GuiBlurKernelTest`, `GuiBlurPlanTest` and `GuiBlurRadiusTest`, and the three `fancymenu_blur_*.fsh` shaders. Also remove the
+blur from `GlslShaderSourceCompilationTest`, `SmoothRoundedBoxShaderTest` and `EarlyShaderSourceTest`.
+
+Remove these mixin hooks, Persephone has them now:
+
+- `MixinGameRenderer#after_close_FancyMenu`, `MixinGameRenderer#head_processBlurEffect_FancyMenu` and the call of `GuiBlurRenderer#onFrameStart_FancyMenu` in `MixinGameRenderer#before_render_FancyMenu`
+- In `MixinScreen#head_extractBlurredBackground_FancyMenu`, only the part with `isVanillaMenuBlurringBlocked`. The part for layouts with their own menu background has to stay.
+
+### Different behavior
+
+**Can break things:**
+
+- **Pose:** `GuiBlur.render` always applies the pose, like the old methods with `Scaled` in their name. All other old methods ignore its position and scale, so their callers calculate coordinates of the
+  screen themselves. `UITooltip#extractBackground`, `MenuBar#extractBackground` and `ContextMenu` call them inside of a scaled pose. Leave out the multiplication with the scale there, for the position, the
+  size, the corners and the radius (`UIBase#getUIScaleBlurRadius` instead of `#getBlurRadius`), otherwise everything gets scaled twice. `PiPWindow#renderWindowBackground` has no scaled pose, so its values
+  stay the same.
+- **Limit for users:** There is no `MAX_RADIUS` and no `sanitize` anymore, because a limit of 16 only makes sense for FancyMenu's elements. Move both into `ShapeBlurRadius`. `BlurStyle` itself only
+  turns invalid radii into 0.
+- **Transparent tints:** Tints are ARGB integers, so use `getColorInt()` or `DrawableColor.argb()`. An integer without alpha channel is an invisible tint.
+
+**Smaller differences:**
+
+- The blur itself looks the same, but the edges use the same antialiasing as `rendering.shape`, so single pixels at round corners differ.
+- An infinite radius counts as the biggest possible one instead of 0.
+- Exponents of ellipses can't be bigger than 100. There is no visible difference to a rectangle at that point.
+- Context menus with their own scale, or while their opening animation runs, now also scale the radius of the blur.
+- Blurred areas don't reset the shader color anymore.
+
+### Stays in FancyMenu
+
+- `ShapeBlurRadius`, `UIBase#shouldBlur`, `#getBlurRadius` and `#getUIScaleBlurRadius`, and the options `enableUiBlur` and `uiBlurIntensity`.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Blurred areas in a rotated scissor only get cut to the rectangle around the scissor, so they show up outside of it.
+- Elements that are tilted by exactly 90 degrees are only seen from the side and should be invisible, but their blur shows up in its full size, without any rotation.
+
+## `rendering.font`
+
+A `SmoothFont` is a constant that loads on its own when something uses it, so nothing has to check if it is there, register reload listeners or close it. `SmoothTextRenderer` draws and measures simple
+text, `SmoothText` is for wrapped, clickable and editable text.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `SmoothFonts.NOTO_SANS.get()` | `SmoothFonts.NOTO_SANS` |
+| `UIBase#getUIFont` | Return `useMinecraftFont ? SmoothFonts.MINECRAFT : SmoothFonts.NOTO_SANS`. Drawing, measuring and wrapping work with both, so the `if (shouldUseMinecraftFontForUIRendering())` in all text methods of `UIBase` and in `ComponentWidget` can go. |
+| `SmoothFonts#shouldUseMinecraftFont` | `getUIFont().isMinecraftFont()`, which also is true if the font failed to load |
+| `SmoothFonts#peekShouldUseMinecraftFont` | The option, or `SmoothFonts.NOTO_SANS.hasFailed()` |
+| `SmoothFonts#DEFAULT_TEXT_SIZE` | `TextSettings.DEFAULT_SIZE` |
+| `SmoothTextRenderer#renderText`, `#getTextWidth` | `SmoothTextRenderer.render`, `getWidth` |
+| `SmoothTextRenderer#getCaretPositions` | `SmoothText.getCaretX`, `getCaretAt` |
+| `TextFormattingUtils#lineWrapComponentsSmooth` | `SmoothTextRenderer.wrap`, or `TextSettings` with `maxWidth` if the lines only get drawn |
+| `SmoothFontManager#fontBuilder`, `#fontBuilderFromResources`, `#fontBuilderFromPaths` | `SmoothFont.builder(FontFile.of(...), fallbacks...)`. The base size is `Builder.baseSize`. |
+| `SmoothFontManager#fontBuilderFromFolder` | `SmoothFont.builder(() -> FontFile.findAll(folder))` |
+| `emojiFonts`, `colorGlyphScale`, `languageOverrides` of the builder | `emojis`, `emojiScale`, and one `language` call per language |
+| `SmoothFont#getAscent` plus `#getYOffset` | `SmoothFont.getBaseline` |
+| `SmoothFontManager#clear`, `SmoothFonts#clearCache`, `SmoothTextRenderer#clearCaches` | `SmoothFont.unload`, but nothing has to call it |
+
+Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, the package `util/rendering/text/smooth` with all of its tests, `StyledCodepoint` and the other private wrap methods in
+`TextFormattingUtils`, and the folder `assets/fancymenu/fonts`. The fonts are in `assets/persephone/font/noto_sans` now, with their licenses in `assets/persephone/credits_and_copyright.md`.
+
+### Different behavior
+
+**Can break things:**
+
+- **Line breaks:** They start new lines by default. FancyMenu only does that with the option `smoothFontMultilineRendering`, which is off by default. To keep the option, use `TextSettings` with
+  `multiline(...)` in `UIBase#renderText` and `getUITextWidth`.
+- **Text size with Minecraft's font:** FancyMenu ignores the text size there. `SmoothFonts.MINECRAFT` scales the font by the size divided by 10, so sizes like 8, 11 and 15 from `getUITextSizeNormal`, `Large`
+  and `Small` make it look uneven. Let these three methods return `TextSettings.DEFAULT_SIZE` if the font of the UI is Minecraft's font.
+- **Return value:** `render` returns nothing instead of `TextDimensions`. Only `ComponentWidget` uses it, and can call `getWidth` instead.
+- **Cached sizes:** Files for other scripts and for emojis load in the background, so the first text with them has empty spaces with a width of one letter for a moment. Everything that keeps widths or
+  wrapped lines for longer has to calculate them again when `SmoothFont.getRevision()` changes. `SmoothText` does that itself.
+
+**Smaller differences:**
+
+- `§x§R§R§G§G§B§B` colors in strings don't work anymore. `UIBase` already turns strings into components, where they never worked.
+- Blank lines are empty components instead of `" "`, so `SmoothTextRenderer.getHeight` returns 0 for them. The line height of the font is always right.
+- `wrap` also breaks between Chinese and Japanese characters, but never in front of punctuation like `。`.
+- Shadow colors in the style of a component are visible, also if the text itself has no shadow.
+- Tabs are as wide as a space.
+- Unknown characters, like Thai or Arabic ones, get drawn with Minecraft's font instead of `?`.
+
+### Stays in FancyMenu
+
+- The options `useMinecraftFont` and `smoothFontMultilineRendering`, and the text sizes, heights and colors of `UIBase`.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `SmoothGlyphAtlas#key` only has 5 bits for the font file, but a font can have 255 of them. From the 33rd file on, wrong characters show up.
+- The atlas textures only get freed when resources reload. Zooming or changing the GUI scale often adds more and more of them, because every text size needs its own characters.
+- A single unknown character loads all fallback fonts, which are about 40 MB, and all of them load in the render thread.
+- Strings with the codes `§x`, `§y` and `§z` keep their old colors after the UI theme changed, because their layouts are cached by the text.
+- Obfuscated text has other characters than its shadow.
+- `lineWrapComponentsSmooth` can return lines that are wider than allowed, because the rest of a word doesn't get checked again after a line break. If an indented line starts with a long word, it adds a
+  blank line.
+- `lineWrapComponentsSmooth` changes the order of Hebrew and Arabic text, and drawing it does that again.
+
+## `rendering.glsl`
+
+FancyMenu keeps the settings of the element, the background and the overlay, and turns them into a `GlslCode` when they change. `GlslShader` replaces `GlslShaderRuntime`.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `GlslShaderRuntime` | `GlslShader` |
+| `GlslShaderRuntime.RenderSettings`: sources, compile mode, blending, `ChannelRouting` | `GlslCode.builder()`. `GlslShader#setCode` does nothing if the code is equal, so it can get called in every frame. |
+| `RenderSettings`: `timeScale`, `freezeTime`, `useInput`, `mousePositionRequiresHold` | `GlslShader#setSpeed`, `setPaused`, `setInputEnabled`, `setMouseOnlyWhileHeld` |
+| `RenderSettings#opacity`, the area | Parameters of `GlslShader#render` |
+| `CompileMode.AUTO` with `forceShadertoyCompatibility` | `GlslMode.AUTO` |
+| `CompileMode.AUTO` without `forceShadertoyCompatibility` | `GlslMode.AUTO_PREFER_MAIN` |
+| `CompileMode.DIRECT`, `CompileMode.SHADERTOY` | `GlslMode.MAIN`, `GlslMode.SHADERTOY` |
+| `ChannelInput.RESOURCE0` to `RESOURCE3` | `GlslInput.TEXTURE_0` to `TEXTURE_3` |
+| `iChannel0Source` to `iChannel3Source` in `RenderSettings` | `GlslShader#setTexture(slot, texture)` |
+| `GlslShaderRuntime#isSourceMissing`, `#getLastCompileError`, `#getFrameCounter` | `GlslCode#isEmpty`, `GlslShader#getErrors`, `GlslShader#getFrameCount` |
+| `VariableHandler` and `UserVariableSnapshot` in `GlslFrameUniformState` | `GlslShader#setUniformSource`, see below |
+| `GlslShaderValidator` | `GlslCode#check`, which works without rendering the shader |
+
+Delete everything in `util/rendering/glsl` except `GlslOwnedResourceLifecycle`, and all tests there except `GlslOwnedResourceLifecycleTest`. Remove `GlslShaderRuntime::shutdownPipelines` from `ClientShutdownHandler`.
+
+Remove all calls of `GlslRuntimeEventTracker`, Persephone listens on its own: in `MixinMouseHandler` (scrolling, pressed and released buttons, movement) and in `MixinKeyboardHandler` (pressed and
+released keys, `head_charTyped_FancyMenu`). The rest of these hooks does other things and has nothing to do with shaders.
+
+### Different behavior
+
+**Can break things:**
+
+- **Names in shaders:** The default environment uses the prefix `mc`, but the shaders of users contain `fmAreaSize`, `fmOpacity`, `fmUv_FancyMenu` and so on. FancyMenu always has to use
+  `GlslEnvironment.builder("fm", "FancyMenu").uniform("int", "fmVariableCount").build()`, best as a single constant. With it, the translated code of a shader is exactly the same as before.
+- **Default inputs:** A pass without inputs gets the textures 0 to 3, but FancyMenu's default for all inputs is `NONE`. Always pass all four of them.
+- **Variables:** Persephone knows nothing about them. The source gets every uniform that the shader declares and also `fmVariableCount`. It has to give `fmVarFloat_`, `fmVarInt_`, `fmVarBool_`,
+  `fmVarVec2_`, `fmVarVec3_`, `fmVarVec4_` and `fmVarExists_` plus the name of the variable their values. Keep `toVariableUniformSuffix`, `toVariableValue` and `parseVariableValue` of `GlslFrameUniformState`
+  for that, and the order: variables are sorted by name, and if two of them end up with the same uniform, the last one wins. The source gets called in every frame, so only parse variables again if they changed.
+- **Textures that are still loading:** `ITexture#isReady` doesn't get checked anymore. `RenderableTexture#getTextureLocation` has to return NULL until the texture is ready, otherwise the shader sees
+  the placeholder and its size.
+
+**Smaller differences:**
+
+- The area follows the pose of the GUI, which got ignored before. The element, the background and the overlay all use normal positions of the screen, so nothing changes for them without a pose.
+- `fmMouseDelta` contains all movement since the last frame, not only the last event.
+- Uniforms like `fmVarFloat_` can have any type now, the value gets converted. Before, a wrong type was an error.
+- Only the errors of the best way to compile a shader show up, one `GlslError` per problem and with the line in the code of the user. `GlslError#toString` contains the pass and the line.
+- An empty shader is no error, and `getErrors` stays empty.
+- Areas without a size don't free the shader anymore. Shaders that don't get rendered free themselves after about 10 seconds, so nothing leaks if a `close` is missing.
+- `close` works in every thread and waits until the start of the next frame.
+
+### Stays in FancyMenu
+
+- The names that get saved in layouts, like `resource0` and `buffer_a` (`ChannelInput#serializedName`, `#fromSerialized`), and the settings `compile_mode` and `force_shadertoy_compatibility`.
+- `writeAiExportRuntimeInfo`, the error overlay and its text for a missing source.
+- `GlslOwnedResourceLifecycle`, as long as `GlslElement` wants to free hidden shaders right away.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- **Vulkan:** All shaders are upside down and at the mirrored height of the screen, so an element at the top shows up at the bottom. `GlslShaderSourceTransformer` flips the picture for Vulkan, but
+  Minecraft 26.4 renders into its render targets the same way on both backends. Until the switch, `BackendCoordinates.OPENGL` for both backends fixes it.
+- Shaders with more than 64 KB crash if they need the preprocessor, for example because of a macro in the length of a uniform array. LWJGL throws an `OutOfMemoryError` there, and
+  `GlslShaderRuntime` only catches exceptions.
+- `out highp vec4 color;` never compiles, because only outputs without a precision get a location.
+- A `main` or `mainImage` that doesn't start its line, like in `float f() { return 1.0; } void main() { ... }`, doesn't get found.
+- An apostrophe in `#error can't ...` hides everything up to the next one, also uniforms and functions in the lines after it.
+- If rendering fails, the log gets the whole exception in every frame. Shaders with errors get logged again after every resize and every change of the screen.
+- `ensureProgramForPass` hashes the source of every pass in every frame, and all variables get sorted and parsed in every frame, also for shaders that use none.
+
+## `rendering.icon`
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `util/rendering/ui/icon/MaterialIcons` | `MaterialIcons`, with the same constants. `values()` returns a `Collection` instead of a `List`. |
+| `MaterialIcon` | `Icon`, with the same `render` methods |
+| `MaterialIcons#FONT_LOCATION` and the font handling below it | `MaterialIcons.FONT`, an `IconFont` |
+| `IconAnimation`, `IconAnimation.Instance` | `IconAnimation`, `IconAnimation.Player` |
+| `createInstance`, `reset` | `createPlayer`, `stop` |
+| `setLooping`, `setLoopCount`, `setLoopDelayMs` | `repeat(repeats, delayMillis)`, with 0 repeats for an endless animation |
+| `IconAnimation.Offset`, `getOffsetX`, `getOffsetY`, `getRotationDegrees` | `IconTransform` from `Player.getTransform()`, which `Icon.render` takes directly |
+| `SHORT_WIGGLE_LEFT_RIGHT`, `SHORT_SPIN_UP`, `SHORT_SPIN_UP_SUBTLE`, `SHORT_PENDULUM_SWAY`, `SHORT_DIAGONAL_BOUNCE` | `IconAnimations.WIGGLE`, `SPIN`, `SPIN_ONCE`, `SWAY`, `HOP`, with the same values |
+
+Delete `assets/fancymenu/textures/icons/material_icons.ttf`. The font is `assets/persephone/font/material_icons.ttf` now.
+
+### Different behavior
+
+**Smaller differences:**
+
+- `getWidthOffset` and `getHeightOffset` have no replacement, because nothing uses them. `IconTransform` has scale factors instead.
+- `Player.stop()` keeps the settings of `repeat`.
+
+## `rendering.pixel`
+
+The toolkit below the decoration overlays, without everything that only makes sense for overlays.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `PixelSprite`, `PixelPalette`, `PixelCanvas`, `PixelRandom` | The same names |
+| `PixelAtlas`, `PixelAtlasPacker`, `PixelTexture`, `PixelTextures` | Nothing, sprites and canvases use them internally |
+| `PixelGraphics#sprite`, `#canvas`, `#line` | `PixelSprite#draw`, `PixelCanvas#draw`, `PixelLine.draw` |
+| `PixelGraphics#pixel`, `#rect` | `GuiGraphicsExtractor#fill` |
+| `PixelSprite.fromCodes`, `#rotatedClockwise`, `#codeAt`, `#bake(palette)` | `PixelSprite.of(width, height, codes)`, `#rotateClockwise`, `#getCode`, `#toPixels` |
+| `PixelCanvas#get`, `#set`, `#blend`, `#stamp`, `#fill`, `#pixels` | `#getPixel`, `#setPixel`, `#blendPixel`, `#blendSprite`, `#fillRect` with the whole size, `#getPixels` |
+| `PixelCanvas#markAllDirty` | `PixelCanvas#markDirty()` |
+| `PixelRandom#next` | `PixelRandom#nextFloat` |
+| `PixelMath#mix`, `#blendOver`, `#scaleAlpha`, `#scaleRgb` | `PixelColors.mix`, `blendOver`, `multiplyAlpha`, `darken` |
+| `PixelMath#withAlpha` | `DrawableColor.withAlpha` |
+| `PixelMath#opaque`, `#argb`, `#alpha`, `#red`, `#green`, `#blue` | `ARGB.opaque`, `color`, `alpha`, `red`, `green`, `blue` of Minecraft. See below for `argb`. |
+| `width()` and `height()` everywhere | `getWidth()` and `getHeight()` |
+
+`PixelRandom` and `PixelColors` give exactly the same results as before, so all overlays look the same. Never replace `PixelColors` with the similar methods of `ARGB`, they round differently.
+
+Delete `PixelAtlasTest`, `PixelCanvasTest`, `PixelSpriteTest` and `RecordingPixelTexture`. `PixelMathTest` only keeps the part about `hash`.
+
+### Different behavior
+
+**Can break things:**
+
+- **Seeds:** `PixelRandom.create` and `#setSeedOverride` are gone, because only the overlay preview needs them. FancyMenu needs its own method that creates a `new PixelRandom()`, or a `new PixelRandom(seed)`
+  with `override + 0x9E3779B9 * counter` while the preview is active.
+- **Limits of channels:** `PixelMath#argb` moves channels into the range from 0 to 255, `ARGB.color` cuts off their upper bits instead. `SunbeamsPalette#tint` needs the limit, so use
+  `DrawableColor.of(r, g, b, 0).argb()` there.
+
+**Smaller differences:**
+
+- A canvas without any visible content doesn't get drawn, and it only creates its texture when it has content for the first time.
+- Changes of a canvas only upload the rectangle that changed, not the complete rows.
+- `PixelRandom` is also a `RandomGenerator`, so it works with the methods of `RandomUtils`. They use other numbers than `range`, `rangeInt` and `pick`, so don't mix them up in existing overlays.
+
+### Stays in FancyMenu
+
+- `PixelDecorationOverlay`, `PixelGraphics`, `PixelPointer`, `PixelSurfaces` and `CollisionAreaBounds`. `PixelGraphics` is only a small wrapper then, which overlays need for the size of the screen and
+  the number of their quads. `PixelLine.split` gives the parts of a line, so it can count them.
+- `PixelMath#hash`. `PixelMath#bayer4` is unused.
+
+## `rendering.scissor`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `ScissorShape`, `ScissorShapes`, `ScissorShapeClipper` | Same names. The hooks work on their own. |
+
+Delete `ScissorShapeTest` and `ScissorShapeClipperTest`.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Labels that are too long for their button scroll in a scissor of their own, which is wrong in rotated elements.
+- Scissors in rotated elements can cut off up to one unit at the right and bottom edge.
+
+## `rendering.scroll`
+
+### Replacements
+
+`ScrollArea`, `ScrollBar` and `ScrollAreaEntry` are small versions of FancyMenu's classes for texts and simple lists. They are no replacement for the ones of the UI windows, only
+`ScrollableMarkdownRenderer` uses them.
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `ScrollArea` of a `ScrollableMarkdownRenderer`, `verticalScrollBar`, `horizontalScrollBar` | `ScrollArea`, `getVerticalBar`, `getHorizontalBar` |
+| `setRenderOnlyEntriesInArea(false)` (`CreditsScreen`) | Not needed |
+| `ScrollArea#getBorderThickness` (`WelcomeWindowBody`) | `getHeight() - getInnerHeight()` is the border on both sides |
+
+### Different behavior
+
+**Can break things:**
+
+- **Scroll position:** `ScrollBar#setOffset` and `getOffset` use pixels, not a value from 0 to 1. `setScroll(0.0F)` becomes `setOffset(0.0F)`.
+
+**Smaller differences:**
+
+- One notch of the mouse wheel scrolls 50 pixels instead of a tenth of the whole distance, and slower movements of trackpads scroll less than that. Wheels can also scroll sideways.
+- The grabbers have a fixed gray. `ScrollBar#setGrabberRenderer` can draw them in the colors of the UI theme.
+
+### Stays in FancyMenu
+
+- `util/rendering/ui/scroll/v2/*` with all of its entries, `ElementScrollBars`, `ContentScroller` and the grabber textures.
+
+## `rendering.shape`
+
+`GuiShapes` has static methods for the common cases and `render(graphics, x, y, width, height, style)` for everything else. A `ShapeStyle` contains the fill, the outline, the shadow, the
+texture and the form.
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `SmoothRectangleRenderer#renderSmoothRect...` (with and without `Scaled`) | `GuiShapes.rect`, with a radius or `CornerRadii` |
+| `SmoothRectangleRenderer#renderSmoothBorder...` (with and without `Scaled`) | `GuiShapes.rectOutline` |
+| `SmoothRectangleRenderer#renderSmoothRectRoundAllCornersClippedScaled` | `GuiShapes.renderClipped` with `ShapeStyle.filled(color).withCorners(...)` |
+| `RoundTopCorners`, `RoundBottomCorners`, `RoundAllCorners` in the method names | `CornerRadii.top`, `CornerRadii.bottom`, `new CornerRadii(topLeft, topRight, bottomRight, bottomLeft)` |
+| `SmoothCircleRenderer#renderSmoothCircle(Scaled)` with roundness 2 | `GuiShapes.ellipse` |
+| `SmoothCircleRenderer#renderSmoothCircleBorder(Scaled)` with roundness 2 | `GuiShapes.ellipseOutline` |
+| Both with another roundness (`CircleShapeElement`) | `GuiShapes.render` with `ShapeStyle.filled(color).withEllipse(roundness)` or `outlined(thickness, color).withEllipse(roundness)`. The numbers mean the same. |
+| `SmoothCircleRenderer#renderSmoothCircleBorderArc(Scaled)` | `GuiShapes.render` with `ShapeStyle.outlined(thickness, color).withArc(start, length)`, but see below |
+| `SmoothImageRectangleRenderer#renderSmoothImageRect...` | `GuiShapes.texture` |
+| `SmoothImageCircleRenderer#renderSmoothImageCircle...` | `GuiShapes.render` with `ShapeStyle.textured(texture).withEllipse(roundness)` |
+| The overloads with `uOffset`, `vOffset`, `uWidth`, `vHeight` | `ShapeStyle#withTexture(texture, minU, minV, maxU, maxV)`, from 0 to 1 instead of pixels |
+| `SmoothLineRenderer#renderSmoothHorizontalLine(Scaled)`, `#renderSmoothVerticalLine(Scaled)` | `GuiShapes.rect` with radius 0. `GuiShapes.line` puts half of the thickness on each side of its points, so it would move the line. |
+
+Delete the shaders `fancymenu_gui_smooth_*`, and together with FancyMenu's blur also `fancymenu_rounded_box.glsl`. `SmoothRoundedBoxShaderTest` only tests a Java copy of the old
+shader math, so delete it too. `EarlyShaderSourceTest` and `GlslShaderSourceCompilationTest` use the deleted shaders by name.
+
+### Different behavior
+
+**Can break things:**
+
+- **Methods without `Scaled`:** They ignore the translation and the scale of the pose (but not its rotation). `GuiShapes` always uses the whole pose. `ContextMenu` and `UITooltip` multiply
+  all coordinates, sizes and radii with their render scale while the pose is scaled as well, so remove these multiplications there. Otherwise, everything gets scaled twice.
+- **Arcs:** `withArc` takes the start and the length in degrees, clockwise. FancyMenu's angles are radians and go counterclockwise, even though its Javadoc says something else, and the second
+  one is the end. For the rotation controls in `AbstractEditorElement#renderRotationControls`, the replacement is `withArc(this.element.getRotationDegrees() - 90.0F - 15.0F, 30.0F)`.
+- **Arcs with `roundInside = false`:** Make the area bigger by the thickness on every side. `outlined` is always inside of the area.
+- **Shader color:** Shapes get tinted by `GuiShaderColor` now. FancyMenu's renderers ignore the shader color and reset it to white after every shape, so code that relies on that has to
+  reset it itself.
+
+**Smaller differences:**
+
+- An outline with a thickness of 0 is invisible. In FancyMenu, it fills the whole shape.
+- The clip area of `renderClipped` follows the rotation of the pose.
+- The `partial` parameter is gone.
+- `UIBase#renderRoundedBorder` calls its radii "inner", but they are the outer ones, like in `GuiShapes.rectOutline`.
+- Edges look slightly different, because the coverage of the pixels gets calculated exactly. Very thin lines and outlines on fractions of pixels get lighter, and they have the same
+  strength everywhere now.
+- `ExtendedButton`, `AbstractExtendedSlider`, `ExtendedEditBox`, `ContextMenu` and `UITooltip` draw a fill and a border around it. With `ShapeStyle#withOutline`, this is one shape, and
+  the background can't shine through between both at round corners. The style takes the outer size and the outer radius (inner radius + thickness).
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Depending on the position on the screen, arcs have a grey line on their right side (at 0 degrees), because the shader uses the derivative of the angle, which jumps there. Affects the
+  rotation controls in the layout editor if they point to the right.
+- Arcs that go all the way around are invisible, because their start and end become the same angle.
+- Rectangles, borders and circles that are thinner than a pixel are much stronger than they should be. A line with a tenth of a pixel can have more than half of its color.
+- The bounds of every shape are two pixels bigger than the shape on each side, so shapes right next to each other never get drawn in one draw call.
+
+## `rendering.transform`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `GuiPoseTransformUtil#resolve`, `PoseTransform`, `TransformedArea` | `GuiTransform.of`, `GuiTransform`, `GuiArea` |
+| `PoseTransform#rotation`, `RenderRotationUtil.Rotation2D` | `GuiTransform.shapeRotation`, `Rotation2D` |
+| `RenderScaleUtil#getCurrentRenderScale`, `RenderTranslationUtil#getCurrentRenderTranslationX` and `Y` | Only `MarkdownScaling` uses them, which goes away with the new `MarkdownRenderer` |
+| `RenderScaleUtil#snapGuiCoordinateToPixel` | `GuiTransform.floorToPixel` |
+| `RenderRotationUtil#rotateAndTilt` | `PoseUtils.rotateAndTilt` |
+| `RotatedRectangleHitbox`, `#untransformX`, `#untransformY` | `RotatedHitbox`, `toLocalX`, `toLocalY` |
+
+Delete `TrackingGuiPoseStack` without a replacement, and `GuiPoseTransformUtilTest`, `RenderRotationUtilTest`, `RenderScaleUtilTest`, `RotatedRectangleHitboxTest` and `TrackingGuiPoseStackTest`.
+
+### Different behavior
+
+**Can break things:**
+
+- **No global state:** The current scale, rotation and translation come from the pose of the graphics and not from static fields. So code needs the `GuiGraphicsExtractor`, and changes of a 3D `PoseStack`
+  don't count anymore.
+
+**Smaller differences:**
+
+- If the axes have different scales, the scale is the bigger one. `RenderScaleUtil` used the average.
+- The translation also contains the movement that comes from rotating around a center.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `MixinPoseStack` creates several objects for every push of every `PoseStack`, also for all entities and blocks in the world, although only the Markdown renderer reads the result.
+
+## `system`
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `util/OSUtils` | `system.OperatingSystem` |
+| `util/PerformanceUtils#getJvmCpuUsage`, `#getOsCpuUsage` | `Cpu.getJvmUsage`, `Cpu.getSystemUsage` |
+| `util/SystemSpecsUtils#getCpuInfo`, `DebugEntrySystemSpecs#getCpuInfo` in `CpuInfoPlaceholder` | `Cpu.getDetails` or `Cpu.loadDetails`, then `description()`, which gives the same text |
+| `SystemSpecsUtils#getGpuRenderer`, `#getGpuDriverInfo`, `GpuInfoPlaceholder`, `OpenGLVersionPlaceholder` | `Gpu.getName`, `Gpu.getDriver` |
+| Checks of `DeviceInfo#backendName` | `GraphicsBackend.current` |
+| `UsedRamPlaceholder`, `MaxRamPlaceholder`, `PercentRamPlaceholder`, the memory lines of `DebugOverlayBuilder`, `SystemAiExporter` | `Memory.getJvmUsed`, `getJvmMax`, `getJvmUsage` |
+| `JavaVersionPlaceholder`, `JvmNamePlaceholder`, `OSNamePlaceholder` | `JavaRuntime.getVersion`, `JavaRuntime.getVirtualMachineName`, `OperatingSystem.getSystemName` |
+
+### Different behavior
+
+**Can break things:**
+
+- **Values that load in the background:** `Cpu.getDetails` returns NULL for up to a few seconds after the first call, and the CPU usages are 0 until the first measurement is done. That's fine for
+  placeholders and the debug overlay. `SystemAiExporter` only asks once, so it needs `Cpu.loadDetails().join()`.
+- **Linux:** `OperatingSystem.isLinux` is FALSE for systems like FreeBSD. `IsOsLinuxRequirement` is TRUE for everything except Windows and macOS, so use `!isWindows() && !isMacOS()` there.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- The CPU usages jump between 0% and 100%, because the placeholders and the debug overlay ask Java for them in every frame, and Java measures since the last question. `Cpu` leaves half a second in between.
+  As long as anything in FancyMenu still uses `PerformanceUtils`, it also disturbs the values of `Cpu`.
+- `CpuInfoPlaceholder` and the debug overlay block the main thread when they ask for the name of the CPU for the first time.
 
 ## `text`
 
@@ -281,11 +1862,26 @@ Delete `MathUtilsWholeNumberFormattingTest` together with its class. `PixelMathT
 | Private "trim, then null if empty" methods (8x, for example `OnWorldLeftListener#sanitize`, `GameLauncherDetector#trimToNull`) | `StringUtils.stripToNull` |
 | `split("\\[name:", 2)[1].split("]", 2)[0]` (`ActionInstance`, `ExecutableBlockDeserializer`, `RequirementGroup`, `RequirementInstance`) | `StringUtils.between`, which returns NULL if a marker is missing |
 | Splits with a limit (`AbstractListAction#splitValue`, `IsInTagRequirement.TagCheck#parse`, `RinkuVideoManager`) | `TextSplitter.split(text, separator, maxParts)` |
-| `TextEditorWindowBody#splitIntoLines`, `AiExportWriter#normalizeLineBreaks`, `CustomWindowTitleController#sanitizeTitle` | `TextLines`, plus `FormattingCodes.removeCodes` for the title |
-| `LocalizationUtils#formatWholeNumber` | `TextFormatter.groupDigits`. Reading the separator from the language stays in FancyMenu. |
+| `TextEditorWindowBody#splitIntoLines`, `AiExportWriter#normalizeLineBreaks` | `TextLines` |
 | `SeamlessWorldLoadingHandler#hashIdentifier` | `file.HashAlgorithm.SHA_1.hashText`, gives the same hashes |
+| `util/rendering/text/color/TextColorFormatterRegistry#register`, `TextColorFormatter`, `DynamicTextColorFormatter`, `TextColorFormatters` | `CustomFormattingCodes.registerColor(id, 'z', () -> color)` |
+| `TextColorFormatterRegistry#getByCode` (`MinecraftFormattingState`, `SmoothStyledText`) | `CustomFormattingCodes.get` or `apply` |
+| `util/rendering/text/IndentedLineWrapper` | `IndentedLineWrapper` |
+| `LocalizationUtils#splitLocalizedLines` | `Translations.getLines` |
+| `LocalizationUtils#splitLocalizedStringLines` | `TextLines.splitLines(I18n.get(key, arguments))` |
+| `LocalizationUtils#formatWholeNumber` | `Translations.formatNumber` |
+| `LocalizationUtils#isLocalizationKey`, `getLocalizationKeys` | `Translations.exists`, `getKeys` |
+| `LocalizationUtils#getComponentLocalizationKey` (`WidgetMeta`) | `component.getContents() instanceof TranslatableContents contents ? contents.getKey() : null` |
+| `SerializationHelper#deserializeBoolean` | `StringUtils.parseBoolean(text, fallback)` |
+| `SerializationHelper#deserializeNumber` | `math.MathUtils.parseInt`, `parseLong`, `parseFloat`, `parseDouble` |
+| `ConsumingSupplier` | `Function` of Java |
+| `TripleConsumer`, `Trio`, `ObjectHolder` | `TriConsumer`, `MutableTriple` and `MutableObject` of Commons Lang, or a small record |
+| `ObjectUtils`, `ListUtils#mergeLists`, `getLast`, `allInListEqual`, `filterList`, `of` | Streams and lists of Java |
 
 Delete `TextCaseUtilsTest`, `CharacterFilterTest` and `TextFormattingUtilsFormattingCodesTest` together with their classes. Tests of the callers stay.
+
+Remove the mixin `MixinStringDecomposer` together with `TextColorFormatterRegistry`, and the accessor `IMixinClientLanguage`. Persephone has its own ones. Delete `TextColorFormatterRegistryTest`,
+`IndentedLineWrapperTest`, `SmoothLineWrapTest` and `LocalizationUtilsWholeNumberFormattingTest` together with their classes.
 
 ### Different behavior
 
@@ -293,27 +1889,30 @@ Delete `TextCaseUtilsTest`, `CharacterFilterTest` and `TextFormattingUtilsFormat
 
 - **Placeholders:** `ComponentParser#fromJsonOrPlainText` also replaces placeholders, `ComponentConverter.fromJsonOrText` doesn't. Call
   `PlaceholderParser.replacePlaceholders` first in `AbstractElement#buildComponent`, `ShowToastAction` and `DisplayInChatClientSideAction`.
-- **Save formats:** Never use `TextLines` in `PropertiesParser` or `VariableStore`. It also splits at special line breaks like `U+2028`, which can be part of
-  saved values. Use `TextSplitter.split(text, "\n")`.
 - **Trailing separators:** `String#split` and Konkrete's `splitLines` drop empty parts at the end, `TextSplitter.split` and `TextLines.splitLines` keep them.
   `StringUtils.removeRepeatedSuffix(text, separator)` before splitting gives the old result. Affected:
   - `TextElement`, `TooltipElement`, `CheckboxElement` (tooltip), `ItemElement` (lore): a `%n%` at the end would add blank lines.
   - `SliderEditorElement` (list values): use `split(text, "\n", false, true)`.
   - `IsModLoadedRequirement#parseStrings`: use `splitTrimmed`, otherwise `fancymenu,` is never met.
   - `StringLightsDecorationOverlay#parseLightSizes` and `#parseLightColors`: empty entries in the middle have a meaning and must stay.
-  - `LocalizationUtils#splitLocalizedStringLines`: only `fancymenu.game_intro.desc` in `zh_cn.json` ends with a line break. Remove it there.
+  - `LocalizationUtils#splitLocalizedStringLines`, also with `Translations.getLines`: only `fancymenu.game_intro.desc` in `zh_cn.json` ends with a line break. Remove it there.
 - **Empty input:** `VariableLists#split` returns no entries for empty text and splits at line breaks if the separator is empty. `TextSplitter.split` returns one
   empty part and doesn't split. Affects `SetListAction`, `ListEntriesDraft#fromText` and `VariableTextUtils#splitToEntries`.
-- **`&` codes:** `TextCase#convert(text)` only protects `§` codes. The case placeholders need `convert(text, true)`.
 - **Profile IDs:** `TextCleaner.toSlug` has no length limit and doesn't accept NULL. Cut the slug to `MAX_ID_LENGTH - 8` with `TextShortener.truncate` and remove
   a `_` at the end, otherwise `ProfileStorage#getStoredProfileDirectory` throws for long titles.
-- **Typed `\n`:** Keep `replace("\\n", "\n")` for text that users type (`WriteFileAction`, `SetListAction`, `ShowToastAction`, `CellScreen`, `FileTextPlaceholder`,
+- **Typed `\n`:** Keep `replace("\\n", "\n")` for text that users type (`WriteFileAction`, `SetListAction`, `ShowToastAction`, `CellScreen`,
   `EditProfileWindowBody`). `TextEscaper.unescape` also converts `\t`, so it would break paths like `C:\temp`.
 - **No limit:** `ActionScriptDescriptions.NO_TEXT_LIMIT` is `-1`, but `TextShortener.shorten(text, -1)` returns empty text.
 - **Command quotes:** `FmDataCommand#normalizeGreedyString` accepts unescaped quotes inside of quotes, like `"{"hp":20}"`. `TextEscaper.unquote` leaves such text unchanged.
 - **Empty filters:** Konkrete's and FancyMenu's `new CharacterFilter()` allows everything. The replacement is `CharacterFilter.forbidding("")`, `allowing("")` allows nothing.
 - **Checking text:** Konkrete's `CharacterFilter#isAllowed(String)` and FancyMenu's `isAllowedChar(String)` only check the first character, `CharacterFilter.isAllowed(String)` checks
   all of them. So `Requirement` will also reject identifiers of add-ons that have other characters after the first one.
+- **Formatting codes in translations:** `splitLocalizedLines` ends all formatting at the end of a line. With `Translations.getLines`, it continues until the next code, like in the rest of Minecraft.
+  23 translations rely on the old way, like `§x§lIMPORTANT:\nSelected elements are ...` in `fancymenu.editor.object.moveup.desc`, and their following lines would be red and bold. Add a `§r` before the
+  line break in all languages. To find them, search for line breaks with an active code in front of them and no code right after them.
+- **Codes of other mods:** The first mod that registers a character keeps it, `registerColor` returns FALSE for all others. `TextColorFormatterRegistry` accepts the same character multiple times.
+- **Checking codes:** `FormattingCodes.isCodeAt`, `containsCodes` and `removeCodes` also know registered codes like `§z`. The `&` methods and `toAmpersands` don't.
+- **Numbers with spaces:** `deserializeNumber` removes all spaces first, so it also accepts ` 5` and `1 000`. `MathUtils.parseInt` and `parseLong` return the fallback.
 
 **Smaller differences:**
 
@@ -326,15 +1925,19 @@ Delete `TextCaseUtilsTest`, `CharacterFilterTest` and `TextFormattingUtilsFormat
 - `TextLines.toSingleLine` removes blank lines and outer whitespace. `VariableTextUtils#toSingleLine` marks every line break, so it is no replacement for it.
 - 11 classes use `StringUtils` of Commons Lang, which has the same name, but other methods.
 - `TextCase.SNAKE` and `KEBAB` turn `Tim's World` into `tims_world` instead of `tim_s_world`. The user decided to use the new result, so don't keep the old one for existing layouts.
+- `Translations.getLines` returns a `List` instead of an array, keeps blank lines at the end, and shows broken translations the way they are instead of with `Format error: ` in front of them.
+- The new line wrapper breaks a word that is too long directly after the spaces at the start of a line. The old one adds a blank line first.
+- `IndentedLineWrapper` supports text with multiple lines. Every line has its own indentation there, in FancyMenu all of them get the one of the first line.
+- Custom codes ignore case, so `§Z` is the same as `§z`.
+- `LocalizationUtils#getLocalizationKeys` returns a new list that can be changed, `Translations.getKeys` a read-only set.
 
 ### Stays in FancyMenu
 
 - The private copies in the AFMA standalone tools (`Afma*StandaloneTool`). They run from the command line, without Persephone.
-- `TextFormattingUtils#lineWrapComponentsSmooth` (needs `SmoothFont`), `IndentedLineWrapper` and the cell splitting of `MarkdownTableParser`.
 - `VariableLists` (JSON form) and the previews of `VariableTextUtils`.
-- `FmDataCommand#splitCommands`, `ReplaceTextPlaceholder#unescapeLiteralValue` and `StringifyPlaceholder`, which have their own escape rules.
-- `String#split` in `SplitTextPlaceholder`, because users enter regular expressions there.
-- `TextValidators`.
+- `FmDataCommand#splitCommands`, which has its own escape rules.
+- `ListUtils#contentEqualIgnoreOrder`: requirements only have an `equals` method and no matching `hashCode`, so comparing them with sets or maps would be wrong.
+- `CloseableUtils`, `ClassExtender`, and the methods for resources and sound channels in `SerializationHelper`. Properties can use `properties.types.CycleProperty.ofNames` for sound channels.
 
 ### FancyMenu bugs
 
@@ -346,25 +1949,11 @@ Delete `TextCaseUtilsTest`, `CharacterFilterTest` and `TextFormattingUtilsFormat
 - `FilenameComparator` sorts `frame.png` after `frame1.png`.
 - `AbstractListAction#quoteForSummary`, `SetListAction` (preview) and `ConvertToTextWindowBody` can cut emojis in half.
 - Searches convert text with the system language, so on Turkish systems they miss entries with an `I`.
-
-**Need their own fix:**
-
-- **Data loss:** `PropertyContainer` doesn't escape braces. If a value ends with `{`, `VariableStore#isStructurallyComplete` rejects the whole file, so no variable loads,
-  and the next change overwrites the file. In layouts, `PropertiesParser` tears the element apart.
-- **Data loss:** `WriteFileAction.WriteFileConfig#parse` splits at every `|||`. If the content contains it, the rest is lost and append turns off, so the file gets overwritten.
-- `SliderEditorElement`: list values like `Low` with two line breaks after it pass the check, but leave one value in a fixed-size list. `SliderElement#fillUpListValues`
-  then throws. The mutable list of `TextSplitter` avoids the exception.
-- `FmDataCommand#normalizeGreedyString` removes outer quotes that don't belong together: `"hp":"20"` becomes `hp":"20`.
-- `Variable#encodeValue` and `MarkdownRenderer#buildRenderText` turn `\r\n` into two line breaks. Use `TextLines.normalizeLineBreaks` first.
-- `TextElement` and `TooltipElement` lose blank lines at the start of the text, because they only add a line break if there already is text.
-- `ServerMotdPlaceholder` returns nothing for `Welcome\n`, not even for line 1.
-- `SwitchCasePlaceholder` ignores results with a colon, like `web:https://example.com`, and empty ones. `TextSplitter.splitKeyValue` fixes both.
-- `CropTextPlaceholder` fails if one of its two numbers is missing, because the default is `-1`.
-- `TextEditorLine#getFormattedText` splits emojis into broken halves.
-- The upper case placeholder turns `%n%` into `%N%`, which is no line break anymore. `TextCase` does the same.
-- `lineWrapComponentsSmooth` reorders Hebrew and Arabic text, and drawing it does that again, so it appears backwards (not checked in the game).
-- Methods without `Locale.ROOT` depend on the system language. On Turkish systems, `FileType` doesn't recognize `ICON.GIF` and `LayoutEditorScreen#saveLayoutAs` creates
-  names like `ttle_screen`. On Arabic systems, the time placeholders show other digits.
+- `MixinStringDecomposer` keeps the current code in static fields. If multiple threads work with text at the same time, it gets wrong colors and formatting, also from the normal codes of Minecraft.
+- The codes `§x`, `§y` and `§z` also remove fonts, click events and tooltips from the text after them.
+- Minecraft remembers the colors of visible text, so after changing the UI theme, `§x`, `§y` and `§z` keep the old colors in text that already exists. Colors from `registerColor` with a supplier change
+  right away.
+- `IndentedLineWrapper` ignores the indentation and bullets of lines that start with a formatting code.
 
 ## `threading`
 
@@ -375,37 +1964,63 @@ Delete `TextCaseUtilsTest`, `CharacterFilterTest` and `TextFormattingUtilsFormat
 | `util/threading/FancyMenuThreads#startDaemonThread` for loading and waiting | `BackgroundTask.start` |
 | `CompletableFuture#runAsync` in `DownloadFileAction`, `SendHttpRequestAction` and `ExtractZipFileAction` | `BackgroundTask.start` |
 | `util/threading/AsyncRefreshingValueCache`, `AsyncLoadCoordinator` | `RefreshingCache` |
-| `util/threading/MainThreadTaskExecutor` for continuing after background work | `ClientExecutor.INSTANCE`, but only where the exact tick doesn't matter |
+| `util/threading/MainThreadTaskExecutor` for continuing after background work | `ClientExecutor.INSTANCE`, but only where the exact tick doesn't matter. Everything else uses `ClientExecutor.TICK_START` or `TICK_END`. |
+| `util/threading/FancyMenuThreads#startDaemonThread(task, "Role")` for heavy or endless work | `DaemonThreads.start("FancyMenu-Role", task)`. The name comes first, and nothing gets added in front of it anymore. |
+| `util/threading/MainThreadTaskExecutor` with `PRE_CLIENT_TICK`, `POST_CLIENT_TICK` | `ClientExecutor.TICK_START`, `ClientExecutor.TICK_END` |
+| `util/TaskExecutor#schedule`, `#scheduleCancellable` in the main thread (`ScreenAudioPlaybackController`), `ExecuteLaterExecutableBlock` | `new TaskTimer(ClientExecutor.TICK_END).runLater`, which returns a `ScheduledTask` for cancelling |
+| `util/TaskExecutor#schedule`, `#scheduleAtFixedRate` in the background | `TaskTimer.BACKGROUND.runLater`, `runRepeatedly` |
+| `util/TaskExecutor#execute` in `AbstractFileBrowserWindowBody` | `BackgroundTask.start` |
+| `util/threading/FancyMenuExecutors#newSingleThreadScheduledExecutor`, `#newScheduledThreadPool` | `DaemonThreads.newPool(name, threads)`, best together with `new TaskTimer(pool)` |
+| `util/threading/FancyMenuExecutors#shutdownAll`, `MainThreadTaskExecutor#shutdown` | Not needed, both happen by themselves |
+| `ScheduledFuture` fields of `NativeVideoElement`, `RinkuVideoElement` and `RinkuVideoPlayer`, the schedulers inside of `VideoBackgroundTaskController` and `PanoramaRotationTicker` | `ScheduledTask` of a `TaskTimer` with a pool of one thread |
+| `RinkuVideoPlayer#executeWithCondition` | `runRepeatedly` with a task that takes the `ScheduledTask` and cancels itself |
+| The executor of `SchedulerHandler` | `new TaskTimer(ClientExecutor.TICK_START).runWithPauses` |
+| The waiting thread of `ToastHandler#showToast` | `TaskTimer.CLIENT.runLater` |
+| `util/ThreadUtils` | Has no callers |
 
-Delete `AsyncLoadCoordinatorTest`. `FileTextPlaceholderTest` and `RandomTextPlaceholderTest` use the old cache directly and need changes.
+Delete `AsyncLoadCoordinatorTest`.
+
+Remove the two loops over `MainThreadTaskExecutor#getAndClearQueue` from `head_tick_FancyMenu` and `afterGameTickFancyMenu` in `MixinMinecraft`, and the cleanups of `FancyMenuExecutors` and `MainThreadTaskExecutor` from `ClientShutdownHandler`.
+
+Delete `FancyMenuExecutorsTest`, `FancyMenuThreadsTest`, `MainThreadTaskExecutorTest`, `TaskExecutorScheduleTest` and `TaskExecutorCancellableTaskTest`. Tests that take tasks out of
+the queue with `getAndClearQueue` (like `ActionBridgeTest`, `DownloadFileActionTest`, `ForEachExecutableBlockTest` and `ProfileStatsWalksTest`) have to call `ClientExecutor.TICK_START.runTasks()` or
+`TICK_END.runTasks()` instead, which runs the tasks right away. `ClientShutdownOrderTest` checks for the old shutdown calls. `BackgroundThreadDaemonTest` is still useful, but uses `FancyMenuThreads`
+to find the classes of the mod.
 
 ### Different behavior
 
 **Can break things:**
 
-- **Waiting for ticks:** `ClientExecutor` runs once per frame instead of once per tick, and tasks that queue themselves again run again in the same frame.
-  `Mp4Video` counts ticks that way (`runDeferredHardStop`, `runDeferredPlayerRelease` and similar), so it wouldn't wait at all. The nested calls in
-  `ManageListenersWindowBody`, `ManageSchedulersWindowBody`, `ManageRequirementsWindowBody`, `BuildRequirementWindowBody` and
-  `ActionScriptEditorWindowBody` have the same problem.
+- **Waiting for ticks:** `ClientExecutor.INSTANCE` runs once per frame instead of once per tick, and tasks that queue themselves again run again in the same frame. Code that counts ticks that way needs
+  `ClientExecutor.TICK_START` or `TICK_END`, which work like the old queues: `Mp4Video` (`runDeferredHardStop`, `runDeferredPlayerRelease` and similar), and the nested calls in
+  `ManageListenersWindowBody`, `ManageSchedulersWindowBody`, `ManageRequirementsWindowBody`, `BuildRequirementWindowBody` and `ActionScriptEditorWindowBody`.
 - **Hidden failures:** `startDaemonThread` logs every exception that nobody catches. `BackgroundTask` only keeps it in the future, so add `whenComplete` or
   catch it in the task.
 - **Heavy work:** `BackgroundTask` uses virtual threads, which share a few real ones between all mods. Work that calculates for a long time or waits in
-  native code blocks them, so `VideoPlayer`, `AudioThread`, `WatermediaReflectionBridge` and everything that decodes images, audio or video should keep
-  using `FancyMenuThreads`.
-- **Refresh interval:** `AsyncRefreshingValueCache#getOrLoad` gets it with every call, `RefreshingCache` has one for all values. `FileTextPlaceholder` (1
-  second for files, 10 seconds for URLs) and `RandomTextPlaceholder` (never for plain text, 30 seconds for everything else) need two caches each. Also set
-  `retryAfter`, which is 30 seconds by default.
-- **Failed loads:** `RefreshingCache` only keeps the old value if the loader throws an exception. `FileTextPlaceholder#loadFromUrl`, `#loadFromFile` and
-  the same methods of `RandomTextPlaceholder` return an empty list for most failures, which would replace the old value.
+  native code blocks them, so `WatermediaReflectionBridge` and everything that still decodes something in FancyMenu, like FMA and AFMA textures,
+  should use `DaemonThreads`.
+- **Order at shutdown:** `ClientHooks.onShutdown` runs the newest action first, and every pool registers itself there when it gets created. `ClientShutdownHandler` stops all pools in the middle of its
+  own steps instead. If it stays in its own hook of `Minecraft#close`, nothing defines which of the two runs first. Call `ClientHooks.onShutdown(ClientShutdownHandler::shutdown)` early at launch
+  instead, so all pools that get created later are already stopped when it frees the resources they use.
+- **Tasks that depend on one thread:** `TaskTimer.BACKGROUND` runs every task in its own virtual thread, so different tasks run at the same time. The tasks of the video elements and the Rinku
+  classes share one thread today and call native code, so they need a `TaskTimer` with a pool.
 
 **Smaller differences:**
 
 - `RefreshingCache` keeps 256 values by default, the old cache has no limit.
+- `TaskTimer.CLIENT` uses `ClientExecutor.INSTANCE`, so it runs at the start of a frame instead of after a tick.
+- Repeated tasks skip the turns they missed. `SchedulerHandler` queues one run for every turn today, so all of them run at once after the game was frozen, for example while loading a world.
+- After the client started to close, `TaskTimer` returns tasks that are already cancelled, while `TaskExecutor` throws a `RejectedExecutionException`. `PanoramaRotationTicker#scheduleLocked` doesn't
+  have to catch it anymore.
+- `ClientExecutor.TICK_START` and `TICK_END` don't run in a fixed order with the other tick code of FancyMenu, as long as that has its own hook in `Minecraft#tick`. With `ClientHooks`, the order is
+  `ClientExecutor.TICK_START`, `ClientHooks.TICK_START`, the tick, `ClientHooks.TICK_END`, `ClientExecutor.TICK_END`, which is the same as with `ClientTickEvent`.
 
-### Stays in FancyMenu
+### FancyMenu bugs
 
-- `MainThreadTaskExecutor` for everything that has to run in a certain tick.
-- `TaskExecutor` and `FancyMenuExecutors`. Persephone has nothing for delayed or repeated tasks.
+**Fixed by switching to the new classes:**
+
+- Repeated tasks stop forever after their first exception, and nothing gets logged. This affects `garbageChecker` and `asyncTicker` of `NativeVideoElement` and `RinkuVideoElement`, and the playback
+  listener of `RinkuVideoPlayer`. Only `TaskTimer` runs them again, the scheduling methods of a pool from `DaemonThreads.newPool` just log the exception.
 
 ## `web`
 
@@ -422,7 +2037,6 @@ Delete `AsyncLoadCoordinatorTest`. `FileTextPlaceholderTest` and `RandomTextPlac
 | `util/WebUtils#openWebLink`, `parseOpenableLink` | `LinkOpener.open`, `parse` |
 | `util/WebUtils#shutdown` | `WebUtils.stopAllRequests` in `ClientShutdownHandler`, nothing on dedicated servers |
 | `util/BoundedWebResourceClient`, `InternetAvailabilityMonitor`, `InternetAvailabilityProbe`, `HttpInternetAvailabilityProbe`, `DeadlineScheduler`, `FixedDelayScheduler` | Not needed anymore |
-| `JsonPlaceholderWebCache`, `JsonPlaceholder#getJsonStringFromURL`, `WebTextPlaceholderCache` | `WebCache` |
 | `DownloadFileAction#downloadFile` | `WebDownload.of(url).intoDirectory(directory)` |
 | `FFMPEGDownloader#resolveRemote`, `downloadText`, `parseSha256`, `downloadFile` | `RemoteFileInfo.fetch` for the final URL and the size, then `WebDownload.of(finalUrl).to(file).checksumFrom(finalUrl + ".sha256")` |
 | `SendHttpRequestAction#sendHttpRequest` | `WebRequest.of(WebMethod.valueOf(method), url)` |
@@ -430,7 +2044,7 @@ Delete `AsyncLoadCoordinatorTest`. `FileTextPlaceholderTest` and `RandomTextPlac
 | `customization/remote/NettyRemoteWebSocketTransport`, `RemoteWebSocketTransport`, `RemoteShutdownSupport`, `InboundMessageBuffer`, `PendingPayloadBuffer`, and the heartbeat and reconnects of `RemoteServerConnectionManager` | `WebSocketConnection` |
 | `RemoteServerConnectionManager#normalizeRemoteServerUrl` | `WebUrls.parseWebSocketUrl` |
 | `ProfileMetadata#parseWebUri` | `WebUrls.parseUserInput`. Keep the checks for `MAX_URL_LENGTH` and for a dot in the domain. |
-| `ProfileLinkType#detectFromUrl`, `FileTypes#isYouTubeVideoUrl` | `WebUrls.isHost`, `getQueryParameter` |
+| `ProfileLinkType#detectFromUrl`, `FileTypes#isYouTubeVideoUrl` | `WebUrls.isHost`, `getQueryParameter`. The check for YouTube videos goes into `FileType.Builder.urls`, see `file.type`. |
 
 Delete the tests of the deleted classes and `WebUtilsTest`. `SendHttpRequestActionTest` changes a private field of `util/WebUtils`, so it needs changes.
 
@@ -442,13 +2056,12 @@ Delete the tests of the deleted classes and `WebUtilsTest`. `SendHttpRequestActi
   link still works.
 - **Internet status:** FancyMenu starts checking at launch. `InternetStatus` only starts when someone asks, returns FALSE until the first check is done,
   and stops after two minutes without questions. `IsInternetConnectionAvailableRequirement` would be wrong at first, so call
-  `InternetStatus.addListener(Runnable::run, status -> {})` once on the client, which keeps it running. `FileTextPlaceholder` and `RandomTextPlaceholder`
-  don't need the check, because loading fails by itself.
+  `InternetStatus.addListener(Runnable::run, status -> {})` once on the client, which keeps it running.
 - **Names of downloads:** If the server tells no name, `WebDownload.intoDirectory` uses the final URL after redirects instead of the original one, decodes
   it (`my file.zip` instead of `my%20file.zip`), and adds a missing extension. Layouts that expect the old name don't find the
   file anymore. The user decided to use the new names, so don't keep the old ones for existing layouts.
 - **Forbidden downloads:** `WebDownload` allows every file name. Call `resolveSingleComponentChild(name).requireCreateAccess()` in `onStart`, otherwise the
-  action can create programs. A `SafetyBlockedException` stops the download there and comes out of `run()` unchanged. This also is the place for the
+  action can create programs. A `ProtectedPathException` stops the download there and comes out of `run()` unchanged. This also is the place for the
   "download started" event.
 - **Headers of `SendHttpRequestAction`:** `WebRequest.header` throws an exception for headers like `Host` and `Connection`, which `HttpURLConnection`
   ignores, and for values that are no ASCII. Skip them with `WebRequest.isHeaderAllowed`. Set `Content-Type` last, because the setting of the action wins
@@ -485,7 +2098,7 @@ Delete the tests of the deleted classes and `WebUtilsTest`. `SendHttpRequestActi
 - `RemoteServerConnectionManager` with its request IDs, the `request_id=` line, `BoundedConnectionRegistry`, the limit of 1 MB for sent messages and the
   events.
 - `InboundDeliveryBuffer`, if the newest messages should still get dropped when the game is too slow. `WebSocketConnection` lets the server wait instead.
-- `GameDirectoryActionPathResolver`, `SafetyBlockNotifier` and the revision checks before firing events.
+- `SafetyBlockNotifier` and the revision checks before firing events.
 - The download sources, `FFMPEGDownloadSnapshot` and `validateBinary` of `FFMPEGDownloader`.
 
 ### FancyMenu bugs
@@ -504,9 +2117,98 @@ Delete the tests of the deleted classes and `WebUtilsTest`. `SendHttpRequestActi
 - `isInternetAvailable` only asks `google.com`, so it is FALSE everywhere where Google is blocked. Dedicated servers also check it every 20 seconds, but
   never use it.
 
-**Need their own fix:**
+## `window`
 
-- `SendHttpRequestAction.HttpRequestConfig#parse` splits at every `|||`. If the body contains it, all settings after it are wrong, and most of the time
-  nothing gets sent.
-- `DownloadFileAction`, `RemoteServerConnectionManager` and the texture classes write complete URLs into the log, also with passwords and tokens in them.
-  Use `WebUrls.hideSecrets`.
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/window/WindowHandler#getGuiScale`, `#setGuiScale`, `RenderingUtils#resetGuiScale` | `GuiScale.get`, `set`, `reset` |
+| `FancyWindow` | `GuiScale`. It is a custom scale while `GuiScale.isCustom()` is TRUE. |
+| `WindowHandler#isFullscreen`, `#handleForceFullscreen` | `GameWindow.isFullscreen`, `setFullscreen` |
+| `WindowHandler#getWindowHandle` | `Window#handle` of vanilla, which is public now |
+| `CustomWindowTitleController`, `WindowHandler#getCustomWindowTitle`, `#updateWindowTitle`, `#onClientTickPost` | One call of `WindowTitle.set(supplier)` at startup, see below |
+| `WindowHandler#updateCustomWindowIcon`, `#updateCustomWindowIconMacOS`, `#updateCustomWindowIconWindowsLinux`, `#setIcon`, `#loadMacIcon` | `WindowIcon.setFromFiles` with all configured files at once, also the `.icns` one |
+| `WindowHandler#resetWindowIcon` | `WindowIcon.reset` |
+| `ScreenUtils#getScreen`, `#getOverlay`, `#setScreenWithRollback` | `rendering.GuiUtils.getScreen`, `getOverlay`, `setScreenOrRestore` |
+| `ScreenUtils#setScreen` | `Minecraft.getInstance().gui.setScreen(screen)` |
+| `ScreenTitleUtils#getTitleOfScreen`, `#getTitleLocalizationKeyOfScreen`, `#setScreenTitle` | `rendering.GuiUtils.getScreenTitle`, `getScreenTitleKey`, `setScreenTitle` |
+
+Delete `IMixinWindow`, `CustomWindowTitleControllerTest` and `ScreenUtilsTest` together with their classes.
+
+Remove these mixin hooks, Persephone has them now:
+
+- `MixinMinecraft#changeWindowTitleFancyMenu`
+- `MixinWindow#void_before_setGuiScale_FancyMenu` and the `FancyWindow` part of that class
+
+### Different behavior
+
+**Can break things:**
+
+- **GUI scale:** Replace all uses of the old scale in one go, also the ones in `MixinGuiRenderer`. Both mods store the precise scale on their own, and everything that renders through Persephone only
+  knows the one of `GuiScale`. With a mix of both, fractional scales would be wrong in some places. For the same reason, `GuiScale.set` of other mods only works with whole numbers while an older
+  version of FancyMenu is installed, because its `MixinGuiRenderer` always draws the GUI with its own scale.
+- **Title supplier:** It has to return NULL if the option is empty, or if the title contains placeholders and `ScreenCustomization#isInitialized` is still FALSE. Otherwise, the window shows raw
+  placeholders while the game starts. It gets asked in every tick, so only replace placeholders if there are some.
+- **Missing icon files:** `WindowIcon.setFromFiles` throws an exception if one of the files doesn't exist, and changes nothing then. Only give it the files that exist. On Windows and Linux, at least
+  one of them has to be a PNG image.
+
+**Smaller differences:**
+
+- Icons can have any size, so the checks for exactly 16x16 and 32x32 pixels in `CustomizationOverlayUI#buildWindowIconMenu` aren't needed anymore. One big PNG image is enough for all systems.
+- `WindowIcon` never sets the icon again on its own. FancyMenu does that in `ScreenCustomizationEvents#onTick` after the window left fullscreen, and in `MixinGui#after_setOverlay_FancyMenu` after the first
+  loading screen. Keep both, because it wasn't checked in the game if they are still needed.
+- `GameWindow.setFullscreen` also saves the option as soon as the window switched, `handleForceFullscreen` only changes it.
+
+### Stays in FancyMenu
+
+- `LoadingOverlayResizeTaskGate` with its four hooks in `MixinWindow` and `MixinMinecraft`. It holds back the tasks of the game and all mods while the game loads, which a library shouldn't do without
+  being asked. It works together with `GameWindow.setFullscreen`, because that also ends in `Window#updateFullscreenIfChanged`.
+- `ScreenUtils#blockSetScreenCalls` and `#areSetScreenCallsBlocked`, which only `Action` and `MixinGui` use.
+- `ScreenUtils#getScreenWidth`, `#getScreenHeight`, `#getScreenCenterX` and `#getScreenCenterY`.
+- Finding the icon files (`WindowHandler#resolveCustomWindowIcon`), because of `LocalSourcePathResolver`.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Resetting the icon doesn't bring back the one from before. Vanilla uses five PNG images on all systems and other ones for snapshots, but `resetWindowIcon` only sets two of them, or the old
+  `minecraft.icns` on macOS.
+- A broken `.icns` file causes a `NullPointerException` in `loadMacIcon`.
+
+## `window.cursor`
+
+### Replacements
+
+| FancyMenu / Konkrete | Persephone |
+| --- | --- |
+| `util/rendering/ui/cursor/CursorHandler#setClientTickCursor` | `MouseCursors.selectForFrame`. All callers run in every frame or only once, so none of them needs `selectForTick`. |
+| `CursorHandler.CURSOR_NORMAL`, `CURSOR_WRITING`, `CURSOR_POINTING_HAND`, `CURSOR_RESIZE_ALL` | `StandardCursor.ARROW`, `TEXT`, `POINTING_HAND`, `MOVE` |
+| `CursorHandler.CURSOR_RESIZE_HORIZONTAL`, `_VERTICAL`, `_NWSE`, `_NESW` | `StandardCursor.RESIZE_HORIZONTAL`, `RESIZE_VERTICAL`, `RESIZE_NWSE`, `RESIZE_NESW` |
+| `CursorHandler.CustomCursor#create` | `ImageCursor.load(texture.open(), hotspotX, hotspotY)`. Still wait for the texture first. |
+| `CursorHandler#registerCustomCursor`, `#unregisterCustomCursor`, `#getCustomCursor`, `CursorRegistry` | Not needed anymore, `CursorElement` can keep its `ImageCursor` in a field and close it |
+| `CursorHandler#getActiveStandardCursorShape`, `SdlCursorTracker` | `MouseCursors.getActive`, then `StandardCursor.of` |
+| `CursorHandler#init`, `#shutdown`, `CursorHandleLifecycle`, `CursorTickSelection` | Not needed anymore |
+
+Delete the tests of the deleted classes, and the call of `CursorHandler#shutdown` in `ClientShutdownHandler`. Remove `MixinCursorType` completely.
+
+### Different behavior
+
+**Can break things:**
+
+- **Same texture:** `ImageCursor` doesn't remember its texture and hotspot. `CursorElement#isSameConfiguration` needs both to notice reloaded textures, so keep them in fields of the element.
+- **Failed cursors:** `ImageCursor.load` throws an `IOException` instead of returning NULL. Keep `CursorRebuildTracker`, otherwise the element tries it again in every frame.
+- **Unknown cursors:** `MouseCursors.getActive` and `StandardCursor.of` can both return NULL. The requirement `IsActiveCursorTypeRequirement` isn't met then, like now.
+
+**Smaller differences:**
+
+- Cursors change in the same frame instead of the next tick.
+- Hotspots outside of the image get moved to its edge.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Vanilla doesn't know about the cursors of FancyMenu. When the last one goes away while the mouse is over a button, the arrow stays there instead of the hand, until the mouse leaves the button.
+  The other way around, moving onto a button hides a custom cursor until the next tick.
+- `CursorElement` shows no cursor at all if the hotspot is outside of the image.

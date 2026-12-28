@@ -1,7 +1,6 @@
 package de.keksuccino.persephone.rendering;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.device.GpuDevice;
+import de.keksuccino.persephone.system.GraphicsBackend;
 import java.awt.Color;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
@@ -18,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
 public class RenderUtils {
 
 	private static final Logger LOGGER = LogManager.getLogger();
-	private static final String VULKAN_BACKEND_NAME = "Vulkan";
 
 	/**
 	 * Returns whether Minecraft's currently initialized render device is using Vulkan.
@@ -27,8 +25,7 @@ public class RenderUtils {
 	 * @throws IllegalStateException if called before Minecraft has initialized the render device
 	 */
 	public static boolean isVulkanActive() {
-		GpuDevice device = RenderSystem.getDevice();
-		return VULKAN_BACKEND_NAME.equals(device.getDeviceInfo().backendName());
+		return GraphicsBackend.isVulkan();
 	}
 
     /**

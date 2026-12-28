@@ -182,7 +182,7 @@ public final class PathUtils {
 
     /**
      * Resolves a path that comes from an untrusted source, like a user, a config or a download, inside a directory.
-     * Use a {@link ConfinedPathResolver} directly to resolve multiple paths, or to check a path again right before using it.
+     * Use a {@link ConfinedPathResolver} directly to resolve multiple paths, or to check a path again right before using it, and a {@link UserPathResolver} for paths that users type.
      *
      * @throws SecurityException If the path is absolute or leads out of the directory, through {@code ..} or through links.
      * @throws java.nio.file.InvalidPathException If the system doesn't support a character in the path.

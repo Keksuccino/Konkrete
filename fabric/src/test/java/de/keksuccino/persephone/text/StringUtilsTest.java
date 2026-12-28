@@ -87,6 +87,17 @@ class StringUtilsTest {
     }
 
     @Test
+    void parsesBooleans() {
+        for (boolean fallback : new boolean[] {true, false}) {
+            assertTrue(StringUtils.parseBoolean(" True\n", fallback));
+            assertFalse(StringUtils.parseBoolean("FALSE", fallback));
+            assertEquals(fallback, StringUtils.parseBoolean("1", fallback));
+            assertEquals(fallback, StringUtils.parseBoolean("", fallback));
+            assertEquals(fallback, StringUtils.parseBoolean(null, fallback));
+        }
+    }
+
+    @Test
     void replacesPlainText() {
         assertEquals("$1.b.c", StringUtils.replaceFirst("a.b.c", "a", "$1"));
         assertEquals("a.b$c", StringUtils.replaceLast("a.b.c", ".", "$"));

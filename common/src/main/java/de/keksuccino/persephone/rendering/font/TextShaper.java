@@ -1,0 +1,454 @@
+package de.keksuccino.persephone.rendering.font;
+
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import java.awt.Font;
+import java.awt.font.GlyphVector;
+import java.util.Arrays;
+
+/**
+ * Turns {@link TextContent} into a {@link GlyphLayout}.
+ *
+ * <p>The text gets split into clusters, and every cluster gets a font file that can draw it. Neighbors with the same file and style get shaped together by AWT, which moves letters closer together where the font wants that,
+ * and replaces sequences like flags with a single glyph. Afterwards, the result gets split into lines. Characters that no smooth font has are left to Minecraft's font.</p>
+ */
+final class TextShaper {
+
+    static final int ELLIPSIS = '…';
+    /** The space for characters whose file still loads. Nearly all characters in big fonts are exactly this wide, because they are Chinese, Japanese or Korean. */
+    private static final float PENDING_ADVANCE = 1.0F;
+
+    private final SmoothFont font;
+    /** NULL if everything gets drawn with Minecraft's font. */
+    @Nullable
+    private final FontFamily family;
+    private final TextContent content;
+    private final LayoutOptions options;
+    private final int[] codepoints;
+    private final GlyphLayout.Builder layout;
+    private final LineBreaker lineBreaker = new LineBreaker();
+
+    /** For every codepoint, the start of the cluster it is in. The arrays below only have values at these positions. */
+    private final int[] clusterStarts;
+    private final int[] clusterEnds;
+    private final boolean[] clusterEmojis;
+    /** NULL if the cluster gets drawn with Minecraft's font. */
+    private final SmoothFont[] clusterFonts;
+    private final int[] clusterFaces;
+
+    /** The characters AWT gets, and the codepoint each of them comes from. */
+    private char[] characters = new char[32];
+    private int[] characterCodepoints = new int[32];
+    /** The end of everything that already got shaped in the current paragraph. */
+    private float pen;
+
+    private TextShaper(@NotNull SmoothFont font, @NotNull TextContent content) {
+        this.font = font;
+        this.family = font.family();
+        this.content = content;
+        this.options = content.options();
+        this.codepoints = content.codepoints();
+        int length = content.length();
+        this.layout = new GlyphLayout.Builder(length, content.dynamicColors());
+        this.clusterStarts = new int[length];
+        this.clusterEnds = new int[length];
+        this.clusterEmojis = new boolean[length];
+        this.clusterFonts = new SmoothFont[length];
+        this.clusterFaces = new int[length];
+    }
+
+    @NotNull
+    static GlyphLayout shape(@NotNull SmoothFont font, @NotNull TextContent content) {
+        return (content.length() == 0) ? GlyphLayout.EMPTY : new TextShaper(font, content).shape();
+    }
+
+    @NotNull
+    private GlyphLayout shape() {
+        // Always has to be in the layout, because its textures also contain the pixels for underlines
+        if (this.family != null) this.layout.addFont(this.font, 0.0F);
+        int length = this.content.length();
+        int start = 0;
+        while (true) {
+            int end = start;
+            while ((end < length) && !(this.options.multiline() && (this.codepoints[end] == '\n'))) end++;
+            int firstGlyph = this.layout.glyphCount();
+            this.shapeParagraph(start, end);
+            boolean full = this.placeLines(start, end, firstGlyph, end < length);
+            // Text that ends with a line break has an empty line at its end
+            if (full || (end == length)) return this.layout.build();
+            start = end + 1;
+        }
+    }
+
+    // ---------------------------------------- Shaping ----------------------------------------
+
+    /**
+     * Adds the glyphs of a paragraph as if it was a single line.
+     */
+    private void shapeParagraph(int start, int end) {
+        this.pen = 0.0F;
+        int firstGlyph = this.layout.glyphCount();
+        for (int cluster = start; cluster < end; cluster = this.clusterEnds[cluster]) {
+            this.findCluster(cluster, end);
+        }
+        int cluster = start;
+        while (cluster < end) {
+            cluster = this.shapeRun(cluster, end);
+        }
+        this.layout.carets[end] = this.pen;
+        if (this.options.letterSpacing() != 0.0F) this.addLetterSpacing(start, end, firstGlyph);
+    }
+
+    private void findCluster(int start, int limit) {
+        int end = UnicodeClusters.findEnd(this.codepoints, start, limit);
+        this.clusterEnds[start] = end;
+        for (int i = start; i < end; i++) {
+            this.clusterStarts[i] = start;
+        }
+        boolean emoji = UnicodeClusters.isEmoji(this.codepoints, start, end);
+        this.clusterEmojis[start] = emoji;
+        this.clusterFaces[start] = FontFamily.MISSING;
+        int codepoint = this.visibleCodepoint(start);
+        int variant = TextContent.variant(this.content.style(start));
+        FontDescription description = this.content.font(start);
+        if (description != null) {
+            SmoothFont styleFont = StyleFonts.get(description);
+            FontFamily styleFamily = (styleFont != null) ? styleFont.family() : null;
+            if ((styleFamily != null) && this.useFont(start, styleFont, styleFamily.findFace(codepoint, variant, emoji))) return;
+            if (this.minecraftFont(start) != null) return;
+        }
+        if (this.family != null) this.useFont(start, this.font, this.family.findFace(codepoint, variant, emoji));
+    }
+
+    /**
+     * Returns the font from the style that Minecraft has to draw a character with, or NULL if there is none.
+     *
+     * <p>Smooth fonts ignore the fonts in styles and draw the text themselves. The only exceptions are icons, which don't get here, and sprites, because these aren't characters that a font could draw.</p>
+     */
+    @Nullable
+    private FontDescription minecraftFont(int index) {
+        FontDescription description = this.content.font(index);
+        return ((this.family != null) && (description instanceof FontDescription.Resource)) ? null : description;
+    }
+
+    private boolean useFont(int cluster, @NotNull SmoothFont font, int face) {
+        if (face == FontFamily.MISSING) return false;
+        this.clusterFonts[cluster] = font;
+        this.clusterFaces[cluster] = face;
+        return true;
+    }
+
+    /**
+     * Shapes the cluster together with all clusters after it that have the same font and style.
+     *
+     * @return where the next run starts
+     */
+    private int shapeRun(int start, int limit) {
+        int end = this.clusterEnds[start];
+        SmoothFont font = this.clusterFonts[start];
+        FontFamily family = (font != null) ? font.family() : null;
+        int face = this.clusterFaces[start];
+        if ((family == null) || (face < 0)) {
+            this.skipCluster(start);
+            return end;
+        }
+        int variant = TextContent.variant(this.content.style(start));
+        if (this.isColoredEmoji(start, family)) {
+            // One at a time, so the others don't change if the font has no picture for one of them
+            if (!this.shapeGlyphs(start, end, font, family, face, FontVariant.PLAIN.ordinal(), true)) {
+                int textFace = family.findFace(this.visibleCodepoint(start), variant, false);
+                this.clusterFaces[start] = textFace;
+                if ((textFace < 0) || !this.shapeGlyphs(start, end, font, family, textFace, variant, false)) {
+                    if (textFace == FontFamily.MISSING) this.clusterFonts[start] = null;
+                    this.skipCluster(start);
+                }
+            }
+            return end;
+        }
+        while ((end < limit) && (this.clusterFonts[end] == font) && (this.clusterFaces[end] == face) && (TextContent.variant(this.content.style(end)) == variant) && !this.isColoredEmoji(end, family)) {
+            end = this.clusterEnds[end];
+        }
+        if (!this.shapeGlyphs(start, end, font, family, face, variant, false)) {
+            for (int cluster = start; cluster < end; cluster = this.clusterEnds[cluster]) {
+                this.skipCluster(cluster);
+            }
+        }
+        return end;
+    }
+
+    private boolean isColoredEmoji(int cluster, @NotNull FontFamily family) {
+        if (!this.clusterEmojis[cluster]) return false;
+        LoadedFace face = family.face(this.clusterFaces[cluster]);
+        return (face != null) && face.hasColorGlyphs();
+    }
+
+    /**
+     * Leaves space for a cluster that gets drawn with Minecraft's font, or whose file still loads.
+     */
+    private void skipCluster(int cluster) {
+        this.layout.carets[cluster] = this.pen;
+        if (this.clusterFonts[cluster] != null) {
+            this.pen += PENDING_ADVANCE;
+            return;
+        }
+        for (int i = cluster; i < this.clusterEnds[cluster]; i++) {
+            this.pen += this.font.environment().minecraftAdvance(this.visibleCodepoint(i), this.content.createStyle(i, this.minecraftFont(i), false));
+        }
+    }
+
+    /**
+     * Adds the glyphs of a range that a single file can draw.
+     *
+     * @param needsPictures if nothing should happen when the font only has pictures, but none for this text
+     * @return false if nothing happened
+     */
+    private boolean shapeGlyphs(int start, int end, @NotNull SmoothFont font, @NotNull FontFamily family, int face, int variant, boolean needsPictures) {
+        LoadedFace loaded = family.face(face);
+        if (loaded == null) return false;
+        int synthesizedVariant = family.synthesizedVariant(face, variant);
+        int characterCount = this.collectCharacters(start, end);
+        GlyphVector vector = loaded.layoutFont(synthesizedVariant).layoutGlyphVector(LoadedFace.RENDER_CONTEXT, this.characters, 0, characterCount, Font.LAYOUT_LEFT_TO_RIGHT);
+        int glyphCount = vector.getNumGlyphs();
+        int[] glyphs = vector.getGlyphCodes(0, glyphCount, null);
+        int[] glyphCharacters = vector.getGlyphCharIndices(0, glyphCount, null);
+        if (needsPictures && !loaded.hasOutlines()) {
+            for (int glyph : glyphs) {
+                if ((glyph < LoadedFace.FIRST_INVISIBLE_GLYPH) && !loaded.isColorGlyph(glyph)) return false;
+            }
+        }
+        int fontIndex = this.layout.addFont(font, this.getFontOffset(font, family));
+        // AWT doesn't know how wide colored glyphs are
+        float[] positions = loaded.hasColorGlyphs() ? null : vector.getGlyphPositions(0, glyphCount + 1, null);
+        float width = 0.0F;
+        for (int i = 0; i < glyphCount; i++) {
+            int glyph = glyphs[i];
+            int codepointIndex = this.characterCodepoints[glyphCharacters[i]];
+            boolean invisible = glyph >= LoadedFace.FIRST_INVISIBLE_GLYPH;
+            boolean colored = !invisible && loaded.isColorGlyph(glyph);
+            float x = width;
+            float advance;
+            if (positions != null) {
+                x = positions[i * 2] / LoadedFace.LAYOUT_SIZE;
+                advance = (positions[(i + 1) * 2] - positions[i * 2]) / LoadedFace.LAYOUT_SIZE;
+            } else {
+                advance = invisible ? 0.0F : (loaded.tableAdvance(glyph) * (colored ? family.emojiScale() : 1.0F));
+                width += advance;
+            }
+            int cluster = this.clusterStarts[codepointIndex];
+            float caret = this.layout.carets[cluster];
+            if (Float.isNaN(caret) || ((this.pen + x) < caret)) this.layout.carets[cluster] = this.pen + x;
+            if (invisible) continue;
+            int style = this.content.style(codepointIndex);
+            byte flags = 0;
+            if (colored) {
+                flags = GlyphLayout.COLORED;
+            } else if (((style & TextContent.OBFUSCATED) != 0) && !Character.isWhitespace(this.codepoints[codepointIndex])) {
+                flags = GlyphLayout.OBFUSCATED;
+            }
+            this.layout.addGlyph(glyph, fontIndex, face, colored ? FontVariant.PLAIN.ordinal() : synthesizedVariant, flags, this.pen + x, advance, codepointIndex, style, this.content.shadowColor(codepointIndex));
+        }
+        if (positions != null) width = positions[glyphCount * 2] / LoadedFace.LAYOUT_SIZE;
+        this.fillMissingCarets(start, end, this.pen + width);
+        this.pen += width;
+        return true;
+    }
+
+    /**
+     * Clusters that share one glyph with the cluster in front of them, and invisible ones, get the caret of the next cluster.
+     */
+    private void fillMissingCarets(int start, int end, float endCaret) {
+        float nextCaret = endCaret;
+        int cluster = end;
+        while (cluster > start) {
+            cluster = this.clusterStarts[cluster - 1];
+            if (Float.isNaN(this.layout.carets[cluster])) {
+                this.layout.carets[cluster] = nextCaret;
+            } else {
+                nextCaret = this.layout.carets[cluster];
+            }
+        }
+    }
+
+    private int collectCharacters(int start, int end) {
+        int count = 0;
+        for (int i = start; i < end; i++) {
+            if ((count + 2) > this.characters.length) {
+                this.characters = Arrays.copyOf(this.characters, this.characters.length * 2);
+                this.characterCodepoints = Arrays.copyOf(this.characterCodepoints, this.characters.length);
+            }
+            int written = Character.toChars(this.visibleCodepoint(i), this.characters, count);
+            Arrays.fill(this.characterCodepoints, count, count + written, i);
+            count += written;
+        }
+        return count;
+    }
+
+    /**
+     * Line breaks are normal spaces in text that only has one line. Fonts have no glyph for tabs.
+     */
+    private int visibleCodepoint(int index) {
+        int codepoint = this.codepoints[index];
+        return ((codepoint == '\n') || (codepoint == '\t')) ? ' ' : codepoint;
+    }
+
+    /**
+     * Returns how far the glyphs of a font have to move down, so icons are centered on the upper case letters of the text.
+     */
+    private float getFontOffset(@NotNull SmoothFont font, @NotNull FontFamily family) {
+        if ((font == this.font) || !family.isCentered()) return 0.0F;
+        FontMetrics metrics = family.metrics();
+        return ((metrics.ascent(1.0F) - metrics.descent(1.0F)) - this.font.metrics().capHeight(1.0F)) / 2.0F;
+    }
+
+    private void addLetterSpacing(int start, int end, int firstGlyph) {
+        float spacing = this.options.letterSpacing();
+        int glyph = firstGlyph;
+        float distance = 0.0F;
+        for (int cluster = start; cluster < end; cluster = this.clusterEnds[cluster]) {
+            this.layout.carets[cluster] += distance;
+            while ((glyph < this.layout.glyphCount()) && (this.layout.glyphCodepoint(glyph) < this.clusterEnds[cluster])) {
+                this.layout.moveGlyph(glyph++, distance);
+            }
+            distance += spacing;
+        }
+        this.layout.carets[end] += distance;
+    }
+
+    // ---------------------------------------- Lines ----------------------------------------
+
+    /**
+     * Splits a paragraph into lines, and moves its glyphs and carets into them.
+     *
+     * @param firstGlyph the first glyph of the paragraph
+     * @param moreParagraphs if there is more text after the paragraph
+     * @return if the text can't have any more lines
+     */
+    private boolean placeLines(int start, int end, int firstGlyph, boolean moreParagraphs) {
+        float letterSpacing = this.options.letterSpacing();
+        this.lineBreaker.breakLines(this.codepoints, this.clusterEnds, this.layout.carets, start, end, this.options.maxWidth(), letterSpacing);
+        int glyph = firstGlyph;
+        int glyphCount = this.layout.glyphCount();
+        int placedGlyphs = firstGlyph;
+        for (int line = 0; line < this.lineBreaker.lineCount(); line++) {
+            boolean lastOfParagraph = (line + 1) == this.lineBreaker.lineCount();
+            boolean full = (this.options.maxLines() > 0) && ((this.layout.lineCount() + 1) >= this.options.maxLines());
+            boolean shortened = full && (!lastOfParagraph || moreParagraphs);
+            int lineStart = this.lineBreaker.start(line);
+            int lineEnd = this.lineBreaker.end(line);
+            GlyphLayout ellipsis = null;
+            if (shortened) {
+                ellipsis = shape(this.font, this.content.createSingleCharacter(ELLIPSIS, Math.max(lineStart, lineEnd - 1)));
+                if ((this.options.maxWidth() > 0.0F) && (ellipsis.width > this.options.maxWidth())) ellipsis = GlyphLayout.EMPTY;
+                lineEnd = (ellipsis == GlyphLayout.EMPTY) ? lineStart : this.findShortenedEnd(lineStart, end, ellipsis.width);
+            }
+            float lineX = this.layout.carets[lineStart];
+            float width = (lineEnd > lineStart) ? (this.layout.carets[lineEnd] - lineX - letterSpacing) : 0.0F;
+            while ((glyph < glyphCount) && (this.layout.glyphCodepoint(glyph) < lineEnd)) {
+                this.layout.placeGlyph(glyph++, placedGlyphs++, -lineX);
+            }
+            int nextStart = lastOfParagraph ? (end + 1) : this.lineBreaker.start(line + 1);
+            while ((glyph < glyphCount) && (this.layout.glyphCodepoint(glyph) < nextStart)) glyph++;
+            this.placeCarets(lineStart, lineEnd, shortened ? (this.content.length() + 1) : nextStart, lineX, width);
+            this.addMinecraftRuns(lineStart, lineEnd);
+            if (this.family != null) this.addDecorations(lineStart, lineEnd, width);
+            if (shortened) {
+                this.layout.removeGlyphs(placedGlyphs);
+                this.layout.append(ellipsis, width, lineEnd);
+                this.layout.markShortened();
+                width += ellipsis.width;
+            }
+            this.layout.addLine(lineStart, lineEnd, width);
+            if (shortened) return true;
+        }
+        this.layout.removeGlyphs(placedGlyphs);
+        return false;
+    }
+
+    /**
+     * Finds out how much text fits in front of the ellipsis.
+     */
+    private int findShortenedEnd(int lineStart, int paragraphEnd, float ellipsisWidth) {
+        float maxWidth = this.options.maxWidth();
+        int fittingEnd = lineStart;
+        for (int cluster = lineStart; cluster < paragraphEnd; cluster = this.clusterEnds[cluster]) {
+            float width = this.layout.carets[this.clusterEnds[cluster]] - this.layout.carets[lineStart];
+            if ((maxWidth > 0.0F) && ((width + ellipsisWidth) > maxWidth)) break;
+            // Leaves out spaces in front of the ellipsis
+            if (!Character.isWhitespace(this.codepoints[cluster])) fittingEnd = this.clusterEnds[cluster];
+        }
+        return fittingEnd;
+    }
+
+    /**
+     * Makes the carets relative to the start of the line. Everything between the visible end of the line and the start of the next one is hidden, so the carets there are at the end of the line.
+     */
+    private void placeCarets(int lineStart, int lineEnd, int nextStart, float lineX, float width) {
+        float[] carets = this.layout.carets;
+        for (int i = lineStart; i < Math.min(lineEnd, nextStart); i++) {
+            carets[i] -= lineX;
+        }
+        for (int i = lineEnd; i < nextStart; i++) {
+            carets[i] = width;
+        }
+    }
+
+    private void addMinecraftRuns(int lineStart, int lineEnd) {
+        int cluster = lineStart;
+        while (cluster < lineEnd) {
+            int runStart = cluster;
+            while ((cluster < lineEnd) && (this.clusterFonts[cluster] == null)) {
+                cluster = this.clusterEnds[cluster];
+                // Minecraft's font can't add space between its characters
+                if (this.options.letterSpacing() != 0.0F) break;
+            }
+            if (cluster > runStart) {
+                this.layout.addMinecraftRun(new GlyphLayout.MinecraftRun(this.layout.lineCount(), this.layout.carets[runStart], this.createSequence(runStart, cluster)));
+            } else {
+                cluster = this.clusterEnds[cluster];
+            }
+        }
+    }
+
+    @NotNull
+    private FormattedCharSequence createSequence(int start, int end) {
+        int[] codepoints = new int[end - start];
+        Style[] styles = new Style[codepoints.length];
+        for (int i = 0; i < codepoints.length; i++) {
+            codepoints[i] = this.visibleCodepoint(start + i);
+            // If a smooth font draws the rest of the text, it also draws the lines for the whole text
+            styles[i] = this.content.createStyle(start + i, this.minecraftFont(start + i), this.family == null);
+        }
+        return sink -> {
+            for (int i = 0; i < codepoints.length; i++) {
+                if (!sink.accept(i, styles[i], codepoints[i])) return false;
+            }
+            return true;
+        };
+    }
+
+    private void addDecorations(int lineStart, int lineEnd, float width) {
+        this.addDecorations(lineStart, lineEnd, width, TextContent.UNDERLINED);
+        this.addDecorations(lineStart, lineEnd, width, TextContent.STRIKETHROUGH);
+    }
+
+    private void addDecorations(int lineStart, int lineEnd, float width, int styleFlag) {
+        int partStart = -1;
+        for (int cluster = lineStart; cluster < lineEnd; cluster = this.clusterEnds[cluster]) {
+            boolean decorated = (this.content.style(cluster) & styleFlag) != 0;
+            if ((partStart >= 0) && (!decorated || !this.content.haveSameColor(partStart, cluster))) {
+                this.addDecoration(partStart, this.layout.carets[cluster], styleFlag);
+                partStart = -1;
+            }
+            if (decorated && (partStart < 0)) partStart = cluster;
+        }
+        if (partStart >= 0) this.addDecoration(partStart, width, styleFlag);
+    }
+
+    private void addDecoration(int start, float endX, int styleFlag) {
+        this.layout.addDecoration(new GlyphLayout.Decoration(styleFlag == TextContent.UNDERLINED, this.layout.lineCount(), this.layout.carets[start], endX, this.content.style(start), this.content.shadowColor(start)));
+    }
+
+}

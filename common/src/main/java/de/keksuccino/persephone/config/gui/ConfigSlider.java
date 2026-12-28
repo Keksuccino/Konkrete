@@ -1,6 +1,8 @@
 package de.keksuccino.persephone.config.gui;
 
 import de.keksuccino.persephone.config.ConfigValue;
+import de.keksuccino.persephone.config.options.NumberRange;
+import de.keksuccino.persephone.math.MathUtils;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -85,20 +87,26 @@ public class ConfigSlider<T> extends AbstractSliderButton {
 
     /**
      * Converts between config values and handle positions, which go from 0.0 to 1.0. Implement this for
-     * value types and scales that {@link #integers} and {@link #floats} don't cover.
+     * value types and scales that {@link #of} doesn't cover.
      */
     public interface SliderRange<T> {
+
+        /** A range of numbers that has steps. */
+        @NotNull
+        static <T extends Number> SliderRange<T> of(@NotNull NumberRange<T> range) {
+            return new NumberSliderRange<>(range);
+        }
 
         /** A whole-number range. It must divide evenly by the step. */
         @NotNull
         static SliderRange<Integer> integers(int minimum, int maximum, int step) {
-            return new IntegerSliderRange(minimum, maximum, step);
+            return of(new NumberRange<>(minimum, maximum, step));
         }
 
         /** A stepped float range. It must divide evenly by the step. */
         @NotNull
         static SliderRange<Float> floats(float minimum, float maximum, float step) {
-            return new FloatSliderRange(minimum, maximum, step);
+            return of(new NumberRange<>(minimum, maximum, step));
         }
 
         /** How many steps the range has, at least one. The arrow keys move the handle by one step. */
@@ -118,88 +126,27 @@ public class ConfigSlider<T> extends AbstractSliderButton {
 
     }
 
-    private record IntegerSliderRange(int minimum, int maximum, int step) implements SliderRange<Integer> {
+    private record NumberSliderRange<T extends Number>(@NotNull NumberRange<T> range) implements SliderRange<T> {
 
-        private IntegerSliderRange {
-            if (step <= 0) throw new IllegalArgumentException("Integer slider step must be greater than zero.");
-            if (minimum >= maximum) throw new IllegalArgumentException("Integer slider maximum must be greater than its minimum.");
-            long span = (long) maximum - minimum;
-            if (span % step != 0L) throw new IllegalArgumentException("Integer slider range must divide evenly by its step.");
-            if (span / step > Integer.MAX_VALUE) throw new IllegalArgumentException("Integer slider range contains too many steps.");
+        private NumberSliderRange {
+            if (!range.hasSteps()) throw new IllegalArgumentException("The range of a slider needs steps.");
         }
 
         @Override
         public int stepCount() {
-            return (int) (((long) this.maximum - this.minimum) / this.step);
+            return this.range.getStepCount();
         }
 
         @Override
-        public double toSliderValue(@NotNull Integer value, @NotNull Integer fallback) {
-            int normalizedValue = this.normalize(value);
-            return ((long) normalizedValue - this.minimum) / (double) ((long) this.maximum - this.minimum);
+        public double toSliderValue(@NotNull T value, @NotNull T fallback) {
+            return this.range.getClosestStep(Double.isFinite(value.doubleValue()) ? value : fallback) / (double) this.stepCount();
         }
 
         @NotNull
         @Override
-        public Integer fromSliderValue(double sliderValue, @NotNull Integer fallback) {
-            double safeSliderValue = Double.isFinite(sliderValue) ? sliderValue : this.toSliderValue(fallback, fallback);
-            int stepIndex = (int) Math.round(Math.max(0.0D, Math.min(1.0D, safeSliderValue)) * this.stepCount());
-            return (int) ((long) this.minimum + (long) stepIndex * this.step);
-        }
-
-        private int normalize(int value) {
-            int clampedValue = Math.max(this.minimum, Math.min(this.maximum, value));
-            int stepIndex = (int) Math.round(((long) clampedValue - this.minimum) / (double) this.step);
-            return (int) ((long) this.minimum + (long) stepIndex * this.step);
-        }
-
-    }
-
-    private record FloatSliderRange(float minimum, float maximum, float step, int stepCount) implements SliderRange<Float> {
-
-        private FloatSliderRange(float minimum, float maximum, float step) {
-            this(minimum, maximum, step, calculateStepCount(minimum, maximum, step));
-        }
-
-        private FloatSliderRange {
-            if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || !Float.isFinite(step)) throw new IllegalArgumentException("Float slider range values must be finite.");
-            if (minimum >= maximum) throw new IllegalArgumentException("Float slider maximum must be greater than its minimum.");
-            if (step <= 0.0F) throw new IllegalArgumentException("Float slider step must be greater than zero.");
-        }
-
-        @Override
-        public double toSliderValue(@NotNull Float value, @NotNull Float fallback) {
-            float normalizedValue = this.normalize(value, fallback);
-            return ((double) normalizedValue - this.minimum) / ((double) this.maximum - this.minimum);
-        }
-
-        @NotNull
-        @Override
-        public Float fromSliderValue(double sliderValue, @NotNull Float fallback) {
-            double safeSliderValue = Double.isFinite(sliderValue) ? sliderValue : this.toSliderValue(fallback, fallback);
-            int stepIndex = (int) Math.round(Math.max(0.0D, Math.min(1.0D, safeSliderValue)) * this.stepCount);
-            return this.valueAt(stepIndex);
-        }
-
-        private float normalize(float value, float fallback) {
-            float safeFallback = Float.isFinite(fallback) ? fallback : this.minimum;
-            float safeValue = Float.isFinite(value) ? value : safeFallback;
-            double sliderValue = ((double) Math.max(this.minimum, Math.min(this.maximum, safeValue)) - this.minimum) / ((double) this.maximum - this.minimum);
-            return this.valueAt((int) Math.round(sliderValue * this.stepCount));
-        }
-
-        private float valueAt(int stepIndex) {
-            return (float) (this.minimum + stepIndex * ((double) this.maximum - this.minimum) / this.stepCount);
-        }
-
-        private static int calculateStepCount(float minimum, float maximum, float step) {
-            if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || !Float.isFinite(step) || minimum >= maximum || step <= 0.0F) return 0;
-            double rawStepCount = ((double) maximum - minimum) / step;
-            long roundedStepCount = Math.round(rawStepCount);
-            if (roundedStepCount <= 0L || roundedStepCount > Integer.MAX_VALUE || Math.abs(rawStepCount - roundedStepCount) > 0.00001D * Math.max(1.0D, rawStepCount)) {
-                throw new IllegalArgumentException("Float slider range must divide evenly by its step.");
-            }
-            return (int) roundedStepCount;
+        public T fromSliderValue(double sliderValue, @NotNull T fallback) {
+            double safeSliderValue = Double.isFinite(sliderValue) ? MathUtils.clamp01(sliderValue) : this.toSliderValue(fallback, fallback);
+            return this.range.getStepValue((int) Math.round(safeSliderValue * this.stepCount()));
         }
 
     }

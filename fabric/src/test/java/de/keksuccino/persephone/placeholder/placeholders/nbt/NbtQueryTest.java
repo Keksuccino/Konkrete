@@ -1,0 +1,33 @@
+package de.keksuccino.persephone.placeholder.placeholders.nbt;
+
+import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class NbtQueryTest {
+
+    @Test
+    void placeholdersKeepTheirValues() {
+        assertEquals("{source_type=entity, entity_selector=@s, block_pos=, nbt_path=foodLevel, scale=1.0, return_type=value}", new ClientNbtPlaceholder().getDefaultPlaceholderString().values.toString());
+        assertEquals("{source_type=entity, entity_selector=@s, block_pos=, storage_id=minecraft:storage_key, nbt_path=foodLevel, scale=1.0, return_type=value}", new ServerNbtPlaceholder().getDefaultPlaceholderString().values.toString());
+        assertEquals(List.of("source_type", "entity_selector", "block_pos", "storage_id", "nbt_path", "scale", "return_type"), new ServerNbtPlaceholder().getValueNames());
+    }
+
+    @Test
+    void valuesGetTrimmedAndEmptyOnesAreMissing() {
+        DeserializedPlaceholderString placeholder = DeserializedPlaceholderString.of("nbt_data_get_server", "source_type", " entity ", "entity_selector", "@s", "block_pos", "", "storage_id", "  ", "nbt_path", " foodLevel", "scale", " 2.5 ");
+
+        assertEquals(new NbtQuery("entity", "@s", null, null, "foodLevel", null, 2.5D), NbtQuery.of(placeholder));
+    }
+
+    @Test
+    void invalidScalesAreMissing() {
+        for (String scale : List.of("", "abc", "NaN", "Infinity")) {
+            assertEquals(new NbtQuery(null, null, null, null, null, null, null), NbtQuery.of(DeserializedPlaceholderString.of("nbt_data_get_server", "scale", scale)));
+        }
+    }
+
+}

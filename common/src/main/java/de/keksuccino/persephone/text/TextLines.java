@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.text;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +34,27 @@ public final class TextLines {
             start = skipLineBreak(text, end);
         }
         lines.add(text.substring(start));
+        return lines;
+    }
+
+    /**
+     * Works like {@link #splitLines(String)}, but keeps the styles. The new components only consist of literal text without formatting codes, so a code also affects the lines after it,
+     * like when Minecraft draws the text.
+     *
+     * @return A new list that has at least one line.
+     */
+    @NotNull
+    public static List<Component> splitLines(@NotNull FormattedText text) {
+        StyledText styledText = StyledText.of(text);
+        String plainText = styledText.getText();
+        List<Component> lines = new ArrayList<>();
+        int start = 0;
+        int end;
+        while ((end = findLineBreak(plainText, start)) < plainText.length()) {
+            lines.add(styledText.slice(start, end));
+            start = skipLineBreak(plainText, end);
+        }
+        lines.add(styledText.slice(start, plainText.length()));
         return lines;
     }
 

@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.config.gui;
 
 import de.keksuccino.persephone.config.gui.ConfigSlider.SliderRange;
+import de.keksuccino.persephone.config.options.NumberRange;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,6 +58,12 @@ class ConfigSliderTest {
         assertThrows(IllegalArgumentException.class, () -> SliderRange.floats(0.0F, 1.0F, 0.3F));
         assertThrows(IllegalArgumentException.class, () -> SliderRange.floats(Float.NaN, 1.0F, 0.1F));
         assertThrows(IllegalArgumentException.class, () -> SliderRange.floats(0.0F, Float.MAX_VALUE, Float.MIN_VALUE));
+    }
+
+    @Test
+    void rangeOfAnOptionNeedsSteps() {
+        assertEquals(0.3D, SliderRange.of(new NumberRange<>(0.1D, 1.0D, 0.1D)).fromSliderValue(2.0D / 9.0D, 0.3D));
+        assertThrows(IllegalArgumentException.class, () -> SliderRange.of(new NumberRange<>(0, 10)));
     }
 
     private static <T> double snap(SliderRange<T> range, double sliderValue, T fallback) {

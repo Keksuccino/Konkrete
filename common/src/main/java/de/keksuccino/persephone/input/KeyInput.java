@@ -1,0 +1,133 @@
+package de.keksuccino.persephone.input;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.InputQuirks;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.NotNull;
+import org.lwjgl.sdl.SDLKeyboard;
+import org.lwjgl.sdl.SDLKeycode;
+import org.lwjgl.sdl.SDLScancode;
+
+/**
+ * The current state of the keyboard. Use {@link InputHooks} to react to key presses, {@link KeyShortcut} for shortcuts and {@link KeyMappings} for the keybinds in the controls menu.
+ *
+ * <p>Minecraft uses two different numbers for keys, and mixing them up only works by accident:</p>
+ * <ul>
+ *     <li><b>Key:</b> The position on the keyboard (SDL calls it scancode), the {@code KEY_} constants in {@link InputConstants}. {@code KEY_Z} is always the key that types Z on a US keyboard,
+ *     even if it types Y on a German one. Use it for everything where the position matters, like movement, and for keys that don't type anything, like Escape.</li>
+ *     <li><b>Keycode:</b> What the key means in the keyboard layout of the user, the {@code KEYCODE_} constants in {@link InputConstants} or all of them in {@link SDLKeycode}. Use it for
+ *     shortcuts like Ctrl + Z.</li>
+ * </ul>
+ *
+ * <p>Most of the methods ask the system, so only call them from the main thread.</p>
+ */
+public final class KeyInput {
+
+    private static final int LOCK_MODIFIERS = InputConstants.MOD_CAPS_LOCK | InputConstants.MOD_NUM_LOCK;
+    // Everything above that is no Unicode character, but a key without one, like F5 or an arrow key
+    private static final int LAST_CHARACTER_KEYCODE = Character.MAX_CODE_POINT;
+
+    private KeyInput() {
+    }
+
+    /**
+     * Asks for the real keyboard, so keys that only get pressed by code don't count. All keys count as released while the window has no focus.
+     *
+     * @param key one of the {@code KEY_} constants in {@link InputConstants}. Numbers that are no key are never held.
+     */
+    public static boolean isDown(int key) {
+        // The state is a list with a fixed size, and vanilla fails for numbers outside of it
+        return (key > SDLScancode.SDL_SCANCODE_UNKNOWN) && (key < SDLScancode.SDL_SCANCODE_COUNT) && Minecraft.getInstance().isWindowActive() && InputConstants.isKeyDown(key);
+    }
+
+    /**
+     * Also works for mouse buttons, for example for the key of a keybind.
+     */
+    public static boolean isDown(@NotNull InputConstants.Key key) {
+        return (key.getType() == InputConstants.Type.MOUSE) ? MouseInput.isDown(key.getValue()) : isDown(key.getValue());
+    }
+
+    /**
+     * Returns the held modifiers as bit mask, see the {@code MOD_} constants in {@link InputConstants}. Without the focus of the window, only the locks like Caps Lock count.
+     *
+     * <p>This is not the same as checking the keys. The user can switch modifier keys in the settings of macOS, for example to use Caps Lock as Control. Only this one knows about that.</p>
+     */
+    public static int getModifiers() {
+        int modifiers = SDLKeyboard.SDL_GetModState();
+        return Minecraft.getInstance().isWindowActive() ? modifiers : (modifiers & LOCK_MODIFIERS);
+    }
+
+    public static boolean isShiftDown() {
+        return (getModifiers() & InputConstants.MOD_SHIFT) != 0;
+    }
+
+    /**
+     * Checks for the real Control key on all systems. Use {@link #isShortcutDown()} for shortcuts.
+     */
+    public static boolean isControlDown() {
+        return (getModifiers() & InputConstants.MOD_CONTROL) != 0;
+    }
+
+    public static boolean isAltDown() {
+        return (getModifiers() & InputConstants.MOD_ALT) != 0;
+    }
+
+    /**
+     * Checks for the Command key on macOS and the Windows key on other systems.
+     */
+    public static boolean isSuperDown() {
+        return (getModifiers() & InputConstants.MOD_SUPER) != 0;
+    }
+
+    /**
+     * Checks for the modifier that shortcuts use, which is Command on macOS and Control on all other systems.
+     */
+    public static boolean isShortcutDown() {
+        return (getModifiers() & InputQuirks.EDIT_SHORTCUT_KEY_MODIFIER) != 0;
+    }
+
+    public static boolean isCapsLockOn() {
+        return (getModifiers() & InputConstants.MOD_CAPS_LOCK) != 0;
+    }
+
+    public static boolean isNumLockOn() {
+        return (getModifiers() & InputConstants.MOD_NUM_LOCK) != 0;
+    }
+
+    /**
+     * Returns the name of the key in the language and keyboard layout of the user, like the controls menu shows it. For example, {@code KEY_Z} is "Y" on a German keyboard.
+     */
+    @NotNull
+    public static Component getName(int key) {
+        return InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName();
+    }
+
+    /**
+     * Returns the name of a keycode in the language of the user.
+     */
+    @NotNull
+    public static Component getKeycodeName(int keycode) {
+        // The space bar and keys like Enter are characters too, but not visible ones
+        if ((keycode > ' ') && (keycode <= LAST_CHARACTER_KEYCODE) && !Character.isISOControl(keycode)) return Component.literal(Character.toString(Character.toUpperCase(keycode)));
+        return getName(SDLKeyboard.SDL_GetScancodeFromKey(keycode, null));
+    }
+
+    /**
+     * Returns the keycode that a press of the key has with the current keyboard layout.
+     */
+    public static int getKeycode(int key) {
+        // Without the last parameter, letters of layouts like the Russian one would stay as they are, but the system also uses Latin letters for shortcuts on them
+        return SDLKeyboard.SDL_GetKeyFromScancode(key, (short)SDLKeycode.SDL_KMOD_NONE, true);
+    }
+
+    /**
+     * Creates an event for the key with the modifiers that are held right now, for example to pass it on to a widget.
+     */
+    @NotNull
+    public static KeyEvent createEvent(int key) {
+        return new KeyEvent(key, getKeycode(key), getModifiers(), false);
+    }
+
+}

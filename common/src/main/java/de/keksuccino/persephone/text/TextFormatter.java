@@ -84,7 +84,7 @@ public final class TextFormatter {
     }
 
     /**
-     * Puts a separator between every three digits. Languages use different ones, for example a dot in German, so the separator should come from the localization of the mod.
+     * Puts a separator between every three digits. Languages use different ones, for example a dot in German, so use {@link Translations#formatNumber(long)} for text that players see.
      */
     @NotNull
     public static String groupDigits(long number, @NotNull String separator) {

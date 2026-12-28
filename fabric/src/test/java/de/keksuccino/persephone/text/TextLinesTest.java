@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.text;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 
@@ -20,6 +22,15 @@ class TextLinesTest {
         assertEquals("a\nb", TextLines.normalizeLineBreaks("a\u2028b"));
         assertTrue(TextLines.containsLineBreak("a\r"));
         assertFalse(TextLines.containsLineBreak("a b"));
+    }
+
+    @Test
+    void splitsComponents() {
+        Component text = Component.literal("a§lb\r\nc").withStyle(ChatFormatting.RED).append(Component.literal("d\n\ne").withStyle(ChatFormatting.BLUE)).append("f");
+        List<Component> lines = TextLines.splitLines(text);
+        assertEquals(List.of("§ca§c§lb", "§c§lc§9d", "", "§9e§cf"), lines.stream().map(ComponentConverter::toLegacyText).toList());
+        assertEquals(List.of(Component.empty()), TextLines.splitLines(Component.empty()));
+        assertEquals(List.of(Component.literal("a"), Component.empty()), TextLines.splitLines(Component.literal("a\n")));
     }
 
     @Test

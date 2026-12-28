@@ -1,0 +1,139 @@
+package de.keksuccino.persephone.placeholder;
+
+import org.jetbrains.annotations.NotNull;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import java.util.Arrays;
+import java.util.List;
+
+import static de.keksuccino.persephone.placeholder.TestPlaceholders.counter;
+import static de.keksuccino.persephone.placeholder.TestPlaceholders.echo;
+import static de.keksuccino.persephone.placeholder.TestPlaceholders.join;
+import static de.keksuccino.persephone.placeholder.TestPlaceholders.perOccurrenceCounter;
+import static de.keksuccino.persephone.placeholder.TestPlaceholders.value;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Placeholders that return a new value on every call get replaced at every occurrence instead of sharing one replacement,
+ * see {@link Placeholder#isEvaluatedPerOccurrence(DeserializedPlaceholderString)}.
+ */
+@ExtendWith(TestPlaceholderCaching.class)
+class PlaceholderParserPerOccurrenceTest {
+
+    @Test
+    void everyOccurrenceGetsItsOwnReplacement() {
+        String placeholder = perOccurrenceCounter("per_occurrence_top");
+        assertEquals(List.of("1", "2", "3"), sortedWords(PlaceholderParser.replacePlaceholders(placeholder + " " + placeholder + " " + placeholder)));
+    }
+
+    @Test
+    void identicalPlaceholdersThatAreNotEvaluatedPerOccurrenceStillShareTheirReplacement() {
+        String placeholder = counter("per_occurrence_shared");
+        assertEquals("1 1|1", PlaceholderParser.replacePlaceholders(placeholder + " " + join(placeholder, echo(placeholder))));
+        assertEquals("2 2", PlaceholderParser.replacePlaceholders(placeholder + " " + placeholder));
+    }
+
+    @Test
+    void placeholdersWithSuchAPlaceholderInTheirValuesGetReplacedAtEveryOccurrence() {
+        String nested = echo(perOccurrenceCounter("per_occurrence_nested"));
+        assertEquals(List.of("1", "2"), sortedWords(PlaceholderParser.replacePlaceholders(nested + " " + nested)));
+        String deep = join(echo(echo(perOccurrenceCounter("per_occurrence_deep"))), "x");
+        assertEquals(List.of("1|x", "2|x"), sortedWords(PlaceholderParser.replacePlaceholders(deep + " " + deep)));
+    }
+
+    @Test
+    void placeholdersWithOtherValuesStillShareTheirReplacement() {
+        String nested = echo(perOccurrenceCounter("per_occurrence_mixed"));
+        String plain = value("per_occurrence_mixed_plain");
+        TestPlaceholders.setValue("per_occurrence_mixed_plain", "p");
+        assertEquals(List.of("1", "2", "p", "p"), sortedWords(PlaceholderParser.replacePlaceholders(nested + " " + plain + " " + nested + " " + plain)));
+        assertEquals(1, TestPlaceholders.evaluations("per_occurrence_mixed_plain"));
+    }
+
+    @Test
+    void occurrencesThatComeFromOutputGetTheirOwnReplacement() {
+        TestPlaceholders.setValue("per_occurrence_output", perOccurrenceCounter("per_occurrence_output_counter"));
+        String placeholder = value("per_occurrence_output");
+        assertEquals(List.of("1", "2"), sortedWords(PlaceholderParser.replacePlaceholders(placeholder + " " + placeholder)));
+    }
+
+    @Test
+    void parsedTextsStillGetCached() {
+        TestPlaceholderCaching.on();
+        String placeholder = perOccurrenceCounter("per_occurrence_cached");
+        String text = "cached " + placeholder + " " + placeholder;
+        String first = PlaceholderParser.replacePlaceholders(text);
+        assertEquals(first, PlaceholderParser.replacePlaceholders(text));
+        assertEquals(List.of("1", "2", "cached"), sortedWords(first));
+    }
+
+    @Test
+    void identicalValuesWithSuchAPlaceholderGetTheirOwnReplacementWhileCaching() {
+        TestPlaceholderCaching.on();
+        String nested = echo(perOccurrenceCounter("per_occurrence_cached_value"));
+        String text = nested + " " + nested;
+        String first = PlaceholderParser.replacePlaceholders(text);
+        assertEquals(List.of("1", "2"), sortedWords(first));
+        assertEquals(first, PlaceholderParser.replacePlaceholders(text));
+    }
+
+    @Test
+    void differentPlaceholdersWithTheSameValueGetTheirOwnReplacementWhileCaching() {
+        TestPlaceholderCaching.on();
+        String counter = perOccurrenceCounter("per_occurrence_cached_shared");
+        String[] words = PlaceholderParser.replacePlaceholders(echo(counter) + " " + join(counter, "x")).split(" ");
+        assertEquals(2, words.length);
+        assertTrue(words[1].endsWith("|x"), words[1]);
+        assertEquals(List.of("1", "2"), sortedWords(words[0] + " " + words[1].substring(0, words[1].length() - 2)));
+        // A value at another nesting depth shares the same value text too
+        String counterDeep = perOccurrenceCounter("per_occurrence_cached_depth");
+        assertEquals(List.of("1", "2"), sortedWords(PlaceholderParser.replacePlaceholders(echo(echo(counterDeep)) + " " + echo(counterDeep))));
+    }
+
+    @Test
+    void deeplyNestedValuesWithSuchAPlaceholderGetTheirOwnReplacementWhileCaching() {
+        TestPlaceholderCaching.on();
+        String deep = join(echo(echo(perOccurrenceCounter("per_occurrence_cached_deep"))), "x");
+        assertEquals(List.of("1|x", "2|x"), sortedWords(PlaceholderParser.replacePlaceholders(deep + " " + deep)));
+    }
+
+    @Test
+    void occurrencesThatComeFromOutputGetTheirOwnReplacementWhileCaching() {
+        TestPlaceholderCaching.on();
+        TestPlaceholders.setValue("per_occurrence_cached_output", echo(perOccurrenceCounter("per_occurrence_cached_output_counter")));
+        String placeholder = value("per_occurrence_cached_output");
+        assertEquals(List.of("1", "2"), sortedWords(PlaceholderParser.replacePlaceholders(placeholder + " " + placeholder)));
+        // The output gets parsed again inside the values
+        TestPlaceholders.setValue("per_occurrence_cached_value_output", echo(perOccurrenceCounter("per_occurrence_cached_value_output_counter")));
+        String inValue = echo(value("per_occurrence_cached_value_output"));
+        assertEquals(List.of("1", "2"), sortedWords(PlaceholderParser.replacePlaceholders(inValue + " " + inValue)));
+    }
+
+    @Test
+    void valuesWithoutSuchAPlaceholderStillGetCached() {
+        TestPlaceholderCaching.on();
+        TestPlaceholders.setValue("per_occurrence_cached_normal", "v");
+        String placeholder = value("per_occurrence_cached_normal");
+        assertEquals("va", PlaceholderParser.replacePlaceholders(echo(placeholder) + "a"));
+        assertEquals("v|b", PlaceholderParser.replacePlaceholders(join(placeholder, "b")));
+        assertEquals(1, TestPlaceholders.evaluations("per_occurrence_cached_normal"));
+    }
+
+    @Test
+    void parsedPlaceholderUsesTheFlagForItsValues() {
+        String nested = echo(perOccurrenceCounter("per_occurrence_parsed"));
+        ParsedPlaceholder first = PlaceholderParser.findPlaceholders(join(nested, nested)).get(0);
+        String replacement = first.getReplacement();
+        assertTrue(replacement.equals("1|2") || replacement.equals("2|1"), replacement);
+    }
+
+    /** The words of the text, sorted, because the order in which occurrences get replaced is not part of the contract. */
+    @NotNull
+    private static List<String> sortedWords(@NotNull String text) {
+        String[] words = text.split(" ");
+        Arrays.sort(words);
+        return List.of(words);
+    }
+
+}
