@@ -3,16 +3,17 @@ package de.keksuccino.persephone.media.video.player;
 import de.keksuccino.persephone.media.video.AudioDecoders;
 import de.keksuccino.persephone.media.video.Demuxers;
 import de.keksuccino.persephone.media.video.VideoDecoders;
-import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.Demuxer;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
+import java.util.List;
 
 /**
  * A video file. Every reader has its own demuxer.
@@ -22,9 +23,7 @@ final class ContainerMedia implements Media {
     private final Opener opener;
     private final MediaInfo info;
     private final VideoDecoders.Factory pictureDecoders;
-    /** NULL if there is no audio that can get played. */
-    @Nullable
-    private final AudioTrackInfo audioTrack;
+    private final List<AudioTrackInfo> audioTracks;
     /** The demuxer that read the headers. The first reader takes it over. */
     @Nullable
     private Demuxer firstDemuxer;
@@ -35,23 +34,12 @@ final class ContainerMedia implements Media {
         try {
             VideoTrackInfo video = this.firstDemuxer.getVideoTrack();
             this.pictureDecoders = VideoDecoders.prepare(video);
-            AudioTrackInfo audio = this.firstDemuxer.getAudioTrack();
-            VideoFormatException audioProblem = this.firstDemuxer.getAudioProblem();
-            AudioDecoder audioDecoder = null;
-            if (audio != null) {
-                try {
-                    audioDecoder = AudioDecoders.create(audio);
-                } catch (VideoFormatException ex) {
-                    audioProblem = ex;
-                }
-            }
-            this.audioTrack = (audioDecoder != null) ? audio : null;
+            this.audioTracks = this.firstDemuxer.getAudioTracks();
             int width = (video.displayWidth() > 0) ? video.displayWidth() : video.width();
             int height = (video.displayHeight() > 0) ? video.displayHeight() : video.height();
             long duration = Math.max(0L, this.firstDemuxer.getDurationNanos()) / 1000L;
-            int sampleRate = (audioDecoder != null) ? audioDecoder.getSampleRate() : 0;
-            int channels = (audioDecoder != null) ? audioDecoder.getChannels() : 0;
-            this.info = new MediaInfo(width, height, video.framesPerSecond(), duration, sampleRate, channels, audioProblem);
+            AudioTrackInfo audio = this.firstDemuxer.getAudioTrack();
+            this.info = new MediaInfo(width, height, video.framesPerSecond(), duration, this.firstDemuxer.getStartOffsetNanos() / 1000L, this.firstDemuxer.getTracks(), (audio != null) ? audio.track() : null, this.firstDemuxer.getAudioProblem());
         } catch (Throwable ex) {
             this.close();
             throw ex;
@@ -75,9 +63,8 @@ final class ContainerMedia implements Media {
 
     @Override
     @NotNull
-    public PacketReader openAudioReader() throws IOException {
-        if (this.audioTrack == null) throw new IllegalStateException("The video has no audio");
-        return new DemuxerPacketReader(Demuxers.open(this.opener.open()), this.audioTrack.track());
+    public PacketReader openAudioReader(@NotNull TrackInfo track) throws IOException {
+        return new DemuxerPacketReader(Demuxers.open(this.opener.open()), track);
     }
 
     @Override
@@ -88,9 +75,11 @@ final class ContainerMedia implements Media {
 
     @Override
     @NotNull
-    public AudioDecoder createAudioDecoder() throws IOException {
-        if (this.audioTrack == null) throw new IllegalStateException("The video has no audio");
-        return AudioDecoders.create(this.audioTrack);
+    public AudioDecoder createAudioDecoder(@NotNull TrackInfo track) throws IOException {
+        for (AudioTrackInfo audioTrack : this.audioTracks) {
+            if (audioTrack.track().equals(track)) return AudioDecoders.create(audioTrack);
+        }
+        throw new IllegalArgumentException("The video has no audio track like this");
     }
 
     /**

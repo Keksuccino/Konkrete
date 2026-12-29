@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import org.jetbrains.annotations.NotNull;
 import java.io.Closeable;
 import java.io.IOException;
@@ -19,7 +21,17 @@ interface MediaSource extends Closeable {
     Media open(@NotNull BooleanSupplier cancelled) throws IOException;
 
     /**
-     * If a reader waits right now for data that isn't there yet, like when a web video plays faster than it gets downloaded.
+     * Opens a subtitle track of the video, independent of everything else that got opened. Its reader belongs to the thread that calls this.
+     *
+     * @param track A subtitle track that can get played.
+     * @param cancelled See {@link #open(BooleanSupplier)}.
+     */
+    @NotNull
+    SubtitleReader openSubtitles(@NotNull TrackInfo track, @NotNull SubtitleOptions options, @NotNull BooleanSupplier cancelled) throws IOException;
+
+    /**
+     * If a reader waits right now for data that isn't there yet, like when a web video plays faster than it gets downloaded. Subtitles don't count, because
+     * nothing has to stop for them.
      */
     default boolean isStalled() {
         return false;

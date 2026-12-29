@@ -2,6 +2,8 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
+import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.player.PlaybackSimulation.Shown;
 import org.jetbrains.annotations.NotNull;
@@ -14,11 +16,13 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -55,6 +59,164 @@ class PlaybackEngineTest {
             assertFalse(simulation.media.hasLeakedPictures());
             assertSame(VideoPlayerState.CLOSED, simulation.engine.getState());
         }
+    }
+
+    // -------- Audio tracks --------
+
+    /**
+     * How many milliseconds the sound at the moment is behind the clock.
+     */
+    private static double getAudioDelay(@NotNull PlaybackSimulation simulation) {
+        long expected = ((simulation.engine.getTime() * SAMPLE_RATE) / SECOND) % 30_011L;
+        long difference = Math.floorMod((expected - (Math.abs(simulation.audio.getCurrentSample()) - 1L)) + 15_000L, 30_011L) - 15_000L;
+        return (difference * 1000.0D) / SAMPLE_RATE;
+    }
+
+    @Test
+    void anotherAudioTrackJoinsInWithoutStoppingTheVideo() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.play();
+        simulation.run(3000);
+        assertEquals(FakeMedia.AUDIO_TRACKS.get(0), simulation.engine.getAudioSelection());
+        assertTrue(simulation.audio.getCurrentSample() > 0);
+        int states = simulation.states.size();
+        int pictures = simulation.shown.size();
+        long time = simulation.engine.getTime();
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(1));
+        assertEquals(FakeMedia.AUDIO_TRACKS.get(1), simulation.engine.getAudioSelection());
+        double wait = simulation.runUntil(() -> simulation.audio.getCurrentSample() < 0, 200.0D);
+        // The old track stops at once and the new one needs a moment to start
+        assertEquals(0.0D, getAudioDelay(simulation), 60.0D);
+        simulation.run(3000.0D - wait);
+        assertEquals(0.0D, getAudioDelay(simulation), 30.0D);
+        assertEquals(3_000_000.0D, simulation.engine.getTime() - time, 60_000.0D);
+        assertEquals(180.0D, simulation.shown.size() - pictures, 4.0D);
+        for (int i = pictures + 1; i < simulation.shown.size(); i++) {
+            assertTrue((simulation.shown.get(i).nanos() - simulation.shown.get(i - 1).nanos()) < 45_000_000L, "The picture stopped at " + simulation.shown.get(i));
+        }
+        assertEquals(states, simulation.states.size());
+        assertEquals(2, simulation.media.openReaders);
+    }
+
+    @Test
+    void theOldAudioTrackPlaysUntilTheNewOneIsThere() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.play();
+        simulation.run(1000);
+        simulation.setWorkerBlocked(true);
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(1));
+        simulation.run(300);
+        assertTrue(simulation.audio.getCurrentSample() > 0);
+        simulation.setWorkerBlocked(false);
+        simulation.runUntil(() -> simulation.audio.getCurrentSample() < 0, 200.0D);
+        assertEquals(0.0D, getAudioDelay(simulation), 60.0D);
+    }
+
+    /**
+     * Its buffer is full with sound that is mostly over already when the worker thread goes on.
+     */
+    @Test
+    void anAudioTrackThatNeedsLongToGetReadyStillTakesOver() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.play();
+        simulation.run(1000);
+        simulation.workPerStep = 1;
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(1));
+        simulation.run(0.25D);
+        simulation.setWorkerBlocked(true);
+        simulation.run(850);
+        assertTrue(simulation.audio.getCurrentSample() > 0);
+        simulation.setWorkerBlocked(false);
+        simulation.runUntil(() -> simulation.audio.getCurrentSample() < 0, 500.0D);
+        assertEquals(0.0D, getAudioDelay(simulation), 60.0D);
+        assertEquals(VideoPlayerState.PLAYING, simulation.engine.getState());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void audioTracksCanChangeWhileNothingPlays(boolean paused) {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        if (paused) {
+            simulation.engine.play();
+            simulation.run(2000);
+            simulation.engine.pause();
+        }
+        simulation.run(500);
+        long time = simulation.engine.getTime();
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(1));
+        simulation.run(500);
+        assertEquals(time, simulation.engine.getTime());
+        assertEquals(paused ? VideoPlayerState.PAUSED : VideoPlayerState.READY, simulation.engine.getState());
+        int heard = simulation.audio.heardFrames;
+        simulation.engine.play();
+        simulation.run(1000);
+        assertTrue(simulation.audio.heardFrames > (heard + (SAMPLE_RATE / 2)));
+        for (int i = heard; i < simulation.audio.heardFrames; i++) assertTrue(simulation.audio.heard[i] <= 0, "The old track can still be heard");
+        assertEquals(0.0D, getAudioDelay(simulation), 30.0D);
+    }
+
+    @Test
+    void theAudioTrackCanGetChosenBeforeTheVideoIsLoaded() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(1));
+        simulation.engine.play();
+        simulation.run(1000);
+        assertTrue(simulation.audio.getCurrentSample() < 0);
+        assertThrows(IllegalArgumentException.class, () -> simulation.engine.selectAudio(new TrackInfo(9L, TrackType.AUDIO, "Test", null, null, Set.of(), null)));
+        PlaybackSimulation other = this.create(600, 60.0D, 60, 10.0D);
+        other.engine.selectAudio(new TrackInfo(9L, TrackType.AUDIO, "Test", null, null, Set.of(), null));
+        other.engine.play();
+        other.run(1000);
+        assertEquals(FakeMedia.AUDIO_TRACKS.get(0), other.engine.getAudioSelection());
+        assertTrue(other.audio.getCurrentSample() > 0);
+    }
+
+    @Test
+    void theSoundCanGetTurnedOffAndOnWhileTheVideoPlays() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.play();
+        simulation.run(2000);
+        int pictures = simulation.shown.size();
+        simulation.engine.selectAudio(null);
+        simulation.run(100);
+        assertFalse(simulation.audio.isCreated());
+        assertEquals(1, simulation.media.openReaders);
+        simulation.run(1900);
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(0));
+        simulation.run(2000);
+        assertEquals(0.0D, getAudioDelay(simulation), 30.0D);
+        assertEquals(240.0D, simulation.shown.size() - pictures, 5.0D);
+        assertEquals(6_000_000.0D, simulation.engine.getTime(), 200_000.0D);
+    }
+
+    @Test
+    void aBrokenAudioTrackKeepsTheOldOne() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.play();
+        simulation.run(1000);
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(2));
+        simulation.run(1000);
+        assertEquals(FakeMedia.AUDIO_TRACKS.get(0), simulation.engine.getAudioSelection());
+        assertTrue(simulation.audio.getCurrentSample() > 0);
+        assertSame(Problem.BROKEN_DATA, simulation.engine.getAudioProblem().getProblem());
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(1));
+        assertNull(simulation.engine.getAudioProblem());
+    }
+
+    @Test
+    void audioTracksChangeAtTheEndOfALoop() {
+        PlaybackSimulation simulation = this.create(120, 60.0D, 60, 2.0D);
+        simulation.engine.setLoop(true);
+        simulation.engine.play();
+        for (int i = 0; i < 12; i++) {
+            simulation.run(1890);
+            simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get((i + 1) % 2));
+            simulation.run(250);
+            assertEquals(((i % 2) == 0) ? -1 : 1, Integer.signum(simulation.audio.getCurrentSample()));
+            assertEquals(VideoPlayerState.PLAYING, simulation.engine.getState());
+        }
+        assertEquals(12, simulation.loops);
+        assertEquals(2, simulation.media.openReaders);
     }
 
     // -------- Smoothness and sync --------
@@ -341,6 +503,22 @@ class PlaybackEngineTest {
             int position = i % loopFrames;
             assertEquals((position < (audioSeconds * SAMPLE_RATE)) ? FakeMedia.getSample(position) : 0, simulation.audio.heard[i], "Sample " + i);
         }
+    }
+
+    @ParameterizedTest(name = "audio: {0}")
+    @ValueSource(booleans = {true, false})
+    void picturesBeforeTheStartNeverGetShown(boolean audio) {
+        PlaybackSimulation simulation = this.create(60, 25.0D, 60, audio ? 2.0D : 0.0D);
+        // The first 10 pictures are only there because the others need them
+        simulation.media.firstFrameTime = -400_000L;
+        simulation.engine.setLoop(true);
+        simulation.engine.play();
+        simulation.run(6500);
+        assertEquals(3, simulation.loops);
+        for (int i = 0; i < 150; i++) assertEquals((i % 50) * 40_000L, simulation.shown.get(i).time());
+        simulation.engine.seek(100_000L, false);
+        simulation.run(300);
+        assertEquals(simulation.engine.getTime(), simulation.getVisibleTime(), 60_000.0D);
     }
 
     @Test
@@ -980,7 +1158,7 @@ class PlaybackEngineTest {
             if (random.nextInt(4) == 0) simulation.media.brokenFrames.add(1 + random.nextInt(100));
             int commands = random.nextInt(60);
             for (int i = 0; i < commands; i++) {
-                switch (random.nextInt(14)) {
+                switch (random.nextInt(16)) {
                     case 0, 1, 2 -> simulation.engine.play();
                     case 3 -> simulation.engine.pause();
                     case 4 -> simulation.engine.stop();
@@ -992,6 +1170,10 @@ class PlaybackEngineTest {
                     case 10 -> simulation.audio.available = random.nextInt(3) > 0;
                     case 11 -> simulation.rendersPerSecond = random.nextInt(3) * 40.0D;
                     case 12 -> simulation.engine.setSuspended(random.nextBoolean());
+                    case 13, 14 -> {
+                        int track = random.nextInt(4);
+                        if ((track == 3) || (simulation.media.audioFrames > 0)) simulation.engine.selectAudio((track == 3) ? null : FakeMedia.AUDIO_TRACKS.get(track));
+                    }
                     default -> simulation.freeze(random.nextInt(3000));
                 }
                 simulation.run(random.nextInt(5) * random.nextInt(100));

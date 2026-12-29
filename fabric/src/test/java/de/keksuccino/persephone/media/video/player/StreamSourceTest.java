@@ -19,6 +19,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -47,7 +48,7 @@ class StreamSourceTest {
     @BeforeEach
     void openSource() throws IOException {
         this.source = new StreamSource(SlowStream::new, this.directory, true);
-        this.reader = this.source.openBytes(() -> this.cancelled);
+        this.reader = this.source.openBytes(() -> this.cancelled, false);
     }
 
     @AfterEach
@@ -81,7 +82,7 @@ class StreamSourceTest {
         assertEquals(SIZE, this.reader.size());
         assertEquals(-1, this.reader.read(SIZE, new byte[10], 0, 10));
         // Another reader has its own position
-        ByteSource second = this.source.openBytes(() -> false);
+        ByteSource second = this.source.openBytes(() -> false, false);
         byte[] target = new byte[10];
         assertEquals(10, second.read(5L, target, 0, 10));
         assertEquals(getByte(5L), target[0]);
@@ -119,6 +120,25 @@ class StreamSourceTest {
     }
 
     @Test
+    void readersInTheBackgroundNeverStopTheVideo() throws IOException {
+        ByteSource background = this.source.openBytes(() -> this.cancelled, true);
+        this.allowedBlocks.release(1);
+        CompletableFuture<Integer> read = CompletableFuture.supplyAsync(() -> {
+            try {
+                return background.read(BLOCK, new byte[10], 0, 10);
+            } catch (IOException ex) {
+                throw new CompletionException(ex);
+            }
+        });
+        awaitTrue(() -> this.available(0) == BLOCK);
+        assertFalse(this.source.isStalled());
+        assertFalse(read.isDone());
+        // They also don't wait for more than they need
+        this.allowedBlocks.release(1);
+        assertEquals(10, read.join());
+    }
+
+    @Test
     void closingEndsWaitingReads() {
         this.allowedBlocks.release(1);
         CompletableFuture<Integer> read = CompletableFuture.supplyAsync(() -> this.read(2 * BLOCK, 10));
@@ -150,7 +170,7 @@ class StreamSourceTest {
         unused.close();
         unused.close();
         assertEquals(1, closed.get());
-        assertThrows(ClosedChannelException.class, () -> unused.openBytes(() -> false));
+        assertThrows(ClosedChannelException.class, () -> unused.openBytes(() -> false, false));
     }
 
     @Test
@@ -159,7 +179,7 @@ class StreamSourceTest {
         AtomicInteger reads = new AtomicInteger();
         CompletableFuture<Void> closed = new CompletableFuture<>();
         StreamSource slow = new StreamSource(opening::join, this.directory, true);
-        slow.openBytes(() -> false);
+        slow.openBytes(() -> false, false);
         slow.close();
         opening.complete(new InputStream() {
             @Override
@@ -181,7 +201,7 @@ class StreamSourceTest {
         StreamSource failing = new StreamSource(() -> {
             throw new OutOfMemoryError("test");
         }, this.directory, false);
-        ByteSource bytes = failing.openBytes(() -> false);
+        ByteSource bytes = failing.openBytes(() -> false, false);
         assertThrows(StreamSource.LoadingException.class, () -> bytes.read(0, new byte[10], 0, 10));
         failing.close();
     }

@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "Il n'y a pas de vidéo dans ce fichier",
   "persephone.video_player.error.not_found": "La vidéo est introuvable",
   "persephone.video_player.error.resolution": "Cette vidéo est trop grande (%sx%s)",
+  "persephone.video_player.error.subtitle_format": "Ces sous-titres utilisent le format %s, mais seuls SRT, ASS et PGS sont pris en charge pour l'instant",
+  "persephone.video_player.error.subtitles": "Un problème est survenu lors de l'affichage des sous-titres",
+  "persephone.video_player.error.subtitles_not_found": "Les sous-titres sont introuvables",
   "persephone.video_player.error.unexpected": "Un problème est survenu pendant la lecture de la vidéo",
-  "persephone.video_player.error.video_codec": "Cette vidéo utilise le codec %s, mais seuls AV1, VP9 et VP8 sont pris en charge pour l'instant"
+  "persephone.video_player.error.video_codec": "Cette vidéo utilise le codec %s, mais seuls AV1, VP9 et VP8 sont pris en charge pour l'instant",
+  "persephone.video_player.track": "Piste %s",
+  "persephone.video_player.track.commentary": "Commentaires",
+  "persephone.video_player.track.forced": "Textes à l'écran uniquement",
+  "persephone.video_player.track.hearing_impaired": "Pour sourds et malentendants",
+  "persephone.video_player.track.visual_impaired": "Audiodescription"
 }

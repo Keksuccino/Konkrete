@@ -1,7 +1,5 @@
 package de.keksuccino.persephone.media.video.player;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.textures.GpuTexture;
@@ -13,23 +11,13 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.ByteBuffer;
 
 /**
- * Memory for one picture that the CPU writes and the GPU reads. The three planes are tightly packed, one after the other.<br><br>
- *
- * While the buffer is mapped, any thread can {@link #write(DecodedPicture)} a picture into it. So the thread of the video player copies all the pixels,
- * and the render thread only tells the GPU to fetch them. Everything else has to happen on the render thread.
+ * Memory for one picture. The three planes are tightly packed, one after the other. The thread of the video player copies all the pixels with {@link #write(DecodedPicture)}.
  */
-final class VideoStagingBuffer {
+final class VideoStagingBuffer extends StagingBuffer {
 
-    private static final int USAGE = GpuBuffer.USAGE_MAP_WRITE | GpuBuffer.USAGE_HINT_CLIENT_STORAGE | GpuBuffer.USAGE_COPY_SRC;
     /** Where planes start. GPUs copy fastest from aligned offsets. */
     private static final int PLANE_ALIGNMENT = 256;
 
-    private final int size;
-    @NotNull
-    private final GpuBuffer buffer;
-    /** NULL while the GPU reads the buffer. */
-    @Nullable
-    private GpuBufferSlice.MappedView mapping;
     private int width;
     private int height;
     @Nullable
@@ -39,9 +27,7 @@ final class VideoStagingBuffer {
      * Creates a mapped buffer with the given number of bytes, see {@link #getRequiredSize(DecodedPicture)}.
      */
     VideoStagingBuffer(@NotNull String label, int size) {
-        this.size = size;
-        this.buffer = RenderSystem.getDevice().createBuffer(() -> label + " staging", USAGE, size);
-        this.map();
+        super(label, size);
     }
 
     static int getRequiredSize(@NotNull DecodedPicture picture) {
@@ -62,7 +48,7 @@ final class VideoStagingBuffer {
      * Copies the pixels of a picture into the buffer, on any thread. The buffer has to be mapped, and must have exactly the size the picture needs.
      */
     void write(@NotNull DecodedPicture picture) {
-        ByteBuffer memory = this.mapping.data();
+        ByteBuffer memory = this.getMemory();
         this.width = picture.width;
         this.height = picture.height;
         this.colors = picture.colors;
@@ -85,7 +71,7 @@ final class VideoStagingBuffer {
     void copyPlane(@NotNull CommandEncoder encoder, int plane, @NotNull GpuTexture texture) {
         int planeWidth = this.getPlaneWidth(plane);
         int planeHeight = this.getPlaneHeight(plane);
-        GpuBufferSlice slice = this.buffer.slice(this.getPlaneOffset(plane), (long) planeWidth * planeHeight);
+        GpuBufferSlice slice = this.slice(this.getPlaneOffset(plane), (long) planeWidth * planeHeight);
         encoder.copyBufferToTexture(slice, 0, 0, planeWidth, planeHeight, texture, 0, 0, planeWidth, planeHeight, 0, 0);
     }
 
@@ -102,10 +88,6 @@ final class VideoStagingBuffer {
         return (plane == 0) ? this.height : chromaSize(this.height);
     }
 
-    int getSize() {
-        return this.size;
-    }
-
     int getWidth() {
         return this.width;
     }
@@ -117,27 +99,6 @@ final class VideoStagingBuffer {
     @NotNull
     VideoColors getColors() {
         return this.colors;
-    }
-
-    /**
-     * Makes the memory writable. The GPU must have finished everything that reads the buffer.
-     */
-    void map() {
-        this.mapping = this.buffer.map(false, true);
-    }
-
-    void unmap() {
-        if (this.mapping != null) this.mapping.close();
-        this.mapping = null;
-    }
-
-    boolean isClosed() {
-        return this.buffer.isClosed();
-    }
-
-    void close() {
-        this.unmap();
-        this.buffer.close();
     }
 
 }

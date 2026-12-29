@@ -2,11 +2,13 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.player.PlaybackEngine.Seek;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
+import java.util.Objects;
 
 /**
  * Everything a {@link PlaybackEngine} does on its worker thread: opening the video, reading it, feeding the decoders and preparing the next loop. All methods belong to the
@@ -20,21 +22,25 @@ final class PlaybackWorker {
     static final long WAIT_FOR_CHANGE = Long.MAX_VALUE;
     private static final long PLAYING_WAIT_NANOS = 50_000_000L;
     private static final long PICTURE_WAIT_MILLIS = 5L;
-    private static final long AUDIO_BUFFER_LENGTH = 1_000_000L;
     /** Picture and sound rarely end at exactly the same time. If the difference is smaller than this, the longer one gets cut off, because a pause would be more annoying. */
     private static final long MAX_CUT_OFF = 100_000L;
     /** If the sound is only this many pictures longer, the last picture stays a bit longer instead, so nothing of the sound is missing. */
     private static final double MAX_LONGER_PICTURES = 1.5D;
     private static final long MIN_LENGTH = 10_000L;
+    /** How much of another audio track has to be ready before it replaces the old one. More than {@link PlaybackEngine#mayPlay()} needs, because some time passes until the audio thread gets it. */
+    private static final long NEXT_AUDIO_LENGTH = 300_000L;
 
     private final PlaybackEngine engine;
     private final Object lock;
     @Nullable
     private volatile Media media;
     private VideoTrack video;
-    /** NULL if the video has no audio. */
+    /** NULL if the video plays without sound. */
     @Nullable
     private AudioTrack audio;
+    /** An audio track that somebody chose while the video plays. The old one goes on until there is enough sound of this one, so nothing has to stop. */
+    @Nullable
+    private AudioTrack nextAudio;
     /** The last seek that got started. */
     @Nullable
     private Seek activeSeek;
@@ -93,6 +99,7 @@ final class PlaybackWorker {
         if (this.media == null) this.open();
         this.startPendingSeek();
         this.updateVideoTrack();
+        this.updateAudioSelection();
         this.updateAudioTrack();
         boolean worked = false;
         if (!this.video.isReleased()) {
@@ -101,7 +108,9 @@ final class PlaybackWorker {
             worked |= this.stageNextPicture();
         }
         if ((this.audio != null) && !this.audio.isReleased()) worked |= this.audio.fill();
+        if (this.nextAudio != null) worked |= this.nextAudio.fill();
         worked |= this.prepareNextLoop();
+        this.switchToNextAudio();
         this.checkAudio();
         if (worked || (!this.video.isReleased() && this.video.awaitPicture(PICTURE_WAIT_MILLIS))) return 0L;
         return this.getWaitTime();
@@ -110,14 +119,12 @@ final class PlaybackWorker {
     private void open() throws IOException {
         // A seek can't cancel opening the video, because it needs the opened video itself
         Media media = this.engine.source.open(() -> this.engine.closed || ((this.media != null) && (this.engine.pendingSeek != null)));
-        MediaInfo info = media.getInfo();
-        PcmBuffer audioBuffer = info.hasAudio() ? new PcmBuffer(info.sampleRate(), info.channels(), (int) ((info.sampleRate() * AUDIO_BUFFER_LENGTH) / 1_000_000L)) : null;
         this.video = new VideoTrack(media, this.engine.pictures, this.engine.clock, this.lock, this.engine.nanoTime);
-        this.audio = (audioBuffer != null) ? new AudioTrack(media, audioBuffer, this.lock) : null;
         this.media = media;
+        this.engine.onOpened(media.getInfo());
+        // Has to be there before the clock runs for the first time, otherwise the video would start without sound
+        this.updateAudioSelection();
         synchronized (this.lock) {
-            this.engine.info = info;
-            this.engine.audioBuffer = audioBuffer;
             if (this.engine.pendingSeek == null) this.engine.pendingSeek = new Seek(0L, true);
         }
     }
@@ -130,6 +137,7 @@ final class PlaybackWorker {
             if (!seek.exact() && this.isFastSeekUnfinished()) return;
             this.engine.pendingSeek = null;
             this.engine.picturesOutdated = false;
+            this.engine.onPicturesOutdated();
             this.engine.requirePicture();
             this.engine.pictureMissing = true;
             this.engine.clock.setLimit(Long.MAX_VALUE, this.engine.nanoTime.getAsLong());
@@ -143,7 +151,7 @@ final class PlaybackWorker {
         if (seek.exact()) {
             this.video.start(0L, time);
         } else {
-            time = Math.max(0L, this.video.startAtKeyFrame(0L, time));
+            time = this.video.startAtKeyFrame(0L, time);
         }
         synchronized (this.lock) {
             if (this.engine.pendingSeek == null) this.engine.clock.set(time, this.engine.nanoTime.getAsLong());
@@ -201,6 +209,80 @@ final class PlaybackWorker {
     private void clearPictures() {
         this.engine.pictures.clear();
         this.engine.stagedPicture = null;
+    }
+
+    /**
+     * Follows the choice of the user. While the video plays, the new track only gets prepared here, see {@link #switchToNextAudio()}.
+     */
+    private void updateAudioSelection() throws IOException {
+        TrackInfo selection = this.engine.getAudioSelection();
+        if ((this.nextAudio != null) && !this.nextAudio.getInfo().equals(selection)) {
+            this.nextAudio.close();
+            this.nextAudio = null;
+        }
+        TrackInfo current = (this.audio != null) ? this.audio.getInfo() : null;
+        if (Objects.equals(selection, current)) return;
+        if (selection == null) {
+            this.replaceAudio(null, false);
+            return;
+        }
+        if (this.nextAudio == null) {
+            try {
+                this.nextAudio = new AudioTrack(this.media, selection, this.lock);
+            } catch (VideoFormatException ex) {
+                this.engine.onAudioProblem(selection, current, ex);
+                return;
+            }
+        }
+        long time;
+        long loopStart;
+        boolean audible;
+        synchronized (this.lock) {
+            time = this.engine.clock.get(this.engine.nanoTime.getAsLong());
+            loopStart = this.engine.loopStart;
+            audible = this.isNextAudioAudible();
+        }
+        if (!audible) {
+            this.replaceAudio(this.nextAudio, false);
+        } else if (!this.nextAudio.wasStarted()) {
+            this.nextAudio.start(loopStart, time);
+        }
+    }
+
+    /**
+     * If the video plays right now, so nobody should notice that the next audio track still needs a moment. Otherwise, it just starts like the audio after a seek. Needs the lock.
+     */
+    private boolean isNextAudioAudible() {
+        return this.engine.clock.isRunning() && (this.engine.pendingSeek == null) && ((this.engine.audioBuffer == null) || !this.engine.audioOutdated);
+    }
+
+    /**
+     * Goes over to the next audio track as soon as it has enough sound after the current time.
+     */
+    private void switchToNextAudio() {
+        if (this.nextAudio == null) return;
+        synchronized (this.lock) {
+            if (!this.isNextAudioAudible()) return;
+            long time = this.engine.clock.get(this.engine.nanoTime.getAsLong());
+            // Nobody plays this buffer yet. Without making space, it would stay full of old sound forever if getting ready took too long
+            this.nextAudio.getBuffer().skipTo(time);
+            if (!this.nextAudio.isDrained() && (this.nextAudio.getBuffer().getEndTime() < (time + NEXT_AUDIO_LENGTH))) return;
+        }
+        this.replaceAudio(this.nextAudio, true);
+    }
+
+    /**
+     * @param ready If the new track is at the current position already, so the clock can go on without a pause.
+     */
+    private void replaceAudio(@Nullable AudioTrack track, boolean ready) {
+        AudioTrack oldTrack = this.audio;
+        this.audio = track;
+        this.nextAudio = null;
+        synchronized (this.lock) {
+            this.engine.replaceAudioBuffer((track != null) ? track.getBuffer() : null, ready);
+        }
+        this.engine.wakeAudio();
+        if (oldTrack != null) oldTrack.close();
     }
 
     private void updateAudioTrack() throws IOException {
@@ -293,18 +375,23 @@ final class PlaybackWorker {
                 this.engine.setLength(length);
             }
         }
-        boolean worked = false;
-        if ((this.audio != null) && this.audio.isFinished() && !this.audio.isEnded()) {
-            this.audio.endLoop(this.audio.getOffset() + length);
-            worked = true;
-        }
-        if (!loop) return worked;
-        if ((this.audio != null) && this.audio.isDrained()) {
-            this.audio.startNextLoop(this.audio.getOffset() + length);
-            worked = true;
-        }
-        if (!this.video.isReleased() && this.video.isFinished()) {
+        boolean worked = this.prepareNextLoop(this.audio, length, loop) | this.prepareNextLoop(this.nextAudio, length, loop);
+        if (loop && !this.video.isReleased() && this.video.isFinished()) {
             this.video.startNextLoop(this.video.getOffset() + length);
+            worked = true;
+        }
+        return worked;
+    }
+
+    private boolean prepareNextLoop(@Nullable AudioTrack track, long length, boolean loop) throws IOException {
+        if (track == null) return false;
+        boolean worked = false;
+        if (track.isFinished() && !track.isEnded()) {
+            track.endLoop(track.getOffset() + length);
+            worked = true;
+        }
+        if (loop && track.isDrained()) {
+            track.startNextLoop(track.getOffset() + length);
             worked = true;
         }
         return worked;
@@ -361,6 +448,8 @@ final class PlaybackWorker {
         }
         if (this.video != null) this.video.close();
         if (this.audio != null) this.audio.close();
+        if (this.nextAudio != null) this.nextAudio.close();
+        this.nextAudio = null;
         if (this.media != null) this.media.close();
         this.engine.source.close();
     }

@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "このファイルには動画が入っていません",
   "persephone.video_player.error.not_found": "動画が見つかりませんでした",
   "persephone.video_player.error.resolution": "この動画は大きすぎます（%sx%s）",
+  "persephone.video_player.error.subtitle_format": "この字幕は%s形式ですが、今のところSRT、ASS、PGSにしか対応していません",
+  "persephone.video_player.error.subtitles": "字幕の表示中に問題が発生しました",
+  "persephone.video_player.error.subtitles_not_found": "字幕が見つかりませんでした",
   "persephone.video_player.error.unexpected": "動画の再生中に問題が起きました",
-  "persephone.video_player.error.video_codec": "この動画は%sコーデックを使っていますが、今のところAV1、VP9、VP8にしか対応していません"
+  "persephone.video_player.error.video_codec": "この動画は%sコーデックを使っていますが、今のところAV1、VP9、VP8にしか対応していません",
+  "persephone.video_player.track": "トラック %s",
+  "persephone.video_player.track.commentary": "コメンタリー",
+  "persephone.video_player.track.forced": "画面内の文字のみ",
+  "persephone.video_player.track.hearing_impaired": "聴覚に障がいのある方向け",
+  "persephone.video_player.track.visual_impaired": "音声ガイド"
 }

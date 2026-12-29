@@ -1,8 +1,11 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
+import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
@@ -16,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -28,12 +32,16 @@ final class FakeMedia implements MediaSource, Media {
 
     static final int SAMPLE_RATE = 48_000;
     static final int PACKET_FRAMES = 1024;
+    /** The first one gets played by default. The samples of the second one are negative, so tests can tell which one they hear. The header of the third one is broken. */
+    static final List<TrackInfo> AUDIO_TRACKS = List.of(createAudioTrack(1L, "de"), createAudioTrack(2L, "ja"), createAudioTrack(3L, "en"));
 
     final int frames;
     final double framesPerSecond;
     final int keyFrameInterval;
     final int audioFrames;
     private final LongSupplier nanoTime;
+    /** Negative for videos with pictures before their start. Has to get set before anything else happens. */
+    long firstFrameTime;
 
     /** How long the decoder works on one picture. */
     volatile long decodeNanos = 2_000_000L;
@@ -68,11 +76,11 @@ final class FakeMedia implements MediaSource, Media {
     }
 
     long getFrameTime(int frame) {
-        return Math.round(frame * 1_000_000.0D / this.framesPerSecond);
+        return this.firstFrameTime + Math.round(frame * 1_000_000.0D / this.framesPerSecond);
     }
 
     int getFrameAt(long time) {
-        int frame = (int) Math.max(0L, Math.min(this.frames - 1, Math.round((time * this.framesPerSecond) / 1_000_000.0D) + 1));
+        int frame = (int) Math.max(0L, Math.min(this.frames - 1, Math.round(((time - this.firstFrameTime) * this.framesPerSecond) / 1_000_000.0D) + 1));
         while ((frame > 0) && (this.getFrameTime(frame) > time)) frame--;
         return frame;
     }
@@ -96,7 +104,18 @@ final class FakeMedia implements MediaSource, Media {
     public MediaInfo getInfo() {
         boolean audio = this.audioFrames > 0;
         long duration = this.headerDuration;
-        return new MediaInfo(16, 16, this.framesPerSecond, (duration >= 0L) ? duration : this.getFrameTime(this.frames), audio ? SAMPLE_RATE : 0, audio ? 1 : 0, null);
+        return new MediaInfo(16, 16, this.framesPerSecond, (duration >= 0L) ? duration : this.getFrameTime(this.frames), 0L, audio ? AUDIO_TRACKS : List.of(), audio ? AUDIO_TRACKS.get(0) : null, null);
+    }
+
+    @NotNull
+    private static TrackInfo createAudioTrack(long number, @NotNull String language) {
+        return new TrackInfo(number, TrackType.AUDIO, "Test", language, null, Set.of(), null);
+    }
+
+    @Override
+    @NotNull
+    public SubtitleReader openSubtitles(@NotNull TrackInfo track, @NotNull SubtitleOptions options, @NotNull BooleanSupplier cancelled) {
+        throw new UnsupportedOperationException("See SubtitleSimulation");
     }
 
     /**
@@ -145,7 +164,7 @@ final class FakeMedia implements MediaSource, Media {
 
     @Override
     @NotNull
-    public PacketReader openAudioReader() {
+    public PacketReader openAudioReader(@NotNull TrackInfo track) {
         return new Reader(false);
     }
 
@@ -157,8 +176,9 @@ final class FakeMedia implements MediaSource, Media {
 
     @Override
     @NotNull
-    public AudioDecoder createAudioDecoder() {
-        return new SampleDecoder();
+    public AudioDecoder createAudioDecoder(@NotNull TrackInfo track) throws VideoFormatException {
+        if (track.equals(AUDIO_TRACKS.get(2))) throw new VideoFormatException(Problem.BROKEN_DATA, "test");
+        return new SampleDecoder(track.equals(AUDIO_TRACKS.get(1)));
     }
 
     private final class Reader implements PacketReader {
@@ -307,7 +327,12 @@ final class FakeMedia implements MediaSource, Media {
 
     private final class SampleDecoder implements AudioDecoder {
 
+        private final boolean negative;
         private int lastPacket = -2;
+
+        private SampleDecoder(boolean negative) {
+            this.negative = negative;
+        }
 
         @Override
         public int getChannels() {
@@ -331,7 +356,10 @@ final class FakeMedia implements MediaSource, Media {
             this.lastPacket = number;
             if (!ready) return 0;
             int count = Math.min(PACKET_FRAMES, FakeMedia.this.audioFrames - (number * PACKET_FRAMES));
-            for (int i = 0; i < count; i++) output[outputOffset + i] = getSample((number * (long) PACKET_FRAMES) + i);
+            for (int i = 0; i < count; i++) {
+                short sample = getSample((number * (long) PACKET_FRAMES) + i);
+                output[outputOffset + i] = this.negative ? (short) -sample : sample;
+            }
             return count;
         }
 

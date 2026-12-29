@@ -41,6 +41,7 @@ final class StreamSource extends ContainerSource {
     @Nullable
     private IOException problem;
     private boolean closed;
+    /** Without the ones in the background. */
     private int waitingReaders;
 
     /**
@@ -56,11 +57,11 @@ final class StreamSource extends ContainerSource {
 
     @Override
     @NotNull
-    protected synchronized ByteSource openBytes(@NotNull BooleanSupplier cancelled) throws ClosedChannelException {
+    protected synchronized ByteSource openBytes(@NotNull BooleanSupplier cancelled, boolean background) throws ClosedChannelException {
         if (this.closed) throw new ClosedChannelException();
         if (!this.started) DaemonThreads.start("Persephone-VideoStreamLoader", this::copy);
         this.started = true;
-        return new Reader(cancelled);
+        return new Reader(cancelled, background);
     }
 
     private void copy() {
@@ -142,7 +143,7 @@ final class StreamSource extends ContainerSource {
      *
      * @return How many bytes are there, or 0 at the end of the video.
      */
-    private synchronized long awaitBytes(long position, @NotNull BooleanSupplier cancelled) throws IOException {
+    private synchronized long awaitBytes(long position, @NotNull BooleanSupplier cancelled, boolean background) throws IOException {
         long required = position + 1L;
         while (true) {
             if (this.closed) throw new ClosedChannelException();
@@ -151,15 +152,15 @@ final class StreamSource extends ContainerSource {
             if (this.problem != null) throw this.problem;
             if (cancelled.getAsBoolean()) throw new PacketReader.CancelledException("Waiting for more of the video got cancelled");
             // There is nothing to keep playing while the first bytes get loaded, so there is no reason to wait for more than needed then
-            if (position > 0L) required = position + REBUFFER_SIZE;
-            this.waitingReaders++;
+            if ((position > 0L) && !background) required = position + REBUFFER_SIZE;
+            if (!background) this.waitingReaders++;
             try {
                 this.wait();
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 throw new PacketReader.CancelledException("Waiting for more of the video got interrupted");
             } finally {
-                this.waitingReaders--;
+                if (!background) this.waitingReaders--;
             }
         }
     }
@@ -217,12 +218,14 @@ final class StreamSource extends ContainerSource {
     private final class Reader implements ByteSource {
 
         private final BooleanSupplier cancelled;
+        private final boolean background;
         private final byte[] buffer = new byte[READ_BUFFER_SIZE];
         private long bufferPosition;
         private int bufferedBytes;
 
-        private Reader(@NotNull BooleanSupplier cancelled) {
+        private Reader(@NotNull BooleanSupplier cancelled, boolean background) {
             this.cancelled = cancelled;
+            this.background = background;
         }
 
         @Override
@@ -230,7 +233,7 @@ final class StreamSource extends ContainerSource {
             if (length == 0) return 0;
             long bufferOffset = position - this.bufferPosition;
             if ((bufferOffset < 0L) || (bufferOffset >= this.bufferedBytes)) {
-                long available = StreamSource.this.awaitBytes(position, this.cancelled);
+                long available = StreamSource.this.awaitBytes(position, this.cancelled, this.background);
                 if (available == 0L) return -1;
                 if (length >= READ_BUFFER_SIZE) return StreamSource.this.file.read(ByteBuffer.wrap(target, offset, (int) Math.min(available, Math.min(length, COPY_BUFFER_SIZE))), position);
                 this.bufferedBytes = 0;

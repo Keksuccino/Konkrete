@@ -20,7 +20,7 @@ final class LocalSource extends ContainerSource {
 
     @Override
     @NotNull
-    protected ByteSource openBytes(@NotNull BooleanSupplier cancelled) throws IOException {
+    protected ByteSource openBytes(@NotNull BooleanSupplier cancelled, boolean background) throws IOException {
         return new FileByteSource(this.file);
     }
 

@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "У цьому файлі немає відео",
   "persephone.video_player.error.not_found": "Відео не знайдено",
   "persephone.video_player.error.resolution": "Це відео завелике (%sx%s)",
+  "persephone.video_player.error.subtitle_format": "Ці субтитри використовують формат %s, але поки що підтримуються лише SRT, ASS і PGS",
+  "persephone.video_player.error.subtitles": "Щось пішло не так під час показу субтитрів",
+  "persephone.video_player.error.subtitles_not_found": "Субтитри не знайдено",
   "persephone.video_player.error.unexpected": "Під час відтворення відео щось пішло не так",
-  "persephone.video_player.error.video_codec": "Це відео використовує кодек %s, але поки що підтримуються лише AV1, VP9 і VP8"
+  "persephone.video_player.error.video_codec": "Це відео використовує кодек %s, але поки що підтримуються лише AV1, VP9 і VP8",
+  "persephone.video_player.track": "Доріжка %s",
+  "persephone.video_player.track.commentary": "Коментарі",
+  "persephone.video_player.track.forced": "Лише написи на екрані",
+  "persephone.video_player.track.hearing_impaired": "Для людей із вадами слуху",
+  "persephone.video_player.track.visual_impaired": "Аудіодискрипція"
 }

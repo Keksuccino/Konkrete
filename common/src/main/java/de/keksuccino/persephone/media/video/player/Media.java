@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import org.jetbrains.annotations.NotNull;
 import java.io.Closeable;
@@ -18,19 +19,20 @@ interface Media extends Closeable {
     PacketReader openVideoReader() throws IOException;
 
     /**
-     * Only for media with audio.
+     * @param track An audio track that can get played.
      */
     @NotNull
-    PacketReader openAudioReader() throws IOException;
+    PacketReader openAudioReader(@NotNull TrackInfo track) throws IOException;
 
     @NotNull
     VideoDecoder createPictureDecoder();
 
     /**
-     * Only for media with audio.
+     * @param track An audio track that can get played.
+     * @throws VideoFormatException If the headers of the codec are broken or say something that isn't supported.
      */
     @NotNull
-    AudioDecoder createAudioDecoder() throws IOException;
+    AudioDecoder createAudioDecoder(@NotNull TrackInfo track) throws IOException;
 
     /**
      * Frees everything that doesn't belong to one of the readers.

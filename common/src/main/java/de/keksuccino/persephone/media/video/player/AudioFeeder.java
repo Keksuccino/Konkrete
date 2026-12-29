@@ -66,7 +66,11 @@ final class AudioFeeder {
             this.generation = this.engine.getAudioGeneration();
             speed = this.engine.clock.getSpeed();
         }
-        if (buffer == null) return WAIT_FOR_CHANGE;
+        if (buffer == null) {
+            // Somebody turned the sound off
+            if (this.outputReady) this.releaseOutput();
+            return WAIT_FOR_CHANGE;
+        }
         if (idle || this.broken) {
             this.releaseOutput();
             return (idle || !play) ? WAIT_FOR_CHANGE : this.playWithoutOutput(buffer);

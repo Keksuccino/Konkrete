@@ -33,6 +33,15 @@ final class VideoErrorMessages {
         return Component.translatable(KEY_PREFIX + ((error instanceof StreamSource.LoadingException) ? "loading_failed" : "unexpected"));
     }
 
+    /**
+     * Tells why subtitles can't get shown.
+     */
+    @NotNull
+    static Component getForSubtitles(@NotNull Exception error) {
+        boolean unknownFormat = (error instanceof VideoFormatException formatError) && (formatError.getProblem() == VideoFormatException.Problem.SUBTITLE_FORMAT);
+        return unknownFormat ? get(error) : Component.translatable(KEY_PREFIX + (isNotFound(error) ? "subtitles_not_found" : "subtitles"));
+    }
+
     private static boolean isNotFound(@Nullable Throwable cause) {
         if (cause instanceof WebStatusException status) return (status.getStatusCode() == HttpURLConnection.HTTP_NOT_FOUND) || (status.getStatusCode() == HttpURLConnection.HTTP_GONE);
         return (cause instanceof NoSuchFileException) || (cause instanceof FileNotFoundException);

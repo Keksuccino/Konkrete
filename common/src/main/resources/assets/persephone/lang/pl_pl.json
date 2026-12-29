@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "W tym pliku nie ma filmu",
   "persephone.video_player.error.not_found": "Nie znaleziono filmu",
   "persephone.video_player.error.resolution": "Ten film jest za duży (%sx%s)",
+  "persephone.video_player.error.subtitle_format": "Te napisy używają formatu %s, ale na razie obsługiwane są tylko SRT, ASS i PGS",
+  "persephone.video_player.error.subtitles": "Coś poszło nie tak przy wyświetlaniu napisów",
+  "persephone.video_player.error.subtitles_not_found": "Nie znaleziono napisów",
   "persephone.video_player.error.unexpected": "Coś poszło nie tak podczas odtwarzania filmu",
-  "persephone.video_player.error.video_codec": "Ten film używa kodeka %s, ale na razie obsługiwane są tylko AV1, VP9 i VP8"
+  "persephone.video_player.error.video_codec": "Ten film używa kodeka %s, ale na razie obsługiwane są tylko AV1, VP9 i VP8",
+  "persephone.video_player.track": "Ścieżka %s",
+  "persephone.video_player.track.commentary": "Komentarz",
+  "persephone.video_player.track.forced": "Tylko napisy z ekranu",
+  "persephone.video_player.track.hearing_impaired": "Dla niesłyszących",
+  "persephone.video_player.track.visual_impaired": "Audiodeskrypcja"
 }

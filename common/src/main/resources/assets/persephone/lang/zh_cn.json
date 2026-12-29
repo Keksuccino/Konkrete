@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "这个文件里没有视频",
   "persephone.video_player.error.not_found": "找不到这个视频",
   "persephone.video_player.error.resolution": "这个视频太大了（%sx%s）",
+  "persephone.video_player.error.subtitle_format": "这些字幕使用 %s 格式，但目前只支持 SRT、ASS 和 PGS",
+  "persephone.video_player.error.subtitles": "显示字幕时出了点问题",
+  "persephone.video_player.error.subtitles_not_found": "找不到字幕",
   "persephone.video_player.error.unexpected": "播放视频时出了点问题",
-  "persephone.video_player.error.video_codec": "这个视频使用 %s 编码，但目前只支持 AV1、VP9 和 VP8"
+  "persephone.video_player.error.video_codec": "这个视频使用 %s 编码，但目前只支持 AV1、VP9 和 VP8",
+  "persephone.video_player.track": "轨道 %s",
+  "persephone.video_player.track.commentary": "评论",
+  "persephone.video_player.track.forced": "仅画面文字",
+  "persephone.video_player.track.hearing_impaired": "适合听障人士",
+  "persephone.video_player.track.visual_impaired": "口述影像"
 }

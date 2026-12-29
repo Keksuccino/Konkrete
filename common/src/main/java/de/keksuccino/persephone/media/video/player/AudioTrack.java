@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -23,15 +24,23 @@ final class AudioTrack {
     /** The times in a file are rounded, so small differences to the length of the samples before are normal and don't mean that there is a gap. */
     private static final long MAX_TIME_ERROR = 60_000L;
     /**
+     * If a packet comes later than the end of the one before by the length of one or more packets, there really are some missing. All other steps are only inexact times: the ones of recordings are up to 10 milliseconds wrong, and
+     * files that got joined have a step of 12 milliseconds.
+     */
+    private static final long MIN_GAP = 15_000L;
+    private static final long MAX_GAP_ERROR = 2000L;
+    /**
      * Many files say that their audio starts a few milliseconds after the video, only because the first packet has no samples. The start can also be a bit too early, because
-     * the times in most files are rounded to milliseconds. Both would make a small gap in every loop, so audio that starts between these times just starts at 0.
+     * the times in most files are rounded to milliseconds. Both would make a small gap in every loop, so audio that starts between these times just starts at 0, and all of it moves by the same time.
      */
     private static final long MIN_IGNORED_START = -1000L;
     private static final long MAX_IGNORED_START = 50_000L;
     /** Keeps one call of {@link #fill()} short. */
     private static final int MAX_PACKETS_PER_FILL = 8;
+    private static final long BUFFER_LENGTH = 1_000_000L;
 
     private final Media media;
+    private final TrackInfo info;
     private final PcmBuffer buffer;
     /** Guards the buffer. */
     private final Object lock;
@@ -48,12 +57,19 @@ final class AudioTrack {
     private long decodeFrom;
     /** Time of the last packet in the file if it got left out because of {@link #decodeFrom}, otherwise -1. */
     private long skippedTime = -1L;
+    /** If the first samples of the file come next. */
+    private boolean atFileStart;
     private boolean finished;
     /** If the end of the loop got filled up with silence or cut off, so the next loop can follow. */
     private boolean ended;
     /** Number of the frame in the buffer that the next decoded sample belongs to. */
     private long position;
+    /** If not, the time of the next packet decides about it. */
     private boolean positionKnown;
+    /** How much later the last packet should have been played, according to its time in the file. */
+    private long timeError;
+    /** How much later than in the file the audio gets played, normally 0. See {@link #MAX_IGNORED_START}. It also counts after a seek, so the sound doesn't jump against the video. */
+    private long shift;
     /** End of the last sample in the time of the file, or -1 if it isn't known yet. */
     private long end = -1L;
     private boolean brokenPacketLogged;
@@ -63,10 +79,25 @@ final class AudioTrack {
     private int blockStart;
     private int blockEnd;
 
-    AudioTrack(@NotNull Media media, @NotNull PcmBuffer buffer, @NotNull Object lock) {
+    /**
+     * Only creates the decoder and the buffer. Everything else happens in {@link #start(long, long)}.
+     *
+     * @param info An audio track that can get played.
+     * @param lock Guards the buffer.
+     * @throws VideoFormatException If the headers of the codec are broken or say something that isn't supported.
+     */
+    AudioTrack(@NotNull Media media, @NotNull TrackInfo info, @NotNull Object lock) throws IOException {
         this.media = media;
-        this.buffer = buffer;
+        this.info = info;
         this.lock = lock;
+        this.createDecoder();
+        int sampleRate = this.decoder.getSampleRate();
+        this.buffer = new PcmBuffer(sampleRate, this.decoder.getChannels(), (int) ((sampleRate * BUFFER_LENGTH) / 1_000_000L));
+    }
+
+    private void createDecoder() throws IOException {
+        this.decoder = this.media.createAudioDecoder(this.info);
+        this.samples = new short[this.decoder.getMaxSamplesPerPacket() * this.decoder.getChannels()];
     }
 
     /**
@@ -75,11 +106,8 @@ final class AudioTrack {
      * @param offset Where the loop starts on the timeline.
      */
     void start(long offset, long time) throws IOException {
-        if (this.reader == null) this.reader = this.media.openAudioReader();
-        if (this.decoder == null) {
-            this.decoder = this.media.createAudioDecoder();
-            this.samples = new short[this.decoder.getMaxSamplesPerPacket() * this.decoder.getChannels()];
-        }
+        if (this.reader == null) this.reader = this.media.openAudioReader(this.info);
+        if (this.decoder == null) this.createDecoder();
         synchronized (this.lock) {
             this.buffer.reset(time);
         }
@@ -102,17 +130,19 @@ final class AudioTrack {
         this.blockStart = 0;
         this.blockEnd = 0;
         this.positionKnown = false;
-        this.decodeFrom = (fileTime <= 0L) ? Long.MIN_VALUE : (fileTime - PRE_ROLL);
+        this.atFileStart = fileTime <= 0L;
+        this.decodeFrom = this.atFileStart ? Long.MIN_VALUE : (fileTime - PRE_ROLL);
         this.decoder.reset();
         this.reader.seek(Math.max(0L, fileTime - PRE_ROLL));
     }
 
     /**
-     * Decodes until the buffer is full or some packets got decoded.
+     * Decodes until the buffer is full or some packets got decoded. Does nothing before the first {@link #start(long, long)}.
      *
      * @return If there was something to do.
      */
     boolean fill() throws IOException {
+        if (!this.wasStarted()) return false;
         boolean worked = false;
         for (int i = 0; i < MAX_PACKETS_PER_FILL; i++) {
             synchronized (this.lock) {
@@ -149,28 +179,35 @@ final class AudioTrack {
     }
 
     private void decode(@NotNull MediaPacket packet) {
-        int frames;
+        int frames = 0;
         try {
             frames = this.decoder.decode(packet.data(), packet.offset(), packet.size(), this.samples, 0);
         } catch (RuntimeException ex) {
-            // The next packet that works fills the gap with silence
             if (!this.brokenPacketLogged) LOGGER.warn("[PERSEPHONE] A part of the audio of a video is broken and gets skipped.", ex);
             this.brokenPacketLogged = true;
             this.decoder.reset();
+        }
+        if (frames <= 0) {
+            this.skip(packet);
             return;
         }
-        if (frames <= 0) return;
         synchronized (this.lock) {
-            long expected = this.buffer.getFrame(this.offset + packet.timestamp());
-            if (!this.positionKnown || (Math.abs(this.buffer.getTime(expected) - this.buffer.getTime(this.position)) > MAX_TIME_ERROR)) this.position = expected;
-            boolean fileStart = !this.positionKnown && (this.decodeFrom == Long.MIN_VALUE);
-            if (fileStart && (packet.timestamp() >= MIN_IGNORED_START) && (packet.timestamp() <= MAX_IGNORED_START)) this.position = this.buffer.getFrame(this.offset);
+            if (this.atFileStart && (packet.timestamp() >= MIN_IGNORED_START) && (packet.timestamp() <= MAX_IGNORED_START)) this.shift = -packet.timestamp();
+            this.atFileStart = false;
+            long expected = this.buffer.getFrame(this.offset + packet.timestamp() + this.shift);
+            long error = this.buffer.getTime(expected) - this.buffer.getTime(this.position);
+            if (!this.positionKnown || (Math.abs(error) > MAX_TIME_ERROR) || isMissingPacket(error - this.timeError, packet.duration())) {
+                this.position = expected;
+                error = 0L;
+            }
             this.positionKnown = true;
+            this.timeError = error;
             int discarded = (int) Math.min(frames, Math.abs(this.buffer.getFrameCount(packet.discardPadding())));
             this.blockStart = (packet.discardPadding() < 0L) ? discarded : 0;
             this.blockEnd = (packet.discardPadding() > 0L) ? (frames - discarded) : frames;
             long firstFrame = this.position + this.blockStart;
-            this.position += frames;
+            // What gets cut off at the end never was a part of the audio. Files that consist of several joined ones have such packets in the middle, and the next one follows without a gap
+            this.position += this.blockEnd;
             this.end = this.buffer.getTime(firstFrame + (this.blockEnd - this.blockStart)) - this.offset;
             long gap = firstFrame - this.buffer.getWriteFrame();
             if (gap >= 0L) {
@@ -179,6 +216,21 @@ final class AudioTrack {
                 this.blockStart = (int) Math.min(this.blockEnd, this.blockStart - gap);
             }
         }
+    }
+
+    /**
+     * Broken packets have no samples, and neither does the first one that some decoders get. The next packet that works fills their time with silence.
+     */
+    private void skip(@NotNull MediaPacket packet) {
+        // Without a duration, only the time of the next packet tells how long this one was
+        if (packet.duration() <= 0L) this.positionKnown = false;
+        this.position += this.buffer.getFrameCount(Math.max(0L, packet.duration() - Math.max(0L, packet.discardPadding())));
+    }
+
+    private static boolean isMissingPacket(long gap, long duration) {
+        if ((gap < MIN_GAP) || (duration <= 0L)) return false;
+        long packets = Math.max(1L, (gap + (duration / 2L)) / duration);
+        return Math.abs(gap - (packets * duration)) <= MAX_GAP_ERROR;
     }
 
     /**
@@ -215,6 +267,26 @@ final class AudioTrack {
 
     boolean isReleased() {
         return this.decoder == null;
+    }
+
+    /**
+     * If {@link #start(long, long)} got called before.
+     */
+    boolean wasStarted() {
+        return this.reader != null;
+    }
+
+    @NotNull
+    TrackInfo getInfo() {
+        return this.info;
+    }
+
+    /**
+     * Only for use with the lock.
+     */
+    @NotNull
+    PcmBuffer getBuffer() {
+        return this.buffer;
     }
 
     /**

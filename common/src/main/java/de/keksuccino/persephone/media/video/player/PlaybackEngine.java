@@ -1,9 +1,16 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.VideoColors;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -27,6 +34,8 @@ import java.util.function.LongSupplier;
  */
 final class PlaybackEngine {
 
+    private static final Logger LOGGER = LogManager.getLogger();
+
     static final long INVISIBLE_NANOS = 2_000_000_000L;
     static final long IDLE_NANOS = 30_000_000_000L;
     /** Audio only starts when at least this much of it is there. */
@@ -35,6 +44,8 @@ final class PlaybackEngine {
     static final long MAX_FIRST_PREPARATION_NANOS = 1_000_000_000L;
     /** The same for every other start, like after a seek. The decoder is fast by then, and nobody wants to wait after a click. */
     static final long MAX_PREPARATION_NANOS = 250_000_000L;
+    /** For how many moments after the current one the subtitles get drawn already. */
+    private static final int PREPARED_SUBTITLES = 3;
 
     final MediaSource source;
     final PictureSink sink;
@@ -107,17 +118,33 @@ final class PlaybackEngine {
     DecodedPicture stagedPicture;
     /** If the picture in the sink should be on screen already, but couldn't get uploaded yet. It must not get replaced by the next one before that. */
     private boolean uploadPending;
-    /** Position of the picture in the sink. */
-    private long uploadPosition;
-    /** Position of the picture that is on screen, or -1 if there is none yet. */
-    private long shownPosition = -1L;
+    /** The picture in the sink. */
+    @Nullable
+    private ShownPicture uploadedPicture;
+    /** The picture that is on screen, NULL if there is none yet. */
+    @Nullable
+    private ShownPicture shownPicture;
+    /** Counts the seeks, because times from before a seek have nothing to do with the ones after it. */
+    private int seeks;
+    /** The seek that the pictures in the queue belong to. */
+    private int picturesSeek;
     long pictureInterval = 1_000_000L / 60L;
     long lastFrameNanos;
     /** Like {@link #lastFrameNanos}, but smoothed by the {@link FrameTimeFilter}. */
     private long lastFrameTime;
+    /** What the clock showed at the start of the last frame. */
+    private long lastFramePosition;
 
     // Audio
-    /** NULL if the video has no audio. */
+    /** The audio track that should play, NULL for none. It takes a moment until the worker thread follows. */
+    @Nullable
+    private TrackInfo audioSelection;
+    /** If somebody chose {@link #audioSelection}, so the default of the file doesn't count. */
+    private boolean audioSelected;
+    /** Why the audio track that should have played doesn't. */
+    @Nullable
+    private volatile VideoFormatException audioProblem;
+    /** NULL if the video plays without sound. */
     @Nullable
     PcmBuffer audioBuffer;
     /** If the audio buffer doesn't belong to the current position. */
@@ -273,6 +300,20 @@ final class PlaybackEngine {
     }
 
     /**
+     * @param track NULL for no sound at all.
+     */
+    void selectAudio(@Nullable TrackInfo track) {
+        synchronized (this.lock) {
+            if (this.isDead()) return;
+            if ((track != null) && (this.info != null) && !this.info.canPlay(track)) throw new IllegalArgumentException("The video has no audio track like this that can get played");
+            this.audioSelection = track;
+            this.audioSelected = true;
+            this.audioProblem = null;
+        }
+        this.wakeAll();
+    }
+
+    /**
      * Closes the file right away. The threads of the player free everything else as soon as they notice it.
      */
     void close() {
@@ -311,6 +352,7 @@ final class PlaybackEngine {
         if (exact || !this.fastSeeking) this.picturesOutdated = true;
         this.fastSeeking = !exact;
         this.pendingSeek = new Seek(time, exact);
+        this.seeks++;
         this.pendingSteps = 0;
         this.ended = false;
         this.loopStart = 0L;
@@ -374,6 +416,15 @@ final class PlaybackEngine {
         }
     }
 
+    /**
+     * If the pictures move on right now.
+     */
+    boolean isRunning() {
+        synchronized (this.lock) {
+            return this.clock.isRunning();
+        }
+    }
+
     boolean isLooping() {
         synchronized (this.lock) {
             return this.loop;
@@ -403,8 +454,75 @@ final class PlaybackEngine {
      */
     long getPictureTime() {
         synchronized (this.lock) {
-            return this.shownPosition;
+            return (this.shownPicture != null) ? this.shownPicture.position : -1L;
         }
+    }
+
+    /**
+     * What is on screen right now, or NULL if there is no picture yet.
+     */
+    @Nullable
+    ShownPicture getShownPicture() {
+        synchronized (this.lock) {
+            return this.shownPicture;
+        }
+    }
+
+    /**
+     * For which times subtitles are needed: first the one of the picture that is on screen, and then a few that come next. Empty if there is no picture yet. Only right after {@link #renderFrame()}.
+     */
+    @NotNull
+    List<SubtitleMoment> getSubtitleMoments() {
+        synchronized (this.lock) {
+            ShownPicture shown = this.shownPicture;
+            if (shown == null) return List.of();
+            List<SubtitleMoment> moments = new ArrayList<>(1 + PREPARED_SUBTITLES);
+            boolean current = shown.seek == this.seeks;
+            long pictureTime = shown.time;
+            long time = current ? SubtitleMoment.floor(pictureTime, this.lastFramePosition) : pictureTime;
+            long position = shown.position + (time - pictureTime);
+            // Nobody watched for a while, so the last picture is from an older loop
+            if ((this.length >= 0L) && (position > this.length)) position = Math.floorMod(position, this.length);
+            moments.add(new SubtitleMoment(shown.seek, time, position));
+            // After a seek, there is nothing to prepare until its first picture is there
+            if (this.picturesOutdated || (this.picturesSeek != this.seeks)) return moments;
+            for (int i = 0; i < PREPARED_SUBTITLES; i++) {
+                DecodedPicture next = current ? this.findNextPicture(pictureTime) : this.pictures.getFirst();
+                if (next == null) {
+                    // Either the decoder is too slow, or this is the last picture and stays for a while
+                    if (!current || (i > 0)) break;
+                    time = SubtitleMoment.next(time, pictureTime, Long.MAX_VALUE);
+                } else {
+                    if (next.timestamp > this.getLastVisibleTime()) break;
+                    time = current ? SubtitleMoment.next(time, pictureTime, next.timestamp) : next.timestamp;
+                    if (time == next.timestamp) pictureTime = time;
+                    current = true;
+                }
+                moments.add(new SubtitleMoment(this.seeks, time, this.toPosition(time)));
+            }
+            return moments;
+        }
+    }
+
+    /**
+     * Returns the first picture after a time that can get visible. If the game has fewer frames per second than the video, it leaves some out, and preparing anything for them would only make a slow computer even slower. Needs the lock.
+     */
+    @Nullable
+    private DecodedPicture findNextPicture(long time) {
+        DecodedPicture picture = this.pictures.findAfter(time);
+        if (!this.clock.isRunning()) return picture;
+        long frameLength = Math.max(1L, this.getFrameLength());
+        // Twice as much as the pictures have, because the next frames never come exactly when they are expected
+        long tolerance = 2L * this.getTolerance();
+        while (picture != null) {
+            DecodedPicture next = this.pictures.findAfter(picture.timestamp);
+            if (next == null) return picture;
+            // The first frame that could show the picture. Every frame shows the last one whose time has come
+            long frames = Math.max(1L, -Math.floorDiv(this.lastFramePosition + tolerance - picture.timestamp, frameLength));
+            if ((this.lastFramePosition + (frames * frameLength)) < (next.timestamp + tolerance)) return picture;
+            picture = next;
+        }
+        return null;
     }
 
     /**
@@ -436,6 +554,21 @@ final class PlaybackEngine {
     @Nullable
     Exception getError() {
         return this.error;
+    }
+
+    /**
+     * Returns NULL if the video plays without sound, or if it isn't loaded yet and nobody chose a track.
+     */
+    @Nullable
+    TrackInfo getAudioSelection() {
+        synchronized (this.lock) {
+            return this.audioSelection;
+        }
+    }
+
+    @Nullable
+    VideoFormatException getAudioProblem() {
+        return this.audioProblem;
     }
 
     // -------- State, everything here needs the lock --------
@@ -607,7 +740,51 @@ final class PlaybackEngine {
         return ((this.length < 0L) || (this.loop && !this.ended)) ? Long.MAX_VALUE : (this.loopStart + this.length - 1L);
     }
 
+    // -------- Changes of the worker thread --------
+
+    void onOpened(@NotNull MediaInfo info) {
+        synchronized (this.lock) {
+            this.info = info;
+            if (this.audioSelected && ((this.audioSelection == null) || info.canPlay(this.audioSelection))) return;
+            // Somebody chose a track of another file before this one was loaded
+            this.audioSelection = info.audioTrack();
+            this.audioProblem = info.audioProblem();
+        }
+    }
+
+    /**
+     * The headers of an audio track are broken, so the video goes on with the one that played before.
+     *
+     * @param current NULL if there was no sound before.
+     */
+    void onAudioProblem(@NotNull TrackInfo track, @Nullable TrackInfo current, @NotNull VideoFormatException problem) {
+        LOGGER.warn("[PERSEPHONE] An audio track of a video can't get played: {}", track, problem);
+        synchronized (this.lock) {
+            // Somebody could have chosen another one in the meantime
+            if (!track.equals(this.audioSelection)) return;
+            this.audioSelection = current;
+            this.audioProblem = problem;
+        }
+    }
+
     // -------- Audio, everything here needs the lock --------
+
+    /**
+     * Goes on with the sound of another track.
+     *
+     * @param buffer NULL for no sound at all.
+     * @param ready If the buffer belongs to the current position and has enough sound in it. The clock keeps running then. Otherwise, everything waits for the sound like after a seek.
+     */
+    void replaceAudioBuffer(@Nullable PcmBuffer buffer, boolean ready) {
+        long now = this.nanoTime.getAsLong();
+        if ((buffer != null) && !ready) this.clock.stop(now);
+        // The old limit was the end of the old sound
+        this.clock.setLimit(Long.MAX_VALUE, now);
+        this.audioBuffer = buffer;
+        this.markAudioOutdated();
+        this.audioOutdated = !ready;
+        this.updateState();
+    }
 
     void markAudioOutdated() {
         this.audioOutdated = true;
@@ -653,6 +830,7 @@ final class PlaybackEngine {
             this.lastFrameTime = this.frameTimes.next(now);
             this.lastFrameNanos = now;
             this.advance(now);
+            this.lastFramePosition = this.clock.get(this.lastFrameTime);
             // The worker thread sleeps when the video doesn't play, so it wouldn't notice that somebody wants to see the picture now
             if (this.videoReleased && this.pictureMissing) this.wakeWorker();
             if (!this.uploadPending && (this.findPictureToShow(this.lastFrameTime) == null)) return;
@@ -669,7 +847,7 @@ final class PlaybackEngine {
                     this.stagedPicture = null;
                     this.pictureMissing = false;
                     this.uploadPending = true;
-                    this.uploadPosition = this.toPosition(picture.timestamp);
+                    this.uploadedPicture = new ShownPicture(this.picturesSeek, picture.timestamp, this.toPosition(picture.timestamp), picture.width, picture.height, picture.colors);
                 }
                 if (!this.uploadPending) return;
             }
@@ -683,7 +861,7 @@ final class PlaybackEngine {
             boolean uploaded = this.sink.uploadStaged();
             synchronized (this.lock) {
                 this.uploadPending = !uploaded;
-                if (uploaded) this.shownPosition = this.uploadPosition;
+                if (uploaded) this.shownPicture = this.uploadedPicture;
                 this.wakeWorker();
             }
         }
@@ -692,13 +870,26 @@ final class PlaybackEngine {
     @Nullable
     private DecodedPicture findPictureToShow(long frameTime) {
         if (this.picturesOutdated) return null;
-        long tolerance = 0L;
-        if (this.clock.isRunning()) tolerance = Math.min((long) ((this.frameTimes.getInterval() / 1000L) * this.speed), this.pictureInterval) / 4L;
+        long tolerance = this.getTolerance();
         long time = Math.min(this.clock.get(frameTime), this.getLastVisibleTime() - tolerance);
         DecodedPicture picture = this.pictures.findDue(time, tolerance);
         if ((picture != null) || !this.pictureMissing) return picture;
         // The first picture of a video can come a bit later than the start of the video
         return this.hasPictureToShow() ? this.pictures.getFirst() : null;
+    }
+
+    /**
+     * How much too early or too late a picture can get shown so that they come in regular intervals. Needs the lock.
+     */
+    private long getTolerance() {
+        return this.clock.isRunning() ? (Math.min(this.getFrameLength(), this.pictureInterval) / 4L) : 0L;
+    }
+
+    /**
+     * How much of the video passes between two frames of the game. Needs the lock.
+     */
+    private long getFrameLength() {
+        return (long) ((this.frameTimes.getInterval() / 1000L) * this.speed);
     }
 
     /**
@@ -747,7 +938,22 @@ final class PlaybackEngine {
         }
     }
 
+    /**
+     * Has to get called when the pictures of the last seek got requested, so all pictures from now on belong to it. Needs the lock.
+     */
+    void onPicturesOutdated() {
+        this.picturesSeek = this.seeks;
+    }
+
     record Seek(long time, boolean exact) {
+    }
+
+    /**
+     * @param seek Number of the seek it belongs to.
+     * @param time When it appears on the timeline.
+     * @param position When it appears in the video.
+     */
+    record ShownPicture(int seek, long time, long position, int width, int height, @NotNull VideoColors colors) {
     }
 
     /**

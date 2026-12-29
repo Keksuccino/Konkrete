@@ -139,6 +139,16 @@ final class VideoTexture implements AutoCloseable {
         return true;
     }
 
+    /**
+     * Draws subtitles into the picture. Has to get called in every frame after {@link #uploadStaged()}, for the same reasons at the same time.
+     *
+     * @param subtitles NULL for none.
+     * @param changed If the subtitles look different than in the last call.
+     */
+    void drawSubtitles(@Nullable SubtitleTexture subtitles, boolean changed) {
+        if (this.registered) this.gpuTexture.drawSubtitles(subtitles, changed);
+    }
+
     private void register() {
         if (this.registered) return;
         // Texture dumps skip it, because it can't get copied from the GPU
@@ -152,6 +162,14 @@ final class VideoTexture implements AutoCloseable {
     @Nullable
     Identifier getLocation() {
         return this.registered ? this.location : null;
+    }
+
+    /**
+     * Name of the texture for debugging.
+     */
+    @NotNull
+    String getLabel() {
+        return this.label;
     }
 
     /**

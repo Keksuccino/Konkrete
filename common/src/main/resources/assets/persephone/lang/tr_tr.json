@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "Bu dosyada video yok",
   "persephone.video_player.error.not_found": "Video bulunamadı",
   "persephone.video_player.error.resolution": "Bu video çok büyük (%sx%s)",
+  "persephone.video_player.error.subtitle_format": "Bu altyazılar %s formatını kullanıyor ama şimdilik sadece SRT, ASS ve PGS destekleniyor",
+  "persephone.video_player.error.subtitles": "Altyazılar gösterilirken bir şeyler ters gitti",
+  "persephone.video_player.error.subtitles_not_found": "Altyazılar bulunamadı",
   "persephone.video_player.error.unexpected": "Video oynatılırken bir şeyler ters gitti",
-  "persephone.video_player.error.video_codec": "Bu video %s codec'ini kullanıyor ama şimdilik sadece AV1, VP9 ve VP8 destekleniyor"
+  "persephone.video_player.error.video_codec": "Bu video %s codec'ini kullanıyor ama şimdilik sadece AV1, VP9 ve VP8 destekleniyor",
+  "persephone.video_player.track": "Parça %s",
+  "persephone.video_player.track.commentary": "Yorum",
+  "persephone.video_player.track.forced": "Yalnızca ekrandaki yazılar",
+  "persephone.video_player.track.hearing_impaired": "İşitme engelliler için",
+  "persephone.video_player.track.visual_impaired": "Sesli betimleme"
 }

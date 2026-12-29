@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "Δεν υπάρχει βίντεο σε αυτό το αρχείο",
   "persephone.video_player.error.not_found": "Το βίντεο δεν βρέθηκε",
   "persephone.video_player.error.resolution": "Αυτό το βίντεο είναι πολύ μεγάλο (%sx%s)",
+  "persephone.video_player.error.subtitle_format": "Αυτοί οι υπότιτλοι χρησιμοποιούν τη μορφή %s, αλλά προς το παρόν υποστηρίζονται μόνο οι SRT, ASS και PGS",
+  "persephone.video_player.error.subtitles": "Κάτι πήγε στραβά με την εμφάνιση των υποτίτλων",
+  "persephone.video_player.error.subtitles_not_found": "Οι υπότιτλοι δεν βρέθηκαν",
   "persephone.video_player.error.unexpected": "Κάτι πήγε στραβά κατά την αναπαραγωγή του βίντεο",
-  "persephone.video_player.error.video_codec": "Αυτό το βίντεο χρησιμοποιεί τον κωδικοποιητή %s, αλλά προς το παρόν υποστηρίζονται μόνο οι AV1, VP9 και VP8"
+  "persephone.video_player.error.video_codec": "Αυτό το βίντεο χρησιμοποιεί τον κωδικοποιητή %s, αλλά προς το παρόν υποστηρίζονται μόνο οι AV1, VP9 και VP8",
+  "persephone.video_player.track": "Κομμάτι %s",
+  "persephone.video_player.track.commentary": "Σχόλια",
+  "persephone.video_player.track.forced": "Μόνο επιγραφές",
+  "persephone.video_player.track.hearing_impaired": "Για άτομα με προβλήματα ακοής",
+  "persephone.video_player.track.visual_impaired": "Ακουστική περιγραφή"
 }

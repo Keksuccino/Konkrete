@@ -589,6 +589,14 @@
   "persephone.video_player.error.no_video_track": "이 파일에는 비디오가 없어요",
   "persephone.video_player.error.not_found": "비디오를 찾지 못했어요",
   "persephone.video_player.error.resolution": "이 비디오는 너무 커요 (%sx%s)",
+  "persephone.video_player.error.subtitle_format": "이 자막은 %s 형식인데, 아직은 SRT, ASS, PGS만 지원해요",
+  "persephone.video_player.error.subtitles": "자막을 표시하는 중에 문제가 생겼어요",
+  "persephone.video_player.error.subtitles_not_found": "자막을 찾을 수 없어요",
   "persephone.video_player.error.unexpected": "비디오를 재생하는 중에 문제가 생겼어요",
-  "persephone.video_player.error.video_codec": "이 비디오는 %s 코덱을 쓰는데, 아직은 AV1, VP9, VP8만 지원해요"
+  "persephone.video_player.error.video_codec": "이 비디오는 %s 코덱을 쓰는데, 아직은 AV1, VP9, VP8만 지원해요",
+  "persephone.video_player.track": "트랙 %s",
+  "persephone.video_player.track.commentary": "코멘터리",
+  "persephone.video_player.track.forced": "화면 속 글자만",
+  "persephone.video_player.track.hearing_impaired": "청각 장애인용",
+  "persephone.video_player.track.visual_impaired": "화면 해설"
 }

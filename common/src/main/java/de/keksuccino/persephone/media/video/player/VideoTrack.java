@@ -37,6 +37,8 @@ final class VideoTrack {
     private static final int MAX_BROKEN_PARTS = 20;
     /** Later than every video, but still far away from an overflow. */
     private static final long END_OF_VIDEO = 1L << 50;
+    /** The timestamp of pictures that only get decoded because later ones need them. */
+    private static final long NEVER_SHOWN = Long.MIN_VALUE;
 
     private final Media media;
     private final PictureQueue queue;
@@ -59,8 +61,6 @@ final class VideoTrack {
     private long offset;
     /** The first picture that gets shown is the one that is visible at this time. */
     private long target;
-    /** Pictures before this time only get decoded because later ones need them. Unknown (the maximum) until the packet of the target got read. */
-    private long showFrom;
     /** True from a start until the pictures aren't late anymore, so the time it takes doesn't count as slow decoding. */
     private boolean catchingUp;
     private long nextJumpCheck;
@@ -104,12 +104,12 @@ final class VideoTrack {
     /**
      * Like {@link #start(long, long)}, but starts with the key frame at or before the target, which is much faster.
      *
-     * @return Time of the key frame.
+     * @return Time of the key frame, or the start of the video if the key frame is before it.
      */
     long startAtKeyFrame(long offset, long target) throws IOException {
         this.start(offset, target);
         this.nextPacket = this.reader.read();
-        this.target = (this.nextPacket != null) ? (offset + this.nextPacket.timestamp()) : target;
+        this.target = (this.nextPacket != null) ? (offset + Math.max(0L, this.nextPacket.timestamp())) : target;
         return this.target;
     }
 
@@ -119,8 +119,6 @@ final class VideoTrack {
     void startNextLoop(long offset) throws IOException {
         this.moveTo(offset, 0L);
         this.target = offset;
-        // The decoder can still have pictures of the last loop, which have to get shown too
-        this.showFrom = Long.MIN_VALUE;
     }
 
     private void prepareDecoder() throws IOException {
@@ -136,7 +134,6 @@ final class VideoTrack {
         this.nextPacket = null;
         this.finished = false;
         this.offset = offset;
-        this.showFrom = Long.MAX_VALUE;
         this.nextJumpCheck = Long.MIN_VALUE;
         this.furthestTime = Long.MIN_VALUE;
         this.reader.seek(Math.max(0L, fileTime));
@@ -189,7 +186,7 @@ final class VideoTrack {
         }
         this.hadPicture = true;
         this.brokenParts = 0;
-        if (picture.timestamp < this.showFrom) {
+        if (picture.timestamp == NEVER_SHOWN) {
             picture.release();
             return;
         }
@@ -237,11 +234,11 @@ final class VideoTrack {
         if (this.nextPacket == null) this.finish(packetEnd);
         if (packet.keyFrame()) this.inBrokenPart = false;
 
-        long timestamp = this.offset + packet.timestamp();
         // The last picture stays visible forever
         long visibleUntil = (this.nextPacket == null) ? Long.MAX_VALUE : (this.offset + packetEnd);
-        if ((visibleUntil > this.target) && (this.showFrom == Long.MAX_VALUE)) this.showFrom = timestamp;
         boolean neverShown = visibleUntil <= this.target;
+        // Cut videos can have pictures before their start, which must not mix with the ones of the loop before
+        long timestamp = neverShown ? NEVER_SHOWN : (this.offset + Math.max(0L, packet.timestamp()));
         boolean tooLate = visibleUntil <= (time - (this.catchingUp ? 0L : SKIP_LATENESS));
         this.decoder.setDegradation((neverShown || tooLate) ? Degradation.SKIP_FRAMES : this.degradation.getLevel());
         try {

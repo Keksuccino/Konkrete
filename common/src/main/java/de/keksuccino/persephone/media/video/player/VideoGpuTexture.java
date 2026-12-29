@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -31,7 +32,8 @@ import java.util.function.Supplier;
 
 /**
  * The GPU side of a {@link VideoTexture}: three textures with the YUV planes of the picture, and the RGBA texture that the game sees. A render pass converts
- * every new picture once, because everything in the game that draws a texture expects RGBA pixels. Must only be used on the render thread.<br><br>
+ * every new picture once, because everything in the game that draws a texture expects RGBA pixels. Subtitles can get drawn above the picture, see {@link #drawSubtitles(SubtitleTexture, boolean)}. Must only
+ * be used on the render thread.<br><br>
  *
  * The RGBA texture has no mipmaps on purpose. They would take another render pass per level for every picture, and a render pass can't read from the texture it writes
  * to, not even from another mip level, so every level would have to get calculated from the full YUV planes again. Five levels take 3.5 times the GPU time and twice the
@@ -60,6 +62,16 @@ final class VideoGpuTexture implements TextureHandle {
             .withBindGroupLayout(BIND_GROUP_LAYOUT)
             .build();
 
+    private static final String SUBTITLE_SAMPLER = "SubtitleSampler";
+    private static final RenderPipeline SUBTITLE_PIPELINE = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(Persephone.MOD_ID, "pipeline/video_subtitles"))
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withVertexShader("core/screentriangle")
+            .withFragmentShader(Identifier.fromNamespaceAndPath(Persephone.MOD_ID, "core/video_subtitles"))
+            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA), ColorTargetState.WRITE_ALL))
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform(SUBTITLE_SAMPLER, UniformType.COMBINED_IMAGE_SAMPLER).build())
+            .build();
+
     @NotNull
     private final String label;
     @NotNull
@@ -76,6 +88,11 @@ final class VideoGpuTexture implements TextureHandle {
     /** The colors that {@link #videoInfo} got calculated from. */
     @Nullable
     private VideoColors videoInfoColors;
+    /** How many planes the current picture has. */
+    private int planeCount;
+    /** If the picture is there without subtitles, because nobody called {@link #drawSubtitles(SubtitleTexture, boolean)} for it yet. */
+    private boolean clean;
+    private boolean hasSubtitles;
 
     VideoGpuTexture(@NotNull String label) {
         this.label = label;
@@ -88,24 +105,63 @@ final class VideoGpuTexture implements TextureHandle {
     void update(@NotNull VideoStagingBuffer picture) {
         // Comes first, because it fails if the shader is broken. The first call after every resource reload compiles it
         CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipeline(PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0));
-        int planeCount = picture.getColors().monochrome() ? 1 : 3;
-        this.prepareTextures(picture, planeCount);
+        this.planeCount = picture.getColors().monochrome() ? 1 : 3;
+        this.prepareTextures(picture, this.planeCount);
         this.updateVideoInfo(picture);
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         picture.unmap();
-        for (int plane = 0; plane < planeCount; plane++) {
+        for (int plane = 0; plane < this.planeCount; plane++) {
             picture.copyPlane(encoder, plane, this.planes[plane]);
         }
+        this.convert(encoder, pipeline);
+    }
+
+    private void convert(@NotNull CommandEncoder encoder, @NotNull CompiledRenderPipeline pipeline) {
         GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (RenderPass renderPass = encoder.createRenderPass(this.passLabel, RenderPassLayouts.COLOR_ONLY, this.textureView, Optional.empty())) {
             renderPass.setPipeline(pipeline);
             renderPass.setUniform(VIDEO_INFO_UNIFORM, this.videoInfo);
             for (int plane = 0; plane < 3; plane++) {
                 // Every sampler needs a texture. The conversion ignores the chroma planes of monochrome video.
-                renderPass.setUniform(PLANE_SAMPLERS[plane], this.planeViews[(plane < planeCount) ? plane : 0], sampler);
+                renderPass.setUniform(PLANE_SAMPLERS[plane], this.planeViews[(plane < this.planeCount) ? plane : 0], sampler);
             }
             renderPass.draw(3, 1, 0, 0);
         }
+        this.clean = true;
+        this.hasSubtitles = false;
+    }
+
+    /**
+     * Draws subtitles above the current picture. If there are other ones already, the picture gets converted again. Does nothing if everything is up to date.
+     *
+     * @param subtitles NULL for none.
+     * @param changed If the subtitles look different than in the last call.
+     */
+    void drawSubtitles(@Nullable SubtitleTexture subtitles, boolean changed) {
+        GpuTextureView view = (subtitles != null) ? subtitles.getTextureView() : null;
+        if ((this.textureView == null) || (!this.clean && !changed && ((view != null) == this.hasSubtitles))) return;
+        this.clean = false;
+        if ((view == null) && !this.hasSubtitles) return;
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        if (this.hasSubtitles) this.convert(encoder, RenderSystem.getCompiledPipeline(PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0)));
+        this.clean = false;
+        if (view == null) return;
+        CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipeline(SUBTITLE_PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0));
+        float scaleX = this.textureView.getWidth(0) / (float) view.getWidth(0);
+        float scaleY = this.textureView.getHeight(0) / (float) view.getHeight(0);
+        try (RenderPass renderPass = encoder.createRenderPass(this.passLabel, RenderPassLayouts.COLOR_ONLY, this.textureView, Optional.empty())) {
+            renderPass.setPipeline(pipeline);
+            renderPass.setUniform(SUBTITLE_SAMPLER, view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+            for (SubtitleUpdate.Region image : subtitles.getImages()) {
+                int left = (int) Math.floor(image.x() * scaleX);
+                int top = (int) Math.floor(image.y() * scaleY);
+                int right = Math.min(this.textureView.getWidth(0), (int) Math.ceil((image.x() + image.width()) * scaleX));
+                int bottom = Math.min(this.textureView.getHeight(0), (int) Math.ceil((image.y() + image.height()) * scaleY));
+                renderPass.enableScissor(left, top, right - left, bottom - top);
+                renderPass.draw(3, 1, 0, 0);
+            }
+        }
+        this.hasSubtitles = true;
     }
 
     private void prepareTextures(@NotNull VideoStagingBuffer picture, int planeCount) {

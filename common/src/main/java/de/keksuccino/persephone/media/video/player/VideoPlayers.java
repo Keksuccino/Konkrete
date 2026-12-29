@@ -70,6 +70,7 @@ public final class VideoPlayers {
         }
         PLAYERS.clear();
         VideoTexture.closeAllNow();
+        SubtitleTexture.closeAllNow();
     }
 
 }

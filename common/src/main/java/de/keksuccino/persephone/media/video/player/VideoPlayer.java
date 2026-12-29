@@ -3,10 +3,13 @@ package de.keksuccino.persephone.media.video.player;
 import de.keksuccino.persephone.file.PersephoneDirectories;
 import de.keksuccino.persephone.math.GeometryUtils;
 import de.keksuccino.persephone.media.Playable;
+import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoDecoders;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
+import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.platform.Services;
 import de.keksuccino.persephone.rendering.GuiTextures;
@@ -60,11 +63,24 @@ import java.util.function.DoubleSupplier;
  *
  * <p>Players have to get closed when nobody needs them anymore. When the game closes, all of them get closed on their own.</p>
  *
+ * <h2>Languages and Subtitles</h2>
+ * <p>{@link #getTracks(TrackType)} lists the audio and subtitle tracks of a video with their languages, and {@link #setAudioTrack(TrackInfo)} and {@link #setSubtitleTrack(TrackInfo)} change them at any time, also while the
+ * video plays. {@link TrackNames} has names for them that people can choose from. Subtitles can also come from an own file. By default, the video plays its main audio track without subtitles.</p>
+ *
+ * <pre>{@code
+ * player.setSubtitleFile(SubtitleFile.ofResource(Identifier.fromNamespaceAndPath("mymod", "videos/intro.ass")));
+ * // As soon as the video is loaded
+ * for (TrackInfo track : player.getTracks(TrackType.AUDIO)) {
+ *     if (track.isPlayable() && "de".equals(track.language())) player.setAudioTrack(track);
+ * }
+ * }</pre>
+ *
  * <h2>Supported Videos</h2>
  * <ul>
  *     <li><b>File:</b> MP4, WebM and MKV. The content of the file counts, not its name. The codecs inside matter just as much: most MP4 files use H.264 and AAC, which are not supported.</li>
  *     <li><b>Video:</b> AV1, VP9 and VP8 with 8-bit 4:2:0 colors and SDR. Not supported are other codecs like H.264 and H.265, 10-bit, 12-bit, 4:2:2, 4:4:4 and HDR. Transparent videos play without their transparency.</li>
  *     <li><b>Audio:</b> Opus and Vorbis with mono or stereo, but not other codecs like AAC and MP3, and no surround sound. The video plays without sound then, see {@link #getAudioProblem()}.</li>
+ *     <li><b>Subtitles:</b> ASS, SSA, SRT and PGS (the images of Blu-ray discs), as tracks in MKV files or in own files. Not supported are subtitle tracks in MP4 files and other formats like VobSub and WebVTT.</li>
  *     <li><b>Size:</b> up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side.</li>
  * </ul>
  *
@@ -85,6 +101,7 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     private final PlaybackEngine engine;
     private final VideoTexture texture;
     private final SoundVolume soundVolume;
+    private final VideoSubtitles subtitles;
     private final List<VideoPlayerListener> listeners = new CopyOnWriteArrayList<>();
     private final Cleaner.Cleanable cleanable;
     private volatile boolean pausingWithGame;
@@ -183,7 +200,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         // The threads only know the engine and not the player, otherwise forgotten players would never get garbage collected
         PlaybackEngine engine = new PlaybackEngine(source, new TextureSink(this.texture), new OpenAlAudioOutput(this.soundVolume), new ListenerCaller(new WeakReference<>(this), name), ClientExecutor.INSTANCE, AudioThread.INSTANCE::wake, System::nanoTime);
         this.engine = engine;
-        this.cleanable = CLEANER.register(this, new ForgottenPlayer(engine, name, Services.PLATFORM.isDevelopmentEnvironment() ? new Throwable("The player got created here") : null));
+        this.subtitles = new VideoSubtitles(source, engine, name, this.texture.getLabel() + " subtitles");
+        this.cleanable = CLEANER.register(this, new ForgottenPlayer(engine, this.subtitles, name, Services.PLATFORM.isDevelopmentEnvironment() ? new Throwable("The player got created here") : null));
         DaemonThreads.start("Persephone-VideoPlayer", () -> engine.getWorker().run());
         VideoPlayers.add(this);
     }
@@ -402,20 +420,46 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * If the video has audio that can get played, see {@link #getAudioProblem()}.
+     * All tracks of one type in the order of the file. Also contains the ones that can't get played, see {@link TrackInfo#problem()}. Empty as long as the video isn't loaded.
      */
-    public boolean hasAudio() {
+    @NotNull
+    public List<TrackInfo> getTracks(@NotNull TrackType type) {
         MediaInfo info = this.engine.info;
-        return (info != null) && info.hasAudio();
+        return (info != null) ? info.tracks().stream().filter(track -> track.type() == type).toList() : List.of();
     }
 
     /**
-     * Tells the user why the video plays without sound even though it has some, or NULL if everything is fine.
+     * The audio track that plays, or NULL if the video plays without sound or isn't loaded yet.
+     */
+    @Nullable
+    public TrackInfo getAudioTrack() {
+        return this.engine.getAudioSelection();
+    }
+
+    /**
+     * Changes the language of the video, for example. A playing video doesn't stop for that, the old track can be heard until the new one is ready.
+     *
+     * @param track One of {@link #getTracks(TrackType)} that can get played, or NULL to not decode any sound. Use {@link #setMuted(boolean)} for turning the sound off for a moment.
+     * @throws IllegalArgumentException If the video has no audio track like this, or if it can't get played.
+     */
+    public void setAudioTrack(@Nullable TrackInfo track) {
+        if ((track != null) && (track.type() != TrackType.AUDIO)) throw new IllegalArgumentException("This is no audio track");
+        this.engine.selectAudio(track);
+    }
+
+    /**
+     * If the video plays with sound, see {@link #getAudioProblem()}.
+     */
+    public boolean hasAudio() {
+        return this.getAudioTrack() != null;
+    }
+
+    /**
+     * Tells the user why the video plays without sound even though it has some, or why the last chosen track doesn't play. NULL if everything is fine.
      */
     @Nullable
     public Component getAudioProblem() {
-        MediaInfo info = this.engine.info;
-        VideoFormatException problem = (info != null) ? info.audioProblem() : null;
+        VideoFormatException problem = this.engine.getAudioProblem();
         return (problem != null) ? VideoErrorMessages.get(problem) : null;
     }
 
@@ -434,6 +478,83 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     public Component getErrorMessage() {
         Exception error = this.engine.getError();
         return (error != null) ? VideoErrorMessages.get(error) : null;
+    }
+
+    // -------- Subtitles --------
+
+    /**
+     * Shows subtitles of the video itself. By default, there are none. A player shows either a track or a file, so this replaces {@link #setSubtitleFile(SubtitleFile)}. If the video isn't loaded yet, they appear as soon as it is.
+     *
+     * @param track One of {@link #getTracks(TrackType)} that can get played, or NULL for no subtitles.
+     * @throws IllegalArgumentException If the video has no subtitle track like this, or if it can't get shown.
+     */
+    public void setSubtitleTrack(@Nullable TrackInfo track) {
+        if ((track != null) && (track.type() != TrackType.SUBTITLES)) throw new IllegalArgumentException("This is no subtitle track");
+        this.subtitles.setTrack(track);
+    }
+
+    /**
+     * Returns NULL if the video shows no subtitles, or the ones of a file.
+     */
+    @Nullable
+    public TrackInfo getSubtitleTrack() {
+        return this.subtitles.getTrack();
+    }
+
+    /**
+     * Shows subtitles from an own file.
+     *
+     * @param file NULL for no subtitles.
+     * @see #setSubtitleTrack(TrackInfo)
+     */
+    public void setSubtitleFile(@Nullable SubtitleFile file) {
+        this.subtitles.setFile(file);
+    }
+
+    @Nullable
+    public SubtitleFile getSubtitleFile() {
+        return this.subtitles.getFile();
+    }
+
+    /**
+     * Shows the subtitles later than they should, or earlier if it's negative. For files that got made for a slightly different version of the video.
+     */
+    public void setSubtitleDelay(double seconds) {
+        this.subtitles.setDelay(toMicros(seconds));
+    }
+
+    public double getSubtitleDelay() {
+        return this.subtitles.getDelay() / MICROS_PER_SECOND;
+    }
+
+    public void setSubtitleOptions(@NotNull SubtitleOptions options) {
+        this.subtitles.setOptions(Objects.requireNonNull(options));
+    }
+
+    @NotNull
+    public SubtitleOptions getSubtitleOptions() {
+        return this.subtitles.getOptions();
+    }
+
+    /**
+     * Normally, {@link #render(GuiGraphicsExtractor, float, float, float, float, VideoScaling)} draws the subtitles above the video, as sharp as the screen allows it. Everything else that shows the video only uses its
+     * texture, for example in the world. With this, the subtitles are part of the texture instead, but they only have the resolution of the video then.
+     */
+    public void setSubtitlesInTexture(boolean subtitlesInTexture) {
+        this.subtitles.setInVideo(subtitlesInTexture);
+    }
+
+    public boolean areSubtitlesInTexture() {
+        return this.subtitles.isInVideo();
+    }
+
+    /**
+     * Tells the user why the last chosen subtitles don't get shown, or NULL if everything is fine.
+     */
+    @Nullable
+    public Component getSubtitleProblem() {
+        Exception problem = this.subtitles.getProblem();
+        return (problem != null) ? VideoErrorMessages.getForSubtitles(problem) : null;
     }
 
     // -------- Rendering --------
@@ -456,13 +577,23 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         int videoWidth = this.getWidth();
         int videoHeight = this.getHeight();
         switch (scaling) {
-            case STRETCH -> GuiTextures.blit(graphics, location, x, y, width, height, color);
-            case COVER -> GuiTextures.blitCover(graphics, location, x, y, width, height, videoWidth, videoHeight, color);
+            case STRETCH -> {
+                GuiTextures.blit(graphics, location, x, y, width, height, color);
+                this.subtitles.render(graphics, x, y, width, height, width, height, color);
+            }
+            case COVER -> {
+                float scale = Math.max(width / videoWidth, height / videoHeight);
+                GuiTextures.blitCover(graphics, location, x, y, width, height, videoWidth, videoHeight, color);
+                this.subtitles.render(graphics, x, y, width, height, videoWidth * scale, videoHeight * scale, color);
+            }
             case FIT -> {
                 float scale = (float) GeometryUtils.getFitScale(videoWidth, videoHeight, width, height);
                 float fittedWidth = videoWidth * scale;
                 float fittedHeight = videoHeight * scale;
-                GuiTextures.blit(graphics, location, x + ((width - fittedWidth) / 2.0F), y + ((height - fittedHeight) / 2.0F), fittedWidth, fittedHeight, color);
+                float fittedX = x + ((width - fittedWidth) / 2.0F);
+                float fittedY = y + ((height - fittedHeight) / 2.0F);
+                GuiTextures.blit(graphics, location, fittedX, fittedY, fittedWidth, fittedHeight, color);
+                this.subtitles.render(graphics, fittedX, fittedY, fittedWidth, fittedHeight, fittedWidth, fittedHeight, color);
             }
         }
     }
@@ -491,6 +622,7 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         this.textureRequested = false;
         try {
             this.engine.renderFrame();
+            this.subtitles.update(this.texture);
         } catch (RuntimeException ex) {
             // For example, the GPU has no memory left for the texture. That's no reason to crash the game
             this.engine.fail(ex);
@@ -517,6 +649,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
      */
     @Override
     public void close() {
+        // Comes first, because closing the file would look like a problem of the subtitles
+        this.subtitles.close();
         this.engine.close();
         this.cleanable.clean();
     }
@@ -586,12 +720,13 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
      *
      * @param creation Where the player got created, or NULL if nobody should get warned.
      */
-    private record ForgottenPlayer(@NotNull PlaybackEngine engine, @NotNull String videoName, @Nullable Throwable creation) implements Runnable {
+    private record ForgottenPlayer(@NotNull PlaybackEngine engine, @NotNull VideoSubtitles subtitles, @NotNull String videoName, @Nullable Throwable creation) implements Runnable {
 
         @Override
         public void run() {
             if (this.engine.closed) return;
             if (this.creation != null) LOGGER.warn("[PERSEPHONE] A video player never got closed, so its video stopped once nothing used the player anymore: {}", this.videoName, this.creation);
+            this.subtitles.close();
             this.engine.close();
         }
 

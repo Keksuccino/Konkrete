@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,12 +48,29 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     /** Only every nth frame can upload something. */
     int uploadInterval = 1;
 
+    /** NULL for videos without subtitles, see {@link #showSubtitles(SubtitleSimulation)}. */
+    @Nullable
+    SubtitleSimulation subtitles;
+    @Nullable
+    SubtitleWorker subtitleWorker;
+    /** What the subtitles in the last rendered frame belong to. */
+    @Nullable
+    SubtitleMoment subtitleMoment;
+    /** What got requested in the last rendered frame. */
+    private List<SubtitleMoment> preparedMoments = List.of();
+    /** How many frames had a new picture that nobody knew about in the frame before, so its subtitles couldn't be ready. */
+    int surprises;
+    final List<Exception> subtitleProblems = new ArrayList<>();
+    boolean subtitlesFinished;
+    private long subtitlesDue;
+
     PlaybackSimulation(int frames, double framesPerSecond, int keyFrameInterval, int audioFrames) {
         this.media = new FakeMedia(frames, framesPerSecond, keyFrameInterval, audioFrames, () -> this.now);
         this.audio = new FakeAudioOutput(() -> this.now);
         this.engine = new PlaybackEngine(this.media, this, this.audio, this, this.events::add, feeder -> this.audioDue = this.now, () -> this.now);
         this.audioDue = this.now;
         this.nextRender = this.now;
+        this.subtitlesDue = this.now;
         this.renderTime = this.now;
     }
 
@@ -91,6 +109,9 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
                 throw new AssertionError(ex);
             }
         }
+        if ((this.subtitleWorker != null) && !this.subtitlesFinished && ((this.subtitlesDue - this.now) <= 0L)) {
+            this.runSubtitleWorker();
+        }
         if ((this.audioDue - this.now) <= 0L) {
             long wait = this.engine.getAudioFeeder().service();
             this.audioDue = this.now + ((wait == AudioFeeder.WAIT_FOR_CHANGE) ? 3_600_000_000_000L : wait);
@@ -98,12 +119,53 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
         if ((this.rendersPerSecond > 0.0D) && ((this.nextRender - this.now) <= 0L)) {
             this.engine.renderFrame();
             this.renderedFrames++;
+            if (this.subtitles != null) this.updateSubtitles();
             long interval = (long) (1_000_000_000.0D / this.rendersPerSecond);
             this.renderTime = Math.max(this.renderTime + interval, this.now - interval);
             this.nextRender = this.renderTime + ((this.renderJitterNanos > 0L) ? this.random.nextLong(Math.min(this.renderJitterNanos, interval / 2L)) : 0L);
         }
         Runnable event;
         while ((event = this.events.poll()) != null) event.run();
+    }
+
+    /**
+     * Only calls the worker as often as its real thread would, so it gets noticed if nobody wakes it up.
+     */
+    private void runSubtitleWorker() {
+        long wait;
+        int steps = 0;
+        do {
+            if (++steps > 1000) throw new AssertionError("The subtitles never get finished: " + this.engine.getSubtitleMoments());
+            this.subtitles.waitingForDownload = false;
+            wait = this.subtitleWorker.work();
+        } while ((wait == 0L) && !this.subtitles.waitingForDownload);
+        this.subtitlesFinished = wait == SubtitleWorker.FINISHED;
+        // Real readers wait for the download on their own, here they get asked again in every step
+        if (this.subtitles.waitingForDownload) wait = 0L;
+        this.subtitlesDue = this.now + Math.min(wait, 3_600_000_000_000L);
+    }
+
+    /**
+     * Shows subtitles from now on, which get drawn and compared in every rendered frame.
+     */
+    void showSubtitles(@NotNull SubtitleSimulation subtitles) {
+        this.subtitles = subtitles;
+        subtitles.drawingTime = () -> this.now += subtitles.drawingNanos;
+        this.subtitleWorker = new SubtitleWorker(subtitles, (opener, problem) -> this.subtitleProblems.add(problem), () -> this.subtitlesDue = this.now, () -> this.now);
+        this.subtitleWorker.show(subtitles.opener, subtitles.offset, false);
+    }
+
+    private void updateSubtitles() {
+        List<SubtitleMoment> moments = this.engine.getSubtitleMoments();
+        if (moments.isEmpty()) return;
+        SubtitleMoment moment = moments.get(0);
+        this.subtitles.show(moment);
+        boolean prepared = this.preparedMoments.contains(moment);
+        if (!prepared) this.surprises++;
+        if (prepared && this.subtitles.inTime && this.subtitleProblems.isEmpty()) this.subtitles.check(moment.position() + this.subtitles.offset);
+        this.subtitleMoment = moment;
+        this.preparedMoments = moments;
+        this.subtitleWorker.request(moments, this.subtitles.canvas, this.engine.isRunning());
     }
 
     long getNow() {
