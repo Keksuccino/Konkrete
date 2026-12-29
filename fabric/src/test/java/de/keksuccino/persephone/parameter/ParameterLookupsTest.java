@@ -62,7 +62,7 @@ class ParameterLookupsTest {
             contexts.add(context);
             return List.of();
         });
-        Parameter parameter = Parameter.builder("a", ParameterType.ELEMENT_ID).lookup(id).elementKinds("button").build();
+        Parameter parameter = Parameter.builder("a", ParameterType.LOOKUP).lookup(id).build();
         Object editor = new Object();
         assertEquals("", parameter.getDefaultValue(editor));
         assertEquals(List.of(), parameter.getLookupEntries(null));

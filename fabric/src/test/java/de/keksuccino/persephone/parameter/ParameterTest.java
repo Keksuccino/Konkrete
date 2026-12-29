@@ -55,7 +55,6 @@ class ParameterTest {
         assertEquals(new KeyValueListFormat(",", ":"), parameter.getListFormat());
         assertNull(parameter.getLookup());
         assertEquals(ParameterLookups.SERVERS, Parameter.builder("a", ParameterType.SERVER_ADDRESS).build().getLookup());
-        assertEquals(ParameterLookups.ELEMENTS, Parameter.builder("a", ParameterType.ELEMENT_ID).build().getLookup());
         assertTrue(Parameter.builder("a", ParameterType.TEXT).hidden().build().isOptional());
     }
 
@@ -80,13 +79,12 @@ class ParameterTest {
         Parameter.Builder builder = Parameter.builder("a", ParameterType.CHOICE).options("one");
         Parameter first = builder.build();
         Parameter second = builder.options("two").legacyNames("old").defaultValue("two").build();
-        Parameter third = second.toBuilder().options("three").elementKinds("image").onlyWhen("b", "c").build();
+        Parameter third = second.toBuilder().options("three").onlyWhen("b", "c").build();
         assertEquals(List.of("one"), getOptionValues(first));
         assertEquals(List.of(), first.getLegacyNames());
         assertEquals("", first.getDefaultValue());
         assertEquals(List.of("one", "two"), getOptionValues(second));
         assertEquals(List.of(), second.getConditions());
-        assertEquals(List.of(), second.getElementKinds());
         assertEquals(List.of("one", "two", "three"), getOptionValues(third));
         assertThrows(UnsupportedOperationException.class, () -> third.getOptions().clear());
     }
@@ -122,7 +120,6 @@ class ParameterTest {
                 .multiLine()
                 .mediaKind(MediaKind.IMAGE)
                 .lookup(Identifier.fromNamespaceAndPath("persephone_test", "complete"))
-                .elementKinds("button")
                 .listFormat(new KeyValueListFormat(";", "="))
                 .relativeCoordinates()
                 .onlyWhen("other", "a", "b")

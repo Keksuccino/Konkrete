@@ -177,7 +177,7 @@ class ParameterValidityTest {
             case INTEGER -> List.of("5", "-0", " 1 000 ", "2147483647");
             case DECIMAL -> List.of("5", "-2.5", ".5", " 1e3");
             case CHOICE -> List.of("current", " MAX");
-            case ELEMENT_ID, LOOKUP, FILE, FILE_OR_URL, SERVER_ADDRESS, ENTITY_SELECTOR, KEY_VALUE_LIST -> List.of("a", "/some/where:25565", "@s", "1:a,2:b");
+            case LOOKUP, FILE, FILE_OR_URL, SERVER_ADDRESS, ENTITY_SELECTOR, KEY_VALUE_LIST -> List.of("a", "/some/where:25565", "@s", "1:a,2:b");
             case URL -> List.of("https://example.com", " http://localhost:8080/a?b=c\n");
             case MATH_EXPRESSION -> List.of("5", " 2 * (3 + 4)^2 ", "sin(pi)", "1 / 0");
             case REGEX -> List.of("[a-z]+", "(a|b)", "a");
@@ -190,7 +190,7 @@ class ParameterValidityTest {
     @NotNull
     private static List<String> getInvalidTexts(@NotNull ParameterType type) {
         return switch (type) {
-            case TEXT, ELEMENT_ID, LOOKUP, FILE, FILE_OR_URL, SERVER_ADDRESS, ENTITY_SELECTOR, KEY_VALUE_LIST -> List.of();
+            case TEXT, LOOKUP, FILE, FILE_OR_URL, SERVER_ADDRESS, ENTITY_SELECTOR, KEY_VALUE_LIST -> List.of();
             case BOOLEAN -> List.of("yes", "1");
             case INTEGER -> List.of("2.5", "5.0", "a", "NaN", "2147483648", "9223372036854775808");
             case DECIMAL -> List.of("2,5", "a", "NaN", "Infinity", "1e999");

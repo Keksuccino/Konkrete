@@ -92,21 +92,21 @@ class PlaceholderTest {
 
     @Test
     void newPlaceholdersInAnEditorGetValuesThatExistThere() {
-        Identifier elements = Identifier.fromNamespaceAndPath("persephone_test", "placeholder_test_elements");
-        ParameterLookups.register(elements, context -> (context.editor() instanceof List<?> ids) ? ids.stream().map(id -> ParameterLookup.Entry.of(context.parameter().getName() + "_" + id)).toList() : List.of());
+        Identifier names = Identifier.fromNamespaceAndPath("persephone_test", "placeholder_test_names");
+        ParameterLookups.register(names, context -> (context.editor() instanceof List<?> ids) ? ids.stream().map(id -> ParameterLookup.Entry.of(context.parameter().getName() + "_" + id)).toList() : List.of());
         Placeholder placeholder = SimplePlaceholder.builder("placeholder_test_editor", PlaceholderAvailability.EVERYWHERE, dps -> "")
-                .parameter(Parameter.builder("element", ParameterType.ELEMENT_ID).lookup(elements).build())
-                .parameter(Parameter.builder("with_default", ParameterType.LOOKUP).lookup(elements).defaultValue("own").build())
-                .parameter(Parameter.builder("always_empty", ParameterType.LOOKUP).lookup(elements).defaultValue("").build())
+                .parameter(Parameter.builder("name", ParameterType.LOOKUP).lookup(names).build())
+                .parameter(Parameter.builder("with_default", ParameterType.LOOKUP).lookup(names).defaultValue("own").build())
+                .parameter(Parameter.builder("always_empty", ParameterType.LOOKUP).lookup(names).defaultValue("").build())
                 .parameter(Parameter.builder("unknown_lookup", ParameterType.LOOKUP).lookup(Identifier.fromNamespaceAndPath("persephone_test", "placeholder_test_missing")).build())
                 .parameter(Parameter.builder("for_code", ParameterType.TEXT).defaultValue("hidden").hidden().build())
                 .build();
-        String withoutElement = "{element=, with_default=own, always_empty=, unknown_lookup=}";
+        String withoutName = "{name=, with_default=own, always_empty=, unknown_lookup=}";
 
-        assertEquals(withoutElement, placeholder.getDefaultPlaceholderString().params.toString());
-        assertEquals("{element=element_first, with_default=own, always_empty=, unknown_lookup=}", placeholder.getDefaultPlaceholderString(List.of("first", "second")).params.toString());
-        assertEquals(withoutElement, placeholder.getDefaultPlaceholderString(List.of()).params.toString());
-        assertEquals(withoutElement, placeholder.getDefaultPlaceholderString(null).params.toString());
+        assertEquals(withoutName, placeholder.getDefaultPlaceholderString().params.toString());
+        assertEquals("{name=name_first, with_default=own, always_empty=, unknown_lookup=}", placeholder.getDefaultPlaceholderString(List.of("first", "second")).params.toString());
+        assertEquals(withoutName, placeholder.getDefaultPlaceholderString(List.of()).params.toString());
+        assertEquals(withoutName, placeholder.getDefaultPlaceholderString(null).params.toString());
     }
 
     /**

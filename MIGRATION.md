@@ -1132,12 +1132,31 @@ They can extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Perseph
 
 Their parameters:
 
-- **Elements** (`id`, `element_identifier`, `background_identifier`): `ParameterType.ELEMENT_ID` with `elementKinds`. FancyMenu has to register `ParameterLookups.ELEMENTS`, which gets the parameter and the editor in its
-  context, and has to return the elements of the layout that fit to the kinds, with the best one first, because that becomes the value of new placeholders.
+- **Elements** (`id`, `element_identifier`, `background_identifier`): `ParameterType.LOOKUP` with own lookups. Persephone knows nothing about elements and layouts, so FancyMenu has to register these lookups on its side,
+  see below.
 - **`getvariable`, `list_get` and the other list placeholders, `vanillabuttonlabel`:** `ParameterType.LOOKUP` with own lookups for variables, list variables and the widgets of the screen.
 - **`audio_element_current_track`:** `display_name_mappings` is a `KEY_VALUE_LIST` with `new KeyValueListFormat("%:%", "=>")`, optional and empty by default. Its `find` replaces `AudioTrackPlaceholder#getDisplayNameForTrack`.
 - **`output_as_timestamp`** of the playtime placeholders only matters while `show_percentage` is off, so it needs `onlyWhen("show_percentage", "false")`.
 - Only the ones that read variables work everywhere (`PlaceholderAvailability.EVERYWHERE`). Decide for the others while looking at where their layouts can be shown, for example also while the game loads with Drippy.
+
+The lookups for elements let users pick an element instead of typing its identifier. Every kind of element that a placeholder can need gets its own one: all elements, `InputFieldElement`, `TextElement`,
+`ScrollableElement`, `AudioElement`, `IVideoElement` and `IVideoMenuBackground`. For example:
+
+```java
+public static final Identifier AUDIO_ELEMENTS = Identifier.fromNamespaceAndPath("fancymenu", "audio_elements");
+
+// Once, while the game starts
+ParameterLookups.register(AUDIO_ELEMENTS, context -> {
+    if (!(context.editor() instanceof LayoutEditorScreen editor)) return List.of();
+    // A ParameterLookup.Entry for every audio element of the layout, with its identifier as value and its name as display name
+});
+
+Parameter.builder("element_identifier", ParameterType.LOOKUP).lookup(AUDIO_ELEMENTS).build();
+```
+
+- `context.editor()` is what FancyMenu itself gives to `Placeholder#getDefaultPlaceholderString(editor)` and `Parameter#getLookupEntries(editor)`, and NULL if it gives nothing.
+- The first entry should be the best one, because it becomes the value of new placeholders. That only happens if the parameter has no default value.
+- The lookups run in the main thread, every time a list opens.
 
 If one of them gets a new identifier too, for example `elementwidth`, the old one has to go into `getLegacyIdentifiers`.
 

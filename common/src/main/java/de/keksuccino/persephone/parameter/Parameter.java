@@ -59,7 +59,6 @@ public final class Parameter {
     private final List<ParameterOption> options;
     @Nullable
     private final Identifier lookup;
-    private final List<String> elementKinds;
     private final KeyValueListFormat listFormat;
     private final boolean relativeCoordinates;
     private final List<ParameterCondition> conditions;
@@ -96,7 +95,6 @@ public final class Parameter {
         this.mediaKind = builder.mediaKind;
         this.options = List.copyOf(builder.options);
         this.lookup = builder.lookup;
-        this.elementKinds = List.copyOf(builder.elementKinds);
         this.listFormat = builder.listFormat;
         this.relativeCoordinates = builder.relativeCoordinates;
         this.conditions = List.copyOf(builder.conditions);
@@ -183,7 +181,7 @@ public final class Parameter {
     }
 
     /**
-     * The value for something new that gets added in an editor. Parameters without own default value take the first entry of their {@link #getLookup() lookup}, for example the first element of the layout.
+     * The value for something new that gets added in an editor. Parameters without own default value take the first entry of their {@link #getLookup() lookup}, for example the first server of the server list.
      *
      * @param editor See {@link ParameterLookup.Context#editor()}.
      */
@@ -395,14 +393,6 @@ public final class Parameter {
         return (lookup != null) ? lookup.getEntries(new ParameterLookup.Context(this, editor)) : List.of();
     }
 
-    /**
-     * Which kinds of elements fit for a {@link ParameterType#ELEMENT_ID}. The mod that has the elements decides how the kinds are called. Empty if all of them fit.
-     */
-    @NotNull
-    public List<String> getElementKinds() {
-        return this.elementKinds;
-    }
-
     // ---------------------------------------- Other Parameters ----------------------------------------
 
     /**
@@ -534,7 +524,6 @@ public final class Parameter {
         private final List<ParameterOption> options = new ArrayList<>();
         @Nullable
         private Identifier lookup;
-        private final List<String> elementKinds = new ArrayList<>();
         private KeyValueListFormat listFormat = new KeyValueListFormat(",", ":");
         private boolean relativeCoordinates = false;
         private final List<ParameterCondition> conditions = new ArrayList<>();
@@ -548,7 +537,6 @@ public final class Parameter {
             this.name = checkName(name);
             this.type = Objects.requireNonNull(type);
             if (type == ParameterType.SERVER_ADDRESS) this.lookup = ParameterLookups.SERVERS;
-            if (type == ParameterType.ELEMENT_ID) this.lookup = ParameterLookups.ELEMENTS;
         }
 
         private Builder(@NotNull Parameter parameter) {
@@ -569,7 +557,6 @@ public final class Parameter {
             this.mediaKind = parameter.mediaKind;
             this.options.addAll(parameter.options);
             this.lookup = parameter.lookup;
-            this.elementKinds.addAll(parameter.elementKinds);
             this.listFormat = parameter.listFormat;
             this.relativeCoordinates = parameter.relativeCoordinates;
             this.conditions.addAll(parameter.conditions);
@@ -734,15 +721,6 @@ public final class Parameter {
         @NotNull
         public Builder lookup(@NotNull Identifier lookup) {
             this.lookup = Objects.requireNonNull(lookup);
-            return this;
-        }
-
-        /**
-         * @see Parameter#getElementKinds()
-         */
-        @NotNull
-        public Builder elementKinds(@NotNull String... kinds) {
-            this.elementKinds.addAll(List.of(kinds));
             return this;
         }
 

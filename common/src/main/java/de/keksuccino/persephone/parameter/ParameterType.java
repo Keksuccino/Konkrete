@@ -24,8 +24,6 @@ public enum ParameterType {
     DECIMAL(value -> ParameterSyntax.parseDouble(value) != null),
     /** One of the {@link Parameter#getOptions() options}, in upper or lower case. {@link Parameter#isValid(String)} checks that. */
     CHOICE(value -> true),
-    /** The identifier of an element in a layout, see {@link Parameter#getElementKinds()}. {@link ParameterLookups#ELEMENTS} finds them, unless the parameter has another lookup. */
-    ELEMENT_ID(value -> true),
     /** Something from the list of a {@link ParameterLookup}. Everything else is allowed too. */
     LOOKUP(value -> true),
     /** The address of a server, with or without port. */
