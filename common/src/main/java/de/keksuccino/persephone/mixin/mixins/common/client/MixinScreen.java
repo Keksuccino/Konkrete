@@ -1,0 +1,42 @@
+package de.keksuccino.persephone.mixin.mixins.common.client;
+
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import de.keksuccino.persephone.rendering.widget.NavigableWidget;
+import net.minecraft.client.gui.ComponentPath;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.navigation.FocusNavigationEvent;
+import net.minecraft.client.gui.screens.Screen;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import java.util.ArrayList;
+import java.util.List;
+
+@Mixin(Screen.class)
+public abstract class MixinScreen {
+
+    // Only TRUE while the screen looks for the next listener that gets the focus. Everything else, like clicks and rendering, always needs all listeners.
+    @Unique private boolean navigating_Persephone = false;
+
+    @WrapOperation(method = {"keyPressed", "setInitialFocus()V"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/events/AbstractContainerEventHandler;nextFocusPath(Lnet/minecraft/client/gui/navigation/FocusNavigationEvent;)Lnet/minecraft/client/gui/ComponentPath;"))
+    private ComponentPath wrap_nextFocusPath_Persephone(Screen instance, FocusNavigationEvent event, Operation<ComponentPath> original) {
+        this.navigating_Persephone = true;
+        try {
+            return original.call(instance, event);
+        } finally {
+            this.navigating_Persephone = false;
+        }
+    }
+
+    /** @reason Skips listeners that aren't navigable when using Tab and the arrow keys, see {@link NavigableWidget}. */
+    @ModifyReturnValue(method = "children", at = @At("RETURN"))
+    private List<? extends GuiEventListener> modify_children_Persephone(List<? extends GuiEventListener> children) {
+        if (!this.navigating_Persephone) return children;
+        List<GuiEventListener> navigable = new ArrayList<>(children);
+        navigable.removeIf(listener -> (listener instanceof NavigableWidget widget) && (!widget.isFocusable() || !widget.isNavigable()));
+        return navigable;
+    }
+
+}

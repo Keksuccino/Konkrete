@@ -31,6 +31,8 @@
     "client.AccessorMixinSpectatorGui",
     "client.AccessorMixinToggleKeyMapping",
     "client.AccessorMixinWindow",
+    "client.MixinAbstractContainerEventHandler",
+    "client.MixinAbstractWidget",
     "client.MixinActiveTextCollector_Parameters",
     "client.MixinClientPacketListener",
     "client.MixinConnectScreen",
@@ -53,6 +55,7 @@
     "client.MixinRenderSystem",
     "client.MixinResourceLoadStateTracker",
     "client.MixinSDLEventHandler",
+    "client.MixinScreen",
     "client.MixinScreenRectangle",
     "client.MixinWindow"
   ],

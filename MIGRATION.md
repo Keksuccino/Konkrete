@@ -1866,6 +1866,33 @@ Delete `TrackingGuiPoseStack` without a replacement, and `GuiPoseTransformUtilTe
 
 - `MixinPoseStack` creates several objects for every push of every `PoseStack`, also for all entities and blocks in the world, although only the Markdown renderer reads the result.
 
+## `rendering.widget`
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `util/rendering/ui/widget/UniqueWidget#setWidgetIdentifierFancyMenu`, `#getWidgetIdentifierFancyMenu` | `UniqueWidget.setWidgetIdentifier_Persephone`, `getWidgetIdentifier_Persephone` |
+| `util/rendering/ui/widget/NavigatableWidget`, `#isNavigatable`, `#setNavigatable` | `NavigableWidget`, `isNavigable`, `setNavigable` |
+| `util/rendering/ui/widget/RendererWidget` | Same name and methods |
+
+Remove these mixin hooks, Persephone has them now:
+
+- `MixinAbstractContainerEventHandler`
+- In `MixinAbstractWidget`: `UniqueWidget` with its field and both methods
+- In `MixinScreen`: `atReturnChildrenFancyMenu`, `nextFocusPath_called_FancyMenu` and the six injections that set it
+
+### Different behavior
+
+**Can break things:**
+
+- **Layout files:** Only the class and its methods have a new name. The key `navigatable` in layouts has to stay.
+- **`FancyMenuWidget`:** Persephone's `RendererWidget` doesn't implement this marker. `FancyMenuInputRouter#routeContainerMouseClicked` skips widgets without it, so it has to accept `RendererWidget` too.
+
+### Stays in FancyMenu
+
+- The identifiers of the widgets in vanilla screens, for example in `MixinPauseScreen` and `MixinCreateWorldScreen`. Layouts depend on them.
+
 ## `system`
 
 ### Replacements
