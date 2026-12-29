@@ -237,6 +237,16 @@ class PacketChannelTest {
         assertEquals(36, this.countReceived(36, connection, () -> connection.sendToClient(large), this.onClient));
     }
 
+    @Test
+    void limitsCountBytesInsteadOfCharacters() {
+        TestConnection connection = this.connect().join();
+        connection.deliver();
+        // Each of these characters needs 3 bytes, and the text still fits into a single message
+        Text text = new Text("€".repeat(10_000));
+        int received = this.countReceived(5_000, connection, () -> connection.client.sendToServer(text), this.onServer);
+        assertTrue((received > 4_000) && (received < (128 * 1024 * 1024 / 30_000)), "received " + received);
+    }
+
     /**
      * Forgets every packet right after it arrived, because hundreds of megabytes don't fit into the memory of the tests.
      */

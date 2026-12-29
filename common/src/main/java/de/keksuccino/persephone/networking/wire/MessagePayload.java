@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.networking.wire;
 
+import io.netty.buffer.ByteBufUtil;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.jetbrains.annotations.ApiStatus;
@@ -51,6 +52,13 @@ public final class MessagePayload implements CustomPacketPayload {
     @Nullable
     public String message() {
         return this.message;
+    }
+
+    /**
+     * @return How many bytes the message needs in the network. That can be up to 3 times more than its characters. 0 if the other side sent something invalid.
+     */
+    public int countBytes() {
+        return (this.message != null) ? ByteBufUtil.utf8Bytes(this.message) : 0;
     }
 
     @Override

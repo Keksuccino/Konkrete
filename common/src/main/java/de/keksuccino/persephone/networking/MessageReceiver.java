@@ -32,7 +32,7 @@ final class MessageReceiver<S> {
 
     void receive(@NotNull CustomPacketPayload payload, @NotNull S source, @NotNull ChannelSession session) {
         String message = switch (payload) {
-            case MessagePayload single -> ((single.message() != null) && session.allowsMessage(single.message().length())) ? single.message() : null;
+            case MessagePayload single -> ((single.message() != null) && session.allowsMessage(single.countBytes())) ? single.message() : null;
             case ChunkPayload chunk -> session.assemble(chunk);
             default -> null;
         };
