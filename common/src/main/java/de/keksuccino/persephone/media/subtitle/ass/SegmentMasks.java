@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The finished masks of a segment. They can get shared with other segments and with the masks of single glyphs, so nobody is allowed to change them.
  */
-final class RunMasks {
+final class SegmentMasks {
 
     /** The text itself. Null if there is none, like for the others. */
     @Nullable

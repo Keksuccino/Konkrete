@@ -14,6 +14,7 @@ final class Glyph {
     int character;
     /** Index of its {@link TextRun}. */
     int run;
+    /** Null for drawings. */
     @Nullable
     SelectedFont font;
     /** Number of the glyph in its font. */
@@ -30,8 +31,7 @@ final class Glyph {
     @Nullable
     Glyph next;
 
-    /** Null if there is nothing to draw. */
-    @Nullable
+    /** Its outline is empty for spaces. */
     ShapeOutline shape;
     /** From units of the shape to 1/64 pixels. */
     double scaleX;

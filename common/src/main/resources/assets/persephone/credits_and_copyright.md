@@ -50,7 +50,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ### Unicode Character Database
-Text shaping (`media.subtitle.shape`) contains tables with data from the Unicode Character Database 17.0 (https://www.unicode.org/ucd/).
+Text shaping (`media.subtitle.shape`) contains tables with data from the Unicode Character Database 18.0 (https://www.unicode.org/ucd/).
 
 ```
 UNICODE LICENSE V3

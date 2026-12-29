@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.subtitle.shape.script;
 import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.FeatureMap;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
+import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -20,7 +21,6 @@ final class HangulShaper extends ScriptShaper {
     private static final int V_COUNT = 21;
     private static final int T_COUNT = 28;
     private static final int S_COUNT = L_COUNT * V_COUNT * T_COUNT;
-    private static final int DOTTED_CIRCLE = 0x25CC;
 
     /** Values for {@link GlyphBuffer#setScriptData(int, int)}. */
     private static final int LEADING = 1;
@@ -113,7 +113,7 @@ final class HangulShaper extends ScriptShaper {
             } else {
                 buffer.next();
                 // A dotted circle stands for any syllable
-                end = (codepoint == DOTTED_CIRCLE) ? start + 1 : start;
+                end = (codepoint == CharacterData.DOTTED_CIRCLE) ? start + 1 : start;
             }
         }
         buffer.finishOutput();
@@ -131,10 +131,10 @@ final class HangulShaper extends ScriptShaper {
                 buffer.mergeOutputClusters(start, end + 1);
                 buffer.rotate(end, start);
             }
-        } else if (this.font.getGlyph(DOTTED_CIRCLE) != 0) {
+        } else if (this.font.getGlyph(CharacterData.DOTTED_CIRCLE) != 0) {
             // There is no syllable
-            insertCharacter(buffer, hasWidth ? codepoint : DOTTED_CIRCLE, 0);
-            insertCharacter(buffer, hasWidth ? DOTTED_CIRCLE : codepoint, 0);
+            insertCharacter(buffer, hasWidth ? codepoint : CharacterData.DOTTED_CIRCLE, 0);
+            insertCharacter(buffer, hasWidth ? CharacterData.DOTTED_CIRCLE : codepoint, 0);
             buffer.index++;
         } else {
             buffer.next();

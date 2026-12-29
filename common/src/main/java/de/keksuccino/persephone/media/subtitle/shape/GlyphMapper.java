@@ -14,11 +14,11 @@ final class GlyphMapper {
 
     /** Kinds of spaces for {@link GlyphBuffer#setSpaceData(int, int)}, if the font only has the normal one. Values up to 16 are the parts of an em that it's wide. */
     static final int NO_SPACE = 0;
-    static final int SPACE_4_OF_18_EM = 17;
-    static final int SPACE_LIKE_DIGIT = 18;
-    static final int SPACE_LIKE_PERIOD = 19;
-    static final int SPACE_NARROW = 20;
-    static final int SPACE_NORMAL = 21;
+    private static final int SPACE_4_OF_18_EM = 17;
+    private static final int SPACE_LIKE_DIGIT = 18;
+    private static final int SPACE_LIKE_PERIOD = 19;
+    private static final int SPACE_NARROW = 20;
+    private static final int SPACE_NORMAL = 21;
 
     /** More marks on one letter are nonsense, and sorting them would be slow. */
     private static final int MAX_MARKS = 32;
@@ -54,8 +54,40 @@ final class GlyphMapper {
         }
     }
 
-    boolean hasReplacedSpaces() {
-        return this.hasReplacedSpaces;
+    /**
+     * Spaces that the font doesn't have got the glyph of the normal space. Only their width is different. Has to be called when all glyphs of the buffer have their advances.
+     */
+    void setSpaceWidths() {
+        if (!this.hasReplacedSpaces) {
+            return;
+        }
+        GlyphBuffer buffer = this.buffer;
+        int em = this.font.scale(this.font.getUnitsPerEm());
+        for (int i = 0; i < buffer.length; i++) {
+            int kind = buffer.isLigated(i) ? NO_SPACE : buffer.getSpaceData(i);
+            switch (kind) {
+                case NO_SPACE, SPACE_NORMAL -> {
+                }
+                case SPACE_4_OF_18_EM -> buffer.advances[i] = (int) (em * 4L / 18);
+                case SPACE_LIKE_DIGIT -> this.setWidthOf(i, "0123456789");
+                case SPACE_LIKE_PERIOD -> this.setWidthOf(i, ".,");
+                case SPACE_NARROW -> buffer.advances[i] /= 2;
+                default -> buffer.advances[i] = (em + kind / 2) / kind;
+            }
+        }
+    }
+
+    /**
+     * Gives a space the width of the first of some characters that the font has.
+     */
+    private void setWidthOf(int i, String characters) {
+        for (int j = 0; j < characters.length(); j++) {
+            int glyph = this.font.getGlyph(characters.charAt(j));
+            if (glyph != 0) {
+                this.buffer.advances[i] = this.font.getScaledAdvance(glyph);
+                return;
+            }
+        }
     }
 
     /**
@@ -152,6 +184,7 @@ final class GlyphMapper {
             }
             int glyph = this.font.getGlyph(codepoint, selector);
             if (glyph != 0) {
+                // They normally have one cluster already, but not in reversed text where the selector was the first character
                 buffer.mergeClusters(buffer.index, buffer.index + 2);
                 buffer.glyphs[buffer.index] = glyph;
                 buffer.next();

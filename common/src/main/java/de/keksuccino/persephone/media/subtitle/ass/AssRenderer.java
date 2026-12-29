@@ -32,7 +32,7 @@ public final class AssRenderer implements SubtitleRenderer {
     private final AssScript script;
     private final ShapeCache shapes = new ShapeCache();
     private final GlyphMasks glyphMasks = new GlyphMasks(GLYPH_MASK_MEMORY);
-    private final RunComposer composer = new RunComposer(SEGMENT_MASK_MEMORY);
+    private final SegmentComposer composer = new SegmentComposer(SEGMENT_MASK_MEMORY);
     private final MaskBudget budget = new MaskBudget(VISIBLE_MASK_MEMORY);
     private final EventRenderer eventRenderer;
     private final CollisionResolver collisions = new CollisionResolver();

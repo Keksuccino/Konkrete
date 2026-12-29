@@ -111,9 +111,6 @@ final class UniversalCharacters {
             case 0x0DCA -> {
                 return HALANT_VOWEL;
             }
-            case 0x25CC -> {
-                return BASE;
-            }
             case ']', '}', 0x27E7, 0x27E9, 0x2E23, 0x2E25 -> {
                 return SPACE;
             }
@@ -122,6 +119,26 @@ final class UniversalCharacters {
             }
             case 0x1B6C -> {
                 return SYMBOL_BELOW;
+            }
+            // Fonts depend on it that these are something else than what follows from the specification. The first ones are Tibetan signs, then Vedic marks, and anusvara and visarga of Grantha and Tirhuta
+            case 0x0F18, 0x0F19 -> {
+                return VOWEL_BELOW;
+            }
+            case 0x0F3E -> {
+                return VOWEL_BEHIND;
+            }
+            case 0x0F3F -> {
+                return VOWEL_BEFORE;
+            }
+            case 0x1CE2, 0x1CE3, 0x1CE4, 0x1CE5, 0x1CE6, 0x1CE7, 0x1CE8, 0x1CED -> {
+                return VOWEL_MODIFIER_BELOW;
+            }
+            case 0x11302, 0x11303, 0x114C1 -> {
+                return VOWEL_MODIFIER_ABOVE;
+            }
+            // The modifier letter of Tifinagh isn't a letter that marks belong to
+            case 0x2D6F -> {
+                return OTHER;
             }
             default -> {
             }
@@ -135,7 +152,7 @@ final class UniversalCharacters {
         if (type == Character.SPACE_SEPARATOR) {
             return (codepoint == NON_BREAKING_SPACE) ? GENERIC_BASE : SPACE;
         }
-        return switch (SyllabicData.getCategory(codepoint)) {
+        return switch (SyllabicData.getUniversalCategory(codepoint)) {
             case SyllabicData.CONSONANT, SyllabicData.CONSONANT_HEAD_LETTER, SyllabicData.NUMBER, SyllabicData.TONE_LETTER, SyllabicData.VOWEL_INDEPENDENT -> BASE;
             case SyllabicData.CONSONANT_PLACEHOLDER -> GENERIC_BASE;
             case SyllabicData.AVAGRAHA -> letter ? BASE : OTHER;
@@ -148,8 +165,8 @@ final class UniversalCharacters {
             case SyllabicData.CONSONANT_SUBJOINED -> letter ? BASE : SUBJOINED;
             case SyllabicData.VOWEL, SyllabicData.VOWEL_DEPENDENT -> letter ? BASE : getVowel(codepoint);
             case SyllabicData.PURE_KILLER -> getVowel(codepoint);
-            case SyllabicData.NUKTA, SyllabicData.GEMINATION_MARK, SyllabicData.CONSONANT_KILLER -> (SyllabicData.getPosition(codepoint) == SyllabicData.POSITION_TOP) ? MODIFIER_ABOVE : MODIFIER_BELOW;
-            case SyllabicData.SYLLABLE_MODIFIER -> switch (SyllabicData.getPosition(codepoint)) {
+            case SyllabicData.NUKTA, SyllabicData.GEMINATION_MARK, SyllabicData.CONSONANT_KILLER -> (SyllabicData.getUniversalPosition(codepoint) == SyllabicData.POSITION_TOP) ? MODIFIER_ABOVE : MODIFIER_BELOW;
+            case SyllabicData.SYLLABLE_MODIFIER -> switch (SyllabicData.getUniversalPosition(codepoint)) {
                 case SyllabicData.POSITION_TOP -> FINAL_MODIFIER_ABOVE;
                 case SyllabicData.POSITION_BOTTOM -> FINAL_MODIFIER_BELOW;
                 default -> FINAL_MODIFIER_BEHIND;
@@ -165,7 +182,7 @@ final class UniversalCharacters {
             case SyllabicData.NON_JOINER -> NON_JOINER;
             default -> {
                 if (CharacterData.isDefaultIgnorable(codepoint)) {
-                    yield Syllables.isMark(codepoint) ? IGNORED : SPACE;
+                    yield CharacterData.isMark(type) ? IGNORED : SPACE;
                 }
                 yield isJoined(codepoint) ? BASE : OTHER;
             }
@@ -181,7 +198,7 @@ final class UniversalCharacters {
     }
 
     private static int getVowel(int codepoint) {
-        return switch (SyllabicData.getPosition(codepoint)) {
+        return switch (SyllabicData.getUniversalPosition(codepoint)) {
             case SyllabicData.POSITION_TOP, SyllabicData.POSITION_TOP_AND_BOTTOM, SyllabicData.POSITION_TOP_AND_BOTTOM_AND_RIGHT, SyllabicData.POSITION_TOP_AND_RIGHT -> VOWEL_ABOVE;
             case SyllabicData.POSITION_BOTTOM, SyllabicData.POSITION_OVERSTRUCK, SyllabicData.POSITION_BOTTOM_AND_RIGHT -> VOWEL_BELOW;
             case SyllabicData.POSITION_LEFT, SyllabicData.POSITION_TOP_AND_LEFT, SyllabicData.POSITION_TOP_AND_LEFT_AND_RIGHT, SyllabicData.POSITION_LEFT_AND_RIGHT -> VOWEL_BEFORE;
@@ -190,7 +207,7 @@ final class UniversalCharacters {
     }
 
     private static int getVowelModifier(int codepoint) {
-        return switch (SyllabicData.getPosition(codepoint)) {
+        return switch (SyllabicData.getUniversalPosition(codepoint)) {
             case SyllabicData.POSITION_TOP -> VOWEL_MODIFIER_ABOVE;
             case SyllabicData.POSITION_BOTTOM, SyllabicData.POSITION_OVERSTRUCK -> VOWEL_MODIFIER_BELOW;
             case SyllabicData.POSITION_LEFT -> VOWEL_MODIFIER_BEFORE;
@@ -199,7 +216,7 @@ final class UniversalCharacters {
     }
 
     private static int getMedial(int codepoint) {
-        return switch (SyllabicData.getPosition(codepoint)) {
+        return switch (SyllabicData.getUniversalPosition(codepoint)) {
             case SyllabicData.POSITION_TOP -> MEDIAL_ABOVE;
             case SyllabicData.POSITION_BOTTOM, SyllabicData.POSITION_BOTTOM_AND_LEFT, SyllabicData.POSITION_BOTTOM_AND_RIGHT -> MEDIAL_BELOW;
             case SyllabicData.POSITION_LEFT, SyllabicData.POSITION_TOP_AND_BOTTOM_AND_LEFT -> MEDIAL_BEFORE;
@@ -208,7 +225,7 @@ final class UniversalCharacters {
     }
 
     private static int getFinal(int codepoint) {
-        return switch (SyllabicData.getPosition(codepoint)) {
+        return switch (SyllabicData.getUniversalPosition(codepoint)) {
             case SyllabicData.POSITION_TOP -> FINAL_ABOVE;
             case SyllabicData.POSITION_BOTTOM -> FINAL_BELOW;
             default -> FINAL_BEHIND;

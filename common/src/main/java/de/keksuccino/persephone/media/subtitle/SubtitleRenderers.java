@@ -74,7 +74,7 @@ public final class SubtitleRenderers {
             }
             byte[] text = TextDecoder.toUtf8(read(file, MAX_TEXT_SIZE));
             file.close();
-            return createAss(parse(text, options), List.of(), null, options);
+            return createAss(parse(text, options), List.of(), EastAsianText.guessLanguage(text), options);
         } catch (Throwable ex) {
             file.close();
             throw ex;

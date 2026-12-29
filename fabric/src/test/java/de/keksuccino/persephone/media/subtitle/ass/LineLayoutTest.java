@@ -74,6 +74,17 @@ class LineLayoutTest {
     }
 
     @Test
+    void verticalShearingContinuesFromLetterToLetter() {
+        Box normal = new AssScene().event("{\\pos(100,100)}HHHH").render(0).getBox();
+        Box sheared = new AssScene().event("{\\pos(100,100)\\fay0.5}HHHH").render(0).getBox();
+        assertEquals(normal.width(), sheared.width());
+        assertEquals(normal.height() + (normal.width() / 2.0), sheared.height(), 3.0);
+        // Other colors separate the text, and every part starts at the baseline again
+        Box parts = new AssScene().event("{\\pos(100,100)\\fay0.5}HH{\\c&HFFFFFE&}HH").render(0).getBox();
+        assertEquals(new AssScene().event("{\\pos(100,100)\\fay0.5}HH").render(0).getBox().height(), parts.height(), 1.0);
+    }
+
+    @Test
     void alignmentCountsForEveryLine() {
         Frame right = new AssScene().event("{\\an9}HHHH\\NH").render(0);
         assertEquals(right.getBoxBetween(0, 40).right(), right.getBoxBetween(40, 80).right());

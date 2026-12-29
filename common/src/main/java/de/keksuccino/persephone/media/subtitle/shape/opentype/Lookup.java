@@ -43,8 +43,8 @@ final class Lookup {
         int count = (offset == 0) ? 0 : table.u16(offset + 4);
         int lookupFlags = table.u16(offset + 2);
         this.flags = lookupFlags | (((lookupFlags & USE_MARK_SET) != 0) ? table.u16(offset + 6 + count * 2) << 16 : 0);
-        int[] offsets = new int[count];
         int maxFound = Math.min(count, layout.remainingSubtables);
+        int[] offsets = new int[maxFound];
         int found = 0;
         int actualType = (declaredType == extension) ? 0 : declaredType;
         for (int i = 0; i < count && found < maxFound; i++) {

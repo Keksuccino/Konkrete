@@ -60,6 +60,8 @@ class SubstitutionsTest {
         assertEquals("1 2 3", font(lookup(4, 0, parts)).getGlyphs("abc", false));
         // A non-joiner prevents it, and becomes an invisible space
         assertEquals("1 9 2 3", font(lookup(4, 0, parts)).getGlyphs("a\u200Cbc"));
+        // Other invisible characters don't
+        assertEquals("11 9", font(lookup(4, 0, parts)).getGlyphs("a\u200Bbc"));
     }
 
     @Test
@@ -83,6 +85,14 @@ class SubstitutionsTest {
             TinyFont font = font(context, replacement);
             assertEquals("1 12 2 3 1", font.getGlyphs("abbca"));
         }
+    }
+
+    @Test
+    void countsNewGlyphsInContexts() {
+        // a followed by b and c: the first lookup doubles a, so b is the third glyph for the second one
+        byte[] context = lookup(5, 0, shorts(3, 3, 2, 20, 26, 32, 0, 1, 2, 2), coverage(1), coverage(2), coverage(3));
+        byte[] doubling = lookup(2, 0, shorts(1, 14, 1, 8, 2, 1, 1), coverage(1));
+        assertEquals("1 1 12 3", font(context, doubling, lookup(1, 0, shorts(1, 6, 10), coverage(2))).getGlyphs("abc"));
     }
 
     @Test

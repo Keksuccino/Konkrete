@@ -66,8 +66,18 @@ class SegmentPainterTest {
         assertEquals(255, frame.getAlpha(95, 125));
         // Invisible text only leaves the border
         assertEquals(0, renderBox("\\bord10\\1a&HFF&").get(150, 125));
-        // The shadow is visible through the text, but not through opaque text
+        // The shadow is visible through the text, also if there is a border between them
         assertTrue(renderBox("\\shad5\\1a&H80&").getAlpha(150, 125) > 127);
+        assertEquals(0xFFFF7F7F, renderBox("\\shad5\\bord10\\1a&H80&").get(150, 125));
+        // Without a border, it needs something visible that throws it
+        assertTrue(renderBox("\\shad20\\1a&HFF&").isEmpty());
+    }
+
+    @Test
+    void fadingTextDoesNotShowItsBorder() {
+        Frame frame = new AssScene().event("{\\pos(100,100)\\bord10\\fad(1000,0)}" + BOX).render(500);
+        assertEquals(128, frame.getAlpha(150, 125));
+        assertEquals(128, frame.getAlpha(95, 125));
     }
 
     @Test

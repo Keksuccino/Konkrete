@@ -4,7 +4,6 @@ import de.keksuccino.persephone.media.subtitle.ass.script.AssEffect;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEvent;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssStyle;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Where an event is on the screen at a certain time, before collisions move it.
@@ -35,10 +34,6 @@ final class EventPlacement {
         return (event.getEffect() != null) || event.getLine().isPlaced();
     }
 
-    static boolean isHorizontal(@Nullable AssEffect effect) {
-        return (effect != null) && ((effect.type() == AssEffect.Type.BANNER_TO_LEFT) || (effect.type() == AssEffect.Type.BANNER_TO_RIGHT));
-    }
-
     private static int getLeftMargin(@NotNull AssEvent event, @NotNull AssStyle style) {
         return (event.getMarginLeft() != 0) ? event.getMarginLeft() : style.marginLeft();
     }
@@ -58,14 +53,16 @@ final class EventPlacement {
     void place(@NotNull AssEvent event, @NotNull EventState state, @NotNull LineLayout layout, @NotNull ScreenGeometry geometry) {
         AssEffect effect = event.getEffect();
         boolean placed = isPlaced(event);
+        boolean scrollsHorizontally = (effect != null) && effect.isBanner();
+        boolean scrollsVertically = (effect != null) && !effect.isBanner();
         double anchorX = getAnchorX(state, layout);
         double anchorY = getAnchorY(state, layout);
-        if (isHorizontal(effect)) {
+        if (scrollsHorizontally) {
             this.textX = (effect.type() == AssEffect.Type.BANNER_TO_LEFT) ? geometry.x(geometry.scriptWidth - state.scrolled) : (geometry.x(state.scrolled) - (layout.right - layout.left));
         } else {
             this.textX = state.hasPosition ? (geometry.x(state.positionX) - anchorX) : geometry.left(getLeftMargin(event, state.lastStyle), placed);
         }
-        if ((effect != null) && !isHorizontal(effect)) {
+        if (scrollsVertically) {
             this.textY = (effect.type() == AssEffect.Type.SCROLL_DOWN) ? (geometry.y(effect.top() + state.scrolled) - layout.bottom) : (geometry.y(effect.bottom() - state.scrolled) - layout.top);
         } else {
             this.textY = state.hasPosition ? (geometry.y(state.positionY) - anchorY) : this.getDialogueY(event, state, layout, geometry, placed);
@@ -73,7 +70,7 @@ final class EventPlacement {
         this.centerX = state.hasOrigin ? (geometry.x(state.originX) - this.textX) : anchorX;
         this.centerY = state.hasOrigin ? (geometry.y(state.originY) - this.textY) : anchorY;
         this.placeClip(state, geometry, placed);
-        if ((effect != null) && !isHorizontal(effect)) {
+        if (scrollsVertically) {
             this.clipTop = Math.max(this.clipTop, (int) Math.round(geometry.y(effect.top())));
             this.clipBottom = Math.min(this.clipBottom, (int) Math.round(geometry.y(effect.bottom())));
         }

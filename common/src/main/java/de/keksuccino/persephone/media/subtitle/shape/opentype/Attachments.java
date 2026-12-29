@@ -13,11 +13,11 @@ public final class Attachments {
     /** Longer chains only exist in broken fonts. */
     private static final int MAX_CHAIN = 64;
 
-    static int mark(int distance) {
+    public static int mark(int distance) {
         return distance * 2;
     }
 
-    static int cursive(int distance) {
+    public static int cursive(int distance) {
         return distance * 2 + 1;
     }
 
@@ -32,10 +32,13 @@ public final class Attachments {
     /**
      * The vertical offset that a glyph has right now, together with all glyphs that it's connected with.
      */
-    static int getHeight(GlyphBuffer buffer, int i) {
+    public static int getHeight(@NotNull GlyphBuffer buffer, int i) {
         int height = buffer.offsetsY[i];
         for (int remaining = MAX_CHAIN; remaining > 0 && buffer.attachments[i] != 0 && isCursive(buffer.attachments[i]); remaining--) {
             i += getDistance(buffer.attachments[i]);
+            if (i < 0 || i >= buffer.length) {
+                break;
+            }
             height += buffer.offsetsY[i];
         }
         return height;
@@ -68,15 +71,12 @@ public final class Attachments {
             return;
         }
         buffer.offsetsX[i] += buffer.offsetsX[parent];
-        // The advances between both already moved the mark away from its letter
-        if (rightToLeft) {
-            for (int j = parent + 1; j <= i; j++) {
-                buffer.offsetsX[i] += buffer.advances[j];
-            }
-        } else {
-            for (int j = parent; j < i; j++) {
-                buffer.offsetsX[i] -= buffer.advances[j];
-            }
+        // The advances between both already moved the mark away from its letter. Fonts of Apple can also attach to a letter behind the mark
+        int first = Math.min(i, parent) + (rightToLeft ? 1 : 0);
+        int end = Math.max(i, parent) + (rightToLeft ? 1 : 0);
+        int sign = (rightToLeft == parent < i) ? 1 : -1;
+        for (int j = first; j < end; j++) {
+            buffer.offsetsX[i] += sign * buffer.advances[j];
         }
     }
 

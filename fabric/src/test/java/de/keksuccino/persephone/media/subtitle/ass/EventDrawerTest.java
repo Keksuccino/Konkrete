@@ -49,6 +49,9 @@ class EventDrawerTest {
         assertEquals(WHITE, outside.get(110, 140));
         // Both together are the complete box, also at the soft edge between them
         for (int x = 100; x < 200; x++) assertEquals(255, inside.getAlpha(x, 125) + outside.getAlpha(x, 125), 2);
+        // Nothing is inside of a shape without a size
+        assertTrue(renderBox("\\clip(m 0 0)").isEmpty());
+        assertEquals(new Box(100, 100, 200, 150), renderBox("\\iclip(m 0 0)").getBox());
         // The scale halves the coordinates
         assertEquals(new Box(100, 100, 150, 120), renderBox("\\clip(2,m 0 0 l 300 0 300 240 0 240)").getBox());
     }
@@ -86,6 +89,10 @@ class EventDrawerTest {
         assertEquals(BLUE, frame.get(158, 158));
         assertEquals(GREEN, frame.get(47, 75));
         assertEquals(WHITE, frame.get(100, 75));
+        // The box replaces the shadow, so there is no darker place where both are
+        Frame transparent = new AssScene().style("Box", 4, 4, 6, 7, 50).event(0, 0, 1000, "Box", "", "{\\4a&H80&}" + BOX).render(0);
+        assertEquals(127, transparent.getAlpha(41, 41));
+        assertEquals(127, transparent.getAlpha(158, 75));
     }
 
     @Test

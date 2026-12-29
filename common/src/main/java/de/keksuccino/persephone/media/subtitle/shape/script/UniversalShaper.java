@@ -4,7 +4,6 @@ import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.FeatureMap;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.LookupEngine;
-import de.keksuccino.persephone.media.subtitle.shape.unicode.Compositions;
 import org.jetbrains.annotations.NotNull;
 
 import static de.keksuccino.persephone.media.subtitle.shape.script.UniversalCharacters.*;
@@ -12,7 +11,7 @@ import static de.keksuccino.persephone.media.subtitle.shape.script.UniversalChar
 /**
  * All complex scripts without rules of their own, like Sinhala, Tibetan, Javanese and Mongolian. Follows the specification of the Universal Shaping Engine.
  */
-final class UniversalShaper extends ScriptShaper {
+final class UniversalShaper extends SyllabicShaper {
 
     private static final int OPTIONS = FeatureMap.MANUAL_JOINERS | FeatureMap.PER_SYLLABLE;
     private static final String[] BASIC_FEATURES = {"rkrf", "abvf", "blwf", "half", "pstf", "vatu", "cjct"};
@@ -24,16 +23,13 @@ final class UniversalShaper extends ScriptShaper {
     private static final int MEDIAL = 2;
     private static final int FINAL = 3;
     private static final int NO_FORM = -1;
-    private static final int DOTTED_CIRCLE = 0x25CC;
 
-    private final SyllableFinder finder = new SyllableFinder(GRAMMAR, NO_SYLLABLE);
     /** Null if the forms belong to syllables instead of letters. */
     private final ArabicJoining joining;
     private final int[] formMasks = new int[FORM_FEATURES.length];
     private int allFormsMask;
     private int rephaMask;
     private int preBaseMask;
-    private int circleGlyph;
     private int syllableStage;
     private int preparationStage;
     private int rephaStage;
@@ -44,6 +40,7 @@ final class UniversalShaper extends ScriptShaper {
      * @param joined If the letters of the script are joined like Arabic ones.
      */
     UniversalShaper(boolean joined) {
+        super(GRAMMAR, NO_SYLLABLE);
         this.joining = joined ? new ArabicJoining() : null;
     }
 
@@ -74,7 +71,7 @@ final class UniversalShaper extends ScriptShaper {
 
     @Override
     public void initialize(@NotNull FeatureMap features, @NotNull OpenTypeFont font) {
-        this.circleGlyph = font.getGlyph(DOTTED_CIRCLE);
+        super.initialize(features, font);
         this.rephaMask = features.getMask("rphf");
         this.preBaseMask = features.getMask("pref");
         this.allFormsMask = 0;
@@ -96,25 +93,8 @@ final class UniversalShaper extends ScriptShaper {
     }
 
     @Override
-    @NotNull
-    public CompositionMode getCompositionMode() {
-        return CompositionMode.DECOMPOSED_FIRST;
-    }
-
-    @Override
-    public boolean hasFallbackPositions() {
-        return false;
-    }
-
-    @Override
     public void prepareText(@NotNull GlyphBuffer buffer) {
         Syllables.separateDiscouragedVowels(buffer);
-    }
-
-    @Override
-    public int compose(@NotNull Compositions compositions, int first, int second) {
-        // The parts of split vowel signs have different places, so they must stay apart
-        return Syllables.isMark(first) ? 0 : compositions.compose(first, second);
     }
 
     @Override
@@ -146,7 +126,7 @@ final class UniversalShaper extends ScriptShaper {
         } else if (stage == this.preBaseStage) {
             this.recordPreBase(buffer);
         } else if (stage == this.basicStage) {
-            Syllables.insertDottedCircles(buffer, engine, this.circleGlyph, BROKEN_SYLLABLE, BASE, 0, REPHA);
+            this.insertDottedCircles(buffer, engine, BROKEN_SYLLABLE, BASE, 0, REPHA);
             for (int start = 0, end; start < buffer.length; start = end) {
                 end = Syllables.getEnd(buffer, start);
                 switch (Syllables.getKind(buffer, start)) {

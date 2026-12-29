@@ -115,7 +115,7 @@ final class GlyphMatcher {
      * @param context If the glyph is in front of or behind the ones that get changed.
      */
     private boolean isSkippable(int i, boolean context) {
-        if (!this.buffer.isIgnorable(i)) {
+        if (!this.buffer.isIgnorable(i) || this.buffer.glyphs[i] == GlyphBuffer.DELETED_GLYPH) {
             return false;
         }
         if (this.buffer.isJoiner(i)) {

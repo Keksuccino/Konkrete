@@ -11,11 +11,11 @@ final class PaintedSegment {
     boolean hasMasks;
     /** Null if there is nothing to draw. */
     @Nullable
-    RunMasks masks;
+    SegmentMasks masks;
     int x;
     int y;
     /** Decided about the masks. */
-    final RunFilter filter = new RunFilter();
+    final SegmentFilter filter = new SegmentFilter();
     /** The left edge of the outlines in 1/64 pixels of the screen. Only for {@link KaraokeType#FILL}. */
     int leftEdge;
 

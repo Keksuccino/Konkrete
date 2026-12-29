@@ -6,6 +6,7 @@ import de.keksuccino.persephone.media.subtitle.ass.script.AssScript;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -110,9 +111,9 @@ class TagInterpreterTest {
     /**
      * What a state says about its range has to be true for every time in it.
      */
-    @Test
-    void validStatesReallyStayTheSame() {
-        String text = "{\\fade(255,0,255,200,700,3000,3500)\\move(0,0,100,100,500,1500)\\t(2000,2500,\\frz90)\\t(4000,3000,\\bord9)}a";
+    @ParameterizedTest
+    @ValueSource(strings = {"{\\fade(255,0,255,200,700,3000,3500)\\move(0,0,100,100,500,1500)\\t(2000,2500,\\frz90)\\t(4000,3000,\\bord9)}a", "{\\move(0,0,100,100,500,500)}a"})
+    void validStatesReallyStayTheSame(String text) {
         for (long time = 0; time < 10000; time += 77) {
             EventState state = evaluate(text, time);
             for (long other = 0; other < 10000; other += 50) {

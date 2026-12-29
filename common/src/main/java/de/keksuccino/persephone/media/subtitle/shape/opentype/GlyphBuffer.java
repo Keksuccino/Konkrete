@@ -37,9 +37,11 @@ public final class GlyphBuffer {
     /** Joining only depends on the next character that isn't a mark, and nobody writes more marks than that. */
     private static final int MAX_CONTEXT = 5;
 
-    /** Glyphs of a run that grows by more than this factor come from a broken font. */
-    private static final int MAX_GROWTH = 64;
-    private static final int MIN_MAX_LENGTH = 16384;
+    /** Only broken fonts turn a part of a text into more glyphs than that. */
+    private static final int MAX_LENGTH = 16384;
+
+    /** Stands for a glyph that a font of Apple removed. It stays until the end, because it still separates its neighbors. */
+    public static final int DELETED_GLYPH = 0xFFFF;
 
     /** Number of glyphs. While there is an output, the end of the glyphs that are still to come. */
     public int length;
@@ -76,7 +78,6 @@ public final class GlyphBuffer {
     public boolean hasIgnorables;
     /** If any glyph has an attachment. */
     public boolean hasAttachments;
-    private int maxLength;
     private int lastLigature;
 
     /**
@@ -91,7 +92,6 @@ public final class GlyphBuffer {
         this.lastLigature = 0;
         this.hasIgnorables = false;
         this.hasAttachments = false;
-        this.maxLength = Math.max(MIN_MAX_LENGTH, (int) Math.min(Integer.MAX_VALUE / 4, (long) expectedLength * MAX_GROWTH));
         this.ensureCapacity(expectedLength);
     }
 
@@ -155,15 +155,11 @@ public final class GlyphBuffer {
                     value |= HIDDEN;
                 }
             }
-            if (isMarkCategory(category)) {
+            if (CharacterData.isMark(category)) {
                 value |= CONTINUATION | CharacterData.getCombiningClass(codepoint) << 8;
             }
         }
         this.characters[i] = value;
-    }
-
-    private static boolean isMarkCategory(int category) {
-        return category == Character.NON_SPACING_MARK || category == Character.COMBINING_SPACING_MARK || category == Character.ENCLOSING_MARK;
     }
 
     /**
@@ -181,7 +177,7 @@ public final class GlyphBuffer {
      * If the character is a mark. That's independent of the glyph, see {@link #isMark(int)}.
      */
     public boolean isMarkCharacter(int i) {
-        return isMarkCategory(this.characters[i] & CATEGORY_MASK);
+        return CharacterData.isMark(this.characters[i] & CATEGORY_MASK);
     }
 
     /**
@@ -452,7 +448,7 @@ public final class GlyphBuffer {
         if (missing <= 0) {
             return true;
         }
-        if (this.outputLength + this.length - this.index + size > this.maxLength) {
+        if (this.outputLength + this.length - this.index + size > MAX_LENGTH) {
             return false;
         }
         // More than necessary, because the next substitution probably needs some, too
@@ -666,7 +662,7 @@ public final class GlyphBuffer {
      * @return The number of copies, which is lower if there would be too many glyphs.
      */
     public int repeat(int i, int copies) {
-        int count = Math.min(copies, this.maxLength - this.length);
+        int count = Math.min(copies, MAX_LENGTH - this.length);
         if (count <= 0) {
             return 0;
         }

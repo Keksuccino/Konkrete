@@ -12,6 +12,8 @@ public final class OutlineStroker {
 
     /** Coordinates and radii have to be smaller than this. */
     private static final float LIMIT = 1 << 22;
+    /** The smallest tolerance relative to the radius. The coordinates of the result are floats, which aren't more exact than this, so more curves would only need memory. */
+    private static final double MIN_ERROR = 1.0 / (1 << 24);
 
     private final BorderCurves curves = new BorderCurves();
     private final BorderSide left = new BorderSide(1);
@@ -43,7 +45,7 @@ public final class OutlineStroker {
         this.tolerance = Math.min(radius, tolerance);
         this.scaleX = 1.0 / Math.max(this.tolerance, radiusX);
         this.scaleY = 1.0 / Math.max(this.tolerance, radiusY);
-        double error = this.tolerance / radius;
+        double error = Math.max(MIN_ERROR, this.tolerance / radius);
         this.curves.setError(error);
         this.left.start(target, radiusX, radiusY, error);
         this.follow(source, this.left);

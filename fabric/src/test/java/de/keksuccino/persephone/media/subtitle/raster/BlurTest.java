@@ -82,6 +82,16 @@ class BlurTest {
         assertEquals(0, Blur.getPadding(0.0));
     }
 
+    @Test
+    void boxKeepsTheFaintPixelsAtTheEdge() {
+        // For every number of steps, how far away from the edge something is still visible
+        for (int[] expected : new int[][] {{1, 1}, {3, 3}, {4, 4}, {7, 4}, {8, 5}, {20, 5}}) {
+            Mask mask = rectangle(0, 0, 40, 40);
+            this.blur.box(mask, expected[0]);
+            assertTrue(mask.get(-expected[1], 20) > 0);
+        }
+    }
+
     /**
      * Compares the blur of random pixels with a simple version that doesn't round anything.
      */

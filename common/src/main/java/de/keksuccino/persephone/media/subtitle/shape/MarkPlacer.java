@@ -113,9 +113,15 @@ final class MarkPlacer {
 
     private void placeAround(int base, int end, boolean backwards, boolean rightToLeft) {
         GlyphBuffer buffer = this.buffer;
-        if (!this.font.getBounds(buffer.glyphs[base], this.bounds)) {
-            this.bounds[0] = this.bounds[1] = this.bounds[2] = this.bounds[3] = 0;
+        if (buffer.glyphs[base] == GlyphBuffer.DELETED_GLYPH) {
+            for (int i = base + 1; i < end; i++) {
+                if (buffer.getCategory(i) == Character.NON_SPACING_MARK) {
+                    buffer.advances[i] = 0;
+                }
+            }
+            return;
         }
+        this.readBounds(buffer.glyphs[base]);
         int top = this.font.scale(this.bounds[3]);
         int height = this.font.scale(this.bounds[1]) - top;
         top += buffer.offsetsY[base];
@@ -164,15 +170,22 @@ final class MarkPlacer {
      * Places a mark next to the current box, and makes the box larger, so that the next mark at the same side has its place behind this one.
      */
     private void placeMark(int i, int combiningClass, boolean backwards) {
-        if (!this.font.getBounds(this.buffer.glyphs[i], this.bounds)) {
-            this.bounds[0] = this.bounds[1] = this.bounds[2] = this.bounds[3] = 0;
+        if (this.buffer.glyphs[i] == GlyphBuffer.DELETED_GLYPH) {
+            return;
         }
+        this.readBounds(this.buffer.glyphs[i]);
         this.markLeft = this.font.scale(this.bounds[0]);
         this.markTop = this.font.scale(this.bounds[3]);
         this.markWidth = this.font.scale(this.bounds[2]) - this.markLeft;
         this.markHeight = this.font.scale(this.bounds[1]) - this.markTop;
         this.buffer.offsetsX[i] = this.getX(combiningClass, backwards);
         this.buffer.offsetsY[i] = this.getY(combiningClass);
+    }
+
+    private void readBounds(int glyph) {
+        if (!this.font.getBounds(glyph, this.bounds)) {
+            this.bounds[0] = this.bounds[1] = this.bounds[2] = this.bounds[3] = 0;
+        }
     }
 
     private int getX(int combiningClass, boolean backwards) {

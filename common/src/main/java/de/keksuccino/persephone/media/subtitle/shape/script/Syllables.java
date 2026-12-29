@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.subtitle.shape.script;
 
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
-import de.keksuccino.persephone.media.subtitle.shape.opentype.LookupEngine;
+import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 import de.keksuccino.persephone.media.subtitle.shape.unicode.SyllabicData;
 
 /**
@@ -15,21 +15,12 @@ final class Syllables {
     private static final int CATEGORY_BITS = 6;
     private static final int CATEGORY_MASK = (1 << CATEGORY_BITS) - 1;
     static final int KIND_MASK = 0x0F;
-    private static final int DOTTED_CIRCLE = 0x25CC;
-    /** Looks like the letter ii. The only sequence of three characters with such a problem. */
+    /** Looks like the letter ii. The only sequence of three characters with such a problem that doesn't start with a pair that already is one. */
     private static final int DEVANAGARI_RA = 0x0930;
     private static final int DEVANAGARI_VIRAMA = 0x094D;
     private static final int DEVANAGARI_I = 0x0907;
 
     private Syllables() {
-    }
-
-    /**
-     * If a character needs another one in front of it.
-     */
-    static boolean isMark(int codepoint) {
-        int category = Character.getType(codepoint);
-        return category == Character.NON_SPACING_MARK || category == Character.COMBINING_SPACING_MARK || category == Character.ENCLOSING_MARK;
     }
 
     static int getCategory(GlyphBuffer buffer, int i) {
@@ -67,7 +58,7 @@ final class Syllables {
             if (!buffer.isIgnorable(buffer.index)) {
                 int codepoint = buffer.codepoints[buffer.index];
                 if (SyllabicData.isDiscouraged(last, codepoint) || beforeLast == DEVANAGARI_RA && last == DEVANAGARI_VIRAMA && codepoint == DEVANAGARI_I) {
-                    buffer.insert(DOTTED_CIRCLE, 0, buffer.clusters[buffer.index], buffer.masks[buffer.index]);
+                    buffer.insert(CharacterData.DOTTED_CIRCLE, 0, buffer.clusters[buffer.index], buffer.masks[buffer.index]);
                     // The same character can't be the start of another pair
                     codepoint = 0;
                 }
@@ -92,41 +83,6 @@ final class Syllables {
         for (int i = 0; i < buffer.length; i++) {
             buffer.setSyllable(i, 0);
         }
-    }
-
-    /**
-     * Gives broken syllables a dotted circle, so that their marks have something to sit on.
-     *
-     * @param circleGlyph The glyph for it. 0 if the font has none, then nothing happens.
-     * @param category The category of the circle.
-     * @param repha The category of a character that has to stay in front of the circle, or -1.
-     */
-    static void insertDottedCircles(GlyphBuffer buffer, LookupEngine engine, int circleGlyph, int broken, int category, int position, int repha) {
-        if (circleGlyph == 0) {
-            return;
-        }
-        engine.announceGlyph(circleGlyph);
-        int last = 0;
-        buffer.startOutput();
-        while (buffer.index < buffer.length) {
-            int syllable = buffer.getSyllable(buffer.index);
-            if (syllable != last && (syllable & KIND_MASK) == broken) {
-                last = syllable;
-                int cluster = buffer.clusters[buffer.index];
-                int mask = buffer.masks[buffer.index];
-                while (buffer.index < buffer.length && buffer.getSyllable(buffer.index) == syllable && getCategory(buffer, buffer.index) == repha) {
-                    buffer.next();
-                }
-                int circle = buffer.insert(DOTTED_CIRCLE, circleGlyph, cluster, mask);
-                if (circle >= 0) {
-                    set(buffer, circle, category, position);
-                    buffer.setSyllable(circle, syllable);
-                }
-            } else {
-                buffer.next();
-            }
-        }
-        buffer.finishOutput();
     }
 
     /**

@@ -65,14 +65,37 @@ public final class SyllabicData {
 
     private static final int CATEGORY_MASK = 0x3F;
     private static final int POSITION_SHIFT = 6;
-    private static final int POSITION_MASK = 0x0F;
 
     public static int getCategory(int codepoint) {
         return find(codepoint) & CATEGORY_MASK;
     }
 
     public static int getPosition(int codepoint) {
-        return find(codepoint) >>> POSITION_SHIFT & POSITION_MASK;
+        return find(codepoint) >> POSITION_SHIFT;
+    }
+
+    private static int find(int codepoint) {
+        // Characters without an entry have both properties as 0
+        return Math.max(0, UnicodeTables.find(UnicodeTables.SYLLABIC_DATA, codepoint));
+    }
+
+    /**
+     * The same as {@link #getCategory(int)}, but with the changes that the Universal Shaping Engine needs.
+     */
+    public static int getUniversalCategory(int codepoint) {
+        return findUniversal(codepoint) & CATEGORY_MASK;
+    }
+
+    /**
+     * The same as {@link #getPosition(int)}, but with the changes that the Universal Shaping Engine needs.
+     */
+    public static int getUniversalPosition(int codepoint) {
+        return findUniversal(codepoint) >> POSITION_SHIFT;
+    }
+
+    private static int findUniversal(int codepoint) {
+        int data = UnicodeTables.find(UnicodeTables.UNIVERSAL_ADDITIONS, codepoint);
+        return (data < 0) ? find(codepoint) : data;
     }
 
     /**
@@ -81,25 +104,6 @@ public final class SyllabicData {
     public static boolean isDiscouraged(int first, int second) {
         int difference = second - first;
         return difference == (byte) difference && Arrays.binarySearch(UnicodeTables.DISCOURAGED_VOWELS, first << 8 | difference & 0xFF) >= 0;
-    }
-
-    private static int find(int codepoint) {
-        int[] table = UnicodeTables.SYLLABIC_DATA;
-        int low = 0;
-        int high = table.length - 1;
-        while (low <= high) {
-            int middle = (low + high) >>> 1;
-            int entry = table[middle];
-            int first = entry >>> 15;
-            if (codepoint < first) {
-                high = middle - 1;
-            } else if (codepoint > first + (entry >>> 10 & 0x1F)) {
-                low = middle + 1;
-            } else {
-                return entry;
-            }
-        }
-        return 0;
     }
 
     private SyllabicData() {

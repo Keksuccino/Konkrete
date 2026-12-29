@@ -19,7 +19,7 @@ final class MaskTransform {
     /** How many 1/64 pixels one step of the position has. */
     private static final int FRACTION_UNIT = 64 >> FRACTION_BITS;
     /** The closest point of a shape counts as at most this much larger than its center. Otherwise the numbers become useless when a shape nearly touches the camera. */
-    private static final double MAX_DEPTH_RATIO = 16.0;
+    static final double MAX_DEPTH_RATIO = 16.0;
     private static final double MAX_VALUE = 1000000.0;
 
     /** The rounded matrix. The names are the rows and columns. */

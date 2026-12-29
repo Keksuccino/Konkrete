@@ -5,6 +5,9 @@ package de.keksuccino.persephone.media.subtitle.shape.unicode;
  */
 public final class CharacterData {
 
+    /** Stands for a missing letter that marks belong to. */
+    public static final int DOTTED_CIRCLE = 0x25CC;
+
     /** Results of {@link #getJoiningType(int)}. Left and right are the sides on the screen, so letters with the type right only connect to the letter before them. */
     public static final int JOINS_NEVER = 0;
     public static final int JOINS_LEFT = 1;
@@ -45,8 +48,8 @@ public final class CharacterData {
         if (codepoint < 0x300) {
             return 0;
         }
-        int combiningClass = find(UnicodeTables.COMBINING_CLASSES, codepoint, 0);
-        if (combiningClass == 0) {
+        int combiningClass = UnicodeTables.find(UnicodeTables.COMBINING_CLASSES, codepoint);
+        if (combiningClass < 0) {
             return 0;
         }
         if (combiningClass >= 10 && combiningClass <= 35) {
@@ -96,7 +99,7 @@ public final class CharacterData {
      * How a letter connects to its neighbors in Arabic and other scripts that work the same way.
      */
     public static int getJoiningType(int codepoint) {
-        int type = find(UnicodeTables.JOINING_TYPES, codepoint, -1);
+        int type = UnicodeTables.find(UnicodeTables.JOINING_TYPES, codepoint);
         if (type >= 0) {
             return type;
         }
@@ -121,6 +124,13 @@ public final class CharacterData {
             case 0x1D1 -> codepoint >= 0x1D173 && codepoint <= 0x1D17A;
             default -> codepoint >= 0xE0000 && codepoint <= 0xE0FFF;
         };
+    }
+
+    /**
+     * @param category The general category with the numbers of {@link Character}.
+     */
+    public static boolean isMark(int category) {
+        return category == Character.NON_SPACING_MARK || category == Character.COMBINING_SPACING_MARK || category == Character.ENCLOSING_MARK;
     }
 
     /**
@@ -150,27 +160,6 @@ public final class CharacterData {
             }
         }
         return (low & 1) != 0;
-    }
-
-    /**
-     * Looks up a table with ranges, see {@link UnicodeTables}.
-     */
-    private static int find(int[] table, int codepoint, int missing) {
-        int low = 0;
-        int high = table.length - 1;
-        while (low <= high) {
-            int middle = (low + high) >>> 1;
-            int entry = table[middle];
-            int first = entry >>> 15;
-            if (codepoint < first) {
-                high = middle - 1;
-            } else if (codepoint > first + (entry >>> 8 & 0x7F)) {
-                low = middle + 1;
-            } else {
-                return entry & 0xFF;
-            }
-        }
-        return missing;
     }
 
     private CharacterData() {

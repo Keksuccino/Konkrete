@@ -1,6 +1,5 @@
 package de.keksuccino.persephone.media.subtitle.shape.script;
 
-import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.FeatureMap;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.LookupEngine;
@@ -12,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
  * Myanmar, for fonts with the second version of the rules. The base is the first consonant. The sign for a medial ra and some vowel signs move in front of it, and a kinzi, which is a small letter on top of
  * the next consonant, behind it.
  */
-final class MyanmarShaper extends ScriptShaper {
+final class MyanmarShaper extends SyllabicShaper {
 
     /** Categories. The names are the ones of the specification. */
     private static final int OTHER = 0;
@@ -74,13 +73,14 @@ final class MyanmarShaper extends ScriptShaper {
 
     private static final String[] BASIC_FEATURES = {"rphf", "pref", "blwf", "pstf"};
     private static final int KINZI_LENGTH = 3;
-    private static final int DOTTED_CIRCLE = 0x25CC;
 
-    private final SyllableFinder finder = new SyllableFinder(GRAMMAR, NO_SYLLABLE);
-    private int circleGlyph;
     private int syllableStage;
     private int orderStage;
     private int formStage;
+
+    MyanmarShaper() {
+        super(GRAMMAR, NO_SYLLABLE);
+    }
 
     @Override
     public void collectFeatures(@NotNull FeatureMap.Builder builder) {
@@ -99,25 +99,9 @@ final class MyanmarShaper extends ScriptShaper {
     }
 
     @Override
-    public void initialize(@NotNull FeatureMap features, @NotNull OpenTypeFont font) {
-        this.circleGlyph = font.getGlyph(DOTTED_CIRCLE);
-    }
-
-    @Override
     @NotNull
     public MarkAdvances getMarkAdvances() {
         return MarkAdvances.CLEAR_BEFORE_POSITIONING;
-    }
-
-    @Override
-    @NotNull
-    public CompositionMode getCompositionMode() {
-        return CompositionMode.DECOMPOSED_FIRST;
-    }
-
-    @Override
-    public boolean hasFallbackPositions() {
-        return false;
     }
 
     private static int getCategory(int codepoint) {
@@ -164,7 +148,7 @@ final class MyanmarShaper extends ScriptShaper {
             case 0x00B2, 0x00B3 -> {
                 return SMALL_DIGIT;
             }
-            case DOTTED_CIRCLE -> {
+            case CharacterData.DOTTED_CIRCLE -> {
                 return DOTTED_CIRCLE_CATEGORY;
             }
             default -> {
@@ -214,7 +198,7 @@ final class MyanmarShaper extends ScriptShaper {
         if (stage == this.syllableStage) {
             this.finder.find(buffer);
         } else if (stage == this.orderStage) {
-            Syllables.insertDottedCircles(buffer, engine, this.circleGlyph, BROKEN_SYLLABLE, DOTTED_CIRCLE_CATEGORY, 0, -1);
+            this.insertDottedCircles(buffer, engine, BROKEN_SYLLABLE, DOTTED_CIRCLE_CATEGORY, 0, -1);
             for (int start = 0, end; start < buffer.length; start = end) {
                 end = Syllables.getEnd(buffer, start);
                 if (Syllables.getKind(buffer, start) != NO_SYLLABLE) {

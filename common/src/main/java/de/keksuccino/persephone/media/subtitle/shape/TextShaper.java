@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.subtitle.shape;
 
 import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
+import de.keksuccino.persephone.media.subtitle.shape.aat.Metamorphosis;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.Attachments;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.LookupEngine;
@@ -19,17 +20,26 @@ import java.util.Map;
  */
 public final class TextShaper {
 
-    private static final int DOTTED_CIRCLE = 0x25CC;
     /** Everything from this character on stands upright in vertical text. The ones before it get rotated. */
     private static final int FIRST_UPRIGHT = 0x02F1;
     private static final int FRACTION_SLASH = 0x2044;
+    /**
+     * Longer runs get split. Some steps need time that grows with the square of the length, for example when thousands of marks belong to the same letter, so a single line could stop everything for minutes. Real
+     * lines are much shorter.
+     */
+    private static final int PART_LENGTH = 1024;
+    /** No part gets added behind that many glyphs. Texts only get there if a broken font replaces every letter with a lot of glyphs. */
+    private static final int MAX_GLYPHS = 1 << 20;
 
     private final Map<OpenTypeFont, ShapingFont> fonts = new IdentityHashMap<>();
     private final GlyphBuffer buffer = new GlyphBuffer();
     private final LookupEngine engine = new LookupEngine(this.buffer);
     private final GlyphMapper mapper = new GlyphMapper();
     private final MarkPlacer markPlacer = new MarkPlacer();
-    /** The glyphs of a vertical run that belong to characters standing upright, before any substitution. */
+    /**
+     * The glyphs of a vertical run that belong to characters standing upright, before any substitution. Glyphs that the font puts there instead keep their horizontal advance. Vertical signs in subtitles are made
+     * for exactly this, and in most fonts it's the same as the vertical one anyway.
+     */
     private final BitSet uprightGlyphs = new BitSet();
     private ShapingFont lastFont;
 
@@ -52,6 +62,35 @@ public final class TextShaper {
         ShapingFont shapingFont = this.getFont(font);
         int options = (rightToLeft ? ShapePlan.RIGHT_TO_LEFT : 0) | (vertical ? ShapePlan.VERTICAL : 0) | (kerning ? ShapePlan.KERNING : 0) | (ligatures ? ShapePlan.LIGATURES : 0);
         ShapePlan plan = shapingFont.getPlan(script, language, options);
+        int partCount = (end - start + PART_LENGTH - 1) / PART_LENGTH;
+        target.length = 0;
+        for (int i = 0; i < partCount && target.length < MAX_GLYPHS; i++) {
+            // The target goes from left to right
+            int part = rightToLeft ? partCount - 1 - i : i;
+            this.shapePart(shapingFont, plan, codepoints, getPartStart(codepoints, start, end, part), getPartStart(codepoints, start, end, part + 1), contextStart, contextEnd, target);
+        }
+    }
+
+    /**
+     * The first character of a part of a run, which is the one behind a space if there is one in the area.
+     */
+    private static int getPartStart(int[] codepoints, int start, int end, int part) {
+        int position = start + part * PART_LENGTH;
+        if (part == 0 || position >= end) {
+            return Math.min(position, end);
+        }
+        for (int i = position; i > position - PART_LENGTH / 2; i--) {
+            if (codepoints[i - 1] == ' ') {
+                return i;
+            }
+        }
+        return position;
+    }
+
+    private void shapePart(ShapingFont shapingFont, ShapePlan plan, int[] codepoints, int start, int end, int contextStart, int contextEnd, GlyphRun target) {
+        OpenTypeFont font = shapingFont.font;
+        boolean rightToLeft = plan.has(ShapePlan.RIGHT_TO_LEFT);
+        boolean vertical = plan.has(ShapePlan.VERTICAL);
         GlyphBuffer buffer = this.buffer;
         buffer.reset(end - start);
         buffer.setContext(codepoints, start, end, contextStart, contextEnd);
@@ -75,14 +114,11 @@ public final class TextShaper {
         if (vertical) {
             this.collectUprightGlyphs(font);
         }
-        this.setMasks(plan, rightToLeft);
+        this.setMasks(plan, backwards);
         this.substitute(shapingFont, plan, backwards);
         this.position(shapingFont, plan, vertical, backwards);
         plan.shaper.finish(buffer, font);
-        this.write(target, backwards);
-        if (buffer.hasIgnorables) {
-            this.hideIgnorables(shapingFont.spaceGlyph, target, backwards);
-        }
+        target.append(buffer, backwards, shapingFont.spaceGlyph);
     }
 
     private ShapingFont getFont(OpenTypeFont font) {
@@ -184,8 +220,10 @@ public final class TextShaper {
 
     private void collectUprightGlyphs(OpenTypeFont font) {
         this.uprightGlyphs.clear();
-        // Some shapers add circles later
-        this.uprightGlyphs.set(font.getGlyph(DOTTED_CIRCLE));
+        if (this.lastFont.metamorphosis == null) {
+            // Some shapers add circles later
+            this.uprightGlyphs.set(font.getGlyph(CharacterData.DOTTED_CIRCLE));
+        }
         this.uprightGlyphs.clear(0);
         for (int i = 0; i < this.buffer.length; i++) {
             // The box for missing characters and replaced spaces belong to the normal glyphs
@@ -195,9 +233,9 @@ public final class TextShaper {
         }
     }
 
-    private void setMasks(ShapePlan plan, boolean rightToLeft) {
+    private void setMasks(ShapePlan plan, boolean backwards) {
         if (plan.hasFractions()) {
-            this.markFractions(plan, rightToLeft);
+            this.markFractions(plan, backwards);
         }
         plan.shaper.setMasks(this.buffer);
         if (plan.placesMarks) {
@@ -206,12 +244,12 @@ public final class TextShaper {
     }
 
     /**
-     * The digits around a fraction slash become small ones.
+     * The digits around a fraction slash become small ones. The numerator is always the one on the left.
      */
-    private void markFractions(ShapePlan plan, boolean rightToLeft) {
+    private void markFractions(ShapePlan plan, boolean backwards) {
         GlyphBuffer buffer = this.buffer;
-        int beforeMask = plan.fractionMask | (rightToLeft ? plan.denominatorMask : plan.numeratorMask);
-        int behindMask = plan.fractionMask | (rightToLeft ? plan.numeratorMask : plan.denominatorMask);
+        int beforeMask = plan.fractionMask | (backwards ? plan.denominatorMask : plan.numeratorMask);
+        int behindMask = plan.fractionMask | (backwards ? plan.numeratorMask : plan.denominatorMask);
         for (int i = 0; i < buffer.length; i++) {
             if (buffer.codepoints[i] != FRACTION_SLASH) {
                 continue;
@@ -239,6 +277,12 @@ public final class TextShaper {
     }
 
     private void substitute(ShapingFont font, ShapePlan plan, boolean backwards) {
+        if (font.metamorphosis != null) {
+            font.metamorphosis.apply(this.buffer, plan.metamorphosisFlags, backwards);
+            this.engine.startRun(font.font, font.definitions, backwards);
+            Metamorphosis.hideDeletedGlyphs(this.buffer, plan.usesPositions);
+            return;
+        }
         this.engine.startRun(font.font, font.definitions, backwards);
         for (int stage = 0; stage < plan.features.getStageCount(); stage++) {
             plan.features.substitute(this.engine, stage);
@@ -253,22 +297,25 @@ public final class TextShaper {
             int glyph = buffer.glyphs[i];
             buffer.advances[i] = getAdvance(font.font, vertical ? this.uprightGlyphs : null, glyph);
         }
-        if (this.mapper.hasReplacedSpaces()) {
-            this.setSpaceWidths(font.font);
+        this.mapper.setSpaceWidths();
+        if (font.tracking != 0) {
+            this.addTracking(font.tracking);
         }
-        ScriptShaper.MarkAdvances markAdvances = plan.shaper.getMarkAdvances();
-        // Without any positions, marks still have to sit on the letter in front of them
-        boolean movesMarks = !plan.usesPositions && !backwards;
-        if (markAdvances == ScriptShaper.MarkAdvances.CLEAR_BEFORE_POSITIONING) {
+        // Without any positions, marks still have to sit on the letter in front of them. Fonts with morx already are made for that
+        boolean movesMarks = !plan.usesPositions && !backwards && font.metamorphosis == null;
+        if (plan.markAdvances == ScriptShaper.MarkAdvances.CLEAR_BEFORE_POSITIONING) {
             this.clearMarkAdvances(movesMarks);
         }
         if (plan.usesPositions) {
             plan.features.position(this.engine);
         }
         if (plan.usesKerningTable && plan.kerningMask != 0) {
-            this.engine.applyKerning(font.kerning, plan.kerningMask);
+            font.kerning.apply(this.engine, plan.kerningMask, backwards);
         }
-        if (markAdvances == ScriptShaper.MarkAdvances.CLEAR_AFTER_POSITIONING) {
+        if (plan.appleKerning != null) {
+            plan.appleKerning.apply(this.engine, font.font, buffer, plan.kerningMask, backwards);
+        }
+        if (plan.markAdvances == ScriptShaper.MarkAdvances.CLEAR_AFTER_POSITIONING) {
             this.clearMarkAdvances(movesMarks);
         }
         if (buffer.hasIgnorables) {
@@ -276,7 +323,6 @@ public final class TextShaper {
                 if (buffer.isIgnorable(i)) {
                     buffer.advances[i] = 0;
                     buffer.offsetsX[i] = 0;
-                    buffer.offsetsY[i] = 0;
                 }
             }
         }
@@ -287,43 +333,21 @@ public final class TextShaper {
     }
 
     /**
+     * Letters and their marks count as one.
+     */
+    private void addTracking(int tracking) {
+        for (int i = 0; i < this.buffer.length; i++) {
+            if (i == 0 || !this.buffer.isContinuation(i)) {
+                this.buffer.advances[i] += tracking;
+            }
+        }
+    }
+
+    /**
      * @param uprightGlyphs The glyphs that use their vertical advance, or null if the text isn't vertical.
      */
     static int getAdvance(OpenTypeFont font, BitSet uprightGlyphs, int glyph) {
         return (uprightGlyphs != null && uprightGlyphs.get(glyph)) ? font.getScaledVerticalAdvance(glyph) : font.getScaledAdvance(glyph);
-    }
-
-    /**
-     * Spaces that the font doesn't have got the glyph of the normal space. Only their width is different.
-     */
-    private void setSpaceWidths(OpenTypeFont font) {
-        GlyphBuffer buffer = this.buffer;
-        int em = font.scale(font.getUnitsPerEm());
-        for (int i = 0; i < buffer.length; i++) {
-            int kind = buffer.isLigated(i) ? GlyphMapper.NO_SPACE : buffer.getSpaceData(i);
-            switch (kind) {
-                case GlyphMapper.NO_SPACE, GlyphMapper.SPACE_NORMAL -> {
-                }
-                case GlyphMapper.SPACE_4_OF_18_EM -> buffer.advances[i] = (int) (em * 4L / 18);
-                case GlyphMapper.SPACE_LIKE_DIGIT -> this.setWidthOf(font, i, "0123456789");
-                case GlyphMapper.SPACE_LIKE_PERIOD -> this.setWidthOf(font, i, ".,");
-                case GlyphMapper.SPACE_NARROW -> buffer.advances[i] /= 2;
-                default -> buffer.advances[i] = (em + kind / 2) / kind;
-            }
-        }
-    }
-
-    /**
-     * Gives a space the width of the first of some characters that the font has.
-     */
-    private void setWidthOf(OpenTypeFont font, int i, String characters) {
-        for (int j = 0; j < characters.length(); j++) {
-            int glyph = font.getGlyph(characters.charAt(j));
-            if (glyph != 0) {
-                this.buffer.advances[i] = font.getScaledAdvance(glyph);
-                return;
-            }
-        }
     }
 
     private void clearMarkAdvances(boolean move) {
@@ -334,67 +358,6 @@ public final class TextShaper {
                     buffer.offsetsX[i] -= buffer.advances[i];
                 }
                 buffer.advances[i] = 0;
-            }
-        }
-    }
-
-    /**
-     * Copies the glyphs in their order on the screen.
-     */
-    private void write(GlyphRun target, boolean backwards) {
-        GlyphBuffer buffer = this.buffer;
-        int length = buffer.length;
-        target.ensureCapacity(length);
-        target.length = length;
-        for (int i = 0; i < length; i++) {
-            int source = backwards ? length - 1 - i : i;
-            target.glyph[i] = buffer.glyphs[source];
-            target.cluster[i] = buffer.clusters[source];
-            target.advanceX[i] = buffer.advances[source];
-            target.offsetX[i] = buffer.offsetsX[source];
-            target.offsetY[i] = buffer.offsetsY[source];
-        }
-    }
-
-    /**
-     * Gives invisible characters the glyph of a space, but without a width. If the font has no space, they disappear, and their cluster moves on to a neighbor.
-     */
-    private void hideIgnorables(int spaceGlyph, GlyphRun target, boolean backwards) {
-        int count = 0;
-        for (int i = 0; i < target.length; i++) {
-            boolean ignorable = this.buffer.isIgnorable(backwards ? target.length - 1 - i : i);
-            if (ignorable && spaceGlyph == 0) {
-                this.passClusterOn(target, i, count);
-                continue;
-            }
-            target.glyph[count] = ignorable ? spaceGlyph : target.glyph[i];
-            target.cluster[count] = target.cluster[i];
-            target.advanceX[count] = target.advanceX[i];
-            target.offsetX[count] = target.offsetX[i];
-            target.offsetY[count++] = target.offsetY[i];
-        }
-        target.length = count;
-    }
-
-    /**
-     * @param removed The glyph that disappears.
-     * @param end The end of the glyphs that are in front of it and stay.
-     */
-    private static void passClusterOn(GlyphRun target, int removed, int end) {
-        int cluster = target.cluster[removed];
-        int next = removed + 1;
-        if (next < target.length && target.cluster[next] == cluster) {
-            return;
-        }
-        if (end > 0) {
-            int old = target.cluster[end - 1];
-            for (int i = end - 1; i >= 0 && cluster < old && target.cluster[i] == old; i--) {
-                target.cluster[i] = cluster;
-            }
-        } else if (next < target.length) {
-            int old = target.cluster[next];
-            for (int i = next; i < target.length && cluster < old && target.cluster[i] == old; i++) {
-                target.cluster[i] = cluster;
             }
         }
     }

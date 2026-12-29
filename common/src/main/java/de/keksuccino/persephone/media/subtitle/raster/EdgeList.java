@@ -92,6 +92,14 @@ final class EdgeList {
         return this.count > 0;
     }
 
+    int getTop(int edge) {
+        return Math.min(this.points[(edge * 4) + 1], this.points[(edge * 4) + 3]);
+    }
+
+    int getBottom(int edge) {
+        return Math.max(this.points[(edge * 4) + 1], this.points[(edge * 4) + 3]);
+    }
+
     private void endPart() {
         if (this.partCount == this.partEnds.length) this.partEnds = Arrays.copyOf(this.partEnds, this.partCount * 2);
         this.partEnds[this.partCount++] = this.count;

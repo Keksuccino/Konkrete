@@ -65,6 +65,31 @@ class RasterizerTest {
     }
 
     @Test
+    void steepSlopesCoverTheExactPartOfEveryPixel() {
+        Outline outline = new Outline();
+        outline.moveTo(0.0F, 0.0F);
+        outline.lineTo(8.125F, 0.0F);
+        outline.lineTo(0.125F, 32.0F);
+        outline.lineTo(0.0F, 32.0F);
+        this.fill(outline);
+        for (int y = 0; y < 32; y++) {
+            // The edge goes to the left by a quarter of a pixel per row, and crosses the border between two columns in the center of every fourth row
+            double right = 8.125 - (y * 0.25);
+            for (int x = 0; x < 9; x++) {
+                double area = 4.0 * (integral(right - x) - integral(right - 0.25 - x));
+                assertEquals(Math.min(255, (int) (area * 256.0)), this.mask.get(x, y));
+            }
+        }
+    }
+
+    /**
+     * The integral of what a vertical edge covers when it moves over a pixel from the left to the right.
+     */
+    private static double integral(double position) {
+        return (position <= 0.0) ? 0.0 : ((position >= 1.0) ? (position - 0.5) : (position * position * 0.5));
+    }
+
+    @Test
     void curvesHaveTheRightArea() {
         float radius = 40.0F;
         float control = radius * 0.5522848F;
@@ -145,6 +170,28 @@ class RasterizerTest {
                 for (int x = left - 2; x < (right + 2); x++) {
                     boolean visible = (x >= left) && (x < right) && (y >= top) && (y < bottom);
                     assertEquals(visible ? this.mask.get(x, y) : 0, clipped.get(x, y), 1);
+                }
+            }
+        }
+    }
+
+    /**
+     * Large shapes get calculated in several bands, their pieces don't.
+     */
+    @Test
+    void largeShapesLookTheSameAsTheirPieces() {
+        Random random = new Random(2);
+        Mask piece = new Mask();
+        for (int i = 0; i < 5; i++) {
+            Outline outline = randomOutline(random, 700.0F);
+            outline.startPart();
+            outline.addRectangle(100.0F, 5.0F, 130.0F, 690.0F);
+            outline.transform(1.0, 0.0, -300.0, 0.0, 1.0, -400.0);
+            this.fill(outline);
+            for (int top = -400; top < 300; top += 100) {
+                this.rasterizer.fill(outline, -300, top, 400, top + 90, piece);
+                for (int y = top; y < (top + 90); y++) {
+                    for (int x = -300; x < 400; x += 3) assertEquals(this.mask.get(x, y), piece.get(x, y), 1);
                 }
             }
         }

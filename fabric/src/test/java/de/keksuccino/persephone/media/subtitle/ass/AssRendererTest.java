@@ -7,8 +7,11 @@ import de.keksuccino.persephone.media.subtitle.ass.AssScene.Frame;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssParser;
 import de.keksuccino.persephone.media.subtitle.font.SubtitleFonts;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -16,6 +19,7 @@ import static de.keksuccino.persephone.media.subtitle.ass.AssScene.BOX;
 import static de.keksuccino.persephone.media.subtitle.ass.AssScene.SCREEN;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -74,6 +78,32 @@ class AssRendererTest {
         assertArrayEquals(scene.render(700).pixels(), Frame.of(renderer, 700, SCREEN).pixels());
     }
 
+    /**
+     * Every value that can get animated has to be in the right comparison of {@link TextStyle}, otherwise it would stay like it was in the first frame.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\\bord9", "\\xbord9", "\\ybord9", "\\shad9", "\\xshad9", "\\yshad9", "\\blur9", "\\be9", "\\fs90", "\\fs+9", "\\fscx300", "\\fscy300", "\\fsp30", "\\frx60", "\\fry60", "\\frz60", "\\fax1", "\\fay1", "\\c&H0&", "\\2c&H0&", "\\3c&H0&", "\\4c&H0&", "\\1a&HFF&", "\\2a&HFF&", "\\3a&HFF&", "\\4a&HFF&", "\\alpha&HFF&", "\\clip(300,300,640,360)", "\\iclip(300,300,640,360)"})
+    void everyAnimationChangesTheNextFrame(String tag) {
+        AssScene scene = new AssScene().style("Style", 1, 2, 3, 7, 50).event(0, 0, 10000, "Style", "", "{\\t(" + tag + ")\\k300}HH{\\k300}H");
+        AssRenderer renderer = scene.createRenderer();
+        Frame before = Frame.of(renderer, 1000, SCREEN);
+        Frame after = Frame.of(renderer, 2500, SCREEN);
+        assertFalse(Arrays.equals(before.pixels(), after.pixels()));
+        assertArrayEquals(scene.render(2500).pixels(), after.pixels());
+    }
+
+    /**
+     * Masks that are larger than the screen only have the visible part, so moving one needs a new mask.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\\bord10\\blur2"})
+    void hugeShapesCanMove(String tags) {
+        AssScene scene = new AssScene().event("{\\move(-3800,-1000,-3400,-1000)\\fscx4000\\fscy8000" + tags + "}" + BOX);
+        AssRenderer renderer = scene.createRenderer();
+        assertEquals(new Box(0, 0, 200, 360), Frame.of(renderer, 0, SCREEN).getBox(AssScene.WHITE));
+        assertEquals(new Box(0, 0, 400, 360), Frame.of(renderer, 5000, SCREEN).getBox(AssScene.WHITE));
+    }
+
     @Test
     void otherScreensGetOtherImages() {
         AssRenderer renderer = new AssScene().event("{\\pos(100,100)}" + BOX).createRenderer();
@@ -90,12 +120,12 @@ class AssRendererTest {
      */
     @Test
     void collisionsCanMoveEventsIntoTheScreen() {
-        AssScene scene = new AssScene().style("Above", 1, 0, 0, 8, -100);
-        scene.event(0, 0, 1000, "Above", "", BOX + "\\N" + BOX + "\\N" + BOX).event(0, 0, 1000, "Above", "", BOX.replace("100", "60"));
+        AssScene scene = new AssScene().style("Above", 1, 0, 0, 8, -200);
+        scene.event(0, 0, 1000, "Above", "", (BOX + "\\N").repeat(5) + BOX).event(0, 0, 1000, "Above", "", BOX.replace("100", "60"));
         Frame frame = scene.render(0);
-        // The first event ends at 50, and the second one was above the screen
-        assertEquals(new Box(270, 0, 370, 100), frame.getBox());
-        assertEquals(60, frame.getBoxBetween(50, 100).width());
+        // The first event ends at 100, and the second one was far above the screen
+        assertEquals(new Box(270, 0, 370, 150), frame.getBox());
+        assertEquals(60, frame.getBoxBetween(100, 150).width());
     }
 
     /**

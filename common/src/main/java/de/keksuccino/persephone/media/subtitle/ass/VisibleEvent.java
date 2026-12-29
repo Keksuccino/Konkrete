@@ -25,11 +25,6 @@ final class VisibleEvent {
 
     /** If the event has found its place among the others. Then it stays there until it disappears. */
     boolean isSettled;
-    /** The box of the event at its place. */
-    int settledLeft;
-    int settledTop;
-    int settledWidth;
-    int settledHeight;
     /** How far it got moved down to avoid a collision, in pixels. */
     int shift;
 

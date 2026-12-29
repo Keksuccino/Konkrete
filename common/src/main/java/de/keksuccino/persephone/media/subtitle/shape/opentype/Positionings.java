@@ -178,6 +178,7 @@ final class Positionings {
 
     /**
      * The X coordinate of an anchor. All formats start with both coordinates. A missing anchor is at 0, because the offset 0 is the header of the table and would give nonsense.
+     * Format 2 also names a point of the outline. It's only there for hinted glyphs, and some fonts have wrong ones, so the coordinates count.
      */
     private int getAnchorX(int anchor) {
         return (anchor == 0) ? 0 : this.table.s16(anchor + 2);

@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * What happens to the masks of a segment after its glyphs got combined: blurs, the shadow, and which parts get removed because something else covers them. All values are rounded, so slightly different ones can share their masks.
  */
-final class RunFilter {
+final class SegmentFilter {
 
     /** The largest error of a blur that's allowed, as a part of the full brightness. */
     private static final double BLUR_PRECISION = 1.0 / 256.0;
@@ -95,7 +95,7 @@ final class RunFilter {
         return blur + this.edgeBlur + (Math.max(Math.abs(this.shadowX), Math.abs(this.shadowY)) / 64) + 2;
     }
 
-    void copyFrom(@NotNull RunFilter other) {
+    void copyFrom(@NotNull SegmentFilter other) {
         this.box = other.box;
         this.hasBorder = other.hasBorder;
         this.hasShadow = other.hasShadow;
@@ -108,7 +108,7 @@ final class RunFilter {
         this.shadowY = other.shadowY;
     }
 
-    boolean isSame(@NotNull RunFilter other) {
+    boolean isSame(@NotNull SegmentFilter other) {
         return (this.box == other.box) && (this.hasBorder == other.hasBorder) && (this.hasShadow == other.hasShadow) && (this.fillsBorder == other.fillsBorder) && (this.fillsShadow == other.fillsShadow) && (this.edgeBlur == other.edgeBlur) && (this.blurX == other.blurX) && (this.blurY == other.blurY) && (this.shadowX == other.shadowX) && (this.shadowY == other.shadowY);
     }
 

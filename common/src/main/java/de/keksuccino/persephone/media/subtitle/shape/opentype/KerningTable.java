@@ -1,8 +1,8 @@
 package de.keksuccino.persephone.media.subtitle.shape.opentype;
 
 import de.keksuccino.persephone.media.subtitle.font.FontTable;
-import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import org.jetbrains.annotations.NotNull;
+import java.util.function.IntBinaryOperator;
 
 /**
  * The <code>kern</code> table, which older fonts have instead of <code>GPOS</code>: distances between pairs of glyphs. There is a version of Microsoft with 16-bit numbers in its headers, and one of Apple
@@ -57,33 +57,14 @@ public final class KerningTable {
     }
 
     /**
-     * Changes the distances between all neighbors. Marks don't count.
+     * Changes the distances between all neighbors.
      *
-     * @param mask The glyphs that it's for have one of these bits.
+     * @param mask See {@link LookupEngine#applyKerning(IntBinaryOperator, int, boolean)}.
      */
-    void apply(OpenTypeFont font, GlyphBuffer buffer, GlyphMatcher matcher, int mask, boolean rightToLeft) {
+    public void apply(@NotNull LookupEngine engine, int mask, boolean backwards) {
         for (int i = 0; i < this.count; i++) {
-            // The pairs always have the order on the screen, so text from right to left starts at its end
-            int left = rightToLeft ? buffer.length - 1 : 0;
-            while (left >= 0 && left < buffer.length) {
-                int right = -1;
-                if ((buffer.masks[left] & mask) != 0) {
-                    right = rightToLeft ? matcher.previous(left, false, 0, GlyphMatcher.ANY, 0, 0) : matcher.next(left, false, 0, GlyphMatcher.ANY, 0, 0);
-                }
-                if (right < 0) {
-                    left += rightToLeft ? -1 : 1;
-                    continue;
-                }
-                int kerning = font.scale(this.getKerning(i, buffer.glyphs[left], buffer.glyphs[right]));
-                if (kerning != 0) {
-                    // Both glyphs share the distance, so that something between them, like the end of an underline, stays in the middle
-                    int half = kerning >> 1;
-                    buffer.advances[left] += half;
-                    buffer.advances[right] += kerning - half;
-                    buffer.offsetsX[right] += kerning - half;
-                }
-                left = right;
-            }
+            int subtable = i;
+            engine.applyKerning((left, right) -> this.getKerning(subtable, left, right), mask, backwards);
         }
     }
 

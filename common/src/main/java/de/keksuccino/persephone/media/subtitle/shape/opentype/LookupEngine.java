@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.subtitle.shape.opentype;
 
 import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import org.jetbrains.annotations.NotNull;
+import java.util.function.IntBinaryOperator;
 
 /**
  * Applies the lookups of <code>GSUB</code> and <code>GPOS</code> to a buffer. Not thread-safe.
@@ -13,9 +14,9 @@ public final class LookupEngine {
     /** Broken fonts can have lookups that call each other in all combinations. After this many calls per glyph, no more of them get executed. */
     private static final int MAX_CALLS_PER_GLYPH = 1024;
     private static final int MIN_MAX_CALLS = 16384;
-    /** The limit for the work inside of lookups, see {@link GlyphMatcher#spend(int)}. Good fonts need less than 1 % of it. */
-    private static final long MAX_STEPS_PER_GLYPH = 1L << 16;
-    private static final long EXTRA_STEPS = 1L << 22;
+    /** The limit for the work inside of lookups, see {@link GlyphMatcher#spend(int)}. The most complex fonts, which are the ones for Urdu, need a fifth of it. */
+    private static final long MAX_STEPS_PER_GLYPH = 1L << 13;
+    private static final long EXTRA_STEPS = 1L << 20;
 
     private static final int GSUB_REVERSE = 8;
 
@@ -49,7 +50,7 @@ public final class LookupEngine {
         this.definitions = definitions;
         this.positionings.startRun(font, rightToLeft);
         this.substitutions.resetRandom();
-        this.remainingCalls = (int) Math.max(MIN_MAX_CALLS, Math.min(Integer.MAX_VALUE, (long) this.buffer.length * MAX_CALLS_PER_GLYPH));
+        this.remainingCalls = Math.max(MIN_MAX_CALLS, this.buffer.length * MAX_CALLS_PER_GLYPH);
         this.matcher.startRun(EXTRA_STEPS + this.buffer.length * MAX_STEPS_PER_GLYPH);
         this.depth = 0;
         this.digest.clear();
@@ -95,11 +96,35 @@ public final class LookupEngine {
     }
 
     /**
-     * Applies a <code>kern</code> table to all glyphs that have one of the bits of a mask.
+     * Changes the distances between all neighbors. Marks don't count.
+     *
+     * @param pairs Gets the left and the right glyph, and returns their distance in units of the font.
+     * @param mask The glyphs that it's for have one of these bits.
+     * @param backwards If the pairs start at the end of the buffer. They always have the order on the screen, so that's right for glyphs that go from right to left.
      */
-    public void applyKerning(@NotNull KerningTable kerning, int mask) {
+    public void applyKerning(@NotNull IntBinaryOperator pairs, int mask, boolean backwards) {
+        GlyphBuffer buffer = this.buffer;
         this.matcher.startKerning(this.definitions, mask);
-        kerning.apply(this.font, this.buffer, this.matcher, mask, this.rightToLeft);
+        int left = backwards ? buffer.length - 1 : 0;
+        while (left >= 0 && left < buffer.length) {
+            int right = -1;
+            if ((buffer.masks[left] & mask) != 0) {
+                right = backwards ? this.matcher.previous(left, false, 0, GlyphMatcher.ANY, 0, 0) : this.matcher.next(left, false, 0, GlyphMatcher.ANY, 0, 0);
+            }
+            if (right < 0) {
+                left += backwards ? -1 : 1;
+                continue;
+            }
+            int kerning = this.font.scale(pairs.applyAsInt(buffer.glyphs[left], buffer.glyphs[right]));
+            if (kerning != 0) {
+                // Both glyphs share the distance, so that something between them, like the end of an underline, stays in the middle
+                int half = kerning >> 1;
+                buffer.advances[left] += half;
+                buffer.advances[right] += kerning - half;
+                buffer.offsetsX[right] += kerning - half;
+            }
+            left = right;
+        }
     }
 
     private void applyForwards(Lookup lookup, int mask) {

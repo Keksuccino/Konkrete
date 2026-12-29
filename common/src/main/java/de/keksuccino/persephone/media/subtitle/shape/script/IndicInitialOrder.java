@@ -275,18 +275,10 @@ final class IndicInitialOrder {
             }
         }
         int base = start;
-        int firstMatra = -1;
-        int lastMatra = -1;
         while (base < end && position(buffer, base) != POSITION_BASE) {
-            if (position(buffer, base) == POSITION_PRE_MATRA) {
-                firstMatra = (firstMatra < 0) ? base : firstMatra;
-                lastMatra = base;
-            }
             base++;
         }
-        if (firstMatra < lastMatra) {
-            reverseMatras(buffer, firstMatra, lastMatra + 1);
-        }
+        Syllables.reverseVowels(buffer, start, base, POSITION_PRE_MATRA, MATRA);
         if (this.oldRules || end - start > 127) {
             buffer.mergeClusters(base, end);
         } else {
@@ -296,20 +288,6 @@ final class IndicInitialOrder {
             buffer.setSyllable(i, syllable);
         }
         return base;
-    }
-
-    /**
-     * Several vowel signs in front of the base have the opposite order. Marks stay behind their sign.
-     */
-    private static void reverseMatras(GlyphBuffer buffer, int start, int end) {
-        buffer.reverse(start, end);
-        int first = start;
-        for (int i = start; i < end; i++) {
-            if (isMatra(category(buffer, i))) {
-                buffer.reverse(first, i + 1);
-                first = i + 1;
-            }
-        }
     }
 
     /**

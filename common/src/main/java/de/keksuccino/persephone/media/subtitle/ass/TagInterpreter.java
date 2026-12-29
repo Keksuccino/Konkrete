@@ -114,8 +114,7 @@ final class TagInterpreter {
      * The speed is milliseconds per unit of the script, but it gets rounded down to whole milliseconds per pixel of the video, and is never faster than one pixel per millisecond.
      */
     private void applyEffect(@NotNull AssEffect effect, @NotNull ScreenGeometry geometry) {
-        boolean horizontal = (effect.type() == AssEffect.Type.BANNER_TO_LEFT) || (effect.type() == AssEffect.Type.BANNER_TO_RIGHT);
-        double pixelsPerUnit = horizontal ? (geometry.layoutWidth / geometry.scriptWidth) : (geometry.layoutHeight / geometry.scriptHeight);
+        double pixelsPerUnit = effect.isBanner() ? (geometry.layoutWidth / geometry.scriptWidth) : (geometry.layoutHeight / geometry.scriptHeight);
         double delay = ((int) Math.max(effect.delay() / pixelsPerUnit, 1.0)) * pixelsPerUnit;
         this.state.scrolled = (this.time - this.event.getStart()) / delay;
         this.state.avoidsCollisions = false;
@@ -139,8 +138,8 @@ final class TagInterpreter {
             }
             case SHADOW_X -> look.shadowX = set ? animate(look.shadowX, tag.getValue(), progress) : style.shadow();
             case SHADOW_Y -> look.shadowY = set ? animate(look.shadowY, tag.getValue(), progress) : style.shadow();
-            case BLUR -> look.blur = set ? Math.clamp(animate(look.blur, tag.getValue(), progress), 0.0, MAX_BLUR) : 0.0;
-            case EDGE_BLUR -> look.edgeBlur = set ? Math.clamp(toInt(animate(look.edgeBlur, tag.getValue(), progress) + 0.5), 0, MAX_EDGE_BLUR) : 0;
+            case BLUR -> look.blur = set ? Math.max(0.0, Math.min(animate(look.blur, tag.getValue(), progress), MAX_BLUR)) : 0.0;
+            case EDGE_BLUR -> look.edgeBlur = set ? Math.max(0, Math.min(toInt(animate(look.edgeBlur, tag.getValue(), progress) + 0.5), MAX_EDGE_BLUR)) : 0;
             case FONT_NAME -> look.fontName = set ? tag.getFontName() : style.fontName();
             case FONT_SIZE -> this.setFontSize(set ? animate(look.fontSize, tag.getValue(), progress) : 0.0);
             case FONT_SIZE_CHANGE -> this.setFontSize(look.fontSize * (1.0 + ((progress * tag.getValue()) / 10.0)));
@@ -227,7 +226,7 @@ final class TagInterpreter {
             this.changesAt(start + 1);
         } else if (now >= end) {
             progress = 1.0;
-            this.changesAt(end);
+            this.changesAt(Math.max(start + 1, end));
         } else {
             progress = (double) (now - start) / (end - start);
             this.state.changesAlways(this.time);

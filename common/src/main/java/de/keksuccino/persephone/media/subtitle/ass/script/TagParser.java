@@ -318,7 +318,7 @@ final class TagParser {
         // The numbers are hundredths of a second
         double value = (this.arguments.getCount() > 0) ? this.arguments.getDouble(0) : ((type == AssTagType.KARAOKE_START) ? 0.0 : 100.0);
         this.animated = true;
-        this.addTag(AssTag.of(type, (int) (value * 10.0)));
+        this.addTag(AssTag.of(type, value * 10.0));
     }
 
     /**

@@ -68,13 +68,13 @@ class CanvasTest {
             int[] expected = new int[WIDTH * HEIGHT];
             this.canvas.begin(WIDTH, HEIGHT);
             for (int i = 0; i < 12; i++) {
-                Mask mask = MaskOperationsTest.randomMask(random, random.nextInt(WIDTH) - 20, random.nextInt(HEIGHT) - 20, 1 + random.nextInt(60), 1 + random.nextInt(40));
-                Mask clip = (random.nextInt(2) == 0) ? null : MaskOperationsTest.randomMask(random, mask.getX() - 10 + random.nextInt(30), mask.getY() - 10 + random.nextInt(30), 1 + random.nextInt(40), 1 + random.nextInt(30));
+                Mask mask = MaskOperationsTest.randomMask(random, random.nextInt(WIDTH) - 20, random.nextInt(HEIGHT) - 20, 1 + random.nextInt(200), 1 + random.nextInt(40));
+                Mask clip = (random.nextInt(2) == 0) ? null : MaskOperationsTest.randomMask(random, mask.getX() - 10 + random.nextInt(30), mask.getY() - 10 + random.nextInt(30), 1 + random.nextInt(150), 1 + random.nextInt(30));
                 boolean solid = random.nextInt(4) == 0;
                 boolean inverse = random.nextBoolean();
                 int color = random.nextInt() | ((random.nextInt(3) == 0) ? 0xFF000000 : 0);
                 int left = mask.getX() + random.nextInt(20) - 10;
-                int right = left + random.nextInt(80);
+                int right = left + random.nextInt(250);
                 this.canvas.clearClip();
                 this.canvas.setClip(left, -50, right, 150);
                 this.canvas.setClipMask(clip, 3, -2, inverse);
@@ -129,10 +129,15 @@ class CanvasTest {
         assertNotSame(find(first, 100), find(moved, 101));
 
         // Other pixels in the same mask, another color, and another clip
-        sign.reset(100, 100, 200, 100);
-        MaskOperations.add(sign, solid(100, 100, 50, 100), 0, 0);
+        Mask half = new Mask();
+        half.reset(100, 100, 200, 100);
+        MaskOperations.add(half, solid(100, 100, 50, 100), 0, 0);
+        sign.copyFrom(half);
+        List<SubtitleImage> copied = this.render(text, sign, 1, RED);
+        assertNotSame(find(moved, 101), find(copied, 101));
+        MaskOperations.subtract(sign, solid(100, 100, 10, 100));
         List<SubtitleImage> changed = this.render(text, sign, 1, RED);
-        assertNotSame(find(moved, 101), find(changed, 101));
+        assertNotSame(find(copied, 101), find(changed, 101));
         assertEquals(0, find(changed, 101).pixels()[60]);
         assertNotSame(find(changed, 101), find(this.render(text, sign, 1, HALF_BLUE), 101));
     }

@@ -17,8 +17,9 @@ class MaskOperationsTest {
         mask.reset(x, y, width, height);
         int mode = 0;
         for (int row = 0; row < height; row++) {
+            int changes = 8 << random.nextInt(4);
             for (int column = 0; column < width; column++) {
-                if (random.nextInt(12) == 0) mode = random.nextInt(3);
+                if (random.nextInt(changes) == 0) mode = random.nextInt(3);
                 mask.data[(row * mask.stride) + column] = (byte) ((mode == 0) ? 0 : ((mode == 1) ? 255 : random.nextInt(256)));
             }
         }

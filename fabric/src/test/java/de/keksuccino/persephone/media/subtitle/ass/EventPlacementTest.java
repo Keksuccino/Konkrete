@@ -27,6 +27,14 @@ class EventPlacementTest {
     }
 
     @Test
+    void theLastStyleDecidesAboutTheMargins() {
+        Box box = new AssScene().style("Margins", 1, 0, 0, 3, 100).event("HHH{\\rMargins}H").render(0).getBox();
+        // But the alignment is still the one of the event
+        assertTrue((box.left() >= 100) && (box.left() < 110));
+        assertTrue((box.top() >= 100) && (box.top() < 120));
+    }
+
+    @Test
     void everythingGrowsWithTheScreen() {
         AssScene scene = new AssScene().event("{\\pos(100,40)}" + BOX);
         assertEquals(new Box(300, 120, 600, 270), scene.render(0, new SubtitleCanvas(1920, 1080, 640, 360)).getBox());
@@ -56,6 +64,11 @@ class EventPlacementTest {
         assertTrue(dialogue.render(0, bars).getBox().bottom() > 440);
         assertTrue(sign.render(0, bars).getBox().bottom() < 420);
 
+        // Text in the middle is in the middle of the screen, not of the video
+        SubtitleCanvas bottomBar = new SubtitleCanvas(640, 480, 0, 0, 640, 360, 640, 360, false);
+        Box middle = new AssScene().style("Middle", 1, 0, 0, 5, 0).event(0, 0, 1000, "Middle", "", "HHH").render(0, bottomBar).getBox();
+        assertEquals(240, (middle.top() + middle.bottom()) / 2.0, 5.0);
+
         AssRenderer renderer = dialogue.createRenderer();
         renderer.setUsesBars(false);
         assertTrue(AssScene.Frame.of(renderer, 0, bars).getBox().bottom() < 420);
@@ -80,6 +93,10 @@ class EventPlacementTest {
         AssScene right = new AssScene().event(0, 0, 10000, "Default", "Banner;10;1", BOX);
         assertEquals(new Box(0, 0, 50, 50), right.render(500).getBox());
         assertEquals(new Box(200, 0, 300, 50), right.render(3000).getBox());
+        // The alignment only counts for the lines among each other
+        AssScene lines = new AssScene().event(0, 0, 10000, "Default", "Banner;10", "{\\an8}" + BOX + "\\N" + BOX.replace("100", "60"));
+        assertEquals(new Box(340, 0, 440, 100), lines.render(3000).getBox());
+        assertEquals(new Box(360, 50, 420, 100), lines.render(3000).getBoxBetween(50, 100));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.subtitle.shape;
 
+import de.keksuccino.persephone.media.subtitle.shape.aat.AppleKerning;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.FeatureMap;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.OpenTypeTags;
 import de.keksuccino.persephone.media.subtitle.shape.script.ScriptShaper;
@@ -33,8 +34,13 @@ final class ShapePlan {
     final boolean usesPositions;
     /** If the distances between letters come from the <code>kern</code> table. */
     final boolean usesKerningTable;
+    /** Distances and places of marks out of the tables of Apple, or null. */
+    final AppleKerning appleKerning;
     /** If the shaper has to place marks itself. */
     final boolean placesMarks;
+    final ScriptShaper.MarkAdvances markAdvances;
+    /** What <code>morx</code> has to do, or null if the font doesn't have it. */
+    final int[] metamorphosisFlags;
 
     ShapePlan(ShapingFont font, Character.UnicodeScript script, String language, int options) {
         this.script = script;
@@ -43,7 +49,9 @@ final class ShapePlan {
         this.hasNaturalDirection = ScriptProperties.hasBothDirections(script) || ScriptProperties.isRightToLeft(script) == this.has(RIGHT_TO_LEFT);
         int[] languages = OpenTypeTags.getLanguages((language == null) ? ScriptProperties.getLanguage(script) : language);
         FeatureMap.Builder builder = new FeatureMap.Builder(font.substitutions, font.positions, OpenTypeTags.getScripts(script), languages);
-        this.shaper = ScriptShaper.create(script, builder.getSubstitutionScript());
+        ScriptShaper shaper = ScriptShaper.create(script, builder.getSubstitutionScript());
+        // Fonts with morx do everything themselves. The script only decides about the marks then
+        this.shaper = (font.metamorphosis == null) ? shaper : new ScriptShaper();
         this.collectFeatures(builder);
         this.features = builder.build();
         this.shaper.initialize(this.features, font.font);
@@ -53,10 +61,17 @@ final class ShapePlan {
         this.denominatorMask = this.features.getMask("dnom");
         this.kerningMask = this.features.getMask("kern");
         int requiredScript = this.shaper.getRequiredPositionScript();
-        this.usesPositions = font.positions != null && (requiredScript == 0 || requiredScript == this.features.getPositionScript());
-        boolean hasFallback = this.shaper.hasFallbackPositions();
-        this.usesKerningTable = font.kerning != null && hasFallback && (!this.usesPositions || !this.features.hasPositionFeature("kern"));
-        this.placesMarks = !this.usesPositions && hasFallback;
+        // Fonts with the tables of both sides are only complete if the ones that belong together get used
+        boolean prefersApple = font.extendedKerning != null && (font.metamorphosis != null || font.substitutions == null);
+        this.usesPositions = font.positions != null && !prefersApple && (requiredScript == 0 || requiredScript == this.features.getPositionScript());
+        boolean hasFallback = shaper.hasFallbackPositions();
+        boolean needsKerning = !this.usesPositions || !this.features.hasPositionFeature("kern");
+        this.usesKerningTable = font.kerning != null && font.extendedKerning == null && hasFallback && needsKerning;
+        this.appleKerning = this.usesKerningTable ? font.stateKerning : needsKerning ? font.extendedKerning : null;
+        this.placesMarks = !this.usesPositions && hasFallback && (this.appleKerning == null || this.usesKerningTable && !this.appleKerning.hasCrossStream());
+        boolean keepsMarks = font.metamorphosis != null && shaper.getClass() != ScriptShaper.class || this.appleKerning != null && (this.usesKerningTable || !this.usesPositions);
+        this.markAdvances = keepsMarks ? ScriptShaper.MarkAdvances.KEEP : this.shaper.getMarkAdvances();
+        this.metamorphosisFlags = (font.metamorphosis == null) ? null : font.metamorphosis.getFlags(this.has(VERTICAL), this.has(LIGATURES), (language == null) ? ScriptProperties.getLanguage(script) : language);
     }
 
     private void collectFeatures(FeatureMap.Builder builder) {

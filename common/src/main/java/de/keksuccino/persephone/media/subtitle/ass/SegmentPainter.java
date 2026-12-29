@@ -12,8 +12,6 @@ import org.jetbrains.annotations.Nullable;
  */
 final class SegmentPainter {
 
-    /** The closest point of a shape counts as at most this much larger than its center, like in {@link MaskTransform}. */
-    private static final double MAX_DEPTH_RATIO = 16.0;
     /** The error of a border on the screen in 1/64 pixels. */
     private static final double BORDER_ERROR = 8.0;
     private static final double MAX_BORDER = 1 << 28;
@@ -24,7 +22,7 @@ final class SegmentPainter {
 
     private final ShapeCache shapes;
     private final GlyphMasks glyphMasks;
-    private final RunComposer composer;
+    private final SegmentComposer composer;
     private final GlyphProjection projection = new GlyphProjection();
     private final MaskTransform textTransform = new MaskTransform();
     private final MaskTransform borderTransform = new MaskTransform();
@@ -34,7 +32,7 @@ final class SegmentPainter {
     private final double[] shapeMatrix = new double[9];
     private final double[] workMatrix = new double[9];
 
-    SegmentPainter(@NotNull ShapeCache shapes, @NotNull GlyphMasks glyphMasks, @NotNull RunComposer composer) {
+    SegmentPainter(@NotNull ShapeCache shapes, @NotNull GlyphMasks glyphMasks, @NotNull SegmentComposer composer) {
         this.shapes = shapes;
         this.glyphMasks = glyphMasks;
         this.composer = composer;
@@ -51,7 +49,7 @@ final class SegmentPainter {
         target.leftEdge = Integer.MAX_VALUE;
         // Nothing would be left of it
         if ((style.scaleX == 0.0) || (style.scaleY == 0.0)) return;
-        RunFilter filter = target.filter;
+        SegmentFilter filter = target.filter;
         this.projection.setStyle(style, scale, geometry.aspect);
         double screenX = geometry.stretch(placement.textX);
         int screenY = (int) Math.rint(placement.textY * 64.0);
@@ -166,7 +164,7 @@ final class SegmentPainter {
         double zx = Math.abs(matrix[6]);
         double zy = Math.abs(matrix[7]);
         double nearest = matrix[8] - (zx * radiusX) - (zy * radiusY);
-        double inverse = 1.0 / Math.max(nearest, matrix[8] / MAX_DEPTH_RATIO);
+        double inverse = 1.0 / Math.max(nearest, matrix[8] / MaskTransform.MAX_DEPTH_RATIO);
         double reach = Math.max((xx * radiusX) + (xy * radiusY), (yx * radiusX) + (yy * radiusY)) * inverse;
         double precision = inverse * (ShapeCache.BORDER_PRECISION / BORDER_ERROR);
         int enlargementX = getEnlargement(precision * (Math.max(xx, yx) + (zx * reach)), Math.max(borderX, Math.max(-shape.left, shape.right)));
@@ -199,7 +197,7 @@ final class SegmentPainter {
      * @param size The largest coordinate or radius. Extremely large shapes get a less exact border, but relative to their size it's still very exact.
      */
     private static int getEnlargement(double value, double size) {
-        return Math.min(Math.clamp(Math.getExponent(value) + 1, -MAX_ENLARGEMENT, MAX_ENLARGEMENT), MAX_SIZE_EXPONENT - Math.getExponent(size));
+        return Math.min(Math.max(-MAX_ENLARGEMENT, Math.min(Math.getExponent(value) + 1, MAX_ENLARGEMENT)), MAX_SIZE_EXPONENT - Math.getExponent(size));
     }
 
 }

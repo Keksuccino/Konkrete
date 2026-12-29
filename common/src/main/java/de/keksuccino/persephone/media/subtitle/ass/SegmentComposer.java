@@ -12,19 +12,19 @@ import java.util.Arrays;
  *
  * Usage: {@link #begin()}, then {@link #add} for every glyph, then {@link #compose}.
  */
-final class RunComposer {
+final class SegmentComposer {
 
     /** The glyphs of a segment all have to be there at the same time. If they need more memory than this, the rest of them is missing. That only happens if many letters are as large as the screen. */
     private static final long MAX_GLYPH_MEMORY = 128L << 20;
 
-    private final MemoryCache<Key, RunMasks> cache;
+    private final MemoryCache<Key, SegmentMasks> cache;
     private final Blur blur = new Blur();
     private final Key probe = new Key();
 
     /**
      * @param maxSize In bytes.
      */
-    RunComposer(long maxSize) {
+    SegmentComposer(long maxSize) {
         this.cache = new MemoryCache<>(maxSize);
     }
 
@@ -67,10 +67,10 @@ final class RunComposer {
      * Must only be called if something got added.
      */
     @NotNull
-    RunMasks compose(@NotNull RunFilter filter, @NotNull DrawArea area) {
+    SegmentMasks compose(@NotNull SegmentFilter filter, @NotNull DrawArea area) {
         Key probe = this.probe;
         probe.finish(filter, area);
-        RunMasks masks = this.cache.get(probe);
+        SegmentMasks masks = this.cache.get(probe);
         if (masks == null) {
             masks = this.create(probe);
             this.cache.put(new Key(probe), masks, masks.getMemorySize() + probe.glyphMemory + (probe.count * 24L));
@@ -79,20 +79,19 @@ final class RunComposer {
     }
 
     @NotNull
-    private RunMasks create(@NotNull Key key) {
-        RunFilter filter = key.filter;
+    private SegmentMasks create(@NotNull Key key) {
+        SegmentFilter filter = key.filter;
         boolean blurred = filter.hasBlur();
         // The text only gets blurred if there is no border around it that can be soft
         boolean blursText = blurred && (!filter.hasBorder || filter.box);
-        RunMasks.Layer text = this.combine(key, key.texts, 0, blursText, filter);
-        RunMasks.Layer border = this.combine(key, key.borders, 2, blurred, filter);
+        SegmentMasks.Layer text = this.combine(key, key.texts, 0, blursText, filter);
+        SegmentMasks.Layer border = this.combine(key, key.borders, 2, blurred, filter);
 
-        RunMasks result = new RunMasks();
+        SegmentMasks result = new SegmentMasks();
         if (!filter.fillsBorder && !filter.fillsShadow) border = subtract(border, text);
         if (filter.hasShadow) {
             if (filter.hasBorder) {
-                RunMasks.Layer shadow = (filter.fillsBorder && !filter.fillsShadow) ? subtract(border, text) : border;
-                result.shadow = shift(shadow, filter);
+                result.shadow = shift(border, filter);
             } else if (filter.box) {
                 // Without a border there is only a shadow behind the box
                 result.shadow = shift(border, filter);
@@ -113,7 +112,7 @@ final class RunComposer {
      * @param offset 0 for the positions of the texts, 2 for the ones of the borders.
      */
     @Nullable
-    private RunMasks.Layer combine(@NotNull Key key, @Nullable Mask @NotNull [] masks, int offset, boolean blurred, @NotNull RunFilter filter) {
+    private SegmentMasks.Layer combine(@NotNull Key key, @Nullable Mask @NotNull [] masks, int offset, boolean blurred, @NotNull SegmentFilter filter) {
         int left = Integer.MAX_VALUE;
         int top = Integer.MAX_VALUE;
         int right = Integer.MIN_VALUE;
@@ -133,7 +132,7 @@ final class RunComposer {
             last = i;
         }
         if (count == 0) return null;
-        if ((count == 1) && !blurred) return new RunMasks.Layer(masks[last], key.positions[(last * 4) + offset], key.positions[(last * 4) + offset + 1], true);
+        if ((count == 1) && !blurred) return new SegmentMasks.Layer(masks[last], key.positions[(last * 4) + offset], key.positions[(last * 4) + offset + 1], true);
         DrawArea area = key.area;
         if (area != null) {
             left = Math.max(left, -area.padding() - key.x);
@@ -152,39 +151,39 @@ final class RunComposer {
             this.blur.gaussian(result, filter.getDeviationX(), filter.getDeviationY());
             if (filter.edgeBlur > 0) this.blur.box(result, filter.edgeBlur);
         }
-        return new RunMasks.Layer(result, 0, 0, false);
+        return new SegmentMasks.Layer(result, 0, 0, false);
     }
 
     /**
      * Removes the text from the border.
      */
     @Nullable
-    private static RunMasks.Layer subtract(@Nullable RunMasks.Layer border, @Nullable RunMasks.Layer text) {
+    private static SegmentMasks.Layer subtract(@Nullable SegmentMasks.Layer border, @Nullable SegmentMasks.Layer text) {
         if ((border == null) || (text == null)) return border;
         Mask result = new Mask();
         result.copyFrom(border.mask());
         // Both have to use the same origin
         result.move(border.x() - text.x(), border.y() - text.y());
         MaskOperations.subtract(result, text.mask());
-        return new RunMasks.Layer(result, text.x(), text.y(), false);
+        return new SegmentMasks.Layer(result, text.x(), text.y(), false);
     }
 
     /**
      * Makes the shadow out of the thing that throws it.
      */
     @Nullable
-    private static RunMasks.Layer shift(@Nullable RunMasks.Layer source, @NotNull RunFilter filter) {
+    private static SegmentMasks.Layer shift(@Nullable SegmentMasks.Layer source, @NotNull SegmentFilter filter) {
         if (source == null) return null;
         // Rounds down, so the rest is always positive
         int x = source.x() + (filter.shadowX >> 6);
         int y = source.y() + (filter.shadowY >> 6);
         int fractionX = filter.shadowX & 63;
         int fractionY = filter.shadowY & 63;
-        if ((fractionX | fractionY) == 0) return new RunMasks.Layer(source.mask(), x, y, true);
+        if ((fractionX | fractionY) == 0) return new SegmentMasks.Layer(source.mask(), x, y, true);
         Mask result = new Mask();
         result.copyFrom(source.mask());
         MaskOperations.shift(result, fractionX, fractionY);
-        return new RunMasks.Layer(result, x, y, false);
+        return new SegmentMasks.Layer(result, x, y, false);
     }
 
     /**
@@ -201,7 +200,7 @@ final class RunComposer {
         private int y;
         /** Of the masks of the glyphs in bytes. A key keeps them alive. */
         private long glyphMemory;
-        private final RunFilter filter = new RunFilter();
+        private final SegmentFilter filter = new SegmentFilter();
         /** Only if the masks would be too large. Then the position belongs to the look. */
         @Nullable
         private DrawArea area;
@@ -242,7 +241,7 @@ final class RunComposer {
             this.glyphMemory += ((text != null) ? text.getMemorySize() : 0) + ((border != null) ? border.getMemorySize() : 0);
         }
 
-        private void finish(@NotNull RunFilter filter, @NotNull DrawArea area) {
+        private void finish(@NotNull SegmentFilter filter, @NotNull DrawArea area) {
             this.filter.copyFrom(filter);
             int hash = filter.hash();
             long left = Long.MAX_VALUE;

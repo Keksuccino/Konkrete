@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.FeatureMap;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.LookupEngine;
+import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 import de.keksuccino.persephone.media.subtitle.shape.unicode.Compositions;
 import de.keksuccino.persephone.media.subtitle.shape.unicode.SyllabicData;
 import org.jetbrains.annotations.NotNull;
@@ -11,7 +12,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Khmer. The base always is the first consonant. All others follow behind a sign called coeng and go below it. Only the letter ro and some vowel signs move to the start of the syllable.
  */
-final class KhmerShaper extends ScriptShaper {
+final class KhmerShaper extends SyllabicShaper {
 
     /** Categories. */
     private static final int OTHER = 0;
@@ -54,17 +55,18 @@ final class KhmerShaper extends ScriptShaper {
 
     private static final int PER_SYLLABLE = FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS | FeatureMap.PER_SYLLABLE;
     private static final int GLOBAL = FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS;
-    private static final int DOTTED_CIRCLE = 0x25CC;
     private static final int VOWEL_SIGN_E = 0x17C1;
 
-    private final SyllableFinder finder = new SyllableFinder(GRAMMAR, NO_SYLLABLE);
-    private int circleGlyph;
     private int syllableStage;
     private int orderStage;
     private int formStage;
     private int preBaseMask;
     private int behindMask;
     private int afterRoMask;
+
+    KhmerShaper() {
+        super(GRAMMAR, NO_SYLLABLE);
+    }
 
     @Override
     public void collectFeatures(@NotNull FeatureMap.Builder builder) {
@@ -93,7 +95,7 @@ final class KhmerShaper extends ScriptShaper {
 
     @Override
     public void initialize(@NotNull FeatureMap features, @NotNull OpenTypeFont font) {
-        this.circleGlyph = font.getGlyph(DOTTED_CIRCLE);
+        super.initialize(features, font);
         this.preBaseMask = features.getMask("pref");
         this.behindMask = features.getMask("blwf") | features.getMask("abvf") | features.getMask("pstf");
         this.afterRoMask = features.getMask("cfar");
@@ -106,28 +108,12 @@ final class KhmerShaper extends ScriptShaper {
     }
 
     @Override
-    @NotNull
-    public CompositionMode getCompositionMode() {
-        return CompositionMode.DECOMPOSED_FIRST;
-    }
-
-    @Override
-    public boolean hasFallbackPositions() {
-        return false;
-    }
-
-    @Override
     public long decompose(@NotNull Compositions compositions, int codepoint) {
         return switch (codepoint) {
             // These vowel signs have a part in front of the base. Fonts have the rest at the character itself
             case 0x17BE, 0x17BF, 0x17C0, 0x17C4, 0x17C5 -> (long) VOWEL_SIGN_E << 32 | codepoint;
             default -> compositions.decompose(codepoint);
         };
-    }
-
-    @Override
-    public int compose(@NotNull Compositions compositions, int first, int second) {
-        return Syllables.isMark(first) ? 0 : compositions.compose(first, second);
     }
 
     private static int getCategory(int codepoint) {
@@ -150,7 +136,7 @@ final class KhmerShaper extends ScriptShaper {
             case 0x17D9 -> {
                 return PLACEHOLDER;
             }
-            case DOTTED_CIRCLE -> {
+            case CharacterData.DOTTED_CIRCLE -> {
                 return DOTTED_CIRCLE_CATEGORY;
             }
             default -> {
@@ -188,7 +174,7 @@ final class KhmerShaper extends ScriptShaper {
         if (stage == this.syllableStage) {
             this.finder.find(buffer);
         } else if (stage == this.orderStage) {
-            Syllables.insertDottedCircles(buffer, engine, this.circleGlyph, BROKEN_SYLLABLE, DOTTED_CIRCLE_CATEGORY, 0, -1);
+            this.insertDottedCircles(buffer, engine, BROKEN_SYLLABLE, DOTTED_CIRCLE_CATEGORY, 0, -1);
             for (int start = 0, end; start < buffer.length; start = end) {
                 end = Syllables.getEnd(buffer, start);
                 if (Syllables.getKind(buffer, start) != NO_SYLLABLE) {

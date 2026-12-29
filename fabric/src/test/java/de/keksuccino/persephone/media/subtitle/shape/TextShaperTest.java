@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -15,6 +16,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TextShaperTest {
@@ -86,9 +88,68 @@ class TextShaperTest {
     }
 
     @Test
+    void keepsNumeratorOnTheLeft() {
+        this.assertShape(font, "2\u20441", "2274 533 2263", "0 1 2");
+        String expected = join(this.run.glyph, this.run.length);
+        int[] codepoints = "1\u20442".codePoints().toArray();
+        this.shaper.shape(font, codepoints, 0, 3, 0, 3, Character.UnicodeScript.LATIN, null, true, false, true, true, this.run);
+        assertEquals(expected, join(this.run.glyph, this.run.length));
+        assertEquals("2 1 0", join(this.run.cluster, this.run.length));
+    }
+
+    @Test
+    void splitsLongRuns() {
+        this.shape(font, "word ", false, true, true);
+        int[] glyphs = Arrays.copyOf(this.run.glyph, this.run.length);
+        int[] codepoints = "word ".repeat(1000).codePoints().toArray();
+        for (boolean rightToLeft : new boolean[] {false, true}) {
+            this.shaper.shape(font, codepoints, 0, 5000, 0, 5000, Character.UnicodeScript.LATIN, null, rightToLeft, false, true, true, this.run);
+            assertEquals(5000, this.run.length);
+            for (int i = 0; i < 5000; i++) {
+                int character = rightToLeft ? 4999 - i : i;
+                assertEquals(character, this.run.cluster[i]);
+                assertEquals(glyphs[character % 5], this.run.glyph[i]);
+            }
+        }
+    }
+
+    @Test
+    void joinsLettersOfLongRuns() {
+        // The forms are isolated, final, initial and medial. The text has no spaces, so it gets split between two joined letters
+        int[] codepoints = "\u0628".repeat(3000).codePoints().toArray();
+        OpenTypeFont arabic = new TinyFont("\u0628\uFE8F\uFE90\uFE91\uFE92", 0).font();
+        this.shaper.shape(arabic, codepoints, 0, 3000, 0, 3000, Character.UnicodeScript.ARABIC, null, true, false, true, true, this.run);
+        assertEquals("3 " + "5 ".repeat(2998) + "4", join(this.run.glyph, this.run.length));
+    }
+
+    @Test
+    void hidesInvisibleCharactersOfLongRuns() {
+        // Without a glyph for spaces, they disappear
+        int[] codepoints = "a\u200B".repeat(1500).codePoints().toArray();
+        this.shaper.shape(new TinyFont("a", 0).font(), codepoints, 0, 3000, 0, 3000, Character.UnicodeScript.LATIN, null, false, false, true, true, this.run);
+        assertEquals(1500, this.run.length);
+        for (int i = 0; i < 1500; i++) assertEquals(i * 2, this.run.cluster[i]);
+    }
+
+    @Test
+    void survivesThousandsOfMarks() {
+        int[] codepoints = ("a" + "\u0301".repeat(200_000)).codePoints().toArray();
+        // Takes about 0.2 seconds. If the time grows with the square of the length, it's more than 20
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> this.shaper.shape(font, codepoints, 0, codepoints.length, 0, codepoints.length, Character.UnicodeScript.LATIN, null, false, false, true, true, this.run));
+        assertEquals(200_000, this.run.length);
+    }
+
+    @Test
     void hidesInvisibleCharacters() {
         this.assertShape(font, "a\u200Bb\u200D\u200Cc", "68 3 69 3 3 70", "0 1 2 2 4 5");
         assertEquals(0, this.run.advanceX[1] | this.run.advanceX[3] | this.run.advanceX[4]);
+    }
+
+    @Test
+    void replacesMissingSpaces() {
+        // A third of an em, the width of a digit, and an em. The font only has the normal space
+        TinyFont tiny = new TinyFont("a 0", 0).advance(3, 600);
+        assertEquals("1 2+333 1 2+600 1 2+1000", tiny.getPositions("a\u2004a\u2007a\u2003"));
     }
 
     @Test

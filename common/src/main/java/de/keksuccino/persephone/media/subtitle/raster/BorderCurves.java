@@ -146,11 +146,14 @@ final class BorderCurves {
         boolean fits = true;
         if (side.isInside(sine)) {
             double turn = Math.abs(sine);
+            // How far the curve gets in the direction of its end, and in the one of its start. Divided by the turn, that's the distance from the start (or the end) to the point where the normals of both ends cross.
             double startReserve = (startLength * cosine) + endLength;
             double endReserve = (endLength * cosine) + startLength;
+            // How far each end is away from the tangent of the other one
             double startDepth = startLength * turn;
             double endDepth = endLength * turn;
             if ((startReserve < turn) && (endReserve < turn)) {
+                // The normals cross before they reach the border. Half of the squared distance between both ends is smaller than the depth of an end if the circle with the radius of the border around that end covers the border of the other one.
                 double chord = ((startReserve * endLength) + (endReserve * startLength)) * 0.5;
                 if ((chord < startDepth) && (chord < endDepth)) {
                     this.replaceWithLines(side, points, points + 4, normals, end, startReserve, endReserve, turn, first);
@@ -158,6 +161,7 @@ final class BorderCurves {
                 }
                 fits = false;
             } else if (((cosine + startDepth) < 1.0) && ((cosine + endDepth) < 1.0)) {
+                // Each end of the border is on the wrong side of the tangent of the other one, so it goes backwards somewhere between them
                 fits = false;
             }
         }
@@ -217,10 +221,12 @@ final class BorderCurves {
      */
     private boolean fitQuadratic(double cosine, double sine, int normals) {
         double[] work = this.work;
+        // The radial error is the largest at the center of the curve, where the square of the length is (3 + cosine)^2 / (8 * (1 + cosine))
         if (!(((3.0 + cosine) * (3.0 + cosine)) < (this.maxQuadraticError * (1.0 + cosine)))) return false;
         double factor = 1.0 / (1.0 + cosine);
         double startLength = work[normals + 2];
         double endLength = work[normals + 5];
+        // The angular error at the two inner control points of the product. At the outer ones, the angle is always exact.
         double startDot = (2.0 * startLength) + (endLength * cosine);
         double startCross = ((2.0 * startLength * factor) - endLength) * sine;
         double endDot = (2.0 * endLength) + (startLength * cosine);
@@ -242,6 +248,7 @@ final class BorderCurves {
         double startLength = work[normals + 2];
         double endLength = work[end + 2];
         int middle = directions + 2;
+        // The piece between both control points, seen from the start and from the end: how far it goes forwards, and how far to the side
         double startDot = this.dot(normals, middle);
         double endDot = this.dot(end, middle);
         double startCross = this.cross(normals, middle);
@@ -251,7 +258,7 @@ final class BorderCurves {
         int required = 0;
         int expected = 0;
         if (fits && inside) {
-            // Turns the curve so that the bend always goes into the same direction
+            // The same numbers as for quadratic curves, but with the piece between both control points. The direction turns the curve so that it always bends to the same side.
             double direction = (sine < 0.0) ? -1.0 : 1.0;
             double turn = Math.abs(sine);
             double startReserve = (startLength * cosine) + endLength + endDot;
@@ -266,7 +273,7 @@ final class BorderCurves {
                 }
                 fits = false;
             } else {
-                // The border can only be one curve if its shape is the expected one. What that is depends on where the source bends to at both ends.
+                // The border can only be one curve if its shape is the expected one. What that is depends on where the source bends to at both ends. If these are different sides, it has an inflection point.
                 boolean startBendsBack = (startCross * direction) < 0.0;
                 boolean endBendsBack = (endCross * direction) < 0.0;
                 boolean inflection = startBendsBack != endBendsBack;

@@ -21,6 +21,12 @@ class UnicodeDataTest {
         assertEquals(CharacterData.JOINS_RIGHT, CharacterData.getJoiningType(0x627));
         assertEquals(CharacterData.JOINS_TRANSPARENT, CharacterData.getJoiningType(0x64E));
         assertEquals(CharacterData.JOINS_NEVER, CharacterData.getJoiningType('a'));
+        // The start, the end and the outside of a long range, which has several entries in the table
+        assertEquals(CharacterData.JOINS_BOTH, CharacterData.getJoiningType(0x1820));
+        assertEquals(CharacterData.JOINS_BOTH, CharacterData.getJoiningType(0x1850));
+        assertEquals(CharacterData.JOINS_BOTH, CharacterData.getJoiningType(0x1878));
+        assertEquals(CharacterData.JOINS_NEVER, CharacterData.getJoiningType(0x1879));
+        assertEquals(CharacterData.JOINS_ALAPH, CharacterData.getJoiningType(0x710));
         assertEquals(')', CharacterData.getMirrored('('));
         assertEquals('a', CharacterData.getMirrored('a'));
     }
@@ -43,6 +49,11 @@ class UnicodeDataTest {
         assertEquals(SyllabicData.VOWEL_DEPENDENT, SyllabicData.getCategory(0x93F));
         assertEquals(SyllabicData.POSITION_LEFT, SyllabicData.getPosition(0x93F));
         assertEquals(SyllabicData.OTHER, SyllabicData.getCategory('a'));
+        // Unicode only has a position for this Tibetan vowel sign that doesn't fit to the order of its marks
+        assertEquals(SyllabicData.POSITION_TOP, SyllabicData.getPosition(0xF72));
+        assertEquals(SyllabicData.POSITION_BOTTOM, SyllabicData.getUniversalPosition(0xF72));
+        assertEquals(SyllabicData.VOWEL_DEPENDENT, SyllabicData.getUniversalCategory(0xF72));
+        assertEquals(SyllabicData.VOWEL_DEPENDENT, SyllabicData.getUniversalCategory(0x93F));
         assertTrue(SyllabicData.isDiscouraged(0x905, 0x93E));
         assertFalse(SyllabicData.isDiscouraged(0x915, 0x93E));
     }

@@ -38,7 +38,7 @@ final class MaskBudget {
      *
      * @return False if they don't fit anymore. Then they must not be kept.
      */
-    boolean accept(@NotNull RunMasks masks) {
+    boolean accept(@NotNull SegmentMasks masks) {
         long before = this.size;
         boolean addsText = this.count(masks.text);
         boolean addsBorder = this.count(masks.border);
@@ -54,7 +54,7 @@ final class MaskBudget {
     /**
      * @return False if there is nothing to count, or if something else has the same mask.
      */
-    private boolean count(@Nullable RunMasks.Layer layer) {
+    private boolean count(@Nullable SegmentMasks.Layer layer) {
         if ((layer == null) || !this.counted.add(layer.mask())) return false;
         this.size += layer.mask().getMemorySize();
         return true;

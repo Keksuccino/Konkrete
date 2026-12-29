@@ -113,7 +113,7 @@ public enum AssTagType {
     INVERSE_SHAPE_CLIP,
 
     /**
-     * {@code \k}: the text up to the next karaoke tag switches from the secondary to the primary color. The value is how long that takes in milliseconds, which is when the next one starts.<br><br>
+     * {@code \k}: the text up to the next karaoke tag switches from the secondary to the primary color. The value is how long that takes in milliseconds, which is when the next one starts. It can have a fraction and be larger than an int.<br><br>
      *
      * All karaoke tags only leave something behind for the next character or drawing: the kind, a delay and a duration. This one adds the duration that is there to the delay, and sets the kind and the duration.
      */

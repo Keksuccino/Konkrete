@@ -3,10 +3,12 @@ package de.keksuccino.persephone.media.subtitle.ass;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssLine;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssScript;
 import de.keksuccino.persephone.media.subtitle.font.FontSelection;
+import de.keksuccino.persephone.media.subtitle.font.SelectedFont;
 import de.keksuccino.persephone.media.subtitle.font.SubtitleFonts;
 import de.keksuccino.persephone.media.subtitle.shape.BidiText;
 import de.keksuccino.persephone.media.subtitle.shape.GlyphRun;
 import de.keksuccino.persephone.media.subtitle.shape.TextShaper;
+import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
@@ -21,6 +23,8 @@ final class LineShaper {
     private static final int FIRST_ROTATED_CHARACTER = 0x2F1;
     private static final int ZERO_WIDTH_NON_JOINER = 0x200C;
     private static final int ZERO_WIDTH_JOINER = 0x200D;
+    /** Draws a key around the character before it, for emojis that show the keys of a phone. */
+    private static final int KEYCAP = 0x20E3;
 
     private final AssScript script;
     private final SubtitleFonts fonts;
@@ -85,13 +89,32 @@ final class LineShaper {
                 glyph.rotated = selection.isVertical() && (character >= FIRST_ROTATED_CHARACTER);
                 if (character < ' ') {
                     glyph.font = selection.getMain();
-                } else if (isInvisible(character)) {
+                } else if (CharacterData.isDefaultIgnorable(character)) {
                     // Any font can shape it, so it belongs to the text before it
                     glyph.font = (run.startsSegment && (j == run.start)) ? selection.getMain() : line.glyphs[j - 1].font;
                 } else {
                     glyph.font = selection.find(character);
+                    if ((character == KEYCAP) && (style.spacing == 0.0) && !selection.isVertical()) this.joinKeycap(line, run.start, j);
                 }
             }
+        }
+    }
+
+    /**
+     * Lets the font of a keycap also draw the digit before it. Fonts for text have the digit but not the key, and only a single font can put both together. Without that, there would be an empty key behind the digit.
+     *
+     * @param start The first character that can belong to it.
+     */
+    private void joinKeycap(@NotNull ShapedLine line, int start, int keycap) {
+        int digit = keycap - 1;
+        // There usually is a variation selector between them
+        while ((digit > start) && CharacterData.isDefaultIgnorable(line.characters[digit])) digit--;
+        SelectedFont font = line.glyphs[keycap].font;
+        if ((digit < start) || (line.characters[digit] <= ' ') || (font.font().getGlyph(line.characters[digit]) == 0)) return;
+        for (int i = digit; i <= keycap; i++) {
+            line.glyphs[i].font = font;
+            // Without any letters in the text, they would have different ones
+            this.scripts[i] = this.scripts[digit];
         }
     }
 
@@ -105,17 +128,6 @@ final class LineShaper {
         glyph.next = null;
         glyph.unused = false;
         glyph.rotated = false;
-    }
-
-    /**
-     * Characters that never have a visible glyph, because they only control the text around them.
-     */
-    private static boolean isInvisible(int character) {
-        if (character < 0xAD) return false;
-        if (character < 0x2000) return (character == 0xAD) || (character == 0x34F) || (character == 0x61C) || (character == 0x17B4) || (character == 0x17B5) || ((character >= 0x180B) && (character <= 0x180E));
-        if (character < 0x2070) return ((character >= 0x200B) && (character <= 0x200F)) || ((character >= 0x202A) && (character <= 0x202E)) || (character >= 0x2060);
-        if (character < 0xFE00) return false;
-        return (character <= 0xFE0F) || (character == 0xFEFF) || ((character >= 0xFFF0) && (character <= 0xFFF8)) || ((character >= 0x1D173) && (character <= 0x1D17A)) || ((character >= 0xE0000) && (character <= 0xE0FFF));
     }
 
     private void findDirections(@NotNull ShapedLine line, @NotNull EventState state, boolean whole) {

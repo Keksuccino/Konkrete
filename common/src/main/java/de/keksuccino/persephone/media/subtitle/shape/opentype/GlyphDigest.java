@@ -1,12 +1,13 @@
 package de.keksuccino.persephone.media.subtitle.shape.opentype;
 
 import de.keksuccino.persephone.media.subtitle.font.FontTable;
+import org.jetbrains.annotations.NotNull;
 
 /**
  * Remembers roughly which glyphs are in a set, to find out quickly that a lookup has nothing to do. It has three sets of 64 bits, which use different bits of the glyph number. When one of the three
  * doesn't have the glyph, it's certainly not in the set.
  */
-final class GlyphDigest {
+public final class GlyphDigest {
 
     private static final int SHIFT_1 = 4;
     private static final int SHIFT_2 = 9;
@@ -15,13 +16,13 @@ final class GlyphDigest {
     private long bits1;
     private long bits2;
 
-    void clear() {
+    public void clear() {
         this.bits0 = 0L;
         this.bits1 = 0L;
         this.bits2 = 0L;
     }
 
-    void add(int glyph) {
+    public void add(int glyph) {
         // Shifts of long values only use the lowest 6 bits of the distance
         this.bits0 |= 1L << glyph;
         this.bits1 |= 1L << (glyph >> SHIFT_1);
@@ -34,7 +35,7 @@ final class GlyphDigest {
         this.bits2 |= other.bits2;
     }
 
-    private void addRange(int first, int last) {
+    public void addRange(int first, int last) {
         this.bits0 |= getBits(first, last);
         this.bits1 |= getBits(first >> SHIFT_1, last >> SHIFT_1);
         this.bits2 |= getBits(first >> SHIFT_2, last >> SHIFT_2);
@@ -85,11 +86,11 @@ final class GlyphDigest {
         return count;
     }
 
-    boolean mayContain(int glyph) {
+    public boolean mayContain(int glyph) {
         return ((this.bits0 >>> glyph) & (this.bits1 >>> (glyph >> SHIFT_1)) & (this.bits2 >>> (glyph >> SHIFT_2)) & 1L) != 0L;
     }
 
-    boolean mayShare(GlyphDigest other) {
+    public boolean mayShare(@NotNull GlyphDigest other) {
         return (this.bits0 & other.bits0) != 0L && (this.bits1 & other.bits1) != 0L && (this.bits2 & other.bits2) != 0L;
     }
 

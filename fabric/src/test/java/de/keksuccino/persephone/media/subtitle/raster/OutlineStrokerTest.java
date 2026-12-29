@@ -126,4 +126,14 @@ class OutlineStrokerTest {
         assertTrue(this.border.isEmpty());
     }
 
+    @Test
+    void theToleranceCantMakeEndlessCurves() {
+        Outline outline = new Outline();
+        outline.moveTo(0.0F, 0.0F);
+        outline.quadTo(50.0F, 100.0F, 100.0F, 0.0F);
+        outline.cubicTo(90.0F, -40.0F, 10.0F, -60.0F, 0.0F, 0.0F);
+        assertTrue(this.stroker.stroke(outline, 4000000.0F, 1000.0F, 1.0E-12F, this.border));
+        assertTrue(this.border.getPointCount() < 20000);
+    }
+
 }

@@ -37,7 +37,10 @@ public record AssEffect(@NotNull Type type, int delay, int top, int bottom) {
         return new AssEffect(up ? Type.SCROLL_UP : Type.SCROLL_DOWN, numbers[2], Math.min(numbers[0], numbers[1]), Math.max(numbers[0], numbers[1]));
     }
 
-    boolean isBanner() {
+    /**
+     * If it moves horizontally. The others move vertically.
+     */
+    public boolean isBanner() {
         return (this.type == Type.BANNER_TO_LEFT) || (this.type == Type.BANNER_TO_RIGHT);
     }
 

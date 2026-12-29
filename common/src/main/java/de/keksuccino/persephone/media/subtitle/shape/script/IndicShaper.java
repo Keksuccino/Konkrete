@@ -14,21 +14,18 @@ import org.jetbrains.annotations.NotNull;
  * into the order that the font expects ({@link IndicInitialOrder}). Then the font builds the forms of the consonants, one feature after the other. After that, everything whose place depends on the result
  * gets moved ({@link IndicFinalOrder}), and the font applies all other features.
  */
-final class IndicShaper extends ScriptShaper {
+final class IndicShaper extends SyllabicShaper {
 
     /** Features that are only on for some glyphs of a syllable, and the ones that all glyphs get. */
     private static final String[] BASIC_FEATURES = {"nukt", "akhn", "rphf", "rkrf", "pref", "blwf", "abvf", "half", "pstf", "vatu", "cjct"};
     private static final String GLOBAL_BASIC_FEATURES = "nukt akhn rkrf vatu cjct";
     private static final String[] PRESENTATION_FEATURES = {"pres", "abvs", "blws", "psts", "haln"};
     private static final int OPTIONS = FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS | FeatureMap.PER_SYLLABLE;
-    private static final int DOTTED_CIRCLE = 0x25CC;
 
     private final Character.UnicodeScript script;
     private final boolean oldRules;
-    private final SyllableFinder finder = new SyllableFinder(IndicCharacters.GRAMMAR, IndicCharacters.NO_SYLLABLE);
     private IndicInitialOrder initialOrder;
     private IndicFinalOrder finalOrder;
-    private int circleGlyph;
     private int syllableStage;
     private int initialOrderStage;
     private int finalOrderStage;
@@ -38,6 +35,7 @@ final class IndicShaper extends ScriptShaper {
      * @param oldRules If the font uses the first version of the rules, which has the virama behind the consonant instead of in front of it.
      */
     IndicShaper(Character.UnicodeScript script, boolean oldRules) {
+        super(IndicCharacters.GRAMMAR, IndicCharacters.NO_SYLLABLE);
         this.script = script;
         this.oldRules = oldRules;
     }
@@ -66,8 +64,8 @@ final class IndicShaper extends ScriptShaper {
 
     @Override
     public void initialize(@NotNull FeatureMap features, @NotNull OpenTypeFont font) {
+        super.initialize(features, font);
         IndicScript properties = IndicScript.of(this.script);
-        this.circleGlyph = font.getGlyph(DOTTED_CIRCLE);
         this.initialOrder = new IndicInitialOrder(this.script, properties, this.oldRules, features, font);
         this.finalOrder = new IndicFinalOrder(this.script, properties, features, font.getGlyph(properties.virama()));
     }
@@ -76,17 +74,6 @@ final class IndicShaper extends ScriptShaper {
     @NotNull
     public MarkAdvances getMarkAdvances() {
         return MarkAdvances.KEEP;
-    }
-
-    @Override
-    @NotNull
-    public CompositionMode getCompositionMode() {
-        return CompositionMode.DECOMPOSED_FIRST;
-    }
-
-    @Override
-    public boolean hasFallbackPositions() {
-        return false;
     }
 
     @Override
@@ -105,12 +92,8 @@ final class IndicShaper extends ScriptShaper {
 
     @Override
     public int compose(@NotNull Compositions compositions, int first, int second) {
-        // The parts of split matras have different places, so they must stay apart
-        if (Syllables.isMark(first)) {
-            return 0;
-        }
         // The Bengali letter yya. Unicode never composes it, but fonts have it
-        return (first == 0x09AF && second == 0x09BC) ? 0x09DF : compositions.compose(first, second);
+        return (first == 0x09AF && second == 0x09BC) ? 0x09DF : super.compose(compositions, first, second);
     }
 
     @Override
@@ -127,7 +110,7 @@ final class IndicShaper extends ScriptShaper {
             this.finder.find(buffer);
         } else if (stage == this.initialOrderStage) {
             this.initialOrder.findConsonantPositions(buffer);
-            Syllables.insertDottedCircles(buffer, engine, this.circleGlyph, IndicCharacters.BROKEN_SYLLABLE, IndicCharacters.DOTTED_CIRCLE, IndicCharacters.POSITION_BASE, IndicCharacters.REPHA);
+            this.insertDottedCircles(buffer, engine, IndicCharacters.BROKEN_SYLLABLE, IndicCharacters.DOTTED_CIRCLE, IndicCharacters.POSITION_BASE, IndicCharacters.REPHA);
             for (int start = 0, end; start < buffer.length; start = end) {
                 end = Syllables.getEnd(buffer, start);
                 if (Syllables.getKind(buffer, start) != IndicCharacters.SYMBOL_SYLLABLE && Syllables.getKind(buffer, start) != IndicCharacters.NO_SYLLABLE) {

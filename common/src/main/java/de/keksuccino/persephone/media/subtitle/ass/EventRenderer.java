@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.subtitle.ass;
 
+import de.keksuccino.persephone.media.subtitle.ass.script.AssEffect;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssScript;
 import de.keksuccino.persephone.media.subtitle.font.SubtitleFonts;
 import org.jetbrains.annotations.NotNull;
@@ -18,7 +19,7 @@ final class EventRenderer {
     private final LineShaper shaper;
     private final SegmentPainter painter;
     private final MaskBudget budget;
-    private final RunFilter filter = new RunFilter();
+    private final SegmentFilter filter = new SegmentFilter();
     private ScreenGeometry geometry;
     private boolean correctsColors;
 
@@ -84,7 +85,8 @@ final class EventRenderer {
     private void layout(@NotNull VisibleEvent visible) {
         EventScale scale = this.geometry.getScale(EventPlacement.isPlaced(visible.event));
         double maxWidth = EventPlacement.getMaxWidth(visible.event, visible.state, this.geometry);
-        boolean scrolls = EventPlacement.isHorizontal(visible.event.getEffect());
+        AssEffect effect = visible.event.getEffect();
+        boolean scrolls = (effect != null) && effect.isBanner();
         visible.layout.layout(visible.line, visible.state, scale, this.geometry.aspect, maxWidth, visible.event.getLine().getWrapStyle(), this.script.isPlainText(), scrolls);
     }
 

@@ -47,7 +47,7 @@ final class VideoColors {
     }
 
     private static int toByte(double value) {
-        return Math.clamp((int) Math.rint(value * 255.0), 0, 255);
+        return Math.max(0, Math.min((int) Math.rint(value * 255.0), 255));
     }
 
 }

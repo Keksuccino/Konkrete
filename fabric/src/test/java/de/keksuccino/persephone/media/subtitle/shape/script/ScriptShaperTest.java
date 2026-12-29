@@ -58,6 +58,13 @@ class ScriptShaperTest {
     }
 
     @Test
+    void ordersMarks() {
+        // A hamza above belongs to the letter, so the vowel comes behind it. In Hebrew, a meteg goes between two vowels. The result goes from left to right
+        assertEquals("\u064E\u0654\u0628", shape("\u0628\u064E\u0654", "arab", "\u0628\u064E\u0654"));
+        assertEquals("\u05B0\u05BD\u05B7\u05D0", shape("\u05D0\u05B7\u05B0\u05BD", "hebr", "\u05D0\u05B7\u05B0\u05BD"));
+    }
+
+    @Test
     void composesHebrewLetters() {
         // Shin with its dot, and bet with dagesh. Fonts without GPOS often have them as one glyph
         String characters = "\u05E9\u05C1\uFB2A\u05D1\u05BC\uFB31";
@@ -74,6 +81,15 @@ class ScriptShaperTest {
     }
 
     @Test
+    void replacesThaiMarksWithoutHelpOfFont() {
+        // A tone mark on a normal consonant, on a tall one, and above a vowel, with the private characters of Windows fonts
+        String characters = "\u0E01\u0E1B\u0E48\u0E34\uF70A\uF705";
+        assertEquals("\u0E01\uF70A", shape(characters, null, "\u0E01\u0E48"));
+        assertEquals("\u0E1B\uF705", shape(characters, null, "\u0E1B\u0E48"));
+        assertEquals("\u0E01\u0E34\u0E48", shape(characters, null, "\u0E01\u0E34\u0E48"));
+    }
+
+    @Test
     void buildsHangulSyllables() {
         // Hieut, a and nieun, the syllables ha and han
         String jamos = "\u1112\u1161\u11AB";
@@ -81,6 +97,8 @@ class ScriptShaperTest {
         assertEquals("\uD55C", shape(jamos + "\uD558\uD55C", null, "\uD558\u11AB"));
         // Without the syllables, the font has to combine the parts
         assertEquals(jamos, shape(jamos, null, "\uD55C"));
+        // Tone marks stand in front of the syllable
+        assertEquals("\u302E\uD55C", shape("\uD55C\u302E", null, "\uD55C\u302E"));
     }
 
     @Test
@@ -122,9 +140,10 @@ class ScriptShaperTest {
     @Test
     void ordersMyanmarSyllables() {
         // Ka, nga, asat, virama, medial ra, e, u, anusvara, circle
-        String characters = "\u1000\u1004\u103A\u1039\u103C\u1031\u102F\u1036\u25CC";
+        String characters = "\u1000\u1004\u103A\u1039\u103C\u1031\u102F\u1036\u25CC\u1084";
         assertEquals("\u1031\u1000", shape(characters, "mym2", "\u1000\u1031"));
         assertEquals("\u1031\u103C\u1000", shape(characters, "mym2", "\u1000\u103C\u1031"));
+        assertEquals("\u1084\u1031\u1000", shape(characters, "mym2", "\u1000\u1031\u1084"));
         // A kinzi goes behind its base, and an anusvara in front of the vowel sign below
         assertEquals("\u1000\u1004\u103A\u1039", shape(characters, "mym2", "\u1004\u103A\u1039\u1000"));
         assertEquals("\u1000\u1036\u102F", shape(characters, "mym2", "\u1000\u102F\u1036"));
@@ -141,6 +160,14 @@ class ScriptShaperTest {
         assertEquals("\u0DD9\u0D9A\u0DCF", shape(characters, "sinh", "\u0D9A\u0DDC"));
         assertEquals("\u0D9A\u0DCA\u0DD9\u0D9A", shape(characters, "sinh", "\u0D9A\u0DCA\u0D9A\u0DD9"));
         assertEquals("\u0DD9\u25CC", shape(characters, "sinh", "\u0DD9"));
+    }
+
+    @Test
+    void choosesFormsOfSyllables() {
+        // The letter ka of Javanese, and its forms at the start, in the middle and at the end of a word
+        String[] features = {"init 0", "medi 1", "fina 2"};
+        TinyFont font = new TinyFont("\uA98F ", 3).layout("GSUB", "java", features, lookup(1, 0, shorts(1, 6, 2), coverage(1)), lookup(1, 0, shorts(1, 6, 3), coverage(1)), lookup(1, 0, shorts(1, 6, 4), coverage(1)));
+        assertEquals("3 4 4 5 2 1", font.getGlyphs("\uA98F\uA98F\uA98F\uA98F \uA98F"));
     }
 
     @Test

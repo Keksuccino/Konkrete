@@ -8,10 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MaskBudgetTest {
 
-    private static RunMasks create(Mask text, Mask border) {
-        RunMasks masks = new RunMasks();
-        masks.text = new RunMasks.Layer(text, 0, 0, false);
-        masks.border = new RunMasks.Layer(border, 0, 0, false);
+    private static SegmentMasks create(Mask text, Mask border) {
+        SegmentMasks masks = new SegmentMasks();
+        masks.text = new SegmentMasks.Layer(text, 0, 0, false);
+        masks.border = new SegmentMasks.Layer(border, 0, 0, false);
         return masks;
     }
 

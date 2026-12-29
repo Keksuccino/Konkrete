@@ -2,6 +2,9 @@ package de.keksuccino.persephone.media.subtitle.shape;
 
 import de.keksuccino.persephone.media.subtitle.font.FontTable;
 import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
+import de.keksuccino.persephone.media.subtitle.shape.aat.AppleKerning;
+import de.keksuccino.persephone.media.subtitle.shape.aat.Metamorphosis;
+import de.keksuccino.persephone.media.subtitle.shape.aat.Tracking;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphDefinitions;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.KerningTable;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.LayoutTable;
@@ -19,6 +22,12 @@ final class ShapingFont {
     final LayoutTable substitutions;
     final LayoutTable positions;
     final KerningTable kerning;
+    /** The tables of Apple: <code>morx</code>, <code>kerx</code>, and the part of <code>kern</code> that isn't pairs. */
+    final Metamorphosis metamorphosis;
+    final AppleKerning extendedKerning;
+    final AppleKerning stateKerning;
+    /** What gets added to the advance of every letter. */
+    final int tracking;
     /** The glyph for invisible characters, or 0 if there is none. */
     final int spaceGlyph;
     /** There are only a few combinations of script, language and options, so searching in a list is the fastest. */
@@ -33,6 +42,14 @@ final class ShapingFont {
         this.positions = readLayout(gpos, true);
         FontTable kern = font.getTable("kern");
         this.kerning = (kern == null) ? null : new KerningTable(kern);
+        this.stateKerning = (kern == null) ? null : AppleKerning.ofKern(kern);
+        FontTable morx = font.getTable("morx");
+        this.metamorphosis = (morx == null) ? null : new Metamorphosis(morx, font.getTable("feat"), font.getTable("ltag"));
+        FontTable kerx = font.getTable("kerx");
+        this.extendedKerning = (kerx == null) ? null : AppleKerning.ofKerx(kerx, font.getTable("ankr"));
+        // Only newer fonts are made for having it on all the time. They are the ones with a STAT table
+        FontTable trak = (font.getTable("STAT") == null) ? null : font.getTable("trak");
+        this.tracking = (trak == null) ? 0 : font.scale(Tracking.read(trak));
         this.spaceGlyph = font.getGlyph(' ');
     }
 

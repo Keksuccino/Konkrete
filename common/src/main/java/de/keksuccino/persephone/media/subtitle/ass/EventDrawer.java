@@ -135,7 +135,7 @@ final class EventDrawer {
      * @param left Nothing before this column is visible.
      * @param right The first column that isn't visible anymore.
      */
-    private void draw(@Nullable RunMasks.Layer layer, @NotNull PaintedSegment painted, int shift, int color, int left, int right) {
+    private void draw(@Nullable SegmentMasks.Layer layer, @NotNull PaintedSegment painted, int shift, int color, int left, int right) {
         if ((layer == null) || ((color >>> 24) == 0)) return;
         for (int i = 0; i < (this.visibleCount * 4); i += 4) {
             int clipLeft = Math.max(this.visible[i], left);
