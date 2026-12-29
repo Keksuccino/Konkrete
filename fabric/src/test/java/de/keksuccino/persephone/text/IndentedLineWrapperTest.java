@@ -1,5 +1,8 @@
 package de.keksuccino.persephone.text;
 
+import de.keksuccino.persephone.rendering.font.SmoothFont;
+import de.keksuccino.persephone.rendering.font.SmoothTextRenderer;
+import de.keksuccino.persephone.rendering.font.TestFonts;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.resources.language.FormattedBidiReorder;
@@ -35,6 +38,17 @@ class IndentedLineWrapperTest {
         List<IndentedLineWrapper.Line> expected = List.of(new IndentedLineWrapper.Line(Component.literal(first), 0.0F), new IndentedLineWrapper.Line(Component.literal(second), indent));
         assertEquals(describe(expected), describe(IndentedLineWrapper.wrap(Component.literal(text), width, SPLITTER)));
         assertEquals(describe(expected), describe(IndentedLineWrapper.wrap(Component.literal(text), (float)width, MEASURER)));
+    }
+
+    @Test
+    void wrapsForSmoothFonts() {
+        SmoothFont font = TestFonts.font(TestFonts.BASE);
+        for (float size : new float[]{8.0F, 20.0F}) {
+            float maxWidth = SmoothTextRenderer.getWidth(font, "  - alpha beta", size) + 0.1F;
+            float indent = SmoothTextRenderer.getWidth(font, "  - ", size);
+            assertTrue(indent > 0.0F);
+            assertEquals(List.of("0.0:  - alpha beta", indent + ":gamma", "0.0:end"), describe(IndentedLineWrapper.wrap(Component.literal("  - alpha beta gamma\nend"), maxWidth, font, size)));
+        }
     }
 
     @Test

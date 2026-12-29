@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.text;
 
+import de.keksuccino.persephone.rendering.font.SmoothFont;
+import de.keksuccino.persephone.rendering.font.SmoothTextRenderer;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
@@ -45,6 +47,18 @@ public final class IndentedLineWrapper {
     }
 
     /**
+     * Wraps text for a smooth font, see {@link LineWrapper#wrap(List, float, SmoothFont, float)}.
+     *
+     * @param text Can have multiple lines, which all have their own indentation.
+     * @param size The size of the text.
+     * @return At least one line. Blank lines stay.
+     */
+    @NotNull
+    public static List<Line> wrap(@NotNull Component text, float maxWidth, @NotNull SmoothFont font, float size) {
+        return wrap(text, maxWidth, indentation -> SmoothTextRenderer.getWidth(font, indentation, size), (line, width) -> LineWrapper.wrap(line, width, font, size));
+    }
+
+    /**
      * Wraps text with everything that can measure text, see {@link LineWrapper#wrap(List, float, ToFloatFunction)}.
      *
      * @param text Can have multiple lines, which all have their own indentation.
@@ -56,7 +70,7 @@ public final class IndentedLineWrapper {
     }
 
     @NotNull
-    private static List<Line> wrap(@NotNull Component text, float maxWidth, @NotNull ToFloatFunction<FormattedText> measurer, @NotNull BiFunction<Component, Float, List<Component>> wrapper) {
+    private static List<Line> wrap(@NotNull Component text, float maxWidth, @NotNull ToFloatFunction<? super Component> measurer, @NotNull BiFunction<Component, Float, List<Component>> wrapper) {
         List<Line> lines = new ArrayList<>();
         for (Component line : TextLines.splitLines(text)) {
             StyledText styledLine = StyledText.of(line);

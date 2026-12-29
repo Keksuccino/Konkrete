@@ -1,12 +1,18 @@
 package de.keksuccino.persephone.text;
 
+import de.keksuccino.persephone.rendering.font.SmoothFont;
+import de.keksuccino.persephone.rendering.font.SmoothTextRenderer;
+import de.keksuccino.persephone.rendering.font.TextSettings;
+import net.minecraft.client.gui.Font;
 import org.jetbrains.annotations.NotNull;
 import java.util.function.ToDoubleFunction;
 
 /**
  * Shortens text that is too long and shows that with a "…". Never cuts through emojis, letters with accents or formatting codes, so the result can be a bit shorter than allowed.<br>
- * Formatting codes in the part that gets cut out are gone, so the text after the "…" can have a different color than before.
+ * Formatting codes in the part that gets cut out are gone, so the text after the "…" can have a different color than before.<br>
+ * The methods with a font only work on the client, because servers have no fonts. Everything else works everywhere.
  */
+// Servers use this class too, so only the methods with a font are allowed to use classes of the client. Using them when the class loads, like in a constant, would crash servers.
 public final class TextShortener {
 
     public static final String ELLIPSIS = "…";
@@ -35,6 +41,43 @@ public final class TextShortener {
     }
 
     /**
+     * Shortens the text at its end to fit into a width in the font of Minecraft.
+     */
+    @NotNull
+    public static String shortenToWidth(@NotNull String text, double maxWidth, @NotNull Font font) {
+        return shortenToWidth(text, maxWidth, font, Position.END);
+    }
+
+    /**
+     * Shortens the text to fit into a width in the font of Minecraft. Works like {@link #shortenToWidth(String, double, ToDoubleFunction, Position)}.
+     */
+    @NotNull
+    public static String shortenToWidth(@NotNull String text, double maxWidth, @NotNull Font font, @NotNull Position position) {
+        // The font itself rounds widths up, so text that barely fits into a width like 10.5 would get shortened
+        return shortenToWidth(text, maxWidth, font.getSplitter()::stringWidth, position);
+    }
+
+    /**
+     * Shortens the text at its end to fit into a width in a smooth font. If the text only gets drawn, {@link TextSettings} with a maximum width and one line do the same, but faster.
+     *
+     * @param size The size of the text.
+     */
+    @NotNull
+    public static String shortenToWidth(@NotNull String text, double maxWidth, @NotNull SmoothFont font, float size) {
+        return shortenToWidth(text, maxWidth, font, size, Position.END);
+    }
+
+    /**
+     * Shortens the text to fit into a width in a smooth font. Works like {@link #shortenToWidth(String, double, ToDoubleFunction, Position)}.
+     *
+     * @param size The size of the text.
+     */
+    @NotNull
+    public static String shortenToWidth(@NotNull String text, double maxWidth, @NotNull SmoothFont font, float size, @NotNull Position position) {
+        return shortenToWidth(text, maxWidth, part -> SmoothTextRenderer.getWidth(font, part, size), position);
+    }
+
+    /**
      * Shortens the text at its end to fit into a width.
      */
     @NotNull
@@ -43,7 +86,7 @@ public final class TextShortener {
     }
 
     /**
-     * Shortens the text to fit into a width. Works with everything that can measure text, for example {@code Minecraft.getInstance().font::width}.
+     * Shortens the text to fit into a width. Works with everything that can measure text.
      * Has to measure the text multiple times, so cut extremely long texts with {@link #truncate(String, int)} first.
      *
      * @param maxWidth How wide the result can be, including the "…", in the unit of the measurer.

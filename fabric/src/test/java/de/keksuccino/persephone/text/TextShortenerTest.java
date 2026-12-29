@@ -1,6 +1,10 @@
 package de.keksuccino.persephone.text;
 
+import de.keksuccino.persephone.rendering.font.SmoothFont;
+import de.keksuccino.persephone.rendering.font.SmoothTextRenderer;
+import de.keksuccino.persephone.rendering.font.TestFonts;
 import de.keksuccino.persephone.text.TextShortener.Position;
+import net.minecraft.client.gui.Font;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -87,6 +91,27 @@ class TextShortenerTest {
         assertEquals("abc…", TextShortener.shortenToWidth("abcde", 4, TextShortenerTest::measure));
         assertSame(text, TextShortener.shortenToWidth(text, measure(text), TextShortenerTest::measure, position));
         assertEquals("", TextShortener.shortenToWidth("", 0, TextShortenerTest::measure, position));
+    }
+
+    @Test
+    void fitsIntoTheFontOfMinecraft() {
+        Font font = TestFonts.minecraftFont(1.5F);
+        assertEquals("abc…", TextShortener.shortenToWidth("abcdef", 6, font));
+        assertEquals("…def", TextShortener.shortenToWidth("abcdef", 6, font, Position.START));
+        // Bold characters are wider
+        assertEquals("§lab…", TextShortener.shortenToWidth("§labcdef", 7.5, font));
+        // Font.width would return 5 here
+        assertEquals("abc", TextShortener.shortenToWidth("abc", 4.5, font));
+    }
+
+    @Test
+    void fitsIntoSmoothFonts() {
+        SmoothFont font = TestFonts.font(TestFonts.BASE);
+        for (float size : new float[]{8.0F, 20.0F}) {
+            assertEquals("Hello…", TextShortener.shortenToWidth("Hello World", SmoothTextRenderer.getWidth(font, "Hello…", size), font, size));
+            assertEquals("…World", TextShortener.shortenToWidth("Hello World", SmoothTextRenderer.getWidth(font, "…World", size), font, size, Position.START));
+            assertEquals("Hello World", TextShortener.shortenToWidth("Hello World", SmoothTextRenderer.getWidth(font, "Hello World", size), font, size));
+        }
     }
 
     private static int measure(String text) {

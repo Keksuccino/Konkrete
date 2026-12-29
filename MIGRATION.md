@@ -1913,10 +1913,11 @@ Delete `TrackingGuiPoseStack` without a replacement, and `GuiPoseTransformUtilTe
 | `TextFormattingUtils#convertComponentToString` | `ComponentConverter.toLegacyText` |
 | `TextFormattingUtils#convertFormattedTextToComponent` | `ComponentConverter.toComponent` |
 | `TextFormattingUtils#lineWrapComponents` | `LineWrapper.wrap` |
+| `UIBase#getWidestUITextWidthNormal` | `LineWrapper.getMaxWidth(lines, UIBase.getUIFont(), UIBase.getUITextSizeNormal())`, rounded up |
 | `util/rendering/text/ComponentParser` | `ComponentConverter.fromJsonOrText`, `toJson` |
 | `util/file/FilenameComparator` | `NaturalOrder.CASE_SENSITIVE` |
-| `plainSubstrByWidth` between two `reverse()` calls (12x in `CustomizationOverlayUI`, `Property`, `ContextMenuUtils`, `ContextMenuBuilder`) | `TextShortener.shortenToWidth(text, 150, font::width, Position.START)` |
-| `ProfileUiRendering#trimToWidth`, `VariableRowEntry#cutToWidth` | `TextShortener.shortenToWidth` with `UIBase#getUITextWidth` as measurer. Returns empty text instead of NULL if nothing fits. |
+| `plainSubstrByWidth` between two `reverse()` calls (12x in `CustomizationOverlayUI`, `Property`, `ContextMenuUtils`, `ContextMenuBuilder`) | `TextShortener.shortenToWidth(text, 150, font, Position.START)` |
+| `ProfileUiRendering#trimToWidth`, `VariableRowEntry#cutToWidth` | `TextShortener.shortenToWidth(text, maxWidth, UIBase.getUIFont(), textSize)`. Returns empty text instead of NULL if nothing fits. |
 | `ActionScriptDescriptions#shorten`, `AbstractListAction#quoteForSummary`, `ProfileMetadata#sanitizeSingleLine`, the previews of `SetListAction` and `ConvertToTextWindowBody` | `TextLines` or `TextCleaner`, then `TextShortener.shorten` or `truncate` |
 | All `*FitsSearchValue`, `*MatchesSearch` and `ContextMenu#matchesSearchFilter` | `SearchQuery`, created once per search instead of once per entry |
 | `ProfileStorage#toSlug` | `TextCleaner.toSlug` |
@@ -1928,7 +1929,7 @@ Delete `TrackingGuiPoseStack` without a replacement, and `GuiPoseTransformUtilTe
 | `SeamlessWorldLoadingHandler#hashIdentifier` | `file.HashAlgorithm.SHA_1.hashText`, gives the same hashes |
 | `util/rendering/text/color/TextColorFormatterRegistry#register`, `TextColorFormatter`, `DynamicTextColorFormatter`, `TextColorFormatters` | `CustomFormattingCodes.registerColor(id, 'z', () -> color)` |
 | `TextColorFormatterRegistry#getByCode` (`MinecraftFormattingState`, `SmoothStyledText`) | `CustomFormattingCodes.get` or `apply` |
-| `util/rendering/text/IndentedLineWrapper` | `IndentedLineWrapper` |
+| `util/rendering/text/IndentedLineWrapper` | `IndentedLineWrapper.wrap(line, maxWidth, UIBase.getUIFont(), UIBase.getUITextSizeNormal())` |
 | `LocalizationUtils#splitLocalizedLines` | `Translations.getLines` |
 | `LocalizationUtils#splitLocalizedStringLines` | `TextLines.splitLines(I18n.get(key, arguments))` |
 | `LocalizationUtils#formatWholeNumber` | `Translations.formatNumber` |

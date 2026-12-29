@@ -1,10 +1,13 @@
 package de.keksuccino.persephone.text;
 
+import de.keksuccino.persephone.rendering.font.SmoothFont;
+import de.keksuccino.persephone.rendering.font.SmoothTextRenderer;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
+import net.minecraft.util.Mth;
 import net.minecraft.util.ToFloatFunction;
 import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
@@ -21,6 +24,8 @@ public final class LineWrapper {
 
     /** How many characters the first line of a text probably has. The better the guess, the less often the text has to get measured. */
     private static final int FIRST_LINE_GUESS = 48;
+    /** Smaller than every character, so every line only gets one. */
+    private static final float MIN_SMOOTH_WIDTH = 0.01F;
 
     private LineWrapper() {
     }
@@ -54,6 +59,29 @@ public final class LineWrapper {
             for (FormattedText part : parts) wrappedLines.add(ComponentConverter.toComponent(part));
         }
         return wrappedLines;
+    }
+
+    // ---------------------------------------- Smooth Fonts ----------------------------------------
+
+    /**
+     * Works like {@link #wrap(List, float, SmoothFont, float)}, for a single component.
+     */
+    @NotNull
+    public static List<Component> wrap(@NotNull Component text, float maxWidth, @NotNull SmoothFont font, float size) {
+        return wrap(List.of(text), maxWidth, font, size);
+    }
+
+    /**
+     * Wraps lines for a smooth font. Also breaks them between Chinese and Japanese characters. Wrap them again when {@link SmoothFont#getRevision()} changes.
+     *
+     * @param maxWidth How wide the lines can be. Every line has at least one character, even if that is wider.
+     * @param size The size of the text.
+     * @return At least one line for every given one. Blank lines stay.
+     */
+    @NotNull
+    public static List<Component> wrap(@NotNull List<? extends Component> lines, float maxWidth, @NotNull SmoothFont font, float size) {
+        // For the renderer, 0 means that there is no limit. Here, it has to be a very small width, like for all other fonts.
+        return SmoothTextRenderer.wrap(font, lines, size, Math.max(maxWidth, MIN_SMOOTH_WIDTH));
     }
 
     // ---------------------------------------- Other Fonts ----------------------------------------
@@ -155,6 +183,23 @@ public final class LineWrapper {
     }
 
     // ---------------------------------------- Size ----------------------------------------
+
+    /**
+     * @return The width of the widest line in the font of Minecraft, or 0 if there are no lines.
+     */
+    public static int getMaxWidth(@NotNull Iterable<? extends FormattedText> lines, @NotNull Font font) {
+        return Mth.ceil(getMaxWidth(lines, font.getSplitter()::stringWidth));
+    }
+
+    /**
+     * @param size The size of the text.
+     * @return The width of the widest line in a smooth font, or 0 if there are no lines.
+     */
+    public static float getMaxWidth(@NotNull Iterable<? extends Component> lines, @NotNull SmoothFont font, float size) {
+        float maxWidth = 0.0F;
+        for (Component line : lines) maxWidth = Math.max(maxWidth, SmoothTextRenderer.getWidth(font, line, size));
+        return maxWidth;
+    }
 
     /**
      * @return The width of the widest line, or 0 if there are no lines.

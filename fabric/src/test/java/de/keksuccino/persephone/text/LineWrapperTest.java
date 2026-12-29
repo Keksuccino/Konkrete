@@ -1,7 +1,11 @@
 package de.keksuccino.persephone.text;
 
+import de.keksuccino.persephone.rendering.font.SmoothFont;
+import de.keksuccino.persephone.rendering.font.SmoothTextRenderer;
+import de.keksuccino.persephone.rendering.font.TestFonts;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.StringSplitter;
+import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.ToFloatFunction;
@@ -39,6 +43,31 @@ class LineWrapperTest {
         List<Component> lines = LineWrapper.wrap(List.of(Component.literal("a\n\nb\n"), Component.empty(), Component.literal("c")), 8, this.splitter);
         assertEquals(List.of("a", "", "b", "", "", "c"), lines.stream().map(Component::getString).toList());
         assertEquals(List.of(), LineWrapper.wrap(List.of(), 8, this.splitter));
+    }
+
+    // ---------------------------------------- Smooth Fonts ----------------------------------------
+
+    @Test
+    void wrapsForSmoothFonts() {
+        SmoothFont font = TestFonts.font(TestFonts.BASE);
+        Component text = Component.literal("alpha ").append(Component.literal("beta gamma\n").withStyle(ChatFormatting.RED));
+        for (float size : new float[]{8.0F, 20.0F}) {
+            float maxWidth = SmoothTextRenderer.getWidth(font, "alpha beta", size) + 0.1F;
+            List<Component> lines = LineWrapper.wrap(List.of(text, Component.literal("x")), maxWidth, font, size);
+            assertEquals(List.of("alpha §cbeta", "§cgamma", "", "x"), lines.stream().map(ComponentConverter::toLegacyText).toList());
+            assertEquals(SmoothTextRenderer.getWidth(font, "alpha beta", size), LineWrapper.getMaxWidth(lines, font, size), 0.01F);
+        }
+        assertEquals(0.0F, LineWrapper.getMaxWidth(List.of(), font, 10.0F));
+    }
+
+    /** The smooth renderer has no limit then, but Minecraft and all other fonts put every character into its own line. */
+    @Test
+    void smoothFontsAlsoWrapWithoutAnyWidth() {
+        SmoothFont font = TestFonts.font(TestFonts.BASE);
+        for (float maxWidth : new float[]{0.0F, -5.0F}) {
+            assertEquals(List.of("a", "b", "c"), getTexts(LineWrapper.wrap(Component.literal("abc"), maxWidth, font, 10.0F)));
+            assertEquals(List.of("a", "b", "c"), getTexts(LineWrapper.wrap(Component.literal("abc"), (int)maxWidth, TestFonts.minecraftFont(6.0F))));
+        }
     }
 
     // ---------------------------------------- Other Fonts ----------------------------------------
@@ -111,6 +140,9 @@ class LineWrapperTest {
     void findsTheWidestLine() {
         assertEquals(3.0F, LineWrapper.getMaxWidth(List.of(Component.literal("ab"), Component.literal("§labc"), Component.empty()), this.measurer));
         assertEquals(0.0F, LineWrapper.getMaxWidth(List.of(), this.measurer));
+        Font font = TestFonts.minecraftFont(1.5F);
+        assertEquals(5, LineWrapper.getMaxWidth(List.of(Component.literal("ab"), Component.literal("abc")), font));
+        assertEquals(0, LineWrapper.getMaxWidth(List.of(), font));
     }
 
     private static List<String> getTexts(List<Component> lines) {
