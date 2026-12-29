@@ -8,8 +8,8 @@ import java.util.List;
 /**
  * Reads one text with properties, line by line, see {@link PropertiesParser}.
  *
- * <p><b>Fragile:</b> Files that players created years ago have to load exactly the same way forever, also if they are broken, so the order of the checks in {@link #readLine(int, int)} and
- * the rules for spaces must never change. The kind of a line only depends on its characters that are no spaces, so {@code "t y p e=x"} is a valid type.</p>
+ * <p><b>Fragile:</b> Mods save files of their users in this format, and every file has to load exactly the same way in all versions of Persephone, also if it's broken. So the order of the checks in
+ * {@link #readLine(int, int)} and the rules for spaces must never change. The kind of a line only depends on its characters that are no spaces, so {@code "t y p e=x"} is a valid type.</p>
  */
 final class PropertiesReader {
 

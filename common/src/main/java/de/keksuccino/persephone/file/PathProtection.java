@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Rules for what users, scripts and modpacks can't touch in the directories of a {@link UserPathResolver}, even though the paths are inside of them.
+ * Rules for what users and modpacks can't touch in the directories of a {@link UserPathResolver}, even though the paths are inside of them.
  *
  * <pre>{@code
  * PathProtection protection = PathProtection.MINECRAFT.toBuilder().protect(PathProtection.Access.READ_ONLY, "config/mymod", "options.txt").build();

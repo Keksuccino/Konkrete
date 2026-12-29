@@ -10,7 +10,7 @@ import java.util.function.LongSupplier;
 /**
  * Remembers for a few seconds what {@link FileOpener} opened, so {@link PathProtection} can keep it from changing.
  *
- * <p>The system opens paths in the background, after the checks of the opener are done. Without this, a script or menu that opens a harmless directory could replace it right after that
+ * <p>The system opens paths in the background, after the checks of the opener are done. Without this, someone could let the game open a harmless directory and replace it right after that
  * with a dangerous file of the same name, and the system would open that one instead.</p>
  */
 final class RecentlyOpenedPaths {

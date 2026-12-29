@@ -29,8 +29,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh neoforge
   scripts as the `persephone_client_run_dir` Gradle property. Git ignores `run_client_*` folders.
 - Persephone is a library, so a dev client alone only shows that it loads and that its mixins apply. To test it together with a mod that
   uses it, put the release jar of that mod into the `mods` folder of a separate game directory (`PERSEPHONE_TEST_RUN_DIR`),
-  so the build scripts stay untouched. Mods with their own off-screen mode only use it when their own environment variable is set too, for example
-  `FANCYMENU_TEST_OFFSCREEN=true` for FancyMenu.
+  so the build scripts stay untouched. Mods with their own off-screen mode only use it when their own environment variable is set too, so set that one as well.
 - Off-screen clients of the same game directory run one at a time, guarded by a lock in the game directory, because they would
   overwrite each other's config backups and game files. The script compiles the loader before waiting for the lock.
 - For (Neo)Forge, it sets `earlyWindowControl = false` in `<game directory>/config/fml.toml` for the run.

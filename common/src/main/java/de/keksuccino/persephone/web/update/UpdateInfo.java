@@ -8,7 +8,7 @@ import java.time.Instant;
 /**
  * A version of a mod that is newer than the installed one.
  *
- * @param version The version number the way the developer wrote it, like {@code 3.11.3-26.4-fabric}.
+ * @param version The version number the way the developer wrote it, like {@code 1.4.2-26.4-fabric}.
  * @param title The name of the release.
  * @param page Where the user can read more about it and download it. Open it with {@link de.keksuccino.persephone.web.LinkOpener}.
  * @param preRelease If this is an alpha, beta or similar.

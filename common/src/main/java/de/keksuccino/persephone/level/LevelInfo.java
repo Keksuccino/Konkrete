@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Everything the world list of Minecraft knows about a local world, see {@link LocalLevels}.
  *
- * <p>The names and the order of the values in the JSON are part of the API, because texts of users can read values out of it. Values that are NULL are not in the JSON.</p>
+ * <p>The names of the values in the JSON are part of the API, because the {@code level_save_data} placeholder returns it, and people read values out of it. Values that are NULL are not in the JSON.</p>
  */
 public final class LevelInfo {
 
@@ -31,8 +31,8 @@ public final class LevelInfo {
     /** NULL if the world is broken. */
     @SerializedName("difficulty") @Nullable public final String difficulty;
     @SerializedName("allow_commands") public final boolean allowCommands;
-    /** The name in the settings of the world, or the display name if there is none. */
-    @SerializedName("settings_level_name") @NotNull public final String levelName;
+    /** The same as the {@link #displayName}. Only the JSON needs it, so people can use both names. */
+    @SerializedName("settings_level_name") @NotNull private final String levelName;
     /** In milliseconds since 1970, or -1 if unknown. */
     @SerializedName("last_played") public final long lastPlayed;
     @SerializedName("level_data_version") public final int levelDataVersion;
@@ -55,7 +55,7 @@ public final class LevelInfo {
         this.gameType = (settings != null) ? settings.gameType().getSerializedName() : null;
         this.difficulty = (settings != null) ? settings.difficultySettings().difficulty().getSerializedName() : null;
         this.allowCommands = (settings != null) && settings.allowCommands();
-        this.levelName = ((settings == null) || settings.levelName().isEmpty()) ? this.displayName : settings.levelName();
+        this.levelName = this.displayName;
         this.lastPlayed = summary.getLastPlayed();
         LevelVersion version = summary.levelVersion();
         this.levelDataVersion = (version != null) ? version.levelDataVersion() : 0;

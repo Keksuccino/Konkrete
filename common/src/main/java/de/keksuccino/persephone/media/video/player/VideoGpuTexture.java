@@ -35,7 +35,7 @@ import java.util.function.Supplier;
  *
  * The RGBA texture has no mipmaps on purpose. They would take another render pass per level for every picture, and a render pass can't read from the texture it writes
  * to, not even from another mip level, so every level would have to get calculated from the full YUV planes again. Five levels take 3.5 times the GPU time and twice the
- * time on the render thread. They also make videos blurry that are only a bit larger than the screen, like many menu backgrounds. Without mipmaps, only very fine lines
+ * time on the render thread. They also make videos blurry that are only a bit larger than the screen, like most fullscreen backgrounds. Without mipmaps, only very fine lines
  * get lost when a video is tiny in the world.
  */
 final class VideoGpuTexture implements TextureHandle {

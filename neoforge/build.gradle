@@ -59,7 +59,6 @@ dependencies {
     shadow("com.jayway.jsonpath:json-path:2.9.0") {
         exclude group: "org.slf4j", module: "slf4j-api"
     }
-    //    shadow "com.github.DhyanB:Open-Imaging:317b2cb6e5"
     shadow("net.minidev:json-smart:2.6.0") {
         exclude group: "org.ow2.asm", module: "asm"
     }

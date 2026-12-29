@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Named texts that belong together, like all settings of one element. This is one {@code type { ... }} block of a property file, see {@link PropertiesParser}.
+ * Named texts that belong together, like everything about one waypoint. This is one {@code type { ... }} block of a property file, see {@link PropertiesParser}.
  *
  * <p>Properties stay in the order they got added in. Values can be any text. Names and types should only have normal characters: spaces in them get lost in files,
  * and line breaks, brackets or {@code =} in them break the whole block.</p>

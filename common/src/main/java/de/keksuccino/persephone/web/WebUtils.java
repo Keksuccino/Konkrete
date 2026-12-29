@@ -124,13 +124,6 @@ public final class WebUtils {
     }
 
     /**
-     * Stops all requests and downloads of all mods that run right now, so their threads don't have to wait for them anymore. New ones still work.
-     */
-    public static void stopAllRequests() {
-        WebClient.stopAll();
-    }
-
-    /**
      * @return If the game is closing. That stops all requests, so their failures are normal then and don't have to get logged.
      */
     public static boolean isShutDown() {
@@ -138,8 +131,7 @@ public final class WebUtils {
     }
 
     /**
-     * @return If a request only failed because it got stopped, for example with {@link #stopAllRequests()}, by interrupting its thread, or because the game is closing. That is normal and
-     * doesn't have to get logged.
+     * @return If a request only failed because it got stopped, by interrupting its thread or because the game is closing. That is normal and doesn't have to get logged.
      */
     public static boolean isStopped(@NotNull Throwable failure) {
         return WebFailures.isStopped(failure);

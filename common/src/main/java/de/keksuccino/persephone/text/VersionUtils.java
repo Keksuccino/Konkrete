@@ -7,16 +7,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Compares version numbers like {@code 3.11.3}, {@code v2.0} or {@code 1.0.0-beta.2}. Works with every text and never throws exceptions.
+ * Compares version numbers like {@code 1.4.2}, {@code v2.0} or {@code 1.0.0-beta.2}. Works with every text and never throws exceptions.
  * <ul>
  *     <li>Missing parts count as 0, so {@code 1.0} and {@code 1.0.0} are the same.</li>
  *     <li>Versions that aren't finished are older than the finished one: {@code dev}, {@code nightly} and {@code snapshot}, then {@code alpha}, {@code beta},
  *     {@code milestone}, {@code pre} and {@code rc}. They can have an own number, like {@code beta.2}, {@code beta-2} or {@code rc1}.</li>
- *     <li>All other additions get ignored, like Minecraft versions, mod loaders, hashes and build numbers, so {@code 3.11.3-26.4-fabric}, {@code mc26.4-3.11.3}
- *     and {@code 3.11.3+build.5} are the same as {@code 3.11.3}.</li>
+ *     <li>All other additions get ignored, like Minecraft versions, mod loaders, hashes and build numbers, so {@code 1.4.2-26.4-fabric}, {@code mc26.4-1.4.2}
+ *     and {@code 1.4.2+build.5} are the same as {@code 1.4.2}.</li>
  * </ul>
  * Minecraft versions in front only get ignored with the {@code mc}, because they look like the version itself without it. Minecraft snapshots can't be told apart
- * from snapshots of the version, so {@code 3.11.3-26.4-snapshot-3} counts as unfinished.
+ * from snapshots of the version, so {@code 1.4.2-26.4-snapshot-3} counts as unfinished.
  */
 public final class VersionUtils {
 

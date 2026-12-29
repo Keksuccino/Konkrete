@@ -13,17 +13,15 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Everything from the first request to the last retry shares one operation, no matter how many redirects, mirrors and broken connections there are in between.
- * It knows when to give up: because of the overall timeout, because the progress got cancelled, because all requests got stopped, or because the thread got interrupted.
+ * It knows when to give up: because of the overall timeout, because the progress got cancelled, because the game is closing, or because the thread got interrupted.
  */
 final class WebOperation {
 
     private static final long PROGRESS_CHECK_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(200L);
 
-    /** Every operation remembers the signal it started with, so operations that start after stopping all other ones still work. */
-    private static volatile CountDownLatch currentStopSignal = new CountDownLatch(1);
-    private static volatile boolean shutDown = false;
+    /** Wakes up all operations that wait for their next retry. */
+    private static final CountDownLatch SHUTDOWN_SIGNAL = new CountDownLatch(1);
 
-    private final CountDownLatch stopSignal = currentStopSignal;
     private final boolean hasDeadline;
     private final long endNanos;
     @Nullable
@@ -42,22 +40,15 @@ final class WebOperation {
 
     // ---------------------------------------- Stopping ----------------------------------------
 
-    static void stopAll() {
-        CountDownLatch signal = currentStopSignal;
-        currentStopSignal = new CountDownLatch(1);
-        signal.countDown();
-    }
-
     /**
      * Stops all operations and never allows new ones again.
      */
     static void shutDown() {
-        shutDown = true;
-        stopAll();
+        SHUTDOWN_SIGNAL.countDown();
     }
 
     static boolean isShutDown() {
-        return shutDown;
+        return SHUTDOWN_SIGNAL.getCount() == 0L;
     }
 
     // ---------------------------------------- Status ----------------------------------------
@@ -69,7 +60,7 @@ final class WebOperation {
      * @throws CancellationException If the progress got cancelled.
      */
     void requireActive() throws IOException {
-        if (shutDown || (this.stopSignal.getCount() == 0L)) throw WebFailures.createStoppedException();
+        if (isShutDown()) throw WebFailures.createStoppedException();
         if (this.progress != null) this.progress.throwIfCancelled();
         if (Thread.currentThread().isInterrupted()) throw WebFailures.createInterruptedException();
         if (this.getRemainingNanos() <= 0L) throw WebFailures.createOverallTimeoutException();
@@ -113,7 +104,7 @@ final class WebOperation {
             // Nothing tells the operation when a progress gets cancelled, so it has to look at it from time to time
             if (this.progress != null) remaining = Math.min(remaining, PROGRESS_CHECK_INTERVAL_NANOS);
             try {
-                this.stopSignal.await(remaining, TimeUnit.NANOSECONDS);
+                SHUTDOWN_SIGNAL.await(remaining, TimeUnit.NANOSECONDS);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
             }

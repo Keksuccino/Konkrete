@@ -68,7 +68,7 @@ import java.util.function.DoubleSupplier;
  *     <li><b>Size:</b> up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side.</li>
  * </ul>
  *
- * <p><b>Stay below 4K, especially in modpacks.</b> The CPU does all of the decoding, so 4K can be too much for slow computers. 1080p is the safest choice, 1440p is the highest recommended size. Lower
+ * <p><b>Stay below 4K if you can.</b> The CPU does all of the decoding, so 4K can be too much for slow computers. 1080p is the safest choice, 1440p is the highest recommended size. Lower
  * frame rates and bitrates help too.</p>
  */
 public final class VideoPlayer implements Playable, RenderableTexture, Closeable {

@@ -419,21 +419,18 @@ class WebRequestTest {
         assertThrows(CancellationException.class, task::join);
     }
 
+    /**
+     * The game does this while it's closing. Shutting down the operations too would stop all requests of the other tests.
+     */
     @Test
-    void stoppingAllRequestsStillAllowsNewOnes() throws Exception {
+    void abortingStopsRunningRequests() throws Exception {
         this.addSlowHandlers();
-        this.server.onText("/ok", "ok");
-        this.server.on("/busy", exchange -> {
-            exchange.getResponseHeaders().set("Retry-After", "10");
-            WebTestServer.respond(exchange, 503, "");
-        });
-        List<BackgroundTask<String>> tasks = List.of(WebRequest.get(this.server.url("/silent")).fetchAsync(WebResponse::readText), WebRequest.get(this.server.url("/stalled")).fetchAsync(WebResponse::readText), WebRequest.get(this.server.url("/busy")).fetchAsync(WebResponse::readText));
-        this.waitForRequests(3);
-        WebUtils.stopAllRequests();
+        List<BackgroundTask<String>> tasks = List.of(WebRequest.get(this.server.url("/silent")).fetchAsync(WebResponse::readText), WebRequest.get(this.server.url("/stalled")).fetchAsync(WebResponse::readText));
+        this.waitForRequests(2);
+        WebExchange.abortAll();
         for (BackgroundTask<String> task : tasks) {
-            assertInstanceOf(IOException.class, assertThrows(ExecutionException.class, task::get).getCause());
+            assertTrue(WebUtils.isStopped(assertThrows(ExecutionException.class, task::get).getCause()));
         }
-        assertEquals("ok", WebUtils.readText(this.server.url("/ok")));
     }
 
     private void waitForRequests(int count) throws InterruptedException {

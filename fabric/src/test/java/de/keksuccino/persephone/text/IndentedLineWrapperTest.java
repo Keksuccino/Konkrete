@@ -28,7 +28,7 @@ class IndentedLineWrapperTest {
     @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
             "\"    • alpha beta gamma delta\" | 17 | \"    • alpha beta\" | \"gamma delta\" | 6",
             "\"      ◦ Value: some long value\" | 20 | \"      ◦ Value: some\" | \"long value\" | 8",
-            "\"- $$key_name = The resolved name\" | 20 | \"- $$key_name = The\" | \"resolved name\" | 2",
+            "\"- some_name = The resolved name\" | 20 | \"- some_name = The\" | \"resolved name\" | 2",
             "\"  alpha beta gamma\" | 12 | \"  alpha beta\" | \"gamma\" | 2",
             "\"alpha beta gamma delta\" | 11 | \"alpha beta\" | \"gamma delta\" | 0",
             // Deep indentations would leave too little room for the text

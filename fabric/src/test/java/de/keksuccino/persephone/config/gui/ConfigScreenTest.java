@@ -14,7 +14,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfigScreenTest {
@@ -60,18 +59,6 @@ class ConfigScreenTest {
 
         first.setKey(InputConstants.UNKNOWN);
         assertFalse(ConfigScreen.hasKeybindCollision(first, new KeyMapping[]{first, second}));
-    }
-
-    @Test
-    void mouseWheelCaptureIsOptInForEachKeybind() {
-        KeyMapping keyMapping = keyMapping("wheel", InputConstants.KEY_Z);
-        InputConstants.Key wheelUp = InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_8 + 1);
-        ConfigScreen.KeybindSetting standard = new ConfigScreen.KeybindSetting(keyMapping, "test.label", "test.description");
-        ConfigScreen.KeybindSetting wheelEnabled = new ConfigScreen.KeybindSetting(keyMapping, "test.label", "test.description", delta -> delta > 0.0D ? wheelUp : InputConstants.UNKNOWN);
-
-        assertNull(standard.getMouseWheelKey(1.0D));
-        assertEquals(wheelUp, wheelEnabled.getMouseWheelKey(1.0D));
-        assertEquals(InputConstants.UNKNOWN, wheelEnabled.getMouseWheelKey(-1.0D));
     }
 
     @Test

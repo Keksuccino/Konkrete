@@ -28,7 +28,7 @@ class NbtPathsTest {
     }
 
     /**
-     * Texts of users can have something behind the path, and it works.
+     * Commands do the same, because the rest belongs to their next argument.
      */
     @ParameterizedTest
     @ValueSource(strings = {"Health ", "Health ???", "Health b"})

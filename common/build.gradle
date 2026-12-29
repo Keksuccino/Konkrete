@@ -22,7 +22,6 @@ dependencies {
 
     // Loom's merged Minecraft jar carries Fabric environment annotations even in shared code.
     compileOnly "net.fabricmc:fabric-loader:${fabric_loader_version}"
-    implementation "com.google.code.findbugs:jsr305:3.0.2"
     implementation "org.ow2.asm:asm-tree:${asm_version}"
     annotationProcessor "org.ow2.asm:asm-util:${asm_version}"
     compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:${mixin_extras_version}"))

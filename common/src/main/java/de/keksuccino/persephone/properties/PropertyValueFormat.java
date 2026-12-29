@@ -5,15 +5,14 @@ import org.jetbrains.annotations.NotNull;
 /**
  * How values look inside of property files. Every property has to fit in one line, and a line that ends with an opening bracket starts a new container, so both need an own spelling.
  *
- * <p><b>Fragile:</b> Both spellings are part of the save format of many existing files, so they must never change.</p>
+ * <p><b>Fragile:</b> Both spellings are in the files that mods save in this format, so they must never change.</p>
  */
 final class PropertyValueFormat {
 
     private static final String LINE_BREAK = "%%!serialized_property_newline!%%";
     /**
-     * Gets added to values that end with an opening bracket, so the line doesn't end with the bracket. This invisible character (zero width non-joiner) is no space for the format,
-     * and Minecraft's font draws it with a width of 0. Because of that, programs that read the format, but don't know about this character, still load
-     * the whole file, and show such values almost unchanged.
+     * Gets added to values that end with an opening bracket, so the line doesn't end with the bracket. This character (zero width non-joiner) is no space for the format, and it's invisible for people who
+     * open the file in a text editor.
      */
     private static final char BRACKET_GUARD = '\u200C';
 

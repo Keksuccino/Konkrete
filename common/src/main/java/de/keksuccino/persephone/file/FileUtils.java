@@ -296,7 +296,7 @@ public final class FileUtils {
      * Copies a file out of a mod JAR, but only writes if the target doesn't have the same content yet.
      *
      * @param owner Any class of the mod that has the resource.
-     * @param resourcePath The absolute path of the resource, like {@code /assets/modname/web/player.html}.
+     * @param resourcePath The absolute path of the resource, like {@code /assets/modname/default_config.json}.
      * @param keepExisting If an existing file should stay as it is, even if its content is different. For files that users can edit.
      * @return If the file got written.
      * @throws FileNotFoundException If there is no such resource.

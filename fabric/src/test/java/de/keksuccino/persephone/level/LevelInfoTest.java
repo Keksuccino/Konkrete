@@ -29,10 +29,10 @@ class LevelInfoTest {
     }
 
     /**
-     * Texts of users read values out of this JSON, so its names and its order must never change.
+     * People read values out of this JSON with placeholders, so its names must never change.
      */
     @Test
-    void jsonKeepsItsNamesAndOrder() {
+    void jsonHasAllValuesWithTheirNames() {
         LevelSettings settings = new LevelSettings("My World!", GameType.CREATIVE, new LevelSettings.DifficultySettings(Difficulty.HARD, false, false), true, WorldDataConfiguration.DEFAULT);
         JsonObject versionData = JsonParser.parseString("{\"version\":19133,\"LastPlayed\":1234,\"Version\":{\"Name\":\"26.4\",\"Id\":" + SharedConstants.getCurrentVersion().dataVersion().version() + ",\"Series\":\"main\",\"Snapshot\":false}}").getAsJsonObject();
         LevelVersion version = LevelVersion.parse(new Dynamic<>(JsonOps.INSTANCE, versionData));
@@ -55,9 +55,9 @@ class LevelInfoTest {
         LevelInfo linked = new LevelInfo(new LevelSummary.SymlinkLevelSummary("My World", ICON));
 
         assertEquals("My World", corrupted.folderName);
-        assertEquals("My World", corrupted.levelName);
+        assertEquals("My World", corrupted.displayName);
         assertEquals(1234L, corrupted.lastPlayed);
-        assertEquals("My World", linked.levelName);
+        assertEquals("My World", linked.displayName);
         assertEquals(-1L, linked.lastPlayed);
         JsonObject json = JsonParser.parseString(corrupted.toJson()).getAsJsonObject();
         assertFalse(json.has("game_type"));

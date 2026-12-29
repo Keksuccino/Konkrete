@@ -180,7 +180,7 @@ public final class StringUtils {
     }
 
     /**
-     * Gets the text between two markers, so for {@code [group:} and {@code ]}, the result for {@code [group:abc][mode:and]} is {@code abc}.
+     * Gets the text between two markers, so for {@code <b>} and {@code </b>}, the result for {@code Hello <b>World</b>!} is {@code World}.
      *
      * @return The text between the first start marker and the first end marker after it, or NULL if one of them is missing.
      */

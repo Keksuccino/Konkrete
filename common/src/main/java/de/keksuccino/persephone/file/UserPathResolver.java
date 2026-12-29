@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Resolves paths that users, scripts and modpacks write, and makes sure that they never leave the allowed directories.
+ * Resolves paths that users and modpacks write, and makes sure that they never leave the allowed directories.
  *
  * <pre>{@code
  * UserPathResolver resolver = UserPathResolver.forGameDirectory().addMinecraftDirectory().protection(PathProtection.MINECRAFT).build();

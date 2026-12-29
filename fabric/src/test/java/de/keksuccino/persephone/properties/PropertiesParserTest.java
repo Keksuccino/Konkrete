@@ -9,9 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.SplittableRandom;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,25 +22,25 @@ class PropertiesParserTest {
             "\n", "\n", "\n", "\r", "\r\n", " {\n", "}\n", "type = x\n", "box {\n", LINE_BREAK, "{\"placeholder\":\"x\"}", "😀"};
 
     @Test
-    void writesTheExactFormatOfExistingFiles() {
-        PropertyContainer first = new PropertyContainer("element");
+    void writesTheExactFormat() {
+        PropertyContainer first = new PropertyContainer("waypoint");
         first.putProperty("text", "a = {b} ");
         first.putProperty("lines", "1\r\n2\r3\n");
         first.putProperty("empty", "");
-        PropertyContainerSet set = set("layout", first, new PropertyContainer("empty_box"));
+        PropertyContainerSet set = set("waypoints", first, new PropertyContainer("empty_box"));
 
-        assertEquals("type = layout\n\nelement {\n  text = a = {b} \n  lines = 1" + LINE_BREAK + "2" + LINE_BREAK + "3" + LINE_BREAK + "\n  empty = \n}\n\nempty_box {\n}\n\n", PropertiesParser.serialize(set));
-        assertEquals("type = layout\n\n", PropertiesParser.serialize(new PropertyContainerSet("layout")));
+        assertEquals("type = waypoints\n\nwaypoint {\n  text = a = {b} \n  lines = 1" + LINE_BREAK + "2" + LINE_BREAK + "3" + LINE_BREAK + "\n  empty = \n}\n\nempty_box {\n}\n\n", PropertiesParser.serialize(set));
+        assertEquals("type = waypoints\n\n", PropertiesParser.serialize(new PropertyContainerSet("waypoints")));
     }
 
     @Test
     void readsHandwrittenFiles() {
         PropertyContainerSet set = PropertiesParser.parse("""
-                 t y p e\t=\u00A0my layout\u3000
+                 t y p e\t=\u00A0my waypoints\u3000
 
                 some text without meaning
                 ignored = outside of a container
-                el em ent{
+                way po int{
                 no_space=a
                   two spaces =  b\s
                 equation = 1 + 1 = 2
@@ -51,18 +49,18 @@ class PropertiesParserTest {
                 = no name
                 type = inside
                 } the rest of this line gets ignored = yes
-                element {
+                waypoint {
                 }
                 """.replace("\n", "\r\n"));
 
-        assertEquals("mylayout[element{no_space=a, twospaces= b , equation=1 + 1 = 2, json={\"placeholder\":\"y\"}, =no name, type=inside}, element{}]", String.valueOf(set));
+        assertEquals("mywaypoints[waypoint{no_space=a, twospaces= b , equation=1 + 1 = 2, json={\"placeholder\":\"y\"}, =no name, type=inside}, waypoint{}]", String.valueOf(set));
     }
 
     @Test
     void readsAsMuchAsPossibleOfBrokenFiles() {
         assertEquals("x[a{b=1}, c{d=2}]", String.valueOf(PropertiesParser.parse("type = x\na {\n b = 1\nc {\n d = 2\n}\n")), "missing bracket between two containers");
         assertEquals("x[a{b=1}]", String.valueOf(PropertiesParser.parse("type = x\na {\n b = 1\n}\nc {\n d = 2\n")), "missing bracket at the end");
-        assertEquals("x[a{b=1}, e={d=2}]", String.valueOf(PropertiesParser.parse("type = x\na {\n b = 1\n e = {\n d = 2\n}\n")), "value with a bracket from a version that didn't protect it");
+        assertEquals("x[a{b=1}, e={d=2}]", String.valueOf(PropertiesParser.parse("type = x\na {\n b = 1\n e = {\n d = 2\n}\n")), "value with an unprotected bracket");
         assertEquals("x[a{}, }{}]", String.valueOf(PropertiesParser.parse("type = x\na {\n}{\n}\n")), "both brackets in one line");
         assertEquals("y[]", String.valueOf(PropertiesParser.parse("type = x\n}\ntype = y\n")), "type more than once");
         assertEquals("[]", String.valueOf(PropertiesParser.parse("type =")), "empty type");
@@ -101,24 +99,12 @@ class PropertiesParserTest {
     }
 
     @Test
-    void programsThatDontKnowTheGuardStillReadValuesWithABracketAtTheEnd() {
-        PropertyContainer container = new PropertyContainer("box");
-        List<String> values = List.of("{", "if (a) {", "tabs {\t \u00A0", "{\u200C", "line\n{");
-        for (String value : values) container.putProperty("key" + values.indexOf(value), value);
-        container.putProperty("last", "b");
-
-        Map<String, String> properties = readSlowlyWithoutGuard(PropertiesParser.serialize(set("x", container))).getFirst();
-        assertEquals("b", properties.get("last"));
-        for (String value : values) assertEquals(value + "\u200C", properties.get("key" + values.indexOf(value)));
-    }
-
-    @Test
     void filesKeepTheirContent(@TempDir Path directory) throws IOException {
-        Path file = directory.resolve("new_directory").resolve("layout.txt");
-        PropertyContainer container = new PropertyContainer("element");
-        container.putProperty("label", "Grüße 😀");
-        PropertiesParser.write(file, set("layout", container));
-        assertEquals("layout[element{label=Grüße 😀}]", String.valueOf(PropertiesParser.read(file)));
+        Path file = directory.resolve("new_directory").resolve("waypoints.txt");
+        PropertyContainer container = new PropertyContainer("waypoint");
+        container.putProperty("name", "Grüße 😀");
+        PropertiesParser.write(file, set("waypoints", container));
+        assertEquals("waypoints[waypoint{name=Grüße 😀}]", String.valueOf(PropertiesParser.read(file)));
 
         Files.writeString(file, "\uFEFF" + Files.readString(file));
         assertNotNull(PropertiesParser.read(file), "byte order marks of Windows editors");
@@ -180,7 +166,7 @@ class PropertiesParserTest {
     }
 
     /**
-     * The rules of the format, written down as simple as possible. Existing files depend on every detail of this, so never change it to make a test pass.
+     * The rules of the format, written down as simple as possible. Every saved file depends on every detail of this, so never change it to make a test pass.
      */
     private static String readSlowly(String text) {
         String type = null;
@@ -204,20 +190,6 @@ class PropertiesParserTest {
             }
         }
         return type + containers;
-    }
-
-    private static List<Map<String, String>> readSlowlyWithoutGuard(String text) {
-        List<Map<String, String>> containers = new ArrayList<>();
-        for (String line : text.split("\n")) {
-            String compactLine = line.replaceAll("[\\p{Z}\\s]+", "");
-            if (compactLine.endsWith("{")) {
-                containers.add(new LinkedHashMap<>());
-            } else if (!containers.isEmpty() && line.contains(" = ")) {
-                String[] property = line.split(" = ", 2);
-                containers.getLast().put(property[0].trim(), property[1].replace(LINE_BREAK, "\n"));
-            }
-        }
-        return containers;
     }
 
 }

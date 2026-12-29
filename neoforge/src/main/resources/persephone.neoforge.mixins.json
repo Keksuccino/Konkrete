@@ -11,6 +11,5 @@
   "injectors": {
     "defaultRequire": 1
   },
-  "plugin": "de.keksuccino.persephone.mixin.PersephoneMixinPlugin",
   "minVersion": "0.8"
 }

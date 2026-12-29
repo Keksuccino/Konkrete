@@ -30,7 +30,7 @@ class ScissorShapeTest {
             double radians = Math.toRadians(degrees);
             float cos = (float)Math.cos(radians);
             float sin = (float)Math.sin(radians);
-            // Rotate around (100, 80), like elements rotate around their center
+            // Rotate around (100, 80), like a widget that rotates around its center
             float m20 = 100 - cos * 100 + sin * 80;
             float m21 = 80 - sin * 100 - cos * 80;
             ScissorShape shape = ScissorShape.ofRectangle(new Matrix3x2f(cos, sin, -sin, cos, m20, m21), 60, 60, 140, 100);

@@ -29,7 +29,7 @@ import java.util.function.UnaryOperator;
  * Checks if there is a newer version of a mod on Modrinth or GitHub. Only tells about it and never downloads or installs anything.
  *
  * <pre>{@code
- * UpdateChecker.modrinth("fancymenu").installedMod("fancymenu").checkAsync().thenAcceptAsync(update -> update.ifPresent(this::showUpdate), ClientExecutor.INSTANCE);
+ * UpdateChecker.modrinth("my-mod").installedMod("mymod").checkAsync().thenAcceptAsync(update -> update.ifPresent(this::showUpdate), ClientExecutor.INSTANCE);
  * }</pre>
  *
  * <p>Both websites only allow a limited number of requests (GitHub only 60 per hour), so checking once per launch is best.</p>
@@ -57,7 +57,7 @@ public final class UpdateChecker {
     /**
      * Only finds versions for the current mod loader and Minecraft version.
      *
-     * @param project The ID or the name of the project in its URL, like {@code fancymenu}.
+     * @param project The ID or the name of the project in its URL, like {@code my-mod}.
      */
     @NotNull
     public static UpdateChecker modrinth(@NotNull String project) {
@@ -127,7 +127,7 @@ public final class UpdateChecker {
     /**
      * For mods with version numbers that don't start with the version of the mod.
      *
-     * @param reader Gets the version number of a release, like {@code mc26.4-3.11.3}, and returns the version of the mod, like {@code 3.11.3}.
+     * @param reader Gets the version number of a release, like {@code mc26.4-1.4.2}, and returns the version of the mod, like {@code 1.4.2}.
      */
     @NotNull
     public UpdateChecker readVersionsWith(@NotNull UnaryOperator<String> reader) {

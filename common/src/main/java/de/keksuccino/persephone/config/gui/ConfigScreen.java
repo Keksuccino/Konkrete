@@ -45,7 +45,6 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.DoubleFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -460,19 +459,6 @@ public abstract class ConfigScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        if (this.waitingForKeybind != null) {
-            InputConstants.Key wheelKey = this.waitingForKeybind.getMouseWheelKey(deltaY);
-            if (wheelKey != null && wheelKey != InputConstants.UNKNOWN) {
-                Services.PLATFORM.setKeyMappingKey(this.waitingForKeybind.keyMapping(), wheelKey);
-                this.afterKeybindChanged();
-                return true;
-            }
-        }
-        return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
-    }
-
-    @Override
     public boolean keyPressed(@NotNull KeyEvent event) {
         if (this.waitingForKeybind != null) {
             Services.PLATFORM.setKeyMappingKey(this.waitingForKeybind.keyMapping(), event.isEscape() ? InputConstants.UNKNOWN : InputConstants.getKey(event));
@@ -581,6 +567,7 @@ public abstract class ConfigScreen extends Screen {
         return this.minecraft != null && hasKeybindCollision(keyMapping, this.minecraft.options.keyMappings);
     }
 
+    /** Has to get called after the keybind in {@link #waitingForKeybind} got its new key. */
     protected void afterKeybindChanged() {
         this.waitingForKeybind = null;
         KeyMapping.resetMapping();
@@ -642,22 +629,12 @@ public abstract class ConfigScreen extends Screen {
         return prefix;
     }
 
-    public record KeybindSetting(@NotNull KeyMapping keyMapping, @NotNull String labelKey, @NotNull String descriptionKey, @Nullable DoubleFunction<InputConstants.Key> mouseWheelKeyFactory) {
+    public record KeybindSetting(@NotNull KeyMapping keyMapping, @NotNull String labelKey, @NotNull String descriptionKey) {
 
         public KeybindSetting {
             Objects.requireNonNull(keyMapping);
             Objects.requireNonNull(labelKey);
             Objects.requireNonNull(descriptionKey);
-        }
-
-        public KeybindSetting(@NotNull KeyMapping keyMapping, @NotNull String labelKey, @NotNull String descriptionKey) {
-            this(keyMapping, labelKey, descriptionKey, null);
-        }
-
-        /** The key for a scroll direction, or {@code null} if this keybind doesn't support the mouse wheel. */
-        @Nullable
-        public InputConstants.Key getMouseWheelKey(double deltaY) {
-            return this.mouseWheelKeyFactory != null ? this.mouseWheelKeyFactory.apply(deltaY) : null;
         }
 
     }

@@ -13,20 +13,20 @@ import java.nio.file.Path;
  * Reads and writes property files, a simple text format that is easy to edit by hand:
  *
  * <pre>
- * type = my_layout
+ * type = my_waypoints
  *
- * element {
- *   text = Hello!
- *   width = 100
+ * waypoint {
+ *   name = My Base
+ *   color = #FF8800
  * }
  * </pre>
  *
  * <pre>{@code
- * PropertyContainer element = new PropertyContainer("element");
- * element.putProperty("text", "Hello!");
- * PropertyContainerSet layout = new PropertyContainerSet("my_layout");
- * layout.putContainer(element);
- * PropertiesParser.write(file, layout);
+ * PropertyContainer waypoint = new PropertyContainer("waypoint");
+ * waypoint.putProperty("name", "My Base");
+ * PropertyContainerSet waypoints = new PropertyContainerSet("my_waypoints");
+ * waypoints.putContainer(waypoint);
+ * PropertiesParser.write(file, waypoints);
  * }</pre>
  *
  * <p>The format has no nesting, no comments, and one line per property. Lines that make no sense get ignored. Values keep their spaces and line breaks, but all spaces in names and types get lost.</p>

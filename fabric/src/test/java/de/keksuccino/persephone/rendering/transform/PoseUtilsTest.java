@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PoseUtilsTest {
 
-    // The element spans (10, 20) to (110, 40), so it rotates and tilts around (60, 30)
+    // The content spans (10, 20) to (110, 40), so it rotates and tilts around (60, 30)
 
     @Test
     void hitboxesInvertTheRenderedRotationAndTilt() {

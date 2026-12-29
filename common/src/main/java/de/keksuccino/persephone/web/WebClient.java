@@ -51,14 +51,9 @@ final class WebClient {
         return ClientHolder.CLIENT;
     }
 
-    static void stopAll() {
-        WebOperation.stopAll();
-        // Has to happen last, so every exchange either gets aborted here or notices by itself that its operation got stopped
-        WebExchange.abortAll();
-    }
-
     static void shutDown() {
         WebOperation.shutDown();
+        // Has to happen last, so every exchange either gets aborted here or notices by itself that its operation got stopped
         WebExchange.abortAll();
     }
 
@@ -105,7 +100,7 @@ final class WebClient {
             WebExchange exchange = new WebExchange(method, url, request.limits, operation);
             HttpResponse<InputStream> answer;
             try {
-                // Has to happen after creating the exchange, so stopping all requests either aborts the exchange or gets noticed here
+                // Has to happen after creating the exchange, so closing the game either aborts the exchange or gets noticed here
                 operation.requireActive();
                 if (request.blocksLocalAddresses) exchange.requirePublicAddress();
                 answer = exchange.send(getHttpClient(), createHttpRequest(request, method, url, body, trusted, exchange));

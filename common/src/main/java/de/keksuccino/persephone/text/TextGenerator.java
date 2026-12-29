@@ -20,7 +20,7 @@ public final class TextGenerator {
     // ---------------------------------------- Unique Names ----------------------------------------
 
     /**
-     * Works like {@link #createUniqueName(String, String, Predicate)}, with a space in front of the number, like {@code My Layout 2}.
+     * Works like {@link #createUniqueName(String, String, Predicate)}, with a space in front of the number, like {@code My World 2}.
      */
     @NotNull
     public static String createUniqueName(@NotNull String name, @NotNull Predicate<String> isTaken) {
@@ -28,11 +28,11 @@ public final class TextGenerator {
     }
 
     /**
-     * Adds a number to the name if it is already taken, starting with 2. If the name already has a number, it gets increased, so {@code Layout 2} becomes {@code Layout 3}
-     * instead of {@code Layout 2 2}, and {@code shot_007} becomes {@code shot_008} with {@code _} as separator. Numbers with more than 3 digits don't count, because they are usually something like a year.
+     * Adds a number to the name if it is already taken, starting with 2. If the name already has a number, it gets increased, so {@code World 2} becomes {@code World 3}
+     * instead of {@code World 2 2}, and {@code shot_007} becomes {@code shot_008} with {@code _} as separator. Numbers with more than 3 digits don't count, because they are usually something like a year.
      *
      * @param separator Gets added between the name and the number, for example {@code _} for IDs.
-     * @param isTaken Returns if a name is already in use, for example {@code layouts::containsKey}.
+     * @param isTaken Returns if a name is already in use, for example {@code worlds::containsKey}.
      * @return The name itself if it is still free.
      */
     @NotNull

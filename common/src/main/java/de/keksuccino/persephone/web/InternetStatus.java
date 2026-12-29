@@ -108,8 +108,6 @@ public final class InternetStatus {
             } catch (IOException ex) {
                 LOGGER.debug("[PERSEPHONE] Internet check failed: {}", CHECK_URLS.get(index), ex);
                 if (WebOperation.isShutDown() || Thread.currentThread().isInterrupted()) return false;
-                // A mod stopped all requests, which says nothing about the connection
-                if (WebFailures.isStopped(ex)) i--;
             }
         }
         return false;

@@ -54,7 +54,7 @@ class StringUtilsTest {
         assertEquals("c", StringUtils.removePrefix("abc", "ab"));
         assertEquals("a", StringUtils.removeSuffix("abc", "bc"));
         assertEquals("a", StringUtils.removeRepeatedPrefix("../../a", "../"));
-        assertEquals("a", StringUtils.removeRepeatedSuffix("a%n%%n%", "%n%"));
+        assertEquals("a", StringUtils.removeRepeatedSuffix("a, , ", ", "));
         assertEquals("a", StringUtils.removeRepeatedPrefix("a", ""));
         assertEquals("a", StringUtils.removeRepeatedSuffix("a", ""));
         assertEquals("#fff", StringUtils.ensurePrefix("fff", "#"));
@@ -76,10 +76,10 @@ class StringUtilsTest {
         assertNull(StringUtils.beforeLast("abc", ":"));
         assertNull(StringUtils.after("abc", ":"));
         assertNull(StringUtils.afterLast("abc", ":"));
-        assertEquals("abc", StringUtils.between("x][group:abc][mode:and]", "[group:", "]"));
+        assertEquals("abc", StringUtils.between("x</b><b>abc</b><b>d</b>", "<b>", "</b>"));
         assertEquals("", StringUtils.between("()", "(", ")"));
-        assertNull(StringUtils.between("[group:abc", "[group:", "]"));
-        assertNull(StringUtils.between("abc]", "[group:", "]"));
+        assertNull(StringUtils.between("<b>abc", "<b>", "</b>"));
+        assertNull(StringUtils.between("abc</b>", "<b>", "</b>"));
         assertEquals(List.of("a", "", "b"), StringUtils.allBetween("%a% %% x %b% %c", "%", "%"));
         assertEquals(List.of("a", "b"), StringUtils.allBetween("{{a}}{{b}}", "{{", "}}"));
         assertEquals(List.of(), StringUtils.allBetween("a", "(", ")"));
