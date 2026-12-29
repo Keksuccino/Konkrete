@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * Something that {@link PlaceholderParser} replaces in texts, for example <code>{"placeholder":"mymod_coins","params":{"player":"Steve"}}</code>.
@@ -72,25 +73,24 @@ public abstract class Placeholder implements Describable {
      */
     @NotNull
     public DeserializedPlaceholderString getDefaultPlaceholderString() {
-        return this.getDefaultPlaceholderString(false, null);
+        return this.createPlaceholderString(Parameter::getDefaultValue);
     }
 
     /**
-     * What editors should add to the text when someone picks this placeholder. Its values fit to what exists right now, for example the first server of the server list. Only for the main thread.
+     * What should get added to a text when someone picks this placeholder from a list. Like {@link #getDefaultPlaceholderString()}, but its values fit to what exists right now, for example the first server of the server list. Only for the main thread.
      *
-     * @param editor Where the placeholder gets added to, see {@link #isShownIn(Object)}.
-     * @see Parameter#getDefaultValue(Object)
+     * @see Parameter#getInitialValue()
      */
     @NotNull
-    public DeserializedPlaceholderString getDefaultPlaceholderString(@Nullable Object editor) {
-        return this.getDefaultPlaceholderString(true, editor);
+    public DeserializedPlaceholderString getInitialPlaceholderString() {
+        return this.createPlaceholderString(Parameter::getInitialValue);
     }
 
     @NotNull
-    private DeserializedPlaceholderString getDefaultPlaceholderString(boolean useLookups, @Nullable Object editor) {
+    private DeserializedPlaceholderString createPlaceholderString(@NotNull Function<Parameter, String> valueGetter) {
         Map<String, String> params = new LinkedHashMap<>();
         for (Parameter parameter : PlaceholderRegistry.getParameters(this)) {
-            if (!parameter.isHidden()) params.put(parameter.getName(), useLookups ? parameter.getDefaultValue(editor) : parameter.getDefaultValue());
+            if (!parameter.isHidden()) params.put(parameter.getName(), valueGetter.apply(parameter));
         }
         return DeserializedPlaceholderString.build(this.getIdentifier(), params);
     }

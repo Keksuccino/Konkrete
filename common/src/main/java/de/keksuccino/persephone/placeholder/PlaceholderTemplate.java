@@ -122,7 +122,7 @@ final class PlaceholderTemplate {
         if (!params.isEmpty()) {
             slots = new ParameterSlot[params.size()];
             int index = 0;
-            // Placeholders get their parameters in the iteration order of the parsed ones, like ParsedPlaceholder#getReplacement() passes them
+            // Keeps the order of the text, so placeholders get their parameters the same way as from ParsedPlaceholder#getReplacement()
             for (Map.Entry<String, PlaceholderParameterParser.Position> parameter : params.entrySet()) {
                 ParameterSlot slot = compileParameter(parameter.getKey(), parameter.getValue().cut(raw), context, registryRevision);
                 slots[index++] = slot;
@@ -135,10 +135,6 @@ final class PlaceholderTemplate {
     @NotNull
     private static ParameterSlot compileParameter(@NotNull String name, @NotNull String raw, @NotNull PlaceholderEvaluator.ParsingContext context, long registryRevision) {
         String processed = context.processors().processBeforeReplacement(raw);
-        // BEFORE processors with a cache can return the cached instance of a value they already processed for an earlier compile,
-        // which is an equal text, but not the new copy of the value. The slot then holds that instance as its raw value too, instead of keeping two copies of the
-        // same text, which would make the template twice as heavy. Evaluation passes it to the processors again, which return the same instance for it.
-        if ((processed != raw) && processed.equals(raw)) raw = processed;
         PlaceholderTemplate template = PlaceholderEvaluator.passesGate(processed) ? compile(processed, context, registryRevision) : null;
         long weight = OVERHEAD_WEIGHT + raw.length() + ((processed != raw) ? processed.length() : 0L) + ((template != null) ? (template.weight - processed.length()) : 0L);
         return new ParameterSlot(name, raw, processed, template, weight);
@@ -160,7 +156,7 @@ final class PlaceholderTemplate {
         final String identifier;
         @NotNull
         final Placeholder placeholder;
-        /** The parameters the placeholder has in its raw text. Ones that are missing in its text are missing here too. */
+        /** The parameters the placeholder has in its raw text, in the same order. Ones that are missing in its text are missing here too. */
         @NotNull
         final ParameterSlot[] params;
         private final long weight;

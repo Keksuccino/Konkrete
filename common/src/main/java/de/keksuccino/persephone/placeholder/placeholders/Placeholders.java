@@ -53,8 +53,8 @@ import java.util.function.UnaryOperator;
 /**
  * All placeholders of Persephone that work on the client and on dedicated servers. The ones that need the client are in {@link ClientPlaceholders}.
  *
- * <p>People use all of this in their texts, also the results for invalid parameters, so results can never change. Identifiers and the names of parameters can only change if the old ones become legacy ones, see
- * {@link Placeholder#getLegacyIdentifiers()} and {@link Parameter#getLegacyNames()}. Most of these placeholders also stand in old layouts of FancyMenu.</p>
+ * <p>Identifiers and the names of parameters stand in the texts of people and mods. If one of them has to change, the old one has to become a legacy one, see {@link Placeholder#getLegacyIdentifiers()} and
+ * {@link Parameter#getLegacyNames()}.</p>
  */
 public final class Placeholders {
 
@@ -285,7 +285,7 @@ public final class Placeholders {
     }
 
     /**
-     * Loading the details can take a few seconds, so there only is an empty text until then. Scripts wait for them, because they often only ask once.
+     * Loading the details can take a few seconds, so there only is an empty text until then. Code inside of a {@link FreshValuesScope} waits for them, because it often only asks once.
      */
     @NotNull
     private static String getCpuInfo() {

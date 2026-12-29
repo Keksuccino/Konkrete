@@ -6,8 +6,8 @@ import org.jetbrains.annotations.NotNull;
  * Marks code of the current thread that has to read fresh values, instead of values from caches that only exist to make rendering cheaper.
  *
  * <p>Rendering reads the same values every frame, so some caches serve a calculated value again for a short time.
- * Scripts change values and read them again right away, for example a loop whose condition depends on a variable
- * its contents change. Inside this scope, these caches must not serve old values.</p>
+ * Some code changes a value and reads it again right after that, for example a loop whose condition depends on something
+ * the loop itself changes. Inside this scope, these caches must not serve old values.</p>
  *
  * <p>Usage, always with try-with-resources, so the scope also gets closed when the code throws:</p>
  * <pre>{@code
@@ -28,7 +28,7 @@ import org.jetbrains.annotations.NotNull;
  * </ul>
  *
  * <p>Scopes nest: the scope stays active until every {@link #enter()} got closed again. Every thread has its own scope,
- * so a script in another thread never affects rendering in the main thread, and the other way around.
+ * so a scope in another thread never affects rendering in the main thread, and the other way around.
  * Everything that runs in the thread while the scope is open is inside it, including parses that placeholders start
  * themselves while they get replaced.</p>
  */

@@ -25,14 +25,11 @@ public final class Category {
     public static final Category SERVER = registerBuiltIn("server", "dns");
     /** Screens and everything else about the GUI. */
     public static final Category GUI = registerBuiltIn("gui", "web_asset");
-    /** Layouts and their elements. */
-    public static final Category LAYOUT = registerBuiltIn("layout", "dashboard");
     /** Mouse, keyboard and keybinds. */
     public static final Category INPUT = registerBuiltIn("input", "keyboard");
     public static final Category AUDIO = registerBuiltIn("audio", "volume_up");
     public static final Category VIDEO = registerBuiltIn("video", "movie");
     public static final Category ANIMATION = registerBuiltIn("animation", "animation");
-    public static final Category VARIABLES = registerBuiltIn("variables", "data_object");
     public static final Category FILES = registerBuiltIn("files", "folder");
     /** Chat and commands. */
     public static final Category CHAT = registerBuiltIn("chat", "chat");

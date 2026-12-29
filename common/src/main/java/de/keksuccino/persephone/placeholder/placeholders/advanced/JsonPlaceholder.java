@@ -17,7 +17,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Reads a value from JSON, which can be the text itself, a file in the game directory, or something from the web. JSON from the web only gets loaded once, until {@link #clearLoadedContent()}.
+ * Reads a value from JSON, which can be the text itself, a local file, or something from the web. JSON from the web only gets loaded once, until {@link #clearLoadedContent()}.
  */
 public final class JsonPlaceholder extends BuiltInPlaceholder {
 
@@ -30,7 +30,7 @@ public final class JsonPlaceholder extends BuiltInPlaceholder {
     private final WebCache<JsonDocument> webDocuments;
 
     public JsonPlaceholder() {
-        this(PlaceholderFiles::resolveInGameDirectory);
+        this(PlaceholderFiles::resolve);
     }
 
     JsonPlaceholder(@NotNull PlaceholderFileCache.PathResolver pathResolver) {

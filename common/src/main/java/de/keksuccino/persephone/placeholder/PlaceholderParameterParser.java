@@ -3,9 +3,10 @@ package de.keksuccino.persephone.placeholder;
 import de.keksuccino.persephone.parameter.ParameterList;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 
 /**
  * Reads the parameters of one placeholder in place, from its raw text.
@@ -16,7 +17,7 @@ import java.util.Map;
  * Structural whitespace (see {@link PlaceholderScanner#skipStructuralWhitespace(String, int)}) can stand between these tokens.
  * A value is kept exactly as it is, including all of its whitespace.</p>
  *
- * <p>What stands in front of the parameters, which is <code>"params":{</code>, never gets checked. Texts from older versions have <code>"values":{</code> there, and always have to keep working.</p>
+ * <p>What stands in front of the parameters, which is <code>"params":{</code>, never gets checked, because <code>"values":{</code> has to work there too.</p>
  *
  * <p>Brace blocks inside a value, like nested placeholders, can't end the value, so quotes inside them get ignored.
  * A block uses the same end rules as placeholders (see {@link PlaceholderScanner}). A <code>{</code> without an end is a normal
@@ -50,11 +51,11 @@ final class PlaceholderParameterParser {
      * @param placeholder The raw text of one placeholder, from its opening to its closing brace.
      * @param identifierStart The index of the first character of the identifier.
      * @param parameters The parameters the placeholder supports. Others get ignored.
-     * @return The values by the names of their parameters, which never are legacy names.
+     * @return The values in the order they have in the text, by the names of their parameters, which never are legacy names.
      */
     @NotNull
     static Map<String, String> parse(@NotNull String placeholder, int identifierStart, @NotNull ParameterList parameters) {
-        Map<String, String> params = new HashMap<>();
+        Map<String, String> params = new LinkedHashMap<>();
         findPositions(placeholder, identifierStart, parameters).forEach((name, position) -> params.put(name, position.cut(placeholder)));
         return params;
     }
@@ -64,8 +65,8 @@ final class PlaceholderParameterParser {
      */
     @NotNull
     static Map<String, Position> findPositions(@NotNull String placeholder, int identifierStart, @NotNull ParameterList parameters) {
-        // The values of the parameters get replaced in the order of this map, and placeholders with side effects can depend on it, so it has to stay a normal hash map
-        Map<String, Position> positions = new HashMap<>();
+        // The values get replaced in the order of this map, and placeholders with side effects can depend on it, so it has to be the one of the text
+        SequencedMap<String, Position> positions = new LinkedHashMap<>();
         int identifierEnd = parameters.isEmpty() ? -1 : placeholder.indexOf(QUOTE, identifierStart);
         if (identifierEnd < 0) return positions;
         // The parameters come after the comma behind the identifier
@@ -74,7 +75,7 @@ final class PlaceholderParameterParser {
         return positions;
     }
 
-    private void readParameters(int from, @NotNull Map<String, Position> positions) {
+    private void readParameters(int from, @NotNull SequencedMap<String, Position> positions) {
         int index = from;
         while (index < this.length) {
             int quoteIndex = this.placeholder.indexOf(QUOTE, index);
@@ -91,7 +92,7 @@ final class PlaceholderParameterParser {
             String realName = this.parameters.get(name).getName();
             boolean legacyName = !realName.equals(name);
             Position existing = positions.get(realName);
-            if (!legacyName || (existing == null) || existing.legacyName()) positions.put(realName, new Position(valueStart, valueEnd, legacyName));
+            if (!legacyName || (existing == null) || existing.legacyName()) positions.putLast(realName, new Position(valueStart, valueEnd, legacyName));
             index = valueEnd + 1;
         }
     }

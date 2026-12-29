@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One placeholder of a text with the values of its parameters, or a new one that an editor adds to a text. The getters of {@link ParameterValues} read the values.
+ * One placeholder of a text with the values of its parameters, or a new one for a text. The getters of {@link ParameterValues} read the values.
  */
 public class DeserializedPlaceholderString extends ParameterValues {
 

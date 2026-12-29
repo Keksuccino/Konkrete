@@ -53,7 +53,7 @@ public final class ParsedPlaceholder {
     /**
      * Reads the parameters as they stand in the text, so placeholders in their values don't get replaced. Skips ones the placeholder doesn't support, and ones whose value has no end.
      *
-     * @return A new map with the values by the names of their parameters, which never are {@linkplain de.keksuccino.persephone.parameter.Parameter#getLegacyNames() legacy names}, or NULL if the placeholder is unknown or its parameters could not be read.
+     * @return A new map with the values in the order they have in the text, by the names of their parameters, which never are {@linkplain de.keksuccino.persephone.parameter.Parameter#getLegacyNames() legacy names}, or NULL if the placeholder is unknown or its parameters could not be read.
      */
     @Nullable
     public Map<String, String> getParameters() {

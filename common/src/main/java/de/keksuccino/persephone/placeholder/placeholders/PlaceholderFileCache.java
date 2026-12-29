@@ -62,7 +62,7 @@ public final class PlaceholderFileCache<V> {
     }
 
     /**
-     * Like {@link #get(String)}, but always returns the current value inside of a {@link FreshValuesScope}. Scripts often only ask once, and right after they changed the file.
+     * Like {@link #get(String)}, but always returns the current value inside of a {@link FreshValuesScope}, for code that changes a file and reads it right after that, or that only asks once.
      * That blocks until the file got read, but only if it changed since the last time.
      */
     @Nullable

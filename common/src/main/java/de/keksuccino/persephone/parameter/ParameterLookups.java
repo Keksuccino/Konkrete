@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <pre>{@code
  * public static final Identifier QUESTS = Identifier.fromNamespaceAndPath("mymod", "quests");
  *
- * ParameterLookups.register(QUESTS, context -> Quests.getAll().stream().map(quest -> new ParameterLookup.Entry(quest.id(), quest.title())).toList());
+ * ParameterLookups.register(QUESTS, () -> Quests.getAll().stream().map(quest -> new ParameterLookup.Entry(quest.id(), quest.title())).toList());
  * Parameter QUEST = Parameter.builder("quest", ParameterType.LOOKUP).lookup(QUESTS).build();
  * }</pre>
  */

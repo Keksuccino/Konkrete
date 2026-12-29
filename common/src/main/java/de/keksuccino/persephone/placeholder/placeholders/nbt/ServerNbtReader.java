@@ -2,15 +2,11 @@ package de.keksuccino.persephone.placeholder.placeholders.nbt;
 
 import com.google.common.collect.MapMaker;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import de.keksuccino.persephone.nbt.NbtNumbers;
 import de.keksuccino.persephone.nbt.NbtPaths;
 import de.keksuccino.persephone.placeholder.PlaceholderParser;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValue;
-import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
@@ -21,7 +17,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -129,7 +124,7 @@ public final class ServerNbtReader {
         CompoundTag data = targets.read(target);
         Tag tag = findTag(everything ? data : OwnPlayerData.filter(data), query.path());
         if (tag.sizeInBytes() > MAX_DATA_BYTES) return null;
-        String text = toText(tag, query.returnType(), query.scale(), registries);
+        String text = NbtTexts.toText(tag, query.returnType(), (query.scale() != null) ? query.scale() : 1.0D, registries);
         return (text.length() <= MAX_ANSWER_LENGTH) ? text : null;
     }
 
@@ -163,19 +158,6 @@ public final class ServerNbtReader {
     private static Tag findTag(@NotNull CompoundTag data, @Nullable String path) throws CommandSyntaxException {
         if ((path == null) || path.isEmpty()) return data;
         return NbtPaths.parse(path).get(data).getFirst();
-    }
-
-    /**
-     * Not the same as on the client, where lists and compounds also have a {@code value}.
-     */
-    @NotNull
-    private static String toText(@NotNull Tag tag, @Nullable String returnType, @Nullable Double scale, @NotNull HolderLookup.Provider registries) {
-        return switch ((returnType != null) ? returnType.toLowerCase(Locale.ROOT) : "") {
-            case "string" -> tag.asString().orElse("");
-            case "snbt" -> tag.toString();
-            case "json" -> (tag instanceof CompoundTag) ? ComponentConverter.toJson(NbtUtils.toPrettyComponent(tag), registries) : tag.toString();
-            default -> (tag instanceof NumericTag number) ? NbtNumbers.format(number, (scale != null) ? scale : 1.0D) : tag.asString().orElse("");
-        };
     }
 
     /**

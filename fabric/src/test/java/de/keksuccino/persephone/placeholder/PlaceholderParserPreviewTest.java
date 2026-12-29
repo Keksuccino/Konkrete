@@ -114,6 +114,21 @@ class PlaceholderParserPreviewTest {
     }
 
     @Test
+    void unavailablePlaceholdersHaveTheOrderOfTheText() {
+        String world = text(WORLD, "1");
+        String loading = text(LOADING, "1");
+        String other = text(OTHER, "1");
+        assertStaysRaw(join(world, loading), WORLD, LOADING);
+        assertStaysRaw(join(loading, world), LOADING, WORLD);
+        assertStaysRaw(join(echo(other) + loading, join(loading, world)) + other, OTHER, LOADING, WORLD);
+        assertStaysRaw(world + join(loading, world + other), WORLD, LOADING, OTHER);
+        // The one that another placeholder returns gets found last
+        TestPlaceholders.setValue("preview_order", loading);
+        assertEquals(List.of(WORLD, LOADING, OTHER), PlaceholderParser.preview(world + value("preview_order") + other).unavailable());
+        assertStaysRaw(join(world, value("preview_order")) + other, WORLD, LOADING, OTHER);
+    }
+
+    @Test
     void placeholdersGetReplacedInOneOfTheirPlaces() {
         setPlaces(PlaceholderAvailability.WORLD_LOADING);
         assertEquals(new PlaceholderPreview("<1>", List.of()), PlaceholderParser.preview(text(LOADING, "1")));

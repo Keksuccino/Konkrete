@@ -22,7 +22,7 @@ public final class GameruleValues {
 
     /**
      * Maps the lowercased camelCase game rule names from before Minecraft 1.21.11 to the game rules that replaced them.<br>
-     * Mirrors vanilla's {@code GameRuleRegistryFix}, which converts these rules when loading old worlds, so texts from older versions keep working.<br>
+     * Mirrors vanilla's {@code GameRuleRegistryFix}, which converts these rules when loading old worlds, so all names that people know from commands and guides work.<br>
      * Rules that fix drops without a replacement ({@code spawnChunkRadius}, {@code entitiesWithPassengersCanUsePortals}, {@code gameLoopFunction})
      * are left out on purpose, and so is {@code pvp}, because its old name is also its current ID.
      */

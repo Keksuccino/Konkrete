@@ -39,14 +39,13 @@ public final class PlaceholderRegistry {
     }
 
     /**
-     * Collects all placeholders for a list where someone can pick one. Skips the ones that don't want to show up there, see {@link Placeholder#isShownIn(Object)}.
+     * Collects all placeholders for a list where someone can pick one. Skips the ones that don't want to show up there, see {@link Placeholder#isShownInLists()}.
      *
-     * @param editor Where the picked placeholder gets added to, or NULL if that doesn't matter.
      * @return Categories and placeholders are sorted by their name in the current language, with {@link Category#OTHER} at the end.
      */
     @NotNull
-    public static Map<Category, List<Placeholder>> getPlaceholdersByCategory(@Nullable Object editor) {
-        return REGISTRY.getByCategory(editor);
+    public static Map<Category, List<Placeholder>> getPlaceholdersByCategory() {
+        return REGISTRY.getByCategory();
     }
 
     /**

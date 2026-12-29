@@ -31,11 +31,11 @@ public final class ClientLookups {
      * Gets called by Persephone while the game starts, never call this yourself.
      */
     public static void registerAll() {
-        ParameterLookups.register(ParameterLookups.MINECRAFT_OPTIONS, context -> MinecraftOptions.getAll().stream().map(option -> ParameterLookup.Entry.of(option.getName())).toList());
-        ParameterLookups.register(ParameterLookups.KEYBINDS, context -> KeyMappings.getAll().stream().map(key -> new ParameterLookup.Entry(key.getName(), Component.translatable(key.getName()).getString())).toList());
-        ParameterLookups.register(ParameterLookups.SERVERS, context -> getServers());
-        ParameterLookups.register(ParameterLookups.WORLDS, context -> LocalLevels.getAll().stream().map(level -> ParameterLookup.Entry.of(level.levelName)).toList());
-        ParameterLookups.register(ParameterLookups.NBT_STORAGES, context -> getNbtStorages());
+        ParameterLookups.register(ParameterLookups.MINECRAFT_OPTIONS, () -> MinecraftOptions.getAll().stream().map(option -> ParameterLookup.Entry.of(option.getName())).toList());
+        ParameterLookups.register(ParameterLookups.KEYBINDS, () -> KeyMappings.getAll().stream().map(key -> new ParameterLookup.Entry(key.getName(), Component.translatable(key.getName()).getString())).toList());
+        ParameterLookups.register(ParameterLookups.SERVERS, ClientLookups::getServers);
+        ParameterLookups.register(ParameterLookups.WORLDS, () -> LocalLevels.getAll().stream().map(level -> ParameterLookup.Entry.of(level.displayName)).toList());
+        ParameterLookups.register(ParameterLookups.NBT_STORAGES, ClientLookups::getNbtStorages);
     }
 
     /**

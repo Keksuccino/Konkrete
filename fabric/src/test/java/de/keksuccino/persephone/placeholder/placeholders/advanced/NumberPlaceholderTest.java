@@ -2,11 +2,15 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.Placeholder;
+import de.keksuccino.persephone.placeholder.PlaceholderParser;
+import de.keksuccino.persephone.placeholder.PlaceholderProblem;
+import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholders;
 import de.keksuccino.persephone.placeholder.placeholders.Placeholders;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -108,6 +112,19 @@ class NumberPlaceholderTest {
         assertEquals(expected, Placeholders.NUMBER_BASE_CONVERT.getReplacementFor(dps));
     }
 
+    /**
+     * New placeholders start with base 2, but a missing one counts as 10, so the user has to know that it's missing.
+     */
+    @Test
+    void missingTargetBasesAreAProblem() {
+        BuiltInPlaceholders.register();
+        List<PlaceholderProblem> problems = PlaceholderParser.findProblems(DeserializedPlaceholderString.of("number_base_convert", "input", "67").toString());
+        assertEquals(1, problems.size());
+        assertEquals(PlaceholderProblem.Type.MISSING_PARAMETER, problems.getFirst().type());
+        assertEquals("to_base", problems.getFirst().parameterName());
+        assertEquals("2", Placeholders.NUMBER_BASE_CONVERT.getDefaultPlaceholderString().params.get("to_base"));
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {"2 + 1 - 10,true,-7.0", "2 + 1 - 10,FALSE,-7", "5000000*2,null,10000000", "5000000*-2,true,-10000000", "12345678.5,true,12345678.5", "9999999,true,9999999.0", "0.001,true,0.001", "0.00012,true,0.00012", "2^60,true,1152921504606846976", "1e23,true,100000000000000000000000", "0*-1,true,-0.0", "1e999,true,Infinity", "5000000*2,false,10000000", "5/2,abc,2.5", "5/2,false,3", "sqrt(-1),true,NaN", "sqrt(-1),false,0", "1e999,false,9223372036854775807", "1/0,true,null", "2 +,false,null", "'',true,null", "null,true,null"})
     void calculator(String expression, String decimal, String expected) {
@@ -128,7 +145,7 @@ class NumberPlaceholderTest {
             String text = calculate(Double.toString(number));
             assertEquals(number, Double.parseDouble(text));
             assertTrue(text.matches("-?\\d+(\\.\\d+)?"), text);
-            // Texts of users can compare the result, so all numbers without exponent have to stay as Java writes them
+            // All other numbers look the way Java writes them
             if (Double.toString(number).indexOf('E') < 0) assertEquals(Double.toString(number), text);
         }
     }

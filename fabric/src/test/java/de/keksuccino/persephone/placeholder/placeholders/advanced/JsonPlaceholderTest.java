@@ -17,9 +17,6 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Texts of users depend on how the values look, so none of these results can ever change.
- */
 class JsonPlaceholderTest {
 
     private static final String JSON = "{\"id\":\"a\",\"number\":1,\"decimal\":12345678.5,\"null\":null,\"quoted\":\"\\\"x\\\"\",\"quote\":\"\\\"\",\"empty\":\"\",\"object\":{\"x\":1,\"y\":{\"k\":\"v\"}},\"mods\":[{\"id\":\"a\"},{\"id\":\"b\"}]}";
@@ -35,7 +32,7 @@ class JsonPlaceholderTest {
     }
 
     private String read(String source, String path) {
-        // Files get read right away this way
+        // Without it, files would load in the background
         try (FreshValuesScope ignored = FreshValuesScope.enter()) {
             return this.placeholder.getReplacementFor(DeserializedPlaceholderString.of("json", "source", source, "json_path", path));
         }
@@ -43,7 +40,7 @@ class JsonPlaceholderTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"$.id|a", "$.number|1", "$.decimal|1.23456785E7", "$.quoted|x", "$.empty|''", "$.object|{x=1, y={k=v}}", "$.mods|'[{\"id\":\"a\"},{\"id\":\"b\"}]'", "$.mods[*].id|'[\"a\",\"b\"]'", "$..k|'[\"v\"]'", "$.mods[?(@.id=='c')]|[]", "$.mods[-1].id|b", "$.mods.length()|2"})
-    void valuesLookTheSameAsAlways(String path, String expected) {
+    void valuesBecomeText(String path, String expected) {
         assertEquals(expected, this.read(JSON, path));
         assertEquals(expected, this.read(JSON, path));
     }
@@ -77,7 +74,7 @@ class JsonPlaceholderTest {
     }
 
     @Test
-    void outsideOfScriptsFilesLoadInTheBackground() throws IOException {
+    void filesLoadInTheBackground() throws IOException {
         Files.writeString(this.directory.resolve("a.json"), "{\"a\":\"one\"}");
         DeserializedPlaceholderString dps = DeserializedPlaceholderString.of("json", "source", "a.json", "json_path", "$.a");
         assertEquals("", this.placeholder.getReplacementFor(dps));

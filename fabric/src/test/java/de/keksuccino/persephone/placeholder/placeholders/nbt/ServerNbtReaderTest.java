@@ -73,9 +73,10 @@ class ServerNbtReaderTest {
         assertNotEquals("", this.readAsOperator(new NbtQuery("entity", "@s", null, null, path, "snbt", null)));
     }
 
-    @Test
-    void theWholeOwnDataHasNoSecretsEither() {
-        String everything = this.readAsPlayer(new NbtQuery("entity", "@s", null, null, null, "snbt", null));
+    @ParameterizedTest
+    @ValueSource(strings = {"value", "snbt", "json"})
+    void theWholeOwnDataHasNoSecretsEither(String returnType) {
+        String everything = this.readAsPlayer(new NbtQuery("entity", "@s", null, null, null, returnType, null));
 
         assertTrue(everything.contains("foodLevel"), everything);
         for (String secret : List.of("XpSeed", "Tags", "data", "Brain", "last_hurt_by_mob", "RootVehicle", "neoforge")) assertFalse(everything.contains(secret), secret);
@@ -111,14 +112,14 @@ class ServerNbtReaderTest {
     }
 
     @ParameterizedTest
-    @CsvSource(nullValues = "null", value = {"value, null, 5", "value, value, 5", "value, unknown, 5", "value, string, ''", "value, snbt, 5", "text, null, Hello", "text, string, Hello", "text, snbt, '\"Hello\"'", "list, value, ''", "list, snbt, '[1,2]'", "list, json, '[1,2]'"})
+    @CsvSource(nullValues = "null", value = {"value, null, 5", "value, value, 5", "value, unknown, 5", "value, string, ''", "value, snbt, 5", "text, null, Hello", "text, string, Hello", "text, snbt, '\"Hello\"'", "list, value, '[1,2]'", "list, snbt, '[1,2]'", "list, json, '[1,2]'"})
     void resultsHaveMultipleFormats(String path, String returnType, String expected) {
         assertEquals(expected, this.readAsOperator(new NbtQuery("storage", null, null, "test:secret", path, returnType, null)));
     }
 
     @Test
     void numbersGetScaled() {
-        assertEquals("10", this.readAsOperator(new NbtQuery("storage", null, null, "test:secret", "value", null, 2.0D)));
+        for (String returnType : new String[]{null, "value", "json"}) assertEquals("10", this.readAsOperator(new NbtQuery("storage", null, null, "test:secret", "value", returnType, 2.0D)));
         assertEquals("5", this.readAsOperator(new NbtQuery("storage", null, null, "test:secret", "value", null, Double.NaN)));
     }
 

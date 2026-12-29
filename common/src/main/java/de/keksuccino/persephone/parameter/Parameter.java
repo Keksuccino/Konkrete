@@ -155,7 +155,7 @@ public final class Parameter {
     }
 
     /**
-     * Old names that still have to work, because people already use them. Placeholders always get their values with the {@linkplain #getName() real name}. Everything else has to use {@link ParameterList#toRealNames} for that.
+     * Old names that still work, so a parameter can get a better one without breaking the texts that have an old one. Placeholders always get their values with the {@linkplain #getName() real name}. Everything else has to use {@link ParameterList#toRealNames} for that.
      */
     @NotNull
     public List<String> getLegacyNames() {
@@ -171,7 +171,7 @@ public final class Parameter {
     }
 
     /**
-     * The value for places that don't know anything about the current editor. Also gets used if the real value is missing or invalid, see {@link ParameterValues}.
+     * What gets used if the real value is missing or invalid, see {@link ParameterValues}.
      *
      * @return An empty text if there is no value that always works.
      */
@@ -181,14 +181,13 @@ public final class Parameter {
     }
 
     /**
-     * The value for something new that gets added in an editor. Parameters without own default value take the first entry of their {@link #getLookup() lookup}, for example the first server of the server list.
-     *
-     * @param editor See {@link ParameterLookup.Context#editor()}.
+     * The value that something new should start with, like a placeholder that someone just picked from a list. Mostly the same as {@link #getDefaultValue()}, but parameters without own default value take the first entry of their
+     * {@link #getLookup() lookup}, for example the first server of the server list. Only for the main thread.
      */
     @NotNull
-    public String getDefaultValue(@Nullable Object editor) {
+    public String getInitialValue() {
         if ((this.defaultValue != null) || (this.lookup == null)) return this.getDefaultValue();
-        List<ParameterLookup.Entry> entries = this.getLookupEntries(editor);
+        List<ParameterLookup.Entry> entries = this.getLookupEntries();
         return entries.isEmpty() ? "" : entries.getFirst().value();
     }
 
@@ -382,15 +381,14 @@ public final class Parameter {
     }
 
     /**
-     * Gets everything the user can pick for the value. Not made for every frame, because some lists have thousands of entries.
+     * Gets everything the user can pick for the value. Not made for every frame, because some lists have thousands of entries. Only for the main thread.
      *
-     * @param editor See {@link ParameterLookup.Context#editor()}.
      * @return Empty if the parameter has no lookup, or if there is nothing to pick right now.
      */
     @NotNull
-    public List<ParameterLookup.Entry> getLookupEntries(@Nullable Object editor) {
+    public List<ParameterLookup.Entry> getLookupEntries() {
         ParameterLookup lookup = (this.lookup != null) ? ParameterLookups.get(this.lookup) : null;
-        return (lookup != null) ? lookup.getEntries(new ParameterLookup.Context(this, editor)) : List.of();
+        return (lookup != null) ? lookup.getEntries() : List.of();
     }
 
     // ---------------------------------------- Other Parameters ----------------------------------------
@@ -581,10 +579,11 @@ public final class Parameter {
         }
 
         /**
-         * Should be a real value that works right away, and not a hint like {@code some_text}, because it ends up in the text of the user. Leave it out if no value always works. Editors then take the first entry of the lookup, or
-         * leave the value empty. Set it to an empty text to always leave it empty.
+         * Should be a real value that works right away, and not a hint like {@code some_text}, because it ends up in the text of the user. Leave it out if no value always works. New parameters then
+         * start with the first entry of the lookup, or empty if there is none. Set it to an empty text to always start empty.
          *
          * @see Parameter#getDefaultValue()
+         * @see Parameter#getInitialValue()
          */
         @NotNull
         public Builder defaultValue(@NotNull String defaultValue) {

@@ -140,6 +140,9 @@ public final class ClientPlaceholders {
         return (keyMapping != null) ? keyMapping.getTranslatedKeyMessage().getString() : "";
     }
 
+    /**
+     * Returns 1 and not 0 without a screen, because calculations often divide by the size, and nothing can get divided by 0.
+     */
     @NotNull
     private static String getScreenSize(@NotNull ToIntFunction<Screen> size) {
         // Doesn't exist yet while Minecraft starts

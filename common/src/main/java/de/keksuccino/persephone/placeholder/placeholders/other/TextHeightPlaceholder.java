@@ -17,6 +17,7 @@ import java.util.function.IntSupplier;
 public final class TextHeightPlaceholder extends BuiltInPlaceholder {
 
     private static final Parameter TEXT = SharedParameters.text("This is an example text.%n%And this is its second line.");
+    /** The line break of texts that have to fit in one line. */
     private static final String WRITTEN_LINE_BREAK = "%n%";
 
     private final IntSupplier lineHeight;
@@ -38,7 +39,7 @@ public final class TextHeightPlaceholder extends BuiltInPlaceholder {
     }
 
     /**
-     * Counts all line breaks that people use in texts: {@code %n%}, the two characters {@code \n}, and all kinds of real ones.
+     * Counts all kinds of real line breaks, and the written ones of texts that have to fit in one line: {@code %n%} and the two characters {@code \n}.
      *
      * @return 0 for an empty text. Line breaks at the end start a new line too.
      */

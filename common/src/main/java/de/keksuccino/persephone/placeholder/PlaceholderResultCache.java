@@ -15,7 +15,7 @@ import java.util.function.LongSupplier;
  * have separate caches: values don't get their formatting codes converted, so their results differ from the result of the same text
  * parsed on its own.</p>
  *
- * <p>Parses inside a {@link FreshValuesScope} don't read either cache, because scripts read values right after changing them, but they still
+ * <p>Parses inside a {@link FreshValuesScope} don't read either cache, because code in there reads values right after changing them, but they still
  * store their results, so rendering gets the fresh results too. See {@link PlaceholderEvaluator.ParsingContext#readCachedResults()}.</p>
  */
 final class PlaceholderResultCache {

@@ -26,16 +26,9 @@ final class NbtParameters {
     /** Empty means everything there is, which clients don't support. */
     static final Parameter SERVER_PATH = PATH.toBuilder().optional().build();
     static final Parameter RETURN_TYPE = builder("return_type", ParameterType.CHOICE).options("value", "string", "snbt", "json").defaultValue("value").optional().build();
-    /** Clients also scale the numbers in the JSON format. */
-    static final Parameter CLIENT_SCALE = scale("value", "json");
-    static final Parameter SERVER_SCALE = scale("value");
+    static final Parameter SCALE = builder("scale", ParameterType.DECIMAL).defaultValue("1.0").optional().onlyWhen("return_type", "value", "json").build();
 
     private NbtParameters() {
-    }
-
-    @NotNull
-    private static Parameter scale(@NotNull String... returnTypes) {
-        return builder("scale", ParameterType.DECIMAL).defaultValue("1.0").optional().onlyWhen("return_type", returnTypes).build();
     }
 
     @NotNull

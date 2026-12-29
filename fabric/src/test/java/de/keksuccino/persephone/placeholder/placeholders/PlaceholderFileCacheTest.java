@@ -38,7 +38,7 @@ class PlaceholderFileCacheTest {
         return AsyncValues.await(() -> this.cache.get(path), Objects::nonNull);
     }
 
-    private String getInScript(String path) {
+    private String getFresh(String path) {
         try (FreshValuesScope ignored = FreshValuesScope.enter()) {
             return this.cache.getFresh(path);
         }
@@ -53,14 +53,14 @@ class PlaceholderFileCacheTest {
     }
 
     @Test
-    void scriptsAlwaysGetTheCurrentContent() throws IOException {
+    void freshValuesAlwaysHaveTheCurrentContent() throws IOException {
         Path file = Files.writeString(this.directory.resolve("a.txt"), "one");
-        assertEquals("one", this.getInScript("a.txt"));
+        assertEquals("one", this.getFresh("a.txt"));
         // Has the same size, so only the modification time is different, which can be too inaccurate to notice it
         Files.writeString(file, "two");
-        assertEquals("two", this.getInScript("a.txt"));
+        assertEquals("two", this.getFresh("a.txt"));
         Files.delete(file);
-        assertEquals("missing", this.getInScript("a.txt"));
+        assertEquals("missing", this.getFresh("a.txt"));
     }
 
     @Test
@@ -68,16 +68,16 @@ class PlaceholderFileCacheTest {
         Path file = Files.writeString(this.directory.resolve("a.txt"), "one");
         Files.setLastModifiedTime(file, FileTime.from(Instant.now().minus(Duration.ofHours(1L))));
         this.awaitLoaded("a.txt");
-        for (int i = 0; i < 10; i++) assertEquals("one", this.getInScript("a.txt"));
+        for (int i = 0; i < 10; i++) assertEquals("one", this.getFresh("a.txt"));
         assertEquals(1, this.reads.get());
         Files.writeString(file, "changed");
-        assertEquals("changed", this.getInScript("a.txt"));
+        assertEquals("changed", this.getFresh("a.txt"));
     }
 
     @Test
     void missingAndForbiddenFilesHaveTheSameValue() throws IOException {
         Files.createDirectory(this.directory.resolve("folder"));
-        for (String path : new String[]{"a.txt", "folder", "", "../a.txt", "bad\0path"}) assertEquals("missing", this.getInScript(path), path);
+        for (String path : new String[]{"a.txt", "folder", "", "../a.txt", "bad\0path"}) assertEquals("missing", this.getFresh(path), path);
         assertEquals("missing", this.awaitLoaded("a.txt"));
         assertEquals(0, this.reads.get());
     }
@@ -86,9 +86,9 @@ class PlaceholderFileCacheTest {
     void failuresAreNoValue() throws IOException {
         Files.writeString(this.directory.resolve("a.txt"), "one");
         this.failing = true;
-        assertNull(this.getInScript("a.txt"));
+        assertNull(this.getFresh("a.txt"));
         this.failing = false;
-        assertEquals("one", this.getInScript("a.txt"));
+        assertEquals("one", this.getFresh("a.txt"));
     }
 
 }

@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Asks the server for NBT data. Gets sent as JSON, so renaming anything here breaks the connection to other versions. On the server, all of this comes from the client, so it can be anything.
+ * Asks the server for NBT data. Gets sent as JSON, so renaming anything here breaks the connection to other versions of Persephone. On the server, all of this comes from the client, so it can be anything.
  *
  * @param source {@code entity}, {@code block} or {@code storage}. The selector, position or storage ID that belongs to it is needed too, the others don't matter.
  * @param entitySelector A selector, player name or UUID, like in commands.
@@ -21,7 +21,7 @@ public record NbtQuery(@Nullable String source, @Nullable String entitySelector,
 
     @NotNull
     static NbtQuery of(@NotNull DeserializedPlaceholderString dps) {
-        return new NbtQuery(read(dps, NbtParameters.SERVER_SOURCE), read(dps, NbtParameters.ENTITY_SELECTOR), read(dps, NbtParameters.BLOCK_POSITION), read(dps, NbtParameters.STORAGE_ID), read(dps, NbtParameters.SERVER_PATH), read(dps, NbtParameters.RETURN_TYPE), dps.tryGetDouble(NbtParameters.SERVER_SCALE));
+        return new NbtQuery(read(dps, NbtParameters.SERVER_SOURCE), read(dps, NbtParameters.ENTITY_SELECTOR), read(dps, NbtParameters.BLOCK_POSITION), read(dps, NbtParameters.STORAGE_ID), read(dps, NbtParameters.SERVER_PATH), read(dps, NbtParameters.RETURN_TYPE), dps.tryGetDouble(NbtParameters.SCALE));
     }
 
     @Nullable

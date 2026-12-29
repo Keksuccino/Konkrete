@@ -24,7 +24,9 @@ public final class NumberBaseConvertPlaceholder extends BuiltInPlaceholder {
     /** Not a number parameter, because other bases also have letters. */
     private static final Parameter INPUT = Parameter.builder("input", ParameterType.TEXT).validator(input -> !input.isBlank()).defaultValue("67").build();
     private static final Parameter FROM_BASE = Parameter.builder("from_base", ParameterType.INTEGER).range(Character.MIN_RADIX, Character.MAX_RADIX).defaultValue("10").optional().build();
-    private static final Parameter TO_BASE = Parameter.builder("to_base", ParameterType.INTEGER).range(Character.MIN_RADIX, Character.MAX_RADIX).defaultValue("2").optional().build();
+    /** Not optional, because its default value only is a useful start for new placeholders. Without a value, {@link #DEFAULT_BASE} gets used, like for all bases. */
+    private static final Parameter TO_BASE = Parameter.builder("to_base", ParameterType.INTEGER).range(Character.MIN_RADIX, Character.MAX_RADIX).defaultValue("2").build();
+    /** The base that people normally write numbers in. */
     private static final int DEFAULT_BASE = 10;
     private static final int MAX_DECIMAL_PLACES = 16;
     private static final MathContext PRECISION = new MathContext(50, RoundingMode.HALF_UP);
@@ -52,7 +54,7 @@ public final class NumberBaseConvertPlaceholder extends BuiltInPlaceholder {
     }
 
     /**
-     * Always falls back to {@link #DEFAULT_BASE} and never to the default value of the parameter, because texts of users can depend on that.
+     * @return {@link #DEFAULT_BASE} if the base is missing or invalid, and never the default value of the parameter.
      */
     private int parseBase(@NotNull DeserializedPlaceholderString dps, @NotNull Parameter parameter) {
         String text = dps.getValue(parameter);

@@ -91,10 +91,11 @@ class PlaceholderTest {
     }
 
     @Test
-    void newPlaceholdersInAnEditorGetValuesThatExistThere() {
+    void newPlaceholdersStartWithValuesThatExistRightNow() {
         Identifier names = Identifier.fromNamespaceAndPath("persephone_test", "placeholder_test_names");
-        ParameterLookups.register(names, context -> (context.editor() instanceof List<?> ids) ? ids.stream().map(id -> ParameterLookup.Entry.of(context.parameter().getName() + "_" + id)).toList() : List.of());
-        Placeholder placeholder = SimplePlaceholder.builder("placeholder_test_editor", PlaceholderAvailability.EVERYWHERE, dps -> "")
+        List<ParameterLookup.Entry> entries = new ArrayList<>();
+        ParameterLookups.register(names, () -> entries);
+        Placeholder placeholder = SimplePlaceholder.builder("placeholder_test_initial_values", PlaceholderAvailability.EVERYWHERE, dps -> "")
                 .parameter(Parameter.builder("name", ParameterType.LOOKUP).lookup(names).build())
                 .parameter(Parameter.builder("with_default", ParameterType.LOOKUP).lookup(names).defaultValue("own").build())
                 .parameter(Parameter.builder("always_empty", ParameterType.LOOKUP).lookup(names).defaultValue("").build())
@@ -103,10 +104,10 @@ class PlaceholderTest {
                 .build();
         String withoutName = "{name=, with_default=own, always_empty=, unknown_lookup=}";
 
+        assertEquals(withoutName, placeholder.getInitialPlaceholderString().params.toString());
+        for (String name : List.of("first", "second")) entries.add(ParameterLookup.Entry.of(name));
+        assertEquals("{name=first, with_default=own, always_empty=, unknown_lookup=}", placeholder.getInitialPlaceholderString().params.toString());
         assertEquals(withoutName, placeholder.getDefaultPlaceholderString().params.toString());
-        assertEquals("{name=name_first, with_default=own, always_empty=, unknown_lookup=}", placeholder.getDefaultPlaceholderString(List.of("first", "second")).params.toString());
-        assertEquals(withoutName, placeholder.getDefaultPlaceholderString(List.of()).params.toString());
-        assertEquals(withoutName, placeholder.getDefaultPlaceholderString(null).params.toString());
     }
 
     /**

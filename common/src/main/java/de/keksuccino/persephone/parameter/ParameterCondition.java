@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * Is true while another parameter has one of the given values.
  *
- * @param parameterName The name of the other parameter, which has to belong to the same placeholder, action or whatever has the parameters.
+ * @param parameterName The name of the other parameter, which has to be in the same {@link ParameterList}.
  */
 public record ParameterCondition(@NotNull String parameterName, @NotNull List<String> values) {
 

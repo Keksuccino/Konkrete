@@ -116,7 +116,14 @@ public final class PlaceholderFiles {
         return UserPathResolver.forGameDirectory().relocatable(RELOCATED_DIRECTORIES.toArray(String[]::new)).protection(protection);
     }
 
-    private record Resolvers(@NotNull UserPathResolver gameDirectory, @NotNull UserPathResolver allDirectories) {
+    /**
+     * For code that runs without a game, like tests. NULL uses the real directories again.
+     */
+    static void setResolvers(@Nullable Resolvers newResolvers) {
+        resolvers = newResolvers;
+    }
+
+    record Resolvers(@NotNull UserPathResolver gameDirectory, @NotNull UserPathResolver allDirectories) {
     }
 
 }

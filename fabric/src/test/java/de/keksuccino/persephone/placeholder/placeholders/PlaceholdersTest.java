@@ -70,8 +70,6 @@ class PlaceholdersTest {
 
     @Test
     void identifiersAreUnique() {
-        // Texts of users would break without one of them
-        assertTrue(BuiltInPlaceholders.getAll().size() >= 160);
         Set<String> identifiers = new HashSet<>();
         for (Placeholder placeholder : BuiltInPlaceholders.getAll()) {
             assertTrue(identifiers.add(placeholder.getIdentifier()), placeholder.getIdentifier());

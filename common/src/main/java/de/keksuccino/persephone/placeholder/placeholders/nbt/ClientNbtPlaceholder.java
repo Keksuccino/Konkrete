@@ -4,23 +4,16 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import de.keksuccino.persephone.level.BlockCoordinates;
 import de.keksuccino.persephone.lifecycle.ClientHook;
 import de.keksuccino.persephone.lifecycle.ClientHooks;
-import de.keksuccino.persephone.nbt.NbtNumbers;
 import de.keksuccino.persephone.nbt.NbtPaths;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.FreshValuesScope;
 import de.keksuccino.persephone.placeholder.placeholders.world.WorldPlaceholder;
 import de.keksuccino.persephone.registry.Category;
-import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.NbtPathArgument;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.NumericTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -54,7 +47,7 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
     private ClientHook.Listener frameListener;
 
     public ClientNbtPlaceholder() {
-        super("nbt_data_get", Category.ADVANCED, "", NbtParameters.CLIENT_SOURCE, NbtParameters.ENTITY_SELECTOR, NbtParameters.BLOCK_POSITION, NbtParameters.PATH, NbtParameters.CLIENT_SCALE, NbtParameters.RETURN_TYPE);
+        super("nbt_data_get", Category.ADVANCED, "", NbtParameters.CLIENT_SOURCE, NbtParameters.ENTITY_SELECTOR, NbtParameters.BLOCK_POSITION, NbtParameters.PATH, NbtParameters.SCALE, NbtParameters.RETURN_TYPE);
     }
 
     // ---------------------------------------- Parsing ----------------------------------------
@@ -104,7 +97,7 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
         };
         if (data == null) return null;
         try {
-            return toText(path.get(data).getFirst(), dps, level.registryAccess());
+            return NbtTexts.toText(path.get(data).getFirst(), dps.getChoice(NbtParameters.RETURN_TYPE), dps.getDouble(NbtParameters.SCALE), level.registryAccess());
         } catch (CommandSyntaxException ignored) {
             // The data has nothing at this path
             return null;
@@ -122,7 +115,7 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
         Entity entity = (selector != null) ? selector.find(player, level) : null;
         if (entity == null) return null;
         if (this.frameListener == null) this.frameListener = ClientHooks.FRAME_START.register(this.entitiesOfThisFrame::clear);
-        // Scripts have to see what they just changed
+        // Code that just changed the entity has to see the new data
         if (FreshValuesScope.isActive()) this.entitiesOfThisFrame.remove(entity);
         return this.entitiesOfThisFrame.computeIfAbsent(entity, ClientNbtPlaceholder::readEntity);
     }
@@ -139,27 +132,6 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
     private static CompoundTag getBlockData(@Nullable BlockCoordinates position, @NotNull LocalPlayer player, @NotNull ClientLevel level) {
         BlockEntity block = (position != null) ? level.getBlockEntity(position.resolve(player.position(), player.getRotationVector())) : null;
         return (block != null) ? block.saveWithoutMetadata(level.registryAccess()) : null;
-    }
-
-    /**
-     * Not the same as on the server, where lists and compounds have no {@code value}.
-     */
-    @NotNull
-    static String toText(@NotNull Tag tag, @NotNull DeserializedPlaceholderString dps, @NotNull HolderLookup.Provider registries) {
-        return switch (dps.getChoice(NbtParameters.RETURN_TYPE)) {
-            case "string" -> tag.asString().orElse("");
-            case "snbt" -> tag.toString();
-            case "json" -> (tag instanceof CompoundTag) ? ComponentConverter.toJson(NbtUtils.toPrettyComponent(tag), registries) : toValue(tag, dps);
-            default -> toValue(tag, dps);
-        };
-    }
-
-    @NotNull
-    private static String toValue(@NotNull Tag tag, @NotNull DeserializedPlaceholderString dps) {
-        if (tag instanceof NumericTag number) {
-            return NbtNumbers.format(number, dps.getDouble(NbtParameters.CLIENT_SCALE));
-        }
-        return (tag instanceof StringTag text) ? text.value() : tag.toString();
     }
 
 }

@@ -28,11 +28,11 @@ public final class CommonLookups {
      * Gets called by Persephone while the game starts, never call this yourself.
      */
     public static void registerAll() {
-        ParameterLookups.register(ParameterLookups.TIME_ZONES, context -> getTimeZones());
-        ParameterLookups.register(ParameterLookups.ITEMS, context -> getItems());
-        ParameterLookups.register(ParameterLookups.GAME_RULES, context -> getGameRules());
-        ParameterLookups.register(ParameterLookups.MODS, context -> getMods());
-        ParameterLookups.register(ParameterLookups.LOCALIZATION_KEYS, context -> getLocalizationKeys());
+        ParameterLookups.register(ParameterLookups.TIME_ZONES, CommonLookups::getTimeZones);
+        ParameterLookups.register(ParameterLookups.ITEMS, CommonLookups::getItems);
+        ParameterLookups.register(ParameterLookups.GAME_RULES, CommonLookups::getGameRules);
+        ParameterLookups.register(ParameterLookups.MODS, CommonLookups::getMods);
+        ParameterLookups.register(ParameterLookups.LOCALIZATION_KEYS, CommonLookups::getLocalizationKeys);
     }
 
     @NotNull

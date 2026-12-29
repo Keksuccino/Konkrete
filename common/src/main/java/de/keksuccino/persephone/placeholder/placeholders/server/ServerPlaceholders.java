@@ -27,7 +27,7 @@ public final class ServerPlaceholders {
     }
 
     /**
-     * Not localized, because texts of users compare it with these words. Some servers send their infos, but never answer the ping, so a missing ping doesn't mean that the server is offline.
+     * The same words in every language, so it's easy to check for them. Some servers send their infos, but never answer the ping, so a missing ping doesn't mean that the server is offline.
      */
     @NotNull
     static String getStatus(@NotNull ServerInfo info) {

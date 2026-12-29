@@ -3,8 +3,8 @@ package de.keksuccino.persephone.parameter;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -21,10 +21,10 @@ class ParameterLookupsTest {
     @Test
     void keepsTheFirstLookupWithAnId() {
         Identifier id = id("duplicate");
-        ParameterLookup lookup = context -> ENTRIES;
+        ParameterLookup lookup = () -> ENTRIES;
         assertNull(ParameterLookups.get(id));
         ParameterLookups.register(id, lookup);
-        assertThrows(IllegalStateException.class, () -> ParameterLookups.register(id, context -> List.of()));
+        assertThrows(IllegalStateException.class, () -> ParameterLookups.register(id, () -> List.of()));
         assertSame(lookup, ParameterLookups.get(id));
     }
 
@@ -33,47 +33,45 @@ class ParameterLookupsTest {
         Identifier id = id("first_entry");
         Parameter parameter = Parameter.builder("a", ParameterType.LOOKUP).lookup(id).build();
         // Nothing got registered yet
-        assertEquals(List.of(), parameter.getLookupEntries(null));
-        assertEquals("", parameter.getDefaultValue(null));
-        ParameterLookups.register(id, context -> ENTRIES);
-        assertEquals(ENTRIES, parameter.getLookupEntries(null));
-        assertEquals("first", parameter.getDefaultValue(null));
+        assertEquals(List.of(), parameter.getLookupEntries());
+        assertEquals("", parameter.getInitialValue());
+        ParameterLookups.register(id, () -> ENTRIES);
+        assertEquals(ENTRIES, parameter.getLookupEntries());
+        assertEquals("first", parameter.getInitialValue());
         assertEquals("", parameter.getDefaultValue());
-        assertEquals("first", Parameter.builder("a", ParameterType.TEXT).lookup(id).build().getDefaultValue(null));
+        assertEquals("first", Parameter.builder("a", ParameterType.TEXT).lookup(id).build().getInitialValue());
     }
 
     @Test
     void ownDefaultValuesWin() {
         Identifier id = id("own_default");
-        ParameterLookups.register(id, context -> {
+        ParameterLookups.register(id, () -> {
             throw new AssertionError("Nothing needs the entries");
         });
         Parameter.Builder builder = Parameter.builder("a", ParameterType.LOOKUP).lookup(id);
-        assertEquals("own", builder.defaultValue("own").build().getDefaultValue(null));
-        assertEquals("", builder.defaultValue("").build().getDefaultValue(null));
-        assertEquals("", builder.build().toBuilder().build().getDefaultValue(null));
+        assertEquals("own", builder.defaultValue("own").build().getInitialValue());
+        assertEquals("", builder.defaultValue("").build().getInitialValue());
+        assertEquals("", builder.build().toBuilder().build().getInitialValue());
     }
 
     @Test
-    void lookupsKnowTheParameterAndTheEditor() {
-        Identifier id = id("context");
-        List<ParameterLookup.Context> contexts = new ArrayList<>();
-        ParameterLookups.register(id, context -> {
-            contexts.add(context);
-            return List.of();
-        });
+    void entriesAlwaysAreTheCurrentOnes() {
+        Identifier id = id("current_entries");
+        AtomicReference<List<ParameterLookup.Entry>> entries = new AtomicReference<>(List.of());
+        ParameterLookups.register(id, entries::get);
         Parameter parameter = Parameter.builder("a", ParameterType.LOOKUP).lookup(id).build();
-        Object editor = new Object();
-        assertEquals("", parameter.getDefaultValue(editor));
-        assertEquals(List.of(), parameter.getLookupEntries(null));
-        assertEquals(List.of(new ParameterLookup.Context(parameter, editor), new ParameterLookup.Context(parameter, null)), contexts);
+        assertEquals(List.of(), parameter.getLookupEntries());
+        assertEquals("", parameter.getInitialValue());
+        entries.set(ENTRIES);
+        assertEquals(ENTRIES, parameter.getLookupEntries());
+        assertEquals("first", parameter.getInitialValue());
     }
 
     @Test
     void parametersWithoutLookupHaveNoEntries() {
-        assertEquals(List.of(), Parameter.builder("a", ParameterType.TEXT).build().getLookupEntries(null));
-        assertEquals("", Parameter.builder("a", ParameterType.TEXT).build().getDefaultValue(null));
-        assertEquals("b", Parameter.builder("a", ParameterType.TEXT).defaultValue("b").build().getDefaultValue(null));
+        assertEquals(List.of(), Parameter.builder("a", ParameterType.TEXT).build().getLookupEntries());
+        assertEquals("", Parameter.builder("a", ParameterType.TEXT).build().getInitialValue());
+        assertEquals("b", Parameter.builder("a", ParameterType.TEXT).defaultValue("b").build().getInitialValue());
     }
 
     @NotNull

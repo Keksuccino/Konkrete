@@ -96,7 +96,7 @@ class PlaceholderParserParametersTest {
 
     @ParameterizedTest
     @CsvSource({"values, values", "values, params", "params, values", "params, params"})
-    void oldAndNewTextsCanGetMixed(String outerName, String innerName) {
+    void bothNamesOfTheParametersCanGetMixed(String outerName, String innerName) {
         String inner = JOIN + ",\"" + innerName + "\":{\"first\":\"a\",\"second\":\"b\"}}";
         String outer = JOIN + ",\"" + outerName + "\":{\"first\":\"" + inner + "\",\"second\":\"" + echo("c") + "\"}}";
         assertEquals("a|b|c", PlaceholderParser.replacePlaceholders(outer));
@@ -105,19 +105,22 @@ class PlaceholderParserParametersTest {
     }
 
     @Test
-    void newTextsOnlyHaveParams() {
+    void writtenPlaceholdersOnlyHaveParams() {
         assertEquals(JOIN + ",\"params\":{\"first\":\"a\",\"second\":\"b\"}}", DeserializedPlaceholderString.of(TestPlaceholders.joinIdentifier(), "first", "a", "second", "b").toString());
         assertEquals(JOIN + "}", DeserializedPlaceholderString.of(TestPlaceholders.joinIdentifier()).toString());
     }
 
     /**
-     * The last one counts if a parameter stands there twice, but old names never win over the real one.
+     * The last one counts if a parameter stands there twice, but legacy names never win over the real one.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "\"text\":\"a\"                                     | {text=a}",
             "\"old\":\"a\"                                      | {text=a}",
-            "\"very old\":\"a\",\"other\":\"b\"                 | {other=b, text=a}",
+            "\"very old\":\"a\",\"other\":\"b\"                 | {text=a, other=b}",
+            "\"text\":\"a\",\"other\":\"b\",\"text\":\"c\"      | {other=b, text=c}",
+            "\"old\":\"a\",\"other\":\"b\",\"text\":\"c\"       | {other=b, text=c}",
+            "\"text\":\"a\",\"other\":\"b\",\"old\":\"c\"       | {text=a, other=b}",
             "\"text\":\"a\",\"old\":\"b\"                       | {text=a}",
             "\"old\":\"b\",\"text\":\"a\"                       | {text=a}",
             "\"old\":\"b\",\"text\":\"a\",\"very old\":\"c\"    | {text=a}",
@@ -127,12 +130,12 @@ class PlaceholderParserParametersTest {
             "\"text\":\"\",\"old\":\"b\"                        | {text=}",
             "\"unknown\":\"a\"                                  | {}"
     })
-    void oldNamesLeadToTheRealParameter(String parameters, String expected) {
+    void legacyNamesLeadToTheRealParameter(String parameters, String expected) {
         assertEquals(expected, PlaceholderParser.replacePlaceholders("{\"placeholder\":\"" + LEGACY_NAMES_IDENTIFIER + "\",\"params\":{" + parameters + "}}"));
     }
 
     @Test
-    void oldNamesCanHavePlaceholdersInTheirValues() {
+    void legacyNamesCanHavePlaceholdersInTheirValues() {
         String nested = "{\"placeholder\":\"" + LEGACY_NAMES_IDENTIFIER + "\",\"values\":{\"old\":\"" + echo("a") + "\"}}";
         assertEquals("{text={text=a}}", PlaceholderParser.replacePlaceholders("{\"placeholder\":\"" + LEGACY_NAMES_IDENTIFIER + "\",\"values\":{\"very old\":\"" + nested + "\"}}"));
     }

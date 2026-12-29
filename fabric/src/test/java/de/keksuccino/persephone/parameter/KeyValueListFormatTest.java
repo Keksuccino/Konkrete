@@ -27,7 +27,7 @@ class KeyValueListFormatTest {
 
     @NotNull
     private static List<KeyValueListFormat> getFormats() {
-        return List.of(SIMPLE, new KeyValueListFormat("%:%", "=>"), new KeyValueListFormat("=>", "%:%"), new KeyValueListFormat("\n", "="));
+        return List.of(SIMPLE, new KeyValueListFormat(";;", "->"), new KeyValueListFormat("->", ";;"), new KeyValueListFormat("\n", "="));
     }
 
     @Test
@@ -43,12 +43,12 @@ class KeyValueListFormatTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"%:%, =>", "=>, %:%"})
+    @CsvSource({";;, ->", "->, ;;"})
     void readsEntriesWithLongSeparators(String entrySeparator, String keySeparator) {
         KeyValueListFormat format = new KeyValueListFormat(entrySeparator, keySeparator);
-        String list = " a " + keySeparator + " 5:5% = > " + entrySeparator + " no separator " + entrySeparator + " b" + keySeparator + keySeparator + "c";
-        assertEquals(List.of(Map.entry("a", "5:5% = >"), Map.entry("b", keySeparator + "c")), format.parse(list));
-        assertEquals("5:5% = >", format.find(list, "a"));
+        String list = " a " + keySeparator + " 5;5 - > " + entrySeparator + " no separator " + entrySeparator + " b" + keySeparator + keySeparator + "c";
+        assertEquals(List.of(Map.entry("a", "5;5 - >"), Map.entry("b", keySeparator + "c")), format.parse(list));
+        assertEquals("5;5 - >", format.find(list, "a"));
         assertEquals(keySeparator + "c", format.find(list, "b"));
     }
 
@@ -74,7 +74,7 @@ class KeyValueListFormatTest {
         for (int i = 0; i < 5000; i++) {
             String list = createRandomList(random, format);
             List<Map.Entry<String, String>> entries = format.parse(list);
-            Set<String> keys = new HashSet<>(List.of("a", "", "ab", "%"));
+            Set<String> keys = new HashSet<>(List.of("a", "", "ab", ";"));
             for (Map.Entry<String, String> entry : entries) keys.add(entry.getKey());
             for (String key : keys) {
                 String expected = entries.stream().filter(entry -> entry.getKey().equals(key)).map(Map.Entry::getValue).findFirst().orElse(null);
@@ -125,8 +125,8 @@ class KeyValueListFormatTest {
 
     @Test
     void separatorsCantStartInAValue() {
-        assertFalse(new KeyValueListFormat("%:%", "=>").canWrite("a", "b%:"));
-        assertTrue(new KeyValueListFormat("%:%", "=>").canWrite("a", "50%"));
+        assertFalse(new KeyValueListFormat(";;", "->").canWrite("a", "b;"));
+        assertTrue(new KeyValueListFormat(";;", "->").canWrite("a", "b;c"));
     }
 
     @Test
@@ -147,14 +147,14 @@ class KeyValueListFormatTest {
 
     @NotNull
     private static String createRandomList(@NotNull Random random, @NotNull KeyValueListFormat format) {
-        String[] parts = {format.entrySeparator(), format.keySeparator(), format.entrySeparator(), format.keySeparator(), "a", "b", " ", "\t", "\n", "%", ":", "=", ">", ","};
+        String[] parts = {format.entrySeparator(), format.keySeparator(), format.entrySeparator(), format.keySeparator(), "a", "b", " ", "\t", "\n", ";", ":", "=", "-", ">", ","};
         StringBuilder list = new StringBuilder();
         for (int length = random.nextInt(16); length > 0; length--) list.append(parts[random.nextInt(parts.length)]);
         return list.toString();
     }
 
     /**
-     * The straightforward way to find something in lists like {@code 1:first,2:second}. Texts of users depend on exactly these results.
+     * The straightforward way to find something in lists like {@code 1:first,2:second}, but only for separators with one character.
      */
     @Nullable
     private static String findWithReferenceLoop(@NotNull String list, @NotNull String key) {

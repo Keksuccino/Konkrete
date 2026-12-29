@@ -19,7 +19,7 @@ public enum ParameterType {
     /** Any text. For everything that fits no other type. */
     TEXT(value -> true),
     BOOLEAN(value -> ParameterSyntax.parseBoolean(value) != null),
-    /** A whole number without a decimal point. {@code 5.0} isn't one, because texts of users can already depend on that. Has to fit into an {@code int}, unless the parameter has a {@linkplain Parameter#getMin() limit} outside of that. */
+    /** A whole number without a decimal point, so {@code 5} is one, but {@code 5.0} isn't. Has to fit into an {@code int}, unless the parameter has a {@linkplain Parameter#getMin() limit} outside of that. */
     INTEGER(value -> ParameterSyntax.parseLong(value) != null),
     DECIMAL(value -> ParameterSyntax.parseDouble(value) != null),
     /** One of the {@link Parameter#getOptions() options}, in upper or lower case. {@link Parameter#isValid(String)} checks that. */

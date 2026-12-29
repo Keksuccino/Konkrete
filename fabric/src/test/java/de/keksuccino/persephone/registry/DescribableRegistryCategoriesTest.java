@@ -1,17 +1,15 @@
 package de.keksuccino.persephone.registry;
 
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * Tests {@link DescribableRegistry#getByCategory(Object)}. The categories have no translations, so their names come from their identifiers.
+ * Tests {@link DescribableRegistry#getByCategory()}. The categories have no translations, so their names come from their identifiers.
  */
 class DescribableRegistryCategoriesTest {
 
@@ -26,7 +24,7 @@ class DescribableRegistryCategoriesTest {
     @Test
     void sortsCategoriesByNameWithOtherAtTheEnd() {
         for (Category category : List.of(Category.OTHER, LAST, SAME_NAME, FIRST, SAME_NAME_WITH_DASH)) this.add(category.getIdentifier(), "Name", category);
-        assertEquals(List.of(FIRST, SAME_NAME_WITH_DASH, SAME_NAME, LAST, Category.OTHER), List.copyOf(this.registry.getByCategory(null).keySet()));
+        assertEquals(List.of(FIRST, SAME_NAME_WITH_DASH, SAME_NAME, LAST, Category.OTHER), List.copyOf(this.registry.getByCategory().keySet()));
     }
 
     @Test
@@ -36,7 +34,7 @@ class DescribableRegistryCategoriesTest {
         this.add("id_1", "same", FIRST);
         this.add("id_0", "same", FIRST);
         this.add("id_other", "0", Category.OTHER);
-        Map<Category, List<TestEntry>> categories = this.registry.getByCategory(null);
+        Map<Category, List<TestEntry>> categories = this.registry.getByCategory();
         assertEquals(List.of("Alpha", "alpha", "Beta", "beta", "Gamma", "Same", "same", "same"), categories.get(FIRST).stream().map(TestEntry::getDisplayName).toList());
         assertEquals(List.of("id_2", "id_0", "id_1"), categories.get(FIRST).stream().map(TestEntry::getIdentifier).skip(5).toList());
         assertEquals(1, categories.get(Category.OTHER).size());
@@ -44,24 +42,22 @@ class DescribableRegistryCategoriesTest {
 
     @Test
     void leavesOutHiddenEntriesAndEmptyCategories() {
-        List<Object> editors = new ArrayList<>();
+        AtomicBoolean shown = new AtomicBoolean(false);
         TestEntry visible = this.add("visible", "Visible", FIRST);
-        this.registry.register("persephone_test", new NamedEntry("only_in_text", "Only in Text", LAST) {
+        this.registry.register("persephone_test", new NamedEntry("sometimes_hidden", "Sometimes Hidden", LAST) {
 
             @Override
-            public boolean isShownIn(@Nullable Object editor) {
-                editors.add(editor);
-                return "text".equals(editor);
+            public boolean isShownInLists() {
+                return shown.get();
             }
 
         });
-        assertEquals(Map.of(FIRST, List.of(visible)), this.registry.getByCategory(null));
-        assertEquals(Map.of(FIRST, List.of(visible)), this.registry.getByCategory("screen"));
-        assertEquals(List.of(FIRST, LAST), List.copyOf(this.registry.getByCategory("text").keySet()));
-        assertEquals(3, editors.size());
-        assertSame(null, editors.getFirst());
+        assertEquals(Map.of(FIRST, List.of(visible)), this.registry.getByCategory());
         assertEquals(2, this.registry.getAll().size());
-        assertEquals(Map.of(), new DescribableRegistry<TestEntry>("test entry").getByCategory(null));
+        // Every new list asks again
+        shown.set(true);
+        assertEquals(List.of(FIRST, LAST), List.copyOf(this.registry.getByCategory().keySet()));
+        assertEquals(Map.of(), new DescribableRegistry<TestEntry>("test entry").getByCategory());
     }
 
     @NotNull

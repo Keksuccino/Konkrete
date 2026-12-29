@@ -163,26 +163,25 @@ class PlaceholderRegistryTest {
         assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder("registry_test_invalid", List.<PlaceholderAvailability>of(), dps -> "").build()));
         assertNull(PlaceholderRegistry.getPlaceholder("registry_test_invalid"));
         assertEquals(revision, PlaceholderRegistry.getRevision());
-        // Old identifiers can have all other characters
+        // Legacy identifiers can have all other characters
         PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test-valid_1", List.of("Registry Test: Valid!"), null));
         assertEquals("null|null", PlaceholderParser.replacePlaceholders("{\"placeholder\":\"Registry Test: Valid!\"}"));
     }
 
     @Test
     void categoriesAreSortedByNameWithTheOtherOnesAtTheEnd() {
-        Object editor = new Object();
         Category first = Category.register("registry_test_category_a", "registry_test.category_a", "icon");
         Category second = Category.register("registry_test_category_b", "registry_test.category_b", "icon");
         Category hidden = Category.register("registry_test_category_hidden", "registry_test.category_hidden", "icon");
         // Upper case letters come before lower case ones without a real name order
-        register("registry_test_category_1", "b name", second, editor);
-        register("registry_test_category_2", "A name", second, editor);
-        register("registry_test_category_4", "same name", first, editor);
-        register("registry_test_category_3", "same name", first, editor);
-        register("registry_test_category_5", "with other category", Category.OTHER, editor);
-        register("registry_test_category_6", "hidden", hidden, new Object());
+        register("registry_test_category_1", "b name", second, true);
+        register("registry_test_category_2", "A name", second, true);
+        register("registry_test_category_4", "same name", first, true);
+        register("registry_test_category_3", "same name", first, true);
+        register("registry_test_category_5", "with other category", Category.OTHER, true);
+        register("registry_test_category_6", "hidden", hidden, false);
 
-        Map<Category, List<Placeholder>> categories = PlaceholderRegistry.getPlaceholdersByCategory(editor);
+        Map<Category, List<Placeholder>> categories = PlaceholderRegistry.getPlaceholdersByCategory();
         List<Category> order = new ArrayList<>(categories.keySet());
         assertEquals(Category.OTHER, order.getLast());
         assertTrue(order.contains(first) && (order.indexOf(first) < order.indexOf(second)));
@@ -192,10 +191,7 @@ class PlaceholderRegistryTest {
         assertTrue(identifiers(categories.get(Category.OTHER)).contains("registry_test_category_5"));
     }
 
-    /**
-     * @param editor The only editor whose list shows the placeholder.
-     */
-    private static void register(@NotNull String identifier, @NotNull String displayName, @NotNull Category category, @NotNull Object editor) {
+    private static void register(@NotNull String identifier, @NotNull String displayName, @NotNull Category category, boolean shownInLists) {
         PlaceholderRegistry.register("persephone_test", new TestPlaceholder(identifier, null, null) {
 
             @Override
@@ -209,8 +205,8 @@ class PlaceholderRegistryTest {
             }
 
             @Override
-            public boolean isShownIn(@Nullable Object currentEditor) {
-                return currentEditor == editor;
+            public boolean isShownInLists() {
+                return shownInLists;
             }
 
         });

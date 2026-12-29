@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Placeholders that can only get replaced on the main thread keep their raw text when a text gets parsed on another thread,
- * for example by a script. Such results must never get cached, or the main thread would get them too.
+ * for example in the background. Such results must never get cached, or the main thread would get them too.
  * The test thread stands in for the main thread.
  */
 @ExtendWith(TestPlaceholderCaching.class)

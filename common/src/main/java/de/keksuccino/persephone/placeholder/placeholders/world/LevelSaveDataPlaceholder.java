@@ -28,7 +28,7 @@ public final class LevelSaveDataPlaceholder extends BuiltInPlaceholder {
         String name = dps.getValue(LEVEL_NAME);
         if (name == null) return "";
         for (LevelInfo level : LocalLevels.getAll()) {
-            if (level.levelName.equals(name)) return level.toJson();
+            if (level.displayName.equals(name)) return level.toJson();
         }
         return "";
     }

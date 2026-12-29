@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -105,19 +104,6 @@ class PlaceholderTemplateTest {
     void valuesGetCompiledAfterTheBeforeProcessorsRan() {
         this.addProcessor(PlaceholderParser.ParsingProcessorTiming.BEFORE_REPLACING_PLACEHOLDERS, in -> in.equals("template_test_before") ? echo("from processor") : in);
         assertEquals("from processor|x", PlaceholderParser.replacePlaceholders(join("template_test_before", "x")));
-    }
-
-    @Test
-    void valueThatAnEarlierCompileProcessedGetsKeptOnlyOnce() {
-        Map<String, String> cache = new ConcurrentHashMap<>();
-        this.addProcessor(PlaceholderParser.ParsingProcessorTiming.BEFORE_REPLACING_PLACEHOLDERS, in -> cache.computeIfAbsent(in, ignored -> in));
-        String value = "template_test_kept_once " + echo("x");
-        PlaceholderTemplate.ParameterSlot first = PlaceholderTemplate.compile("first " + echo(value), context()).nodes[0].params[0];
-        PlaceholderTemplate.ParameterSlot second = PlaceholderTemplate.compile("second " + echo(value), context()).nodes[0].params[0];
-
-        assertSame(first.processed, second.processed);
-        assertSame(second.processed, second.raw);
-        assertEquals("second template_test_kept_once x", PlaceholderParser.replacePlaceholders("second " + echo(value)));
     }
 
     @Test

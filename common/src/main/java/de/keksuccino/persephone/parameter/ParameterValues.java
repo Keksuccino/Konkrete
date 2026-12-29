@@ -18,7 +18,7 @@ import java.util.Map;
  */
 public class ParameterValues {
 
-    /** The value of every parameter by its real name, see {@link ParameterList#toRealNames(Map)}. Empty if there are none. Parameters that are missing in the text are missing here too. */
+    /** The value of every parameter by its real name, see {@link ParameterList#toRealNames(Map)}. Empty if there are none. Parameters that are missing in the text are missing here too. The ones of placeholders have the same order as in the text. */
     @NotNull
     public final LinkedHashMap<String, String> params = new LinkedHashMap<>();
 

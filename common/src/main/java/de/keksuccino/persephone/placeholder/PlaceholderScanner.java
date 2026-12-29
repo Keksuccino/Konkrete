@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>A start without an end is not a placeholder, and the search goes on right after it, so placeholders inside broken
  * placeholders and inside other JSON still get found. After a found placeholder, the search goes on after its end.</p>
  *
- * <p>These rules must stay exactly as they are, because texts that people wrote depend on them.</p>
+ * <p>Be careful with changes, because every text with placeholders depends on exactly these rules.</p>
  *
  * <p>An instance is a cursor over one text and is not thread-safe. The static methods are.</p>
  */
@@ -159,7 +159,7 @@ final class PlaceholderScanner {
 
     /**
      * Skips structural whitespace, which is allowed between the tokens of a placeholder (outside of identifiers, parameter names and values):
-     * spaces, tabs, line breaks and the <code>%n%</code> line break code of single-line texts.
+     * spaces, tabs, line breaks and <code>%n%</code>, which stands for a line break in texts that have to fit in one line.
      *
      * @return The index of the first character that is not structural whitespace, or the length of the text.
      */

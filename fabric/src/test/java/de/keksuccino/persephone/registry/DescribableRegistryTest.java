@@ -127,7 +127,7 @@ class DescribableRegistryTest {
             revision = this.registry.getRevision();
         }
         this.registry.getAll();
-        this.registry.getByCategory(null);
+        this.registry.getByCategory();
         assertEquals(revision, this.registry.getRevision());
     }
 

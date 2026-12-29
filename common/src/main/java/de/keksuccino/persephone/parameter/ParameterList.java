@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * All parameters of one placeholder, action or whatever has them. Also knows how the parameters depend on each other. Never changes.
+ * All parameters of one thing that people can configure, like a placeholder. Also knows how the parameters depend on each other. Never changes.
  */
 public final class ParameterList implements Iterable<Parameter> {
 
@@ -95,7 +95,7 @@ public final class ParameterList implements Iterable<Parameter> {
     }
 
     /**
-     * Renames all {@linkplain Parameter#getLegacyNames() legacy names} to the real ones. Everything that gets its values from somewhere else than the text of a placeholder needs this, for example from a file or a script.
+     * Renames all {@linkplain Parameter#getLegacyNames() legacy names} to the real ones. Everything that gets its values from somewhere else than the text of a placeholder needs this, for example from a file or a command.
      *
      * @return A new map in the same order. If a parameter stands there with multiple names, the real one wins. Names without a parameter stay the way they are.
      */

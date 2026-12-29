@@ -21,7 +21,7 @@ public interface Describable {
     String getIdentifier();
 
     /**
-     * Old identifiers that still have to work, because people already use them. Users never see them, and everything new gets written with {@link #getIdentifier()}. If something else has one of them as its normal identifier, that one wins.
+     * Old identifiers that still work, so this can get a better one without breaking the texts and files that have an old one. Users never see them, and everything new gets written with {@link #getIdentifier()}. If something else has one of them as its normal identifier, that one wins.
      *
      * @return Can have all characters except for quotes. Gets called once while registering this.
      */
@@ -59,11 +59,9 @@ public interface Describable {
     }
 
     /**
-     * If lists should offer this. It always has to work, no matter what this returns.
-     *
-     * @param editor Where it would get added to, for example a screen. The mod that shows the list decides what this is. NULL if it is unknown.
+     * If lists should offer this. Every new list asks again, so the answer can depend on what the user does right now. It always has to work, no matter what this returns.
      */
-    default boolean isShownIn(@Nullable Object editor) {
+    default boolean isShownInLists() {
         return true;
     }
 

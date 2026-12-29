@@ -30,10 +30,12 @@ import java.util.function.UnaryOperator;
  * {"placeholder":"some_id","params":{"first":"{"placeholder":"other_id"}","second":"some text"}}
  * }</pre>
  *
- * <p>Texts from older versions have {@code "values"} instead of {@code "params"}, and sometimes {@linkplain Placeholder#getLegacyIdentifiers() old identifiers}. Both always keep working.</p>
+ * <p>There can be spaces, tabs and line breaks between the parts of a placeholder. Texts that have to fit in one line can use {@code %n%} as line break there. Inside of values, all of these stay the way they are.</p>
  *
- * <p>Works in every thread and on dedicated servers. Placeholders get added with {@link PlaceholderRegistry}, variables with {@link VariableReferences}, and code that has to see
- * changes right away, like scripts, uses {@link FreshValuesScope}.</p>
+ * <p>{@code "values"} works the same way as {@code "params"}, and {@linkplain Placeholder#getLegacyIdentifiers() legacy identifiers} the same way as normal ones, but new placeholders never get written like that.</p>
+ *
+ * <p>Works in every thread and on dedicated servers. Placeholders get added with {@link PlaceholderRegistry}, variables with {@link VariableReferences}, and code that reads
+ * something right after changing it uses {@link FreshValuesScope}.</p>
  *
  * <p>All mods share one parser, so its settings count for the texts of all mods:</p>
  * <ul>
@@ -217,8 +219,8 @@ public final class PlaceholderParser {
     /**
      * Adds a function that changes texts before or after their placeholders get replaced. Processors run in the order they got added.
      *
-     * <p>They run for the texts of <b>all mods</b>, so only use them for own syntax that never shows up in normal texts. They have to be fast and thread-safe, should return the same
-     * instance if they change nothing, and must not throw exceptions. If a processor caches its results, the cache should have space for several texts with {@link #MAX_TEXT_LENGTH}.
+     * <p>They run for the texts of <b>all mods</b>, so only use them for own syntax that never shows up in normal texts. They have to be fast and thread-safe, should return exactly
+     * the instance they got if they change nothing, and must not throw exceptions. If a processor caches its results, the cache should have space for several texts with {@link #MAX_TEXT_LENGTH}.
      * Call {@link #clearCachedResults()} if a processor depends on more than the text and that changed.</p>
      *
      * <p>{@link ParsingProcessorTiming#BEFORE_REPLACING_PLACEHOLDERS} processors run on every text that is not too long to get parsed and has no cached result.

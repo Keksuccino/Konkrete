@@ -30,7 +30,7 @@ public final class LevelSaveNamesPlaceholder extends BuiltInPlaceholder {
     @NotNull
     static String joinNames(@NotNull List<LevelInfo> levels, @NotNull String separator) {
         StringJoiner names = new StringJoiner(separator);
-        for (LevelInfo level : levels) names.add(level.levelName);
+        for (LevelInfo level : levels) names.add(level.displayName);
         return names.toString();
     }
 

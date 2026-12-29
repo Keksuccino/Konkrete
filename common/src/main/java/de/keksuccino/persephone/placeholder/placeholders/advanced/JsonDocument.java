@@ -12,12 +12,11 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Parsed JSON that remembers everything that already got read from it, because placeholders ask for the same few paths in every frame.
  *
- * <p>Texts of users depend on how the values look, so don't replace this with {@link de.keksuccino.persephone.json.JsonUtils}: objects are {@code {name=value}}, all matches of a path are one JSON array,
- * and {@code null} counts as error.</p>
+ * <p>Every value becomes one text: Texts have no quotes, objects look like {@code {name=value}}, all matches of a path are one JSON array, and {@code null} counts as error.</p>
  */
 final class JsonDocument {
 
-    /** Always the same text in every language, because texts of users can check for it. */
+    /** The same text in every language, so it's easy to check for it. */
     static final String ERROR_TEXT = "§c[error while formatting JSON string]";
 
     private static final Logger LOGGER = LogManager.getLogger();

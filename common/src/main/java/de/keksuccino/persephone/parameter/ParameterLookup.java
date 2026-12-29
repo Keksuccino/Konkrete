@@ -1,7 +1,6 @@
 package de.keksuccino.persephone.parameter;
 
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Objects;
 
@@ -12,19 +11,12 @@ import java.util.Objects;
 public interface ParameterLookup {
 
     /**
-     * Gets called in the main thread every time an editor opens the list, so it always has to return what exists right now. Should be fast, because the game waits for it.
+     * Gets called in the main thread every time a list with suggestions opens, so it always has to return what exists right now. Should be fast, because the game waits for it.
      *
-     * @return The first entry should be the best one to start with, because it can become the value of new parameters, see {@link Parameter#getDefaultValue(Object)}.
+     * @return The first entry should be the best one to start with, because it can become the value of new parameters, see {@link Parameter#getInitialValue()}.
      */
     @NotNull
-    List<Entry> getEntries(@NotNull Context context);
-
-    /**
-     * @param parameter The parameter that needs a value.
-     * @param editor Where the value gets used, for example a screen. The mod that has the editor decides what this is. NULL if it is unknown.
-     */
-    record Context(@NotNull Parameter parameter, @Nullable Object editor) {
-    }
+    List<Entry> getEntries();
 
     /**
      * @param value What ends up in the text.

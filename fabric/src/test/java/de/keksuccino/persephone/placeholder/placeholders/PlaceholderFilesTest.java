@@ -2,6 +2,10 @@ package de.keksuccino.persephone.placeholder.placeholders;
 
 import de.keksuccino.persephone.file.PathProtection;
 import de.keksuccino.persephone.file.UserPathResolver;
+import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
+import de.keksuccino.persephone.placeholder.FreshValuesScope;
+import de.keksuccino.persephone.placeholder.placeholders.advanced.FileInfoPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.advanced.JsonPlaceholder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,6 +51,23 @@ class PlaceholderFilesTest {
     void dotsInNamesAreFine() throws IOException {
         assertEquals("a..b.txt", PlaceholderFiles.resolve(this.resolver, "config/a..b.txt").path().getFileName().toString());
         assertEquals("...", PlaceholderFiles.resolve(this.resolver, "config/...").path().getFileName().toString());
+    }
+
+    @Test
+    void placeholdersReadFilesFromBothDirectories() throws IOException {
+        Files.writeString(this.game.resolve("a.json"), "{\"a\":\"game\"}");
+        Files.writeString(this.directory.resolve("shared").resolve("a.json"), "{\"a\":\"minecraft\"}");
+        PlaceholderFiles.setResolvers(new PlaceholderFiles.Resolvers(UserPathResolver.forDirectory(this.game).build(), this.resolver));
+        try (FreshValuesScope ignored = FreshValuesScope.enter()) {
+            JsonPlaceholder json = new JsonPlaceholder();
+            assertEquals("game", json.getReplacementFor(DeserializedPlaceholderString.of("json", "source", "/a.json", "json_path", "$.a")));
+            assertEquals("minecraft", json.getReplacementFor(DeserializedPlaceholderString.of("json", "source", ".minecraft/a.json", "json_path", "$.a")));
+            FileInfoPlaceholder size = new FileInfoPlaceholder("file_size", "0", file -> Long.toString(Files.size(file)));
+            assertEquals("12", size.getReplacementFor(DeserializedPlaceholderString.of("file_size", "path", "/a.json")));
+            assertEquals("17", size.getReplacementFor(DeserializedPlaceholderString.of("file_size", "path", ".minecraft/a.json")));
+        } finally {
+            PlaceholderFiles.setResolvers(null);
+        }
     }
 
 }

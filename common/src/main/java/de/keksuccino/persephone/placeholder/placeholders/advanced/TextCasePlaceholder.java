@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TextCasePlaceholder extends BuiltInPlaceholder {
 
-    /** What people write to get a line break in texts. */
+    /** The line break of texts that have to fit in one line. */
     private static final String LINE_BREAK = "%n%";
     /** Stands for {@link #LINE_BREAK} while the text gets converted, because it would become {@code %N%} otherwise. Counts as whitespace, so it ends words and sentences, but never shows up in normal text. */
     private static final String LINE_BREAK_REPLACEMENT = "\u001E";

@@ -4,12 +4,12 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.SequencedSet;
 import java.util.Set;
 
 /**
@@ -28,6 +28,8 @@ import java.util.Set;
  *     that got skipped because they can only get replaced on the main thread don't get cached. Values that replaced a placeholder evaluated
  *     per occurrence don't get cached either, so every occurrence of them gets its own value.</li>
  * </ol>
+ *
+ * <p>Every pass goes from the last placeholder of its text to the first one. The parameters of a placeholder get replaced in the order they have in the text.</p>
  *
  * <p>Identical placeholders of one parse get replaced once and share their replacement, across all values and passes
  * (the memo of {@link EvaluationState}). Placeholders that get evaluated per occurrence (see {@link Placeholder#isEvaluatedPerOccurrence(DeserializedPlaceholderString)})
@@ -76,7 +78,7 @@ final class PlaceholderEvaluator {
         PlaceholderResultCache.CachingSettings caching = PlaceholderResultCache.cachingSettings();
         long cachingDurationMillis = preserveFormattingCodes ? 0L : caching.durationMillis();
         boolean cachePlaceholders = cachingDurationMillis > 0L;
-        // Scripts read values right after changing them, so inside a fresh-values scope, parses must not read results cached for rendering. They still store their results.
+        // Code inside a fresh-values scope reads values right after changing them, so its parses must not read results cached for rendering. They still store their results.
         // The scope only gets checked while caching is on, so parses without caching never pay for it.
         boolean readCachedResults = cachePlaceholders && !FreshValuesScope.isActive();
         return new ParsingContext(processors, caching.revision(), cachePlaceholders, readCachedResults, cachingDurationMillis, preserveFormattingCodes, limitTextLength);
@@ -175,10 +177,9 @@ final class PlaceholderEvaluator {
         // Cached results come from texts that really get shown, which also replace the placeholders that don't work right now
         ParsingContext context = createParsingContext(false, true).withoutCachedResults();
         EvaluationState state = new EvaluationState(context);
-        state.unavailable = new LinkedHashSet<>();
+        state.unavailable = new ArrayList<>();
         String result = replacePlaceholders(text, null, false, context, state);
-        // Every pass goes from the last placeholder to the first one
-        return new PlaceholderPreview(result, List.copyOf(state.unavailable.reversed()));
+        return new PlaceholderPreview(result, List.copyOf(new LinkedHashSet<>(state.unavailable)));
     }
 
     /**
@@ -259,7 +260,7 @@ final class PlaceholderEvaluator {
         String[] replacements = new String[count];
         boolean replaced = false;
         long length = source.length();
-        // Placeholders get replaced from the last to the first one. Keep this order, placeholders with side effects can depend on it.
+        // EvaluationState#unavailableIndex only works if this goes from the last placeholder to the first one
         for (int i = count - 1; i >= 0; i--) {
             PlaceholderTemplate.Node node = nodes[i];
             String replacement = replaceNode(node, state);
@@ -286,7 +287,7 @@ final class PlaceholderEvaluator {
             if (memoized != null) return memoized;
         }
         if ((state.unavailable != null) && !node.placeholder.isAvailable()) {
-            state.unavailable.add(node.placeholder);
+            state.unavailable.add(state.unavailableIndex, node.placeholder);
             state.skips++;
             return node.raw;
         }
@@ -296,10 +297,15 @@ final class PlaceholderEvaluator {
         }
         int skips = state.skips;
         int perOccurrenceReplacements = state.perOccurrenceReplacements;
+        int unavailableIndex = state.unavailableIndex;
+        int laterUnavailable = (state.unavailable != null) ? (state.unavailable.size() - unavailableIndex) : 0;
         DeserializedPlaceholderString dps = new DeserializedPlaceholderString(node.identifier, null, node.raw);
         for (PlaceholderTemplate.ParameterSlot slot : node.params) {
             dps.params.put(slot.name, replacePlaceholders(slot.raw, slot, true, state.context, state));
+            // The next parameter stands behind this one, but still in front of everything after the placeholder
+            if (state.unavailable != null) state.unavailableIndex = state.unavailable.size() - laterUnavailable;
         }
+        state.unavailableIndex = unavailableIndex;
         // Without all of its values, the result would be wrong. The placeholder could also parse its values again itself, which would replace the ones that must not get replaced.
         if ((state.unavailable != null) && (state.skips != skips)) return node.raw;
         String replacement = getReplacement(node.placeholder, dps, state);
@@ -360,9 +366,11 @@ final class PlaceholderEvaluator {
         /** How many placeholders got asked for their replacement, so without the ones from the memo. Only grows. */
         int evaluations;
 
-        /** The placeholders that a preview skipped, or null if this isn't a preview. */
+        /** The placeholders that a preview skipped, in the order they have in the text, or null if this isn't a preview. Can have the same one more than once. */
         @Nullable
-        SequencedSet<Placeholder> unavailable;
+        List<Placeholder> unavailable;
+        /** Where the next skipped placeholder gets inserted. The ones behind that come later in the text, or an earlier pass already found them. */
+        int unavailableIndex;
 
         EvaluationState(@NotNull ParsingContext context) {
             this.context = context;

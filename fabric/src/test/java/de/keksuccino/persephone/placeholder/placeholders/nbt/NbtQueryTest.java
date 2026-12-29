@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class NbtQueryTest {
 
@@ -15,6 +16,13 @@ class NbtQueryTest {
         assertEquals("{source_type=entity, entity_selector=@s, block_pos=, nbt_path=foodLevel, scale=1.0, return_type=value}", new ClientNbtPlaceholder().getDefaultPlaceholderString().params.toString());
         assertEquals("{source_type=entity, entity_selector=@s, block_pos=, storage_id=, nbt_path=foodLevel, scale=1.0, return_type=value}", new ServerNbtPlaceholder().getDefaultPlaceholderString().params.toString());
         assertEquals(List.of("source_type", "entity_selector", "block_pos", "storage_id", "nbt_path", "scale", "return_type"), PlaceholderRegistry.getParameters(new ServerNbtPlaceholder()).getNames());
+    }
+
+    @Test
+    void theFormatWorksTheSameInBothPlaceholders() {
+        for (String name : List.of("scale", "return_type")) {
+            assertSame(PlaceholderRegistry.getParameters(new ClientNbtPlaceholder()).get(name), PlaceholderRegistry.getParameters(new ServerNbtPlaceholder()).get(name), name);
+        }
     }
 
     @Test

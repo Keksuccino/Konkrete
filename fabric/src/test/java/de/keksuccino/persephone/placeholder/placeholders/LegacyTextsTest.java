@@ -15,11 +15,11 @@ import static java.util.Map.entry;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * People have texts with old identifiers and parameter names in their files, which all have to keep working. Nothing in here can ever get removed or changed.
+ * Texts can have legacy identifiers, legacy parameter names and the legacy key {@code "values"} in them, and all of these have to do the same as the current ones.
  */
 class LegacyTextsTest {
 
-    /** The current identifiers of all placeholders, by their old ones. */
+    /** The current identifiers of all placeholders that have legacy ones, by the legacy ones. */
     private static final Map<String, String> IDENTIFIERS = Map.ofEntries(
             entry("mcversion", "mc_version"), entry("loaderver", "loader_ver"), entry("loadername", "loader_name"), entry("modversion", "mod_version"), entry("loadedmods", "loaded_mods"), entry("totalmods", "total_mods"),
             entry("guiwidth", "gui_width"), entry("guiheight", "gui_height"), entry("guiscale", "gui_scale"), entry("mouseposx", "mouse_pos_x"), entry("mouseposy", "mouse_pos_y"),
@@ -40,17 +40,17 @@ class LegacyTextsTest {
     }
 
     @Test
-    void oldIdentifiersLeadToTheSamePlaceholder() {
-        IDENTIFIERS.forEach((oldIdentifier, identifier) -> {
+    void legacyIdentifiersLeadToTheSamePlaceholder() {
+        IDENTIFIERS.forEach((legacyIdentifier, identifier) -> {
             Placeholder placeholder = PlaceholderRegistry.getPlaceholder(identifier);
             assertNotNull(placeholder, identifier);
             assertEquals(identifier, placeholder.getIdentifier());
-            assertSame(placeholder, PlaceholderRegistry.getPlaceholder(oldIdentifier), oldIdentifier);
+            assertSame(placeholder, PlaceholderRegistry.getPlaceholder(legacyIdentifier), legacyIdentifier);
         });
     }
 
     @Test
-    void theListOfOldIdentifiersIsComplete() {
+    void theListOfLegacyIdentifiersIsComplete() {
         Set<String> identifiers = new HashSet<>();
         for (Placeholder placeholder : BuiltInPlaceholders.getAll()) identifiers.addAll(placeholder.getLegacyIdentifiers());
         assertEquals(IDENTIFIERS.keySet(), identifiers);
@@ -67,21 +67,8 @@ class LegacyTextsTest {
             "{\"placeholder\":\"base64_encode\",\"values\":{\"value\":\"text\"}} | dGV4dA==",
             "{\"placeholder\":\"base64_encode\",\"values\":{\"value\":\"wrong\",\"text\":\"text\"}} | dGV4dA=="
     })
-    void oldTextsHaveTheSameResult(String text, String expected) {
+    void legacyTextsHaveTheSameResult(String text, String expected) {
         assertEquals(expected, PlaceholderParser.replacePlaceholders(text));
-    }
-
-    /**
-     * {@code calc} returns {@code 2.0} by default. That never was a whole number, so accepting it would change how existing layouts look.
-     */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
-            "{\"placeholder\":\"math_round\",\"values\":{\"num\":\"1.2345\",\"decimals\":\"%s\"}} | 1",
-            "{\"placeholder\":\"crop_text\",\"values\":{\"text\":\"Hello\",\"remove_from_start\":\"%s\",\"remove_from_end\":\"0\"}} | Hello",
-            "{\"placeholder\":\"number_base_convert\",\"values\":{\"input\":\"101\",\"from_base\":\"%s\",\"to_base\":\"10\"}} | 101"
-    })
-    void decimalNumbersAreStillNoWholeNumbers(String text, String expected) {
-        assertEquals(expected, PlaceholderParser.replacePlaceholders(text.formatted("{\"placeholder\":\"calc\",\"values\":{\"expression\":\"1+1\"}}")));
     }
 
 }

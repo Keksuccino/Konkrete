@@ -17,7 +17,7 @@ public final class ServerNbtPlaceholder extends WorldPlaceholder {
     private static final ServerValueCache<NbtQuery> SERVER_VALUES = new ServerValueCache<>(ServerValueRequests.NBT);
 
     public ServerNbtPlaceholder() {
-        super("nbt_data_get_server", Category.ADVANCED, "", NbtParameters.SERVER_SOURCE, NbtParameters.ENTITY_SELECTOR, NbtParameters.BLOCK_POSITION, NbtParameters.STORAGE_ID, NbtParameters.SERVER_PATH, NbtParameters.SERVER_SCALE, NbtParameters.RETURN_TYPE);
+        super("nbt_data_get_server", Category.ADVANCED, "", NbtParameters.SERVER_SOURCE, NbtParameters.ENTITY_SELECTOR, NbtParameters.BLOCK_POSITION, NbtParameters.STORAGE_ID, NbtParameters.SERVER_PATH, NbtParameters.SCALE, NbtParameters.RETURN_TYPE);
     }
 
     @Override

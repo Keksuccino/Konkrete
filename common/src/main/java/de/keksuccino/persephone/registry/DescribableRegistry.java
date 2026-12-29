@@ -125,17 +125,16 @@ public final class DescribableRegistry<T extends Describable> {
     }
 
     /**
-     * Collects all entries for a list where someone can pick one. Skips the ones that don't want to show up there, see {@link Describable#isShownIn(Object)}.
+     * Collects all entries for a list where someone can pick one. Skips the ones that don't want to show up there, see {@link Describable#isShownInLists()}.
      *
-     * @param editor Where the picked entry gets added to, or NULL if that doesn't matter.
      * @return Categories and entries are sorted by their name in the current language, with {@link Category#OTHER} at the end.
      */
     @NotNull
-    public Map<Category, List<T>> getByCategory(@Nullable Object editor) {
+    public Map<Category, List<T>> getByCategory() {
         // Names get translated every time something asks for them, so this only does it once for every entry
         Map<Category, List<NamedEntry<T>>> categories = new HashMap<>();
         for (T entry : this.snapshot.entries()) {
-            if (entry.isShownIn(editor)) categories.computeIfAbsent(entry.getCategory(), ignored -> new ArrayList<>()).add(new NamedEntry<>(entry.getDisplayName(), entry));
+            if (entry.isShownInLists()) categories.computeIfAbsent(entry.getCategory(), ignored -> new ArrayList<>()).add(new NamedEntry<>(entry.getDisplayName(), entry));
         }
         // Different categories can have the same name
         Map<NamedCategory, Category> sortedCategories = new TreeMap<>(Comparator.comparing(NamedCategory::isOther).thenComparing(NamedCategory::name, NAME_ORDER).thenComparing(NamedCategory::identifier));

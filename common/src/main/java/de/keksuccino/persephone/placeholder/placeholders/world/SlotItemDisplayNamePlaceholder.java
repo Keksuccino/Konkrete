@@ -16,7 +16,12 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The name of the item in an inventory slot, as JSON component with the color of its rarity. For the hotbar slots of spectators, it's the text of the spectator menu.
+ * The name of the item in an inventory slot, as JSON component with the color of its rarity.
+ *
+ * <p>The HUD never shows the items in the hotbar of spectators. It shows the text of the spectator menu there, so this also returns that text for all hotbar slots of spectators, or nothing while the menu
+ * is closed. With {@code ignore_spectator}, it always returns the name of the item.</p>
+ *
+ * @see HudInfo#getSpectatorMenuText()
  */
 public final class SlotItemDisplayNamePlaceholder extends WorldPlaceholder {
 

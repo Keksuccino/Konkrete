@@ -5,7 +5,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 
 /**
- * Replaces placeholders in raw values like URLs, file paths and resource sources, which can get read every frame. Every value should have its own instance.
+ * Replaces placeholders in raw values like URLs and file paths, which can get read every frame. Every value should have its own instance.
  *
  * <p>Raw values are not formatted text, so they must not use the default parse, which converts "&" formatting codes to
  * "§" and would turn URL parameters like "&embed" into "§embed". The formatting-preserving parse bypasses the placeholder

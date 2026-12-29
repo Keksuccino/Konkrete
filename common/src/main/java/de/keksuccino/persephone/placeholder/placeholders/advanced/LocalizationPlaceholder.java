@@ -53,7 +53,7 @@ public final class LocalizationPlaceholder extends BuiltInPlaceholder {
     }
 
     /**
-     * Does the same as {@code I18n}, which only exists on the client. Texts depend on it, for example because {@code %%} becomes {@code %}.
+     * Does the same as {@code I18n}, which only exists on the client, so translations look like everywhere else in the game. For example, {@code %%} becomes {@code %}.
      */
     @NotNull
     private static String translate(@NotNull String key) {

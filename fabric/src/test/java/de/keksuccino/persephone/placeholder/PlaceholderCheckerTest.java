@@ -195,7 +195,7 @@ class PlaceholderCheckerTest {
     }
 
     @Test
-    void oldNamesGetReportedWithTheRealName() {
+    void legacyNamesGetReportedWithTheRealName() {
         assertEquals("count=abc", findProblems(placeholder("amount=abc")));
         assertEquals("", findProblems(placeholder("amount=5")));
         assertEquals("", findProblems(placeholder("amount=abc;count=5")));

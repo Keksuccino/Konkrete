@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Texts of users depend on the identifiers, values and results, so none of this may ever change.
+ * Checks what these placeholders return outside of worlds, and which parameters they have.
  */
 class WorldPlaceholdersTest {
 
