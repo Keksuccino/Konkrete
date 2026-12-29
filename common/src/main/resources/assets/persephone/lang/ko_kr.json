@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s초",
   "persephone.units.ticks": "%s틱",
   "persephone.video_player.error.audio_channels": "이 비디오의 소리는 %s채널인데, 아직은 모노와 스테레오만 지원해요",
-  "persephone.video_player.error.audio_codec": "이 비디오의 소리는 %s 코덱을 쓰는데, 아직은 Vorbis만 지원해요",
+  "persephone.video_player.error.audio_codec": "이 비디오의 소리는 %s 코덱을 쓰는데, 아직은 Vorbis와 Opus만 지원해요",
   "persephone.video_player.error.bit_depth": "%s비트 비디오는 아직 지원하지 않아요",
   "persephone.video_player.error.broken_data": "이 비디오는 손상됐어요",
   "persephone.video_player.error.chroma_format": "%s 색상을 쓰는 비디오는 아직 지원하지 않아요",

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
+import de.keksuccino.persephone.media.video.audio.PcmSamples;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -42,13 +43,13 @@ final class OverlapAdd {
         // A block that is longer than the overlap has a flat part with nothing to add
         int position = outputOffset;
         for (int i = (previousLength / 2) - 1; i >= (overlap / 2); i--) {
-            output[position] = toSample(previous[i]);
+            output[position] = PcmSamples.toSample(previous[i]);
             position += step;
         }
         writeOverlap(previous, current, currentLength - (overlap / 2), slope, output, position, step);
         position += overlap * step;
         for (int i = currentLength - (overlap / 2) - 1; i >= (currentLength / 2); i--) {
-            output[position] = toSample(current[i]);
+            output[position] = PcmSamples.toSample(current[i]);
             position += step;
         }
     }
@@ -66,17 +67,11 @@ final class OverlapAdd {
             float rising = current[currentStart + i];
             float low = slope[i];
             float high = slope[last - i];
-            output[left] = toSample((falling * high) - (rising * low));
-            output[right] = toSample((falling * low) + (rising * high));
+            output[left] = PcmSamples.toSample((falling * high) - (rising * low));
+            output[right] = PcmSamples.toSample((falling * low) + (rising * high));
             left += step;
             right -= step;
         }
-    }
-
-    private static short toSample(float value) {
-        // Broken files can cause infinite and NaN values. The cast turns NaN into 0, that's silence.
-        int sample = (int) Math.floor(value + 0.5F);
-        return (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, sample));
     }
 
 }

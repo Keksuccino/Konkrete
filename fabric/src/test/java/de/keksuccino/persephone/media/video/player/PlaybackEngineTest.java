@@ -1023,6 +1023,9 @@ class PlaybackEngineTest {
     private static void assertHeardWithoutGap(@NotNull PlaybackSimulation simulation, long startTime, int startIndex) {
         long firstFrame = Math.round((startTime * (double) SAMPLE_RATE) / SECOND);
         assertTrue(simulation.audio.heardFrames > (startIndex + 1000), "There was no sound");
+        // Samples are shorter than the times of packets are exact, so everything can be one sample too early or too late
+        if (simulation.audio.heard[startIndex] == FakeMedia.getSample(firstFrame + 1L)) firstFrame++;
+        else if ((firstFrame > 0L) && (simulation.audio.heard[startIndex] == FakeMedia.getSample(firstFrame - 1L))) firstFrame--;
         for (int i = startIndex; i < simulation.audio.heardFrames; i++) {
             long frame = firstFrame + (i - startIndex);
             if (simulation.audio.heard[i] != FakeMedia.getSample(frame)) assertEquals(FakeMedia.getSample(frame), simulation.audio.heard[i], "Sample " + (i - startIndex));

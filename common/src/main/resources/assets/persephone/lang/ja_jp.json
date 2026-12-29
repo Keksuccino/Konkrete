@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s秒",
   "persephone.units.ticks": "%sティック",
   "persephone.video_player.error.audio_channels": "この動画の音声は%sチャンネルですが、今のところモノラルとステレオにしか対応していません",
-  "persephone.video_player.error.audio_codec": "この動画の音声は%sコーデックを使っていますが、今のところVorbisにしか対応していません",
+  "persephone.video_player.error.audio_codec": "この動画の音声は%sコーデックを使っていますが、今のところVorbisとOpusにしか対応していません",
   "persephone.video_player.error.bit_depth": "%sビットの動画にはまだ対応していません",
   "persephone.video_player.error.broken_data": "この動画は壊れています",
   "persephone.video_player.error.chroma_format": "%sカラーの動画にはまだ対応していません",

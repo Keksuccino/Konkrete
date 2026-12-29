@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video;
 
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
+import de.keksuccino.persephone.media.video.opus.OpusDecoder;
 import de.keksuccino.persephone.media.video.vorbis.VorbisDecoder;
 import org.jetbrains.annotations.NotNull;
 
@@ -20,6 +21,7 @@ public final class AudioDecoders {
     public static AudioDecoder create(@NotNull AudioTrackInfo track) throws VideoFormatException {
         return switch (track.codec()) {
             case VORBIS -> new VorbisDecoder(track.codecPrivate());
+            case OPUS -> new OpusDecoder(track.codecPrivate());
         };
     }
 

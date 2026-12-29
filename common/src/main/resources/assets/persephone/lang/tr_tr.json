@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s sn",
   "persephone.units.ticks": "%s tick",
   "persephone.video_player.error.audio_channels": "Bu videonun sesi %s kanallı ama şimdilik sadece mono ve stereo destekleniyor",
-  "persephone.video_player.error.audio_codec": "Bu videonun sesi %s codec'ini kullanıyor ama şimdilik sadece Vorbis destekleniyor",
+  "persephone.video_player.error.audio_codec": "Bu videonun sesi %s codec'ini kullanıyor ama şimdilik sadece Vorbis ve Opus destekleniyor",
   "persephone.video_player.error.bit_depth": "%s bit videolar henüz desteklenmiyor",
   "persephone.video_player.error.broken_data": "Bu video bozuk",
   "persephone.video_player.error.chroma_format": "%s renkli videolar henüz desteklenmiyor",

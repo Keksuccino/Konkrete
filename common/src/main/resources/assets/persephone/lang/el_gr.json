@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s δευτ.",
   "persephone.units.ticks": "%s ticks",
   "persephone.video_player.error.audio_channels": "Ο ήχος αυτού του βίντεο έχει %s κανάλια, αλλά προς το παρόν υποστηρίζονται μόνο μονοφωνικός και στερεοφωνικός ήχος",
-  "persephone.video_player.error.audio_codec": "Ο ήχος αυτού του βίντεο χρησιμοποιεί τον κωδικοποιητή %s, αλλά προς το παρόν υποστηρίζεται μόνο το Vorbis",
+  "persephone.video_player.error.audio_codec": "Ο ήχος αυτού του βίντεο χρησιμοποιεί τον κωδικοποιητή %s, αλλά προς το παρόν υποστηρίζονται μόνο τα Vorbis και Opus",
   "persephone.video_player.error.bit_depth": "Τα βίντεο των %s bit δεν υποστηρίζονται ακόμα",
   "persephone.video_player.error.broken_data": "Αυτό το βίντεο είναι χαλασμένο",
   "persephone.video_player.error.chroma_format": "Τα βίντεο με χρώματα %s δεν υποστηρίζονται ακόμα",

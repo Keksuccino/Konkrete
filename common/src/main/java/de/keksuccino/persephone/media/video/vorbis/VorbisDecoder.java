@@ -14,10 +14,7 @@ import java.util.Arrays;
  */
 public final class VorbisDecoder implements AudioDecoder {
 
-    static final int MAX_CHANNELS = 2;
-
     private final VorbisHeaders headers;
-    private final int modeBits;
     private final BitReader reader = new BitReader();
     private final InverseMdct shortMdct;
     private final InverseMdct longMdct;
@@ -43,7 +40,6 @@ public final class VorbisDecoder implements AudioDecoder {
      */
     public VorbisDecoder(byte @NotNull [] codecPrivate) throws VideoFormatException {
         this.headers = new VorbisHeaders(codecPrivate);
-        this.modeBits = BitReader.ilog(this.headers.modes.length - 1);
         this.shortMdct = new InverseMdct(this.headers.shortBlockSize);
         this.longMdct = (this.headers.longBlockSize == this.headers.shortBlockSize) ? this.shortMdct : new InverseMdct(this.headers.longBlockSize);
         this.overlapAdd = new OverlapAdd(this.headers.shortBlockSize, this.headers.longBlockSize);
@@ -120,7 +116,7 @@ public final class VorbisDecoder implements AudioDecoder {
         BitReader reader = this.reader;
         reader.start(packet, offset, size);
         boolean audio = reader.read(1) == 0;
-        int number = reader.read(this.modeBits);
+        int number = reader.read(this.headers.modeBits);
         if (!audio || (number >= this.headers.modes.length)) return null;
         VorbisHeaders.Mode mode = this.headers.modes[number];
         // The window flags aren't needed, see OverlapAdd

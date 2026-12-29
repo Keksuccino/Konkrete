@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s сек.",
   "persephone.units.ticks": "%s тик.",
   "persephone.video_player.error.audio_channels": "Количество каналов звука в этом видео: %s, но пока поддерживаются только моно и стерео",
-  "persephone.video_player.error.audio_codec": "Звук этого видео использует кодек %s, но пока поддерживается только Vorbis",
+  "persephone.video_player.error.audio_codec": "Звук этого видео использует кодек %s, но пока поддерживаются только Vorbis и Opus",
   "persephone.video_player.error.bit_depth": "%s-битные видео пока не поддерживаются",
   "persephone.video_player.error.broken_data": "Это видео повреждено",
   "persephone.video_player.error.chroma_format": "Видео с цветами %s пока не поддерживаются",

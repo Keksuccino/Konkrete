@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -23,6 +24,8 @@ final class VorbisHeaders {
     final int shortBlockSize;
     final int longBlockSize;
     final Mode[] modes;
+    /** Number of bits that every packet uses for the number of its mode. */
+    final int modeBits;
 
     /**
      * @param codecPrivate The three header packets with Xiph lacing: the number of packets minus one, the sizes of all packets except for the last one, and then the packets.
@@ -55,10 +58,11 @@ final class VorbisHeaders {
         if ((this.channels == 0) || (this.sampleRate < MIN_SAMPLE_RATE) || (this.sampleRate > MAX_SAMPLE_RATE) || (shortExponent < 6) || (longExponent > 13) || (shortExponent > longExponent) || !reader.requireFlag()) throw BitReader.broken("identification header has invalid values");
         this.shortBlockSize = 1 << shortExponent;
         this.longBlockSize = 1 << longExponent;
-        if (this.channels > VorbisDecoder.MAX_CHANNELS) throw new VideoFormatException(VideoFormatException.Problem.AUDIO_CHANNELS, this.channels);
+        if (this.channels > AudioDecoder.MAX_CHANNELS) throw new VideoFormatException(VideoFormatException.Problem.AUDIO_CHANNELS, this.channels);
 
         startPacket(reader, codecPrivate, codecPrivate.length - setupSize, setupSize, SETUP_HEADER);
         this.modes = this.readSetup(reader);
+        this.modeBits = BitReader.ilog(this.modes.length - 1);
     }
 
     /**

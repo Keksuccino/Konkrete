@@ -7,7 +7,8 @@ import org.jetbrains.annotations.NotNull;
  */
 public enum AudioCodec {
 
-    VORBIS("Vorbis");
+    VORBIS("Vorbis"),
+    OPUS("Opus");
 
     @NotNull
     private final String displayName;

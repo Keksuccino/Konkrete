@@ -12,7 +12,7 @@
  *     <tr><th></th><th>Supported</th><th>Not supported</th></tr>
  *     <tr><td>Container</td><td>WebM and MKV</td><td>MP4 and others</td></tr>
  *     <tr><td>Video</td><td>AV1, VP9 and VP8 with 8-bit 4:2:0 colors, SDR</td><td>Other codecs, 10-bit, 12-bit, 4:2:2, 4:4:4, HDR, transparency</td></tr>
- *     <tr><td>Audio</td><td>Vorbis, mono or stereo</td><td>Other codecs like Opus, surround sound</td></tr>
+ *     <tr><td>Audio</td><td>Opus and Vorbis, mono or stereo</td><td>Other codecs like AAC, surround sound</td></tr>
  *     <tr><td>Size</td><td>Up to 8.9 million pixels, like 4096x2176</td><td>Larger videos, like 8K</td></tr>
  * </table>
  *

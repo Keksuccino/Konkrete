@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s t",
   "persephone.video_player.error.audio_channels": "Liczba kanałów dźwięku w tym filmie to %s, ale na razie obsługiwane są tylko mono i stereo",
-  "persephone.video_player.error.audio_codec": "Dźwięk tego filmu używa kodeka %s, ale na razie obsługiwany jest tylko Vorbis",
+  "persephone.video_player.error.audio_codec": "Dźwięk tego filmu używa kodeka %s, ale na razie obsługiwane są tylko Vorbis i Opus",
   "persephone.video_player.error.bit_depth": "Filmy %s-bitowe nie są jeszcze obsługiwane",
   "persephone.video_player.error.broken_data": "Ten film jest uszkodzony",
   "persephone.video_player.error.chroma_format": "Filmy z kolorami %s nie są jeszcze obsługiwane",

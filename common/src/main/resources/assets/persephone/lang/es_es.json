@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s ticks",
   "persephone.video_player.error.audio_channels": "El sonido de este vídeo tiene %s canales, pero de momento solo se admiten mono y estéreo",
-  "persephone.video_player.error.audio_codec": "El sonido de este vídeo usa el códec %s, pero de momento solo se admite Vorbis",
+  "persephone.video_player.error.audio_codec": "El sonido de este vídeo usa el códec %s, pero de momento solo se admiten Vorbis y Opus",
   "persephone.video_player.error.bit_depth": "Los vídeos de %s bits aún no son compatibles",
   "persephone.video_player.error.broken_data": "Este vídeo está dañado",
   "persephone.video_player.error.chroma_format": "Los vídeos con colores %s aún no son compatibles",

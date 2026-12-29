@@ -8,10 +8,10 @@ import java.util.List;
 /**
  * 0.3 seconds of stereo music with a loud click, encoded with oggenc (32 kHz, quality 1). It has blocks of both sizes and coupled channels.
  */
-final class VorbisSample {
+public final class VorbisSample {
 
     static final int CHANNELS = 2;
-    static final int SAMPLE_RATE = 32000;
+    public static final int SAMPLE_RATE = 32000;
     /** {@link #reference()} only has every 17th value of the interleaved samples. */
     static final int REFERENCE_STEP = 17;
 
@@ -89,11 +89,11 @@ final class VorbisSample {
     private VorbisSample() {
     }
 
-    static byte[] codecPrivate() {
+    public static byte[] codecPrivate() {
         return Base64.getDecoder().decode(CODEC_PRIVATE);
     }
 
-    static List<byte[]> packets() {
+    public static List<byte[]> packets() {
         ByteBuffer data = ByteBuffer.wrap(Base64.getDecoder().decode(PACKETS));
         List<byte[]> packets = new ArrayList<>();
         while (data.hasRemaining()) {

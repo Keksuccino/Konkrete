@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
+import de.keksuccino.persephone.media.video.audio.FftStages;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -21,11 +22,9 @@ final class InverseMdct {
     private final float[] twiddles;
     /** Where the FFT needs every input point (bit reversal), as index of its real part. */
     private final short[] inputPositions;
-    /**
-     * The twiddle factors of the FFT stages behind each other. A stage that combines blocks of n points has 6 values for each of these n points: cos and sin of -2 pi / (4 n)
-     * times 1, 2 and 3 times the point.
-     */
-    private final float[] stageTwiddles;
+    /** Everything after the first stage, which either transforms 4 or 8 points. */
+    private final FftStages stages;
+    private final int firstBlockPoints;
 
     InverseMdct(int blockSize) {
         this.length = blockSize / 2;
@@ -40,26 +39,8 @@ final class InverseMdct {
             this.twiddles[(2 * k) + 1] = (float) (Math.sin(angle) * scale);
             this.inputPositions[k] = (short) (2 * (Integer.reverse(k) >>> unusedBits));
         }
-        int size = 0;
-        for (int blockPoints = firstBlockPoints(points); blockPoints < points; blockPoints *= 4) size += 6 * blockPoints;
-        this.stageTwiddles = new float[size];
-        int position = 0;
-        for (int blockPoints = firstBlockPoints(points); blockPoints < points; blockPoints *= 4) {
-            for (int point = 0; point < blockPoints; point++) {
-                for (int factor = 1; factor <= 3; factor++) {
-                    double angle = ((-0.5D * Math.PI) / blockPoints) * (point * factor);
-                    this.stageTwiddles[position++] = (float) Math.cos(angle);
-                    this.stageTwiddles[position++] = (float) Math.sin(angle);
-                }
-            }
-        }
-    }
-
-    /**
-     * The size of the blocks after the first stage, which either transforms 4 or 8 points, so only stages for 4 blocks are left.
-     */
-    private static int firstBlockPoints(int points) {
-        return ((Integer.numberOfTrailingZeros(points) & 1) == 0) ? 4 : 8;
+        this.firstBlockPoints = ((Integer.numberOfTrailingZeros(points) & 1) == 0) ? 4 : 8;
+        this.stages = new FftStages(points, this.firstBlockPoints);
     }
 
     /**
@@ -70,17 +51,12 @@ final class InverseMdct {
     void transform(float @NotNull [] spectrum, float @NotNull [] work) {
         this.rotateInput(spectrum, work);
         int size = this.length;
-        int blockPoints = firstBlockPoints(size / 2);
-        if (blockPoints == 4) {
+        if (this.firstBlockPoints == 4) {
             transform4(work, size);
         } else {
             transform8(work, size);
         }
-        int twiddle = 0;
-        for (; (2 * blockPoints) < size; blockPoints *= 4) {
-            combineBlocks(work, size, 2 * blockPoints, this.stageTwiddles, twiddle);
-            twiddle += 6 * blockPoints;
-        }
+        this.stages.apply(work);
         this.rotateOutput(work, spectrum);
     }
 
@@ -158,45 +134,6 @@ final class InverseMdct {
         work[even + 1] = evenImag + oddImag;
         work[even + 8] = evenReal - oddReal;
         work[even + 9] = evenImag - oddImag;
-    }
-
-    /**
-     * Combines 4 finished FFTs to one that is 4 times larger, for all blocks.
-     *
-     * @param block Number of floats of a finished FFT. In the order of the memory, they belong to the points 0, 2, 1 and 3 of every 4 points.
-     */
-    private static void combineBlocks(float @NotNull [] work, int size, int block, float @NotNull [] twiddles, int twiddle) {
-        for (int start = 0; start < size; start += 4 * block) {
-            int w = twiddle;
-            for (int i0 = start; i0 < (start + block); i0 += 2) {
-                int i2 = i0 + block;
-                int i1 = i2 + block;
-                int i3 = i1 + block;
-                float real1 = (work[i1] * twiddles[w]) - (work[i1 + 1] * twiddles[w + 1]);
-                float imag1 = (work[i1] * twiddles[w + 1]) + (work[i1 + 1] * twiddles[w]);
-                float real2 = (work[i2] * twiddles[w + 2]) - (work[i2 + 1] * twiddles[w + 3]);
-                float imag2 = (work[i2] * twiddles[w + 3]) + (work[i2 + 1] * twiddles[w + 2]);
-                float real3 = (work[i3] * twiddles[w + 4]) - (work[i3 + 1] * twiddles[w + 5]);
-                float imag3 = (work[i3] * twiddles[w + 5]) + (work[i3 + 1] * twiddles[w + 4]);
-                w += 6;
-                float sumReal02 = work[i0] + real2;
-                float sumImag02 = work[i0 + 1] + imag2;
-                float diffReal02 = work[i0] - real2;
-                float diffImag02 = work[i0 + 1] - imag2;
-                float sumReal13 = real1 + real3;
-                float sumImag13 = imag1 + imag3;
-                float diffReal13 = real1 - real3;
-                float diffImag13 = imag1 - imag3;
-                work[i0] = sumReal02 + sumReal13;
-                work[i0 + 1] = sumImag02 + sumImag13;
-                work[i2] = diffReal02 + diffImag13;
-                work[i2 + 1] = diffImag02 - diffReal13;
-                work[i1] = sumReal02 - sumReal13;
-                work[i1 + 1] = sumImag02 - sumImag13;
-                work[i3] = diffReal02 - diffImag13;
-                work[i3 + 1] = diffImag02 + diffReal13;
-            }
-        }
     }
 
 }

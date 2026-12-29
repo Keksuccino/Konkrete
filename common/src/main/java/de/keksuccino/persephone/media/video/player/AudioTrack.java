@@ -19,7 +19,7 @@ final class AudioTrack {
     private static final Logger LOGGER = LogManager.getLogger();
 
     /** Audio before the start gets decoded too, because the first packets of a decoder don't sound right. */
-    private static final long PRE_ROLL = 100_000L;
+    private static final long PRE_ROLL = 200_000L;
     /** The times in a file are rounded, so small differences to the length of the samples before are normal and don't mean that there is a gap. */
     private static final long MAX_TIME_ERROR = 60_000L;
     /**

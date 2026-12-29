@@ -22,7 +22,6 @@ final class CodecIds {
             "V_PRORES", "ProRes",
             "V_MJPEG", "Motion JPEG",
             "V_MS/VFW", "Video for Windows",
-            "A_OPUS", "Opus",
             "A_AAC", "AAC",
             "A_MPEG/L3", "MP3",
             "A_MPEG/L2", "MP2",
@@ -59,6 +58,8 @@ final class CodecIds {
     static AudioCodec getAudioCodec(@NotNull String codecId) {
         return switch (codecId) {
             case "A_VORBIS" -> AudioCodec.VORBIS;
+            // The second one is from the time when Opus in Matroska wasn't official yet
+            case "A_OPUS", "A_OPUS/EXPERIMENTAL" -> AudioCodec.OPUS;
             default -> null;
         };
     }

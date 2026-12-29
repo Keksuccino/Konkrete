@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s ticks",
   "persephone.video_player.error.audio_channels": "The sound of this video has %s channels, but only mono and stereo are supported so far",
-  "persephone.video_player.error.audio_codec": "The sound of this video uses the %s codec, but only Vorbis is supported so far",
+  "persephone.video_player.error.audio_codec": "The sound of this video uses the %s codec, but only Vorbis and Opus are supported so far",
   "persephone.video_player.error.bit_depth": "%s-bit videos are not supported yet",
   "persephone.video_player.error.broken_data": "This video is broken",
   "persephone.video_player.error.chroma_format": "Videos with %s colors are not supported yet",

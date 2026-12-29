@@ -578,7 +578,7 @@
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s ticks",
   "persephone.video_player.error.audio_channels": "Le son de cette vidéo a %s canaux, mais seuls le mono et la stéréo sont pris en charge pour l'instant",
-  "persephone.video_player.error.audio_codec": "Le son de cette vidéo utilise le codec %s, mais seul Vorbis est pris en charge pour l'instant",
+  "persephone.video_player.error.audio_codec": "Le son de cette vidéo utilise le codec %s, mais seuls Vorbis et Opus sont pris en charge pour l'instant",
   "persephone.video_player.error.bit_depth": "Les vidéos %s bits ne sont pas encore prises en charge",
   "persephone.video_player.error.broken_data": "Cette vidéo est endommagée",
   "persephone.video_player.error.chroma_format": "Les vidéos avec des couleurs %s ne sont pas encore prises en charge",

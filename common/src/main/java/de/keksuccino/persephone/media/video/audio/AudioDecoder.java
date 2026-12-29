@@ -7,8 +7,11 @@ import org.jetbrains.annotations.NotNull;
  */
 public interface AudioDecoder {
 
+    /** Surround sound isn't supported. */
+    int MAX_CHANNELS = 2;
+
     /**
-     * 1 or 2.
+     * 1 to {@link #MAX_CHANNELS}.
      */
     int getChannels();
 
