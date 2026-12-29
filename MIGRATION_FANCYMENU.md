@@ -1585,6 +1585,7 @@ Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, th
 - A single unknown character loads all fallback fonts, which are about 40 MB, and all of them load in the render thread.
 - Strings with the codes `§x`, `§y` and `§z` keep their old colors after the UI theme changed, because their layouts are cached by the text.
 - Obfuscated text has other characters than its shadow.
+- Obfuscated text only swaps characters that have exactly the same width. Many letters never change because of that, and Chinese, Japanese and Korean text stays completely readable.
 - `lineWrapComponentsSmooth` can return lines that are wider than allowed, because the rest of a word doesn't get checked again after a line break. If an indented line starts with a long word, it adds a
   blank line.
 - `lineWrapComponentsSmooth` changes the order of Hebrew and Arabic text, and drawing it does that again.

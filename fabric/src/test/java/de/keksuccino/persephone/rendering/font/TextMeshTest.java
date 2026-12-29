@@ -115,6 +115,18 @@ class TextMeshTest {
     }
 
     @Test
+    void obfuscatedCharactersStayInTheSpaceOfTheRealOnes() {
+        float advance = TestFonts.layout(this.font, "mm").glyphX[1] * 10.0F;
+        for (int i = 0; i < 20; i++) {
+            float[] quads = this.build("§kmmmmmmmm", 2.0F, false, 0.0F).copyQuads();
+            for (int quad = 0; quad < 8; quad++) {
+                int start = quad * TextMesh.FLOATS_PER_QUAD;
+                assertEquals(5.3F + ((quad + 0.5F) * advance), (quads[start] + quads[start + 2]) / 2.0F, 0.6F);
+            }
+        }
+    }
+
+    @Test
     void alignmentMovesEveryLine() {
         GlyphLayout layout = TestFonts.layout(this.font, "wwww\nw");
         this.parameters.setPose(new Matrix3x2f(), 4.0F);

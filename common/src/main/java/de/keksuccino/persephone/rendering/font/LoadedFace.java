@@ -10,12 +10,10 @@ import javax.imageio.ImageIO;
 import java.awt.Font;
 import java.awt.FontFormatException;
 import java.awt.font.FontRenderContext;
-import java.awt.font.GlyphVector;
 import java.awt.font.TextAttribute;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -32,9 +30,6 @@ final class LoadedFace {
     /** AWT returns glyphs from this ID on for invisible characters, like zero-width joiners. */
     static final int FIRST_INVISIBLE_GLYPH = 0xFFFE;
 
-    private static final String OBFUSCATION_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    /** Widths get rounded to steps of this fraction of the text size, so characters with the same width find each other despite rounding errors. */
-    private static final float OBFUSCATION_WIDTH_STEPS = 256.0F;
     /** Zooming draws the same emojis at a new size in nearly every frame, and decoding them takes much longer than scaling them. */
     private static final int MAX_DECODED_BITMAPS = 64;
 
@@ -48,8 +43,7 @@ final class LoadedFace {
     private final Font[] layoutFonts = new Font[FontVariant.COUNT];
     private final Int2ObjectOpenHashMap<Font> rasterFonts = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectLinkedOpenHashMap<BufferedImage> decodedBitmaps = new Int2ObjectLinkedOpenHashMap<>();
-    @SuppressWarnings("unchecked")
-    private final Int2ObjectOpenHashMap<int[]>[] obfuscationGlyphs = new Int2ObjectOpenHashMap[FontVariant.COUNT];
+    private final ObfuscationGlyphs[] obfuscationGlyphs = new ObfuscationGlyphs[FontVariant.COUNT];
 
     private LoadedFace(@NotNull Font font, @Nullable OpenTypeTables tables, @Nullable ColorGlyphReader colorGlyphs, boolean outlines) {
         this.font = font;
@@ -179,34 +173,16 @@ final class LoadedFace {
     }
 
     /**
-     * Picks a glyph that is as wide as the original one, so obfuscated text keeps its width.
-     *
-     * @param randomNumber the same number always picks the same glyph
+     * The glyphs that can replace the ones of obfuscated text.
      */
-    int obfuscatedGlyph(int variant, int originalGlyph, float advance, int randomNumber) {
-        Int2ObjectOpenHashMap<int[]> glyphsByWidth = this.obfuscationGlyphs[variant];
-        if (glyphsByWidth == null) {
-            glyphsByWidth = this.collectObfuscationGlyphs(variant);
-            this.obfuscationGlyphs[variant] = glyphsByWidth;
-        }
-        int[] glyphs = glyphsByWidth.get(Math.round(advance * OBFUSCATION_WIDTH_STEPS));
-        return (glyphs != null) ? glyphs[Math.floorMod(randomNumber, glyphs.length)] : originalGlyph;
-    }
-
     @NotNull
-    private Int2ObjectOpenHashMap<int[]> collectObfuscationGlyphs(int variant) {
-        Int2ObjectOpenHashMap<int[]> result = new Int2ObjectOpenHashMap<>();
-        for (int i = 0; i < OBFUSCATION_CHARACTERS.length(); i++) {
-            GlyphVector vector = this.layoutFont(variant).createGlyphVector(RENDER_CONTEXT, OBFUSCATION_CHARACTERS.substring(i, i + 1));
-            int glyph = vector.getGlyphCode(0);
-            if ((glyph == this.font.getMissingGlyphCode()) || (glyph >= FIRST_INVISIBLE_GLYPH)) continue;
-            int width = Math.round((vector.getGlyphMetrics(0).getAdvanceX() / LAYOUT_SIZE) * OBFUSCATION_WIDTH_STEPS);
-            int[] glyphs = result.get(width);
-            glyphs = (glyphs == null) ? new int[1] : Arrays.copyOf(glyphs, glyphs.length + 1);
-            glyphs[glyphs.length - 1] = glyph;
-            result.put(width, glyphs);
+    ObfuscationGlyphs obfuscationGlyphs(int variant) {
+        ObfuscationGlyphs glyphs = this.obfuscationGlyphs[variant];
+        if (glyphs == null) {
+            glyphs = new ObfuscationGlyphs(this.layoutFont(variant));
+            this.obfuscationGlyphs[variant] = glyphs;
         }
-        return result;
+        return glyphs;
     }
 
 }

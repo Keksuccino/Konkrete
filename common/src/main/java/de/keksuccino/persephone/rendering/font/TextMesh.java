@@ -126,8 +126,13 @@ final class TextMesh {
             if (loadedFace == null) continue;
             int variant = layout.glyphVariants[i];
             int glyphId = layout.glyphs[i];
-            if ((layout.glyphFlags[i] & GlyphLayout.OBFUSCATED) != 0) glyphId = loadedFace.obfuscatedGlyph(variant, glyphId, layout.glyphAdvances[i] / family.letterScale(face), HashCommon.mix(this.obfuscationSeed + i));
             float x = this.getLineX(layout, line) + (layout.glyphX[i] * parameters.size) + shadowOffset;
+            if ((layout.glyphFlags[i] & GlyphLayout.OBFUSCATED) != 0) {
+                float letterScale = family.letterScale(face);
+                ObfuscationGlyphs.Glyph replacement = loadedFace.obfuscationGlyphs(variant).pick(glyphId, layout.glyphAdvances[i] / letterScale, HashCommon.mix(this.obfuscationSeed + i));
+                glyphId = replacement.id();
+                x += (layout.glyphAdvances[i] - (replacement.width() * letterScale)) * parameters.size / 2.0F;
+            }
             float baseline = this.getBaseline(line) + (layout.fontOffsets[font] * parameters.size) + shadowOffset;
             float pixelX = 0.0F;
             int subpixel = 0;
