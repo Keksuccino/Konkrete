@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.markdown;
 
 import de.keksuccino.persephone.markdown.style.MarkdownBlankLineMode;
+import de.keksuccino.persephone.markdown.style.MarkdownCalloutIcons;
 import de.keksuccino.persephone.markdown.style.MarkdownLook;
 import de.keksuccino.persephone.markdown.style.MarkdownNumberAlignment;
 import de.keksuccino.persephone.markdown.style.MarkdownQuoteBarPosition;
@@ -151,9 +152,6 @@ class MarkdownLayoutTest {
         assertEquals(2 + 9 + 2 + 2, renderer.getHeight());
     }
 
-    /**
-     * What saved layouts of other mods rely on, so none of these numbers may change.
-     */
     @Test
     void classicLookKeepsItsSizes() {
         MarkdownRenderer renderer = this.render("# Head\ntext\n- item\n\n> quote\n---\n" + TABLE + "\n```\ncode\n```\nend", 200);
@@ -248,6 +246,51 @@ class MarkdownLayoutTest {
         renderer.refresh(true);
         for (MarkdownTextFragment fragment : renderer.fragments) {
             if (fragment.listMarker == MarkdownListMarker.DASH) assertEquals(fragment.text.equals("X"), MarkdownListMarkerPainter.isRemovedItem(fragment), fragment.text);
+        }
+    }
+
+    // ---------------------------------------- Decorations ----------------------------------------
+
+    /**
+     * Smooth fonts have more space above their letters than below them, and nothing that belongs to the letters is allowed to move up because of that.
+     */
+    @ParameterizedTest
+    @EnumSource(MarkdownLook.class)
+    void decorationsFollowTheLettersInsteadOfTheLine(MarkdownLook look) {
+        this.font.lineHeight = 17.0F;
+        this.font.metrics = new MarkdownFontMetrics(13.0F, 7.0F, 5.0F, 1.5F, 1.0F, 0.0F, false);
+        MarkdownRenderer renderer = this.font.renderer("`code`\n- item\n\n> [!NOTE]\n> text\n\n# Head", 200).setExtensions(MarkdownExtensions.ALL).applyLook(look);
+        renderer.refresh(true);
+        MarkdownTextFragment code = find(renderer, "code");
+        assertEquals(code.getTextY() + 6 - renderer.getStyle().inlineCodePaddingTop.get(), MarkdownCodePainter.getInlineTop(code));
+        // Letters like "g" have to fit into the background
+        assertTrue(MarkdownCodePainter.getInlineBottom(code) >= (code.getTextY() + 17));
+        MarkdownTextFragment item = find(renderer, "item");
+        float markerSize = renderer.getStyle().listMarkerSize.get();
+        assertEquals(item.getTextY() + 13 - 2.5F, MarkdownListMarkerPainter.getMarkerY(item) + (markerSize / 2.0F));
+        MarkdownTextFragment callout = renderer.fragments.stream().filter(fragment -> fragment.calloutMarker).findFirst().orElseThrow();
+        for (MarkdownCalloutIcons icons : List.of(MarkdownCalloutIcons.PIXEL, MarkdownCalloutIcons.SMOOTH)) {
+            renderer.getStyle().calloutIcons.set(icons);
+            float iconSize = MarkdownCalloutPainter.getIconSize(renderer);
+            assertEquals(callout.getTextY() + 13 - 3.5F, MarkdownCalloutPainter.getIconY(callout) + (iconSize / 2.0F), 0.5F, icons.name());
+            assertTrue(iconSize < 10.0F, "about as big as a letter");
+        }
+    }
+
+    /**
+     * Fonts move the letters of every line to whole pixels, so the lines below links have to do the same.
+     */
+    @Test
+    void linksHaveTheSameDistanceToTheirUnderlineInEveryLine() {
+        this.font.lineHeight = 13.6F;
+        this.font.metrics = new MarkdownFontMetrics(10.7F, 7.0F, 5.0F, 1.0F, 1.0F, 0.0F, false);
+        MarkdownRenderer renderer = this.font.renderer("[link](x)\n".repeat(20), 200);
+        renderer.scaling.guiScale = () -> 2.0D;
+        renderer.refresh(true);
+        for (MarkdownTextFragment fragment : renderer.fragments) {
+            if (fragment.link == null) continue;
+            float letterBottom = Math.round((fragment.getTextY() + 10.7F) * 2.0F) / 2.0F;
+            assertEquals(letterBottom + 1.0F, MarkdownLinkPainter.getUnderlineY(fragment), 0.01F);
         }
     }
 

@@ -121,7 +121,7 @@ class TextShaperTest {
         assertEquals(layout("cd").width, layout.carets[5], TOLERANCE);
         assertEquals(Math.max(layout("ab").width, layout("cd").width), layout.width, TOLERANCE);
 
-        GlyphLayout singleLine = font.layouts().get("ab\ncd", LayoutOptions.SINGLE_LINE);
+        GlyphLayout singleLine = font.layouts().get("ab\ncd", LayoutOptions.SINGLE_LINE, true);
         assertEquals(1, singleLine.lineCount);
         assertEquals(layout("ab cd").width, singleLine.width, TOLERANCE);
     }
@@ -170,7 +170,7 @@ class TextShaperTest {
     @Test
     void letterSpacingIsOnlyBetweenCharacters() {
         GlyphLayout normal = layout("ab😀");
-        GlyphLayout spaced = font.layouts().get("ab😀", new LayoutOptions(true, 0.5F, 0.0F, 0));
+        GlyphLayout spaced = font.layouts().get("ab😀", new LayoutOptions(true, 0.5F, 0.0F, 0), true);
         assertEquals(normal.width + 1.0F, spaced.width, TOLERANCE);
         assertEquals(normal.glyphX[1] + 0.5F, spaced.glyphX[1], TOLERANCE);
         assertEquals(normal.carets[2] + 1.0F, spaced.carets[2], TOLERANCE);

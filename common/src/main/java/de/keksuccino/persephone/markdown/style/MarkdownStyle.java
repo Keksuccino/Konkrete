@@ -125,11 +125,6 @@ public final class MarkdownStyle {
      * Otherwise the font draws it, half a pixel above that and one pixel wider. Smooth fonts always draw their own line.
      */
     public final BooleanOption snapStrikethrough = this.bool("snap_strikethrough", Group.TEXT, Impact.COMPONENTS, false, true, false);
-    /**
-     * If lines are as tall as the letters of the font, down to their descenders. Otherwise lines of smooth fonts have their tight
-     * line height, which ends at the baseline of the text. Lines of the Minecraft font are 9 pixels tall either way.
-     */
-    public final BooleanOption fullLineHeight = this.bool("full_line_height", Group.TEXT, Impact.PARSE, false, true, true);
 
     // ---------------------------------------------------------------- Headlines
 
@@ -152,7 +147,7 @@ public final class MarkdownStyle {
     public final FloatOption listMarkerGap = this.size("list_marker_gap", Group.LISTS, Impact.DRAW, 7.0F, 4.0F, 5.0F);
     /** The width and height of the area a marker stands in, which a square marker fills. Pixel art markers are 5 pixels big and stand in the middle of it. */
     public final FloatOption listMarkerSize = this.size("list_marker_size", Group.LISTS, Impact.DRAW, 3.0F, 5.0F, 4.0F);
-    public final EnumOption<MarkdownMarkerAlignment> listMarkerAlignment = this.mode("list_marker_alignment", Group.LISTS, Impact.DRAW, MarkdownMarkerAlignment.LINE_CENTER, MarkdownMarkerAlignment.X_HEIGHT, MarkdownMarkerAlignment.X_HEIGHT);
+    public final EnumOption<MarkdownMarkerAlignment> listMarkerAlignment = this.mode("list_marker_alignment", Group.LISTS, Impact.DRAW, MarkdownMarkerAlignment.X_HEIGHT, MarkdownMarkerAlignment.X_HEIGHT, MarkdownMarkerAlignment.X_HEIGHT);
     /** The space between two list items that follow each other. */
     public final FloatOption listItemSpacing = this.size("list_item_spacing", Group.LISTS, Impact.LAYOUT, 3.0F, 3.0F, 4.0F);
     /** The space above the first item of a list. */
@@ -207,13 +202,13 @@ public final class MarkdownStyle {
     /** The space between the left edge of the background of inline code and its text. */
     public final FloatOption inlineCodePaddingLeft = this.size("inline_code_padding_left", Group.CODE, Impact.LAYOUT, 1.0F, 2.0F, 3.0F);
     public final FloatOption inlineCodePaddingRight = this.size("inline_code_padding_right", Group.CODE, Impact.LAYOUT, 1.0F, 2.0F, 3.0F);
-    /** How far the background of inline code reaches above the line of its text. */
-    public final FloatOption inlineCodePaddingTop = this.size("inline_code_padding_top", Group.CODE, Impact.DRAW, 2.0F, 1.0F, 1.0F);
-    /** How far the background of inline code reaches below the line of its text. */
-    public final FloatOption inlineCodePaddingBottom = this.size("inline_code_padding_bottom", Group.CODE, Impact.DRAW, 0.0F, 0.0F, 1.0F);
+    /** How far the background of inline code reaches above the upper case letters of its text. Lines of smooth fonts start further up, because they also have room for accents. */
+    public final FloatOption inlineCodePaddingTop = this.size("inline_code_padding_top", Group.CODE, Impact.DRAW, 2.0F, 1.0F, 2.0F);
+    /** How far the background of inline code reaches below the line of its text, which ends below letters like "g". */
+    public final FloatOption inlineCodePaddingBottom = this.size("inline_code_padding_bottom", Group.CODE, Impact.DRAW, 0.0F, 0.0F, 0.0F);
     /**
      * The font of inline code and code blocks, if they have another font than the text around them. Only the Minecraft font gets replaced,
-     * so code keeps the smooth UI font. Characters the font has no glyph for keep the font of the text.
+     * so code in a smooth font keeps the font of the text. Characters the font has no glyph for keep the font of the text as well.
      */
     public final FontOption codeFont = this.font("code_font", Group.CODE, Impact.PARSE, null, PIXEL_CODE_FONT, null);
     public final ColorOption codeBlockBackgroundColor = this.color("code_block_background_color", Group.CODE, Impact.DRAW, rgb(86, 86, 86), PIXEL_INK, this.theme(MarkdownTheme::textColor, 18));

@@ -39,6 +39,8 @@ import java.util.function.Supplier;
  *
  * <ul>
  *     <li>For long texts, {@link ScrollableMarkdownRenderer} has scroll bars and can do the rest of the work.</li>
+ *     <li>Besides real line breaks, {@code %n%} and a typed {@code \n} (a backslash and an "n") start new lines, no matter where they are. That's useful for texts that have to fit into a single line, like in a text field or
+ *     a config file. {@link MarkdownParser} only knows real line breaks.</li>
  *     <li>Only {@link #setTextWithPlaceholders(String)} replaces placeholders. Never use it for texts from other players or servers, because placeholders can read private things.</li>
  *     <li>Setters are cheap. The work happens once, the next time the text gets rendered or someone asks for its size, and only the outdated parts of it. Texts can change in every frame.</li>
  *     <li>Only works in the main thread. To only read Markdown text, without rendering it, use {@link MarkdownParser}, which works everywhere.</li>
@@ -299,7 +301,7 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Sets where the images of the text come from. By default, they can only come from the web and from resource packs.
+     * Sets where the images of the text come from. By default, that's the web, resource packs, and files in the game directory and the default Minecraft directory, see {@link MarkdownImageLoader#DEFAULT}.
      */
     @NotNull
     public MarkdownRenderer setImageLoader(@NotNull MarkdownImageLoader imageLoader) {

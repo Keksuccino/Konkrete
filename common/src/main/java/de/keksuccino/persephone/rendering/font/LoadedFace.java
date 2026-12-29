@@ -27,6 +27,7 @@ final class LoadedFace {
 
     /** The size text gets shaped at. Everything grows linearly from there, because the layout uses exact metrics without hinting. */
     static final float LAYOUT_SIZE = 64.0F;
+    private static final float RASTER_SIZE_STEPS = 16.0F;
     static final FontRenderContext RENDER_CONTEXT = new FontRenderContext(null, true, true);
     /** AWT returns glyphs from this ID on for invisible characters, like zero-width joiners. */
     static final int FIRST_INVISIBLE_GLYPH = 0xFFFE;
@@ -101,14 +102,15 @@ final class LoadedFace {
     }
 
     /**
-     * For drawing glyphs with this size in pixels.
+     * For drawing glyphs with this size in pixels, rounded to a sixteenth of a pixel.
      */
     @NotNull
-    Font rasterFont(int variant, int pixelSize) {
-        int key = (pixelSize << 2) | variant;
+    Font rasterFont(int variant, float pixelSize) {
+        int steps = Math.max(1, Math.round(pixelSize * RASTER_SIZE_STEPS));
+        int key = (steps << 2) | variant;
         Font font = this.rasterFonts.get(key);
         if (font == null) {
-            font = this.font.deriveFont(FontVariant.awtStyle(variant), (float)pixelSize);
+            font = this.font.deriveFont(FontVariant.awtStyle(variant), steps / RASTER_SIZE_STEPS);
             this.rasterFonts.put(key, font);
         }
         return font;

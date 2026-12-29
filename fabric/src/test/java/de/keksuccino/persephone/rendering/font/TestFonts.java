@@ -31,6 +31,8 @@ public final class TestFonts {
 
     public static final String BASE = "noto_sans/noto_sans.ttf";
     static final String JAPANESE = "noto_sans/noto_sans_jp.ttf";
+    static final String KOREAN = "noto_sans/noto_sans_kr.ttf";
+    static final String SIMPLIFIED_CHINESE = "noto_sans/noto_sans_sc.ttf";
     static final String COLOR_EMOJI = "noto_sans/noto_color_emoji.ttf";
     static final String MONO_EMOJI = "noto_sans/noto_sans_emoji.ttf";
     static final String MATERIAL_ICONS = "material_icons.ttf";
@@ -142,15 +144,19 @@ public final class TestFonts {
 
     @NotNull
     static GlyphLayout layout(@NotNull SmoothFont font, @NotNull String text) {
-        return font.layouts().get(text, LayoutOptions.MULTILINE);
+        return font.layouts().get(text, LayoutOptions.MULTILINE, true);
     }
 
     static final class Environment implements FontEnvironment {
 
         final Map<String, Integer> loads = new ConcurrentHashMap<>();
         final List<Texture> textures = new ArrayList<>();
+        final NotoSans notoSans = new NotoSans(name -> this.file("noto_sans/" + name + ".ttf"));
         String language = "en_us";
 
+        /**
+         * Always creates a new object, so only fonts that get the same one share the loaded file.
+         */
         @NotNull
         FontFile file(@NotNull String file) {
             return FontFile.of(file, () -> {
@@ -180,6 +186,12 @@ public final class TestFonts {
             Texture texture = new Texture();
             this.textures.add(texture);
             return texture;
+        }
+
+        @Override
+        @NotNull
+        public NotoSans notoSans() {
+            return this.notoSans;
         }
 
     }

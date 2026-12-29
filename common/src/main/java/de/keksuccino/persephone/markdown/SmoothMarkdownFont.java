@@ -19,24 +19,15 @@ record SmoothMarkdownFont(@NotNull SmoothFont font, float size) implements Markd
         return this.font.getLineHeight(this.size);
     }
 
-    /**
-     * The normal lines of smooth fonts can end at the baseline, so the lower parts of their letters hang out of them.
-     */
-    @Override
-    public float getFullLineHeight() {
-        if (this.font.isMinecraftFont()) return this.getLineHeight();
-        return Math.max(this.getLineHeight(), this.font.getBaseline(this.size) + this.font.getDescent(this.size));
-    }
-
     @Override
     @NotNull
     public MarkdownFontMetrics getMetrics() {
         if (this.font.isMinecraftFont()) {
             MarkdownFontMetrics metrics = MarkdownFontMetrics.MINECRAFT;
             float scale = this.size / TextSettings.DEFAULT_SIZE;
-            return (scale == 1.0F) ? metrics : new MarkdownFontMetrics(metrics.baseline() * scale, metrics.xHeight() * scale, metrics.underlineOffset() * scale, metrics.underlineThickness() * scale, metrics.glyphSpacing() * scale, false);
+            return (scale == 1.0F) ? metrics : new MarkdownFontMetrics(metrics.baseline() * scale, metrics.capHeight() * scale, metrics.xHeight() * scale, metrics.underlineOffset() * scale, metrics.underlineThickness() * scale, metrics.glyphSpacing() * scale, false);
         }
-        return new MarkdownFontMetrics(this.font.getBaseline(this.size), this.font.getXHeight(this.size), this.font.getUnderlineOffset(this.size), this.font.getUnderlineThickness(this.size), 0.0F, false);
+        return new MarkdownFontMetrics(this.font.getBaseline(this.size), this.font.getCapHeight(this.size), this.font.getXHeight(this.size), this.font.getUnderlineOffset(this.size), this.font.getUnderlineThickness(this.size), 0.0F, false);
     }
 
     @Override

@@ -27,6 +27,12 @@ interface FontEnvironment {
             return new GpuGlyphTexture(fontName, size);
         }
 
+        @Override
+        @NotNull
+        public NotoSans notoSans() {
+            return NotoSans.BUNDLED;
+        }
+
     };
 
     /**
@@ -42,5 +48,11 @@ interface FontEnvironment {
 
     @NotNull
     GlyphTexture createTexture(@NotNull String fontName, int size);
+
+    /**
+     * The files for all fonts that use Noto Sans as fallback.
+     */
+    @NotNull
+    NotoSans notoSans();
 
 }

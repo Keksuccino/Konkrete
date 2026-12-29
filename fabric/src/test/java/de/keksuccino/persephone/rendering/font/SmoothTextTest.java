@@ -62,6 +62,20 @@ class SmoothTextTest {
     }
 
     @Test
+    void measuringFollowsTheSettingForFormattingCodes() {
+        TextSettings formatted = TextSettings.builder().multiline(false).build();
+        TextSettings unformatted = formatted.toBuilder().formattingCodes(false).build();
+        String text = "§lbold §cred";
+        float unformattedWidth = SmoothText.of(font, text, unformatted).getWidth();
+        assertTrue(unformattedWidth > SmoothText.of(font, text, formatted).getWidth());
+        // Twice, because the font remembers the layouts and must never mix them up
+        for (int i = 0; i < 2; i++) {
+            assertEquals(unformattedWidth, SmoothTextRenderer.getWidth(font, text, unformatted), TOLERANCE);
+            assertEquals(SmoothText.of(font, text, formatted).getWidth(), SmoothTextRenderer.getWidth(font, text, formatted), TOLERANCE);
+        }
+    }
+
+    @Test
     void clicksFindTheOriginalStyle() {
         Style link = Style.EMPTY.withInsertion("link");
         SmoothText text = SmoothText.of(font, Component.literal("click ").append(Component.literal("here").setStyle(link)), TextSettings.builder().alignment(TextAlignment.RIGHT).build());

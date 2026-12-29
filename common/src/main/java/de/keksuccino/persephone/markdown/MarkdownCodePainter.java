@@ -65,10 +65,12 @@ final class MarkdownCodePainter {
 
     /**
      * Returns where the background of the inline code of the fragment starts.<br>
-     * The background belongs to the text, so it follows everything that moves the text inside its line.
+     * The background belongs to the text, so it follows everything that moves the text inside its line. It starts above the upper case letters and not above the line,
+     * because most smooth fonts have much more space there than below their letters, and the code would look too low in its background.
      */
     static float getInlineTop(@NotNull MarkdownTextFragment fragment) {
-        return fragment.getTextY() - fragment.renderer.scaling.sized(fragment.renderer.style.inlineCodePaddingTop.get());
+        MarkdownFontMetrics metrics = fragment.renderer.textFont.metrics();
+        return fragment.getTextY() + ((metrics.baseline() - metrics.capHeight()) * fragment.getScale()) - fragment.renderer.scaling.sized(fragment.renderer.style.inlineCodePaddingTop.get());
     }
 
     static float getInlineBottom(@NotNull MarkdownTextFragment fragment) {

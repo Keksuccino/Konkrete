@@ -126,7 +126,7 @@ final class TextMesh {
             if (loadedFace == null) continue;
             int variant = layout.glyphVariants[i];
             int glyphId = layout.glyphs[i];
-            if ((layout.glyphFlags[i] & GlyphLayout.OBFUSCATED) != 0) glyphId = loadedFace.obfuscatedGlyph(variant, glyphId, layout.glyphAdvances[i], HashCommon.mix(this.obfuscationSeed + i));
+            if ((layout.glyphFlags[i] & GlyphLayout.OBFUSCATED) != 0) glyphId = loadedFace.obfuscatedGlyph(variant, glyphId, layout.glyphAdvances[i] / family.letterScale(face), HashCommon.mix(this.obfuscationSeed + i));
             float x = this.getLineX(layout, line) + (layout.glyphX[i] * parameters.size) + shadowOffset;
             float baseline = this.getBaseline(line) + (layout.fontOffsets[font] * parameters.size) + shadowOffset;
             float pixelX = 0.0F;
@@ -147,7 +147,7 @@ final class TextMesh {
                 // Emojis get centered on the upper case letters of the text, no matter which font they come from
                 GlyphRasterizer.GlyphBitmap bitmap = colored
                         ? GlyphRasterizer.rasterizeColored(loadedFace, glyphId, rasterSize * family.emojiScale(), metrics.capHeight(rasterSize) / 2.0F)
-                        : GlyphRasterizer.rasterizeText(loadedFace.rasterFont(variant, rasterSize), glyphId, subpixel / (float)SUBPIXELS, outline / (float)OUTLINE_STEPS);
+                        : GlyphRasterizer.rasterizeText(loadedFace.rasterFont(variant, rasterSize * family.letterScale(face)), glyphId, subpixel / (float)SUBPIXELS, outline / (float)OUTLINE_STEPS);
                 glyph = family.atlas().add(key, bitmap, this.nowNanos);
             }
             if (glyph.page() == null) continue;
@@ -175,12 +175,15 @@ final class TextMesh {
             float lineX = this.getLineX(layout, decoration.line()) + shadowOffset;
             float x0 = lineX + (decoration.start() * parameters.size);
             float x1 = lineX + (decoration.end() * parameters.size);
-            float y0 = this.getBaseline(decoration.line()) + shadowOffset + (decoration.underline() ? metrics.underlineOffset(parameters.size) : metrics.strikethroughOffset(parameters.size));
+            float baseline = this.getBaseline(decoration.line()) + shadowOffset;
+            float offset = decoration.underline() ? metrics.underlineOffset(parameters.size) : metrics.strikethroughOffset(parameters.size);
+            float y0 = baseline + offset;
             float y1 = y0 + (decoration.underline() ? metrics.underlineThickness(parameters.size) : metrics.strikethroughThickness(parameters.size));
             if (this.aligned) {
-                // Rounds the thickness instead of the lower edge, so all lines are equally thick
-                float pixelY = Math.round(this.toPixelY(y0));
-                float pixelHeight = Math.max(1.0F, Math.round((y1 - y0) * parameters.guiScale * parameters.m11));
+                // The letters stand on the closest pixel to the baseline, so the distance to it gets rounded instead of the position. The same goes for the thickness. Otherwise, both would be different in every line.
+                float pixelsPerUnit = parameters.guiScale * parameters.m11;
+                float pixelY = Math.round(this.toPixelY(baseline)) + Math.round(offset * pixelsPerUnit);
+                float pixelHeight = Math.max(1.0F, Math.round((y1 - y0) * pixelsPerUnit));
                 x0 = this.toLocalX(Math.round(this.toPixelX(x0)));
                 x1 = this.toLocalX(Math.round(this.toPixelX(x1)));
                 y0 = this.toLocalY(pixelY);

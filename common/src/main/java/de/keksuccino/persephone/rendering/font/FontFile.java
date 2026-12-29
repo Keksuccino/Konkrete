@@ -21,18 +21,25 @@ import java.util.stream.Stream;
 
 /**
  * Where a {@link SmoothFont} gets one of its files from. Supports TTF and OTF files. Creating one doesn't read anything yet, and two of them are equal if they have the same source.
+ *
+ * <p>Fonts that use the same object, or versions of it from {@link #onlyFor}, also share the loaded file. So keep big files that multiple fonts need in a constant.</p>
  */
 public final class FontFile {
 
     private final String id;
-    private final IoSupplier<InputStream> opener;
+    private final FaceLoader loader;
     @Nullable
     private final Set<UnicodeScript> scripts;
 
-    private FontFile(@NotNull String id, @NotNull IoSupplier<InputStream> opener, @Nullable Set<UnicodeScript> scripts) {
+    private FontFile(@NotNull String id, @NotNull FaceLoader loader, @Nullable Set<UnicodeScript> scripts) {
         this.id = id;
-        this.opener = opener;
+        this.loader = loader;
         this.scripts = scripts;
+    }
+
+    @NotNull
+    private static FontFile create(@NotNull String id, @NotNull IoSupplier<InputStream> opener) {
+        return new FontFile(id, new FaceLoader(id, opener), null);
     }
 
     /**
@@ -41,13 +48,13 @@ public final class FontFile {
     @NotNull
     public static FontFile of(@NotNull Identifier location) {
         Objects.requireNonNull(location);
-        return new FontFile(location.toString(), () -> Minecraft.getInstance().getResourceManager().open(location), null);
+        return create(location.toString(), () -> Minecraft.getInstance().getResourceManager().open(location));
     }
 
     @NotNull
     public static FontFile of(@NotNull Path file) {
         Path absolute = file.toAbsolutePath().normalize();
-        return new FontFile(absolute.toString(), () -> Files.newInputStream(absolute), null);
+        return create(absolute.toString(), () -> Files.newInputStream(absolute));
     }
 
     /**
@@ -56,7 +63,7 @@ public final class FontFile {
      */
     @NotNull
     public static FontFile of(@NotNull String name, @NotNull IoSupplier<InputStream> opener) {
-        return new FontFile(Objects.requireNonNull(name), Objects.requireNonNull(opener), null);
+        return create(Objects.requireNonNull(name), Objects.requireNonNull(opener));
     }
 
     /**
@@ -94,7 +101,7 @@ public final class FontFile {
     public FontFile onlyFor(@NotNull UnicodeScript... scripts) {
         Set<UnicodeScript> supported = EnumSet.of(UnicodeScript.COMMON, UnicodeScript.INHERITED);
         supported.addAll(List.of(scripts));
-        return new FontFile(this.id, this.opener, supported);
+        return new FontFile(this.id, this.loader, supported);
     }
 
     boolean supportsScriptOf(int codepoint) {
@@ -102,11 +109,12 @@ public final class FontFile {
         return (this.scripts == null) || this.scripts.contains(UnicodeScript.of(codepoint)) || !Character.isDefined(codepoint);
     }
 
+    /**
+     * The same one for this file and everything {@link #onlyFor} created from it.
+     */
     @NotNull
-    byte[] read() throws IOException {
-        try (InputStream in = this.opener.get()) {
-            return in.readAllBytes();
-        }
+    FaceLoader loader() {
+        return this.loader;
     }
 
     @Override

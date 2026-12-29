@@ -109,6 +109,7 @@ final class TextShaper {
             this.clusterStarts[i] = start;
         }
         boolean emoji = UnicodeClusters.isEmoji(this.codepoints, start, end);
+        GlyphLook look = !emoji ? GlyphLook.TEXT : (((end - start) == 1) ? GlyphLook.EMOJI : GlyphLook.EMOJI_SEQUENCE);
         this.clusterEmojis[start] = emoji;
         this.clusterFaces[start] = FontFamily.MISSING;
         int codepoint = this.visibleCodepoint(start);
@@ -117,10 +118,10 @@ final class TextShaper {
         if (description != null) {
             SmoothFont styleFont = StyleFonts.get(description);
             FontFamily styleFamily = (styleFont != null) ? styleFont.family() : null;
-            if ((styleFamily != null) && this.useFont(start, styleFont, styleFamily.findFace(codepoint, variant, emoji))) return;
+            if ((styleFamily != null) && this.useFont(start, styleFont, styleFamily.findFace(codepoint, variant, look))) return;
             if (this.minecraftFont(start) != null) return;
         }
-        if (this.family != null) this.useFont(start, this.font, this.family.findFace(codepoint, variant, emoji));
+        if (this.family != null) this.useFont(start, this.font, this.family.findFace(codepoint, variant, look));
     }
 
     /**
@@ -159,7 +160,7 @@ final class TextShaper {
         if (this.isColoredEmoji(start, family)) {
             // One at a time, so the others don't change if the font has no picture for one of them
             if (!this.shapeGlyphs(start, end, font, family, face, FontVariant.PLAIN.ordinal(), true)) {
-                int textFace = family.findFace(this.visibleCodepoint(start), variant, false);
+                int textFace = family.findFace(this.visibleCodepoint(start), variant, GlyphLook.TEXT);
                 this.clusterFaces[start] = textFace;
                 if ((textFace < 0) || !this.shapeGlyphs(start, end, font, family, textFace, variant, false)) {
                     if (textFace == FontFamily.MISSING) this.clusterFonts[start] = null;
@@ -220,6 +221,7 @@ final class TextShaper {
             }
         }
         int fontIndex = this.layout.addFont(font, this.getFontOffset(font, family));
+        float letterScale = family.letterScale(face);
         // AWT doesn't know how wide colored glyphs are
         float[] positions = loaded.hasColorGlyphs() ? null : vector.getGlyphPositions(0, glyphCount + 1, null);
         float width = 0.0F;
@@ -231,10 +233,10 @@ final class TextShaper {
             float x = width;
             float advance;
             if (positions != null) {
-                x = positions[i * 2] / LoadedFace.LAYOUT_SIZE;
-                advance = (positions[(i + 1) * 2] - positions[i * 2]) / LoadedFace.LAYOUT_SIZE;
+                x = (positions[i * 2] / LoadedFace.LAYOUT_SIZE) * letterScale;
+                advance = ((positions[(i + 1) * 2] - positions[i * 2]) / LoadedFace.LAYOUT_SIZE) * letterScale;
             } else {
-                advance = invisible ? 0.0F : (loaded.tableAdvance(glyph) * (colored ? family.emojiScale() : 1.0F));
+                advance = invisible ? 0.0F : (loaded.tableAdvance(glyph) * (colored ? family.emojiScale() : letterScale));
                 width += advance;
             }
             int cluster = this.clusterStarts[codepointIndex];
@@ -250,7 +252,7 @@ final class TextShaper {
             }
             this.layout.addGlyph(glyph, fontIndex, face, colored ? FontVariant.PLAIN.ordinal() : synthesizedVariant, flags, this.pen + x, advance, codepointIndex, style, this.content.shadowColor(codepointIndex));
         }
-        if (positions != null) width = positions[glyphCount * 2] / LoadedFace.LAYOUT_SIZE;
+        if (positions != null) width = (positions[glyphCount * 2] / LoadedFace.LAYOUT_SIZE) * letterScale;
         this.fillMissingCarets(start, end, this.pen + width);
         this.pen += width;
         return true;

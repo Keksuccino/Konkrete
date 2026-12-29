@@ -21,6 +21,8 @@ import java.util.Objects;
  * SmoothTextRenderer.render(graphics, TITLE_FONT, "Hello!", x, y, 0xFFFFFFFF, 20.0F, true);
  * }</pre>
  *
+ * <p>Persephone comes with a font for nearly all languages and for emojis: {@link SmoothFonts#NOTO_SANS}. Fonts with files of their own can use it for all characters these files don't have, see {@link Builder#fallbackToNotoSans()}.</p>
+ *
  * <p>Create every font once and keep it in a constant. That costs nothing until it draws or measures something for the first time. Fonts free their memory if nothing used them for a few minutes and when
  * resources reload, and load again when they are needed. Characters that none of the files have get drawn with Minecraft's font, and so does all text while the first file can't get loaded.
  * Fonts in the styles of components get ignored, except for icons and if Minecraft's font draws the whole text.</p>
@@ -78,7 +80,7 @@ public final class SmoothFont {
     }
 
     /**
-     * Frees everything the font keeps in memory right now. It loads again as soon as something uses it.
+     * Frees everything the font keeps in memory right now, except for files that other fonts use too. It loads again as soon as something uses it.
      */
     public void unload() {
         this.failed = false;
@@ -117,7 +119,7 @@ public final class SmoothFont {
         return this.metrics().baseSize();
     }
 
-    /** The distance between the tops of two lines. */
+    /** The distance between the tops of two lines. To center a single line, use {@link #getCenteredLineY(float, float)}, because its letters aren't in the middle of this height. */
     public float getLineHeight(float size) {
         return this.metrics().lineHeight(size);
     }
@@ -165,6 +167,23 @@ public final class SmoothFont {
 
     public float getStrikethroughThickness(float size) {
         return this.metrics().strikethroughThickness(size);
+    }
+
+    /**
+     * Returns the Y position a line of text has to get drawn at, so its upper case letters are exactly centered around another Y position. This is what the labels of buttons and everything else with a single line need:
+     *
+     * <pre>{@code
+     * float textY = font.getCenteredLineY(buttonY + (buttonHeight / 2.0F), size);
+     * SmoothTextRenderer.render(graphics, font, "Done", x, textY, 0xFFFFFFFF, size, true);
+     * }</pre>
+     *
+     * <p>Lines are higher than their letters and have more space above them than below them, so text looks too low if its whole line gets centered. For text with multiple lines, center {@link SmoothText#getHeight()} instead.</p>
+     *
+     * @param centerY where the middle of the upper case letters should be
+     */
+    public float getCenteredLineY(float centerY, float size) {
+        FontMetrics metrics = this.metrics();
+        return centerY - metrics.baseline(size) + (metrics.capHeight(size) / 2.0F);
     }
 
     @NotNull
@@ -262,6 +281,7 @@ public final class SmoothFont {
         private boolean backgroundLoading = true;
         private boolean centered = false;
         private int atlasPageSize = 1024;
+        private boolean fallbackToNotoSans = false;
         @Nullable
         private Identifier styleId;
 
@@ -328,6 +348,19 @@ public final class SmoothFont {
         }
 
         /**
+         * Draws all characters that the files of this font don't have with the ones of {@link SmoothFonts#NOTO_SANS}, which has nearly all languages, and emojis with colors. Its files only get used if none of the other ones
+         * has a character, no matter when this gets called: fallbacks, files for bold or italic text, emojis and the orders for languages always come first. Emojis that consist of multiple characters, like flags, only
+         * come from files with colors or from {@link #emojis}. The main file still defines all metrics, and without it, the font still can't get used. The letters of Noto Sans get as big as the ones of the main file.
+         *
+         * <p>All files together are about 40 MB, but only the ones that text really needs get loaded, and all fonts share them. Every further font only needs memory for the characters it draws.</p>
+         */
+        @NotNull
+        public Builder fallbackToNotoSans() {
+            this.fallbackToNotoSans = true;
+            return this;
+        }
+
+        /**
          * Only changes the unit of the other settings, not the size of the text. The default is 32.
          */
         @NotNull
@@ -337,7 +370,7 @@ public final class SmoothFont {
         }
 
         /**
-         * Scales the metrics of the font to this line height. With 0, which is the default, the font decides.
+         * Scales the lines of the font to this height. The letters keep their size, and so do the lines below and through them. With 0, which is the default, the font decides.
          */
         @NotNull
         public Builder lineHeight(float lineHeight) {
@@ -346,7 +379,10 @@ public final class SmoothFont {
         }
 
         /**
-         * Gets added to the line height. Many fonts have more space between their lines than a GUI needs, so this is negative most of the time.
+         * Gets added to the line height, for fonts whose lines are too close to each other or too far away from each other.
+         *
+         * <p>A line needs enough space for all of its letters, from the top of "Å" to the bottom of "g". Otherwise, multiple lines run into each other, and so does everything that gets drawn below or behind a line, like the
+         * underlines and backgrounds in Markdown. So never use this to center a single line, {@link SmoothFont#getCenteredLineY(float, float)} does that for every font.</p>
          */
         @NotNull
         public Builder lineHeightOffset(float lineHeightOffset) {
@@ -417,7 +453,9 @@ public final class SmoothFont {
 
         @NotNull
         SmoothFont build(@NotNull FontEnvironment environment) {
-            FontConfig config = new FontConfig(this.name, this.files, this.emojiFiles, Map.copyOf(this.variantFiles), Map.copyOf(this.languageOrders), this.baseSize, this.lineHeight, this.lineHeightOffset, this.yOffset, this.emojiScale, this.backgroundLoading, this.centered, this.atlasPageSize);
+            FontLayer ownFiles = new FontLayer(this.files, this.emojiFiles, Map.copyOf(this.variantFiles), Map.copyOf(this.languageOrders), 0.0F);
+            List<FontLayer> layers = this.fallbackToNotoSans ? List.of(ownFiles, environment.notoSans().layer()) : List.of(ownFiles);
+            FontConfig config = new FontConfig(this.name, layers, this.baseSize, this.lineHeight, this.lineHeightOffset, this.yOffset, this.emojiScale, this.backgroundLoading, this.centered, this.atlasPageSize);
             SmoothFont font = new SmoothFont(config, environment);
             if (this.styleId != null) StyleFonts.register(this.styleId, font);
             return font;

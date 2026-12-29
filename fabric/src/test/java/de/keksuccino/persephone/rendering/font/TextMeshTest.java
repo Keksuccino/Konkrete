@@ -49,6 +49,40 @@ class TextMeshTest {
         }
     }
 
+    /**
+     * The lines of a text start at different fractions of a pixel.
+     */
+    @ParameterizedTest
+    @ValueSource(floats = {1.0F, 2.0F, 3.0F})
+    void underlinesHaveTheSameDistanceInEveryLine(float guiScale) {
+        this.parameters.setPose(new Matrix3x2f(), guiScale);
+        this.parameters.setText(0.0F, 0.13F, 8.0F, this.font.getLineHeight(8.0F), this.font.getBaseline(8.0F), TextAlignment.LEFT, WHITE, false, 0.0F, 0);
+        this.mesh.begin(this.parameters, 0L);
+        this.mesh.addText(TestFonts.layout(this.font, "§nH\n".repeat(20).stripTrailing()), this.font);
+        float[] quads = this.mesh.batch(0).copyQuads();
+        assertEquals(40 * TextMesh.FLOATS_PER_QUAD, quads.length);
+        for (int line = 0; line < 20; line++) {
+            float letterBottom = quads[(line * TextMesh.FLOATS_PER_QUAD) + 3] - (GlyphRasterizer.PADDING / guiScale);
+            float underlineTop = quads[((20 + line) * TextMesh.FLOATS_PER_QUAD) + 1];
+            assertEquals(1.0F, underlineTop - letterBottom, TOLERANCE, "line " + line);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(floats = {-10.0F, 0.0F, 7.0F})
+    void centeredLinesHaveTheirLettersInTheMiddle(float yOffset) {
+        SmoothFont font = TestFonts.font(this.environment, builder -> builder.yOffset(yOffset).lineHeightOffset(yOffset), TestFonts.BASE);
+        for (float size : new float[]{8.0F, 10.0F, 23.0F}) {
+            this.parameters.setPose(new Matrix3x2f(), 8.0F);
+            this.parameters.setText(0.0F, font.getCenteredLineY(50.0F, size), size, font.getLineHeight(size), font.getBaseline(size), TextAlignment.LEFT, WHITE, false, 0.0F, 0);
+            this.mesh.begin(this.parameters, 0L);
+            this.mesh.addText(TestFonts.layout(font, "H"), font);
+            assertEquals(50.0F, (this.mesh.batch(0).minY() + this.mesh.batch(0).maxY()) / 2.0F, 0.13F);
+        }
+        // The upper case letters of Minecraft's font fill the first 7 rows
+        assertEquals(50.0F - 3.5F, new SmoothFont(null, this.environment).getCenteredLineY(50.0F, 10.0F));
+    }
+
     @Test
     void rotatedTextKeepsItsSize() {
         TextMesh.Batch straight = this.build("Hello", 2.0F, false, 0.0F);

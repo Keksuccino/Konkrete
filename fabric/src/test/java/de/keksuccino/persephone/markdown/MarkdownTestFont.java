@@ -14,6 +14,8 @@ final class MarkdownTestFont implements MarkdownFont {
     int characterWidth = 6;
     int spacelessCharacterWidth = 10;
     int revision = 0;
+    float lineHeight = 9.0F;
+    MarkdownFontMetrics metrics = MarkdownFontMetrics.MINECRAFT;
     /** The texts that got drawn, with their X position. */
     final List<String> drawnTexts = new ArrayList<>();
     /** The texts that got measured. */
@@ -41,13 +43,13 @@ final class MarkdownTestFont implements MarkdownFont {
 
     @Override
     public float getLineHeight() {
-        return 9.0F;
+        return this.lineHeight;
     }
 
     @Override
     @NotNull
     public MarkdownFontMetrics getMetrics() {
-        return MarkdownFontMetrics.MINECRAFT;
+        return this.metrics;
     }
 
     @Override

@@ -128,6 +128,13 @@ final class MarkdownScaling {
     }
 
     /**
+     * Returns the Y position rounded to the closest screen pixel, which is what smooth fonts always do with the baseline of their text.
+     */
+    float roundY(float y) {
+        return this.snapToPixel(y + (0.5F / this.renderScale), this.poseTranslationY);
+    }
+
+    /**
      * Returns how far right of the renderer the line starts when it gets drawn, which is where the layout put it,
      * moved to a position the font of the renderer stays sharp at.
      */

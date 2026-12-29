@@ -2,6 +2,7 @@ package de.keksuccino.persephone.rendering.font;
 
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -25,15 +26,19 @@ final class FontFamily {
 
     private static final Logger LOGGER = LogManager.getLogger();
     private static final int UNKNOWN = -3;
+    /** Some main files have extremely small or big letters. The letters of other files still have to stay readable and fit into the lines. */
+    private static final float MIN_LETTER_SCALE = 0.7F;
+    private static final float MAX_LETTER_SCALE = 1.4F;
 
     private final FontConfig config;
     private final FontEnvironment environment;
-    private final List<FontFile> regularFiles;
+    /** The files of every {@link FontLayer} that have no variant and no emojis, in their normal order. */
+    private final List<List<FontFile>> regularFiles = new ArrayList<>();
     private final FontFace[] faces;
-    /** For every {@link FontVariant}, in which order the files get searched for characters. The first half is for normal characters, the second one for emojis. */
-    private final int[][] orders = new int[FontVariant.COUNT * 2][];
+    /** For every {@link GlyphLook} and {@link FontVariant}, in which order the files of every layer get searched for characters. */
+    private final int[][][] orders = new int[GlyphLook.COUNT * FontVariant.COUNT][][];
     /** The files that already got found, in the same order as {@link #orders}. */
-    private final Int2IntOpenHashMap[] foundFaces = new Int2IntOpenHashMap[FontVariant.COUNT * 2];
+    private final Int2IntOpenHashMap[] foundFaces = new Int2IntOpenHashMap[this.orders.length];
     private final Int2ObjectOpenHashMap<IconGlyph> icons = new Int2ObjectOpenHashMap<>();
     private String language = "";
     @Nullable
@@ -44,36 +49,41 @@ final class FontFamily {
     FontFamily(@NotNull FontConfig config, @NotNull FontEnvironment environment) {
         this.config = config;
         this.environment = environment;
-        this.regularFiles = findFiles(config);
         List<FontFace> faces = new ArrayList<>();
-        this.addFaces(faces, this.regularFiles, false, FontVariant.PLAIN);
-        this.addFaces(faces, config.emojiFiles(), true, FontVariant.PLAIN);
-        for (FontVariant variant : FontVariant.values()) {
-            this.addFaces(faces, config.variantFiles().getOrDefault(variant, List.of()), false, variant);
+        // The files without a variant come first, so the main file always is the first one
+        for (FontLayer layer : config.layers()) {
+            this.regularFiles.add(this.findFiles(layer));
+            this.addFaces(faces, layer, this.regularFiles.getLast(), false, FontVariant.PLAIN);
         }
-        if (faces.size() > GlyphAtlas.MAX_FACES) {
-            LOGGER.error("[PERSEPHONE] The font '{}' has {} files, but only the first {} of them can get used!", config.name(), faces.size(), GlyphAtlas.MAX_FACES);
-            faces = faces.subList(0, GlyphAtlas.MAX_FACES);
+        for (FontLayer layer : config.layers()) {
+            this.addFaces(faces, layer, layer.emojiFiles(), true, FontVariant.PLAIN);
+            for (FontVariant variant : FontVariant.values()) {
+                this.addFaces(faces, layer, layer.variantFiles().getOrDefault(variant, List.of()), false, variant);
+            }
         }
-        this.faces = faces.toArray(FontFace[]::new);
+        if (faces.size() > GlyphAtlas.MAX_FACES) LOGGER.error("[PERSEPHONE] The font '{}' has {} files, but only the first {} of them can get used!", config.name(), faces.size(), GlyphAtlas.MAX_FACES);
+        this.faces = faces.stream().limit(GlyphAtlas.MAX_FACES).toArray(FontFace[]::new);
         this.updateLanguage();
     }
 
     @NotNull
-    private static List<FontFile> findFiles(@NotNull FontConfig config) {
+    private List<FontFile> findFiles(@NotNull FontLayer layer) {
         try {
-            List<FontFile> files = List.copyOf(new LinkedHashSet<>(config.files().get()));
-            if (files.isEmpty()) LOGGER.error("[PERSEPHONE] There are no files for the font '{}'!", config.name());
+            List<FontFile> files = List.copyOf(new LinkedHashSet<>(layer.files().get()));
+            if (files.isEmpty()) LOGGER.error("[PERSEPHONE] There are no files for the font '{}'!", this.config.name());
             return files;
         } catch (IOException | RuntimeException ex) {
-            LOGGER.error("[PERSEPHONE] Failed to find the files of the font '{}'!", config.name(), ex);
+            LOGGER.error("[PERSEPHONE] Failed to find the files of the font '{}'!", this.config.name(), ex);
             return List.of();
         }
     }
 
-    private void addFaces(@NotNull List<FontFace> faces, @NotNull Collection<FontFile> files, boolean emoji, @NotNull FontVariant variant) {
+    /**
+     * Multiple layers can have the same file, but it only gets added for the first one.
+     */
+    private void addFaces(@NotNull List<FontFace> faces, @NotNull FontLayer layer, @NotNull List<FontFile> files, boolean emoji, @NotNull FontVariant variant) {
         for (FontFile file : files) {
-            faces.add(new FontFace(file, emoji, variant.ordinal()));
+            if (faces.stream().noneMatch(face -> face.isSame(file, emoji, variant.ordinal()))) faces.add(new FontFace(file, emoji, variant.ordinal(), layer.capHeight()));
         }
     }
 
@@ -85,7 +95,7 @@ final class FontFamily {
     boolean load() {
         if (this.metrics != null) return true;
         // Without main file, nothing would define the metrics
-        LoadedFace main = this.regularFiles.isEmpty() ? null : this.faces[0].get();
+        LoadedFace main = this.regularFiles.getFirst().isEmpty() ? null : this.faces[0].get();
         if (main == null) {
             LOGGER.warn("[PERSEPHONE] The font '{}' can't get used, so its text gets drawn with Minecraft's font until the next resource reload.", this.config.name());
             return false;
@@ -112,53 +122,80 @@ final class FontFamily {
         if (language.equals(this.language)) return;
         this.language = language;
         Arrays.fill(this.foundFaces, null);
-        int[] regular = this.orderRegularFaces(this.config.languageOrders().getOrDefault(language, List.of()));
-        int[] emojis = this.findFaces(true, FontVariant.PLAIN);
+        int layerCount = this.config.layers().size();
+        int[][] regular = new int[layerCount][];
+        for (int i = 0; i < layerCount; i++) {
+            regular[i] = this.orderRegularFaces(this.config.layers().get(i).languageOrders().getOrDefault(language, List.of()), this.regularFiles.get(i));
+        }
         for (FontVariant variant : FontVariant.values()) {
-            int[] text = (variant == FontVariant.PLAIN) ? regular : concat(this.findFaces(false, variant), regular);
-            if (variant == FontVariant.BOLD_ITALIC) text = concat(this.findFaces(false, FontVariant.BOLD_ITALIC), this.findFaces(false, FontVariant.BOLD), this.findFaces(false, FontVariant.ITALIC), regular);
-            this.orders[variant.ordinal()] = concat(text, emojis);
-            this.orders[variant.ordinal() + FontVariant.COUNT] = concat(emojis, text);
+            int[][] text = new int[layerCount][];
+            int[][] emoji = new int[layerCount][];
+            for (int i = 0; i < layerCount; i++) {
+                FontLayer layer = this.config.layers().get(i);
+                int[] emojiFaces = this.findFaces(layer.emojiFiles(), true, FontVariant.PLAIN);
+                int[] textFaces = concat(this.findVariantFaces(layer, variant), regular[i]);
+                text[i] = concat(textFaces, emojiFaces);
+                emoji[i] = concat(emojiFaces, textFaces);
+            }
+            this.orders[orderIndex(GlyphLook.TEXT, variant.ordinal())] = text;
+            this.orders[orderIndex(GlyphLook.EMOJI, variant.ordinal())] = emoji;
+            this.orders[orderIndex(GlyphLook.EMOJI_SEQUENCE, variant.ordinal())] = emoji;
         }
         this.updateAwaitedFaces(language, regular);
     }
 
+    private static int orderIndex(@NotNull GlyphLook look, int variant) {
+        return (look.ordinal() * FontVariant.COUNT) + variant;
+    }
+
     /**
-     * Text waits for the main file, and for the one that the language needs for nearly every character. Without the second one, all text would be invisible for a moment.
+     * Text waits for the main file, and for the two that the first layer with an own order for the language searches first, because nearly every character needs them. Without that, all text would be invisible for a moment.
      */
-    private void updateAwaitedFaces(@NotNull String language, @NotNull int[] regular) {
+    private void updateAwaitedFaces(@NotNull String language, @NotNull int[][] regular) {
+        IntOpenHashSet neededByLanguage = new IntOpenHashSet();
+        for (int i = 0; (i < regular.length) && neededByLanguage.isEmpty(); i++) {
+            if (this.config.layers().get(i).languageOrders().containsKey(language)) Arrays.stream(regular[i]).limit(2L).forEach(neededByLanguage::add);
+        }
         for (int i = 0; i < this.faces.length; i++) {
-            boolean neededByLanguage = this.config.languageOrders().containsKey(language) && (((regular.length > 0) && (i == regular[0])) || ((regular.length > 1) && (i == regular[1])));
-            this.faces[i].setAwaited(!this.config.backgroundLoading() || (i == 0) || neededByLanguage);
-            if (neededByLanguage) this.faces[i].preload();
+            this.faces[i].setAwaited(!this.config.backgroundLoading() || (i == 0) || neededByLanguage.contains(i));
+            if (neededByLanguage.contains(i)) this.faces[i].preload();
         }
     }
 
     @NotNull
-    private int[] orderRegularFaces(@NotNull List<FontFile> preferredFiles) {
-        LinkedHashSet<Integer> order = new LinkedHashSet<>();
+    private int[] orderRegularFaces(@NotNull List<FontFile> preferredFiles, @NotNull List<FontFile> files) {
+        LinkedHashSet<FontFile> order = new LinkedHashSet<>();
         for (FontFile file : preferredFiles) {
-            int index = this.regularFiles.indexOf(file);
-            if (index >= 0) {
-                order.add(index);
+            if (files.contains(file)) {
+                order.add(file);
             } else {
                 LOGGER.warn("[PERSEPHONE] The font '{}' has an own order for the language '{}', but this file is no part of the font: {}", this.config.name(), this.language, file);
             }
         }
-        for (int i = 0; i < Math.min(this.regularFiles.size(), this.faces.length); i++) {
-            order.add(i);
-        }
-        return order.stream().mapToInt(Integer::intValue).toArray();
+        order.addAll(files);
+        return this.findFaces(order, false, FontVariant.PLAIN);
     }
 
     @NotNull
-    private int[] findFaces(boolean emoji, @NotNull FontVariant variant) {
-        int[] found = new int[this.faces.length];
-        int count = 0;
-        for (int i = this.regularFiles.size(); i < this.faces.length; i++) {
-            if ((this.faces[i].isEmoji() == emoji) && (this.faces[i].variant() == variant.ordinal())) found[count++] = i;
+    private int[] findVariantFaces(@NotNull FontLayer layer, @NotNull FontVariant variant) {
+        if (variant == FontVariant.PLAIN) return new int[0];
+        int[] faces = this.findFaces(layer.variantFiles().getOrDefault(variant, List.of()), false, variant);
+        return (variant == FontVariant.BOLD_ITALIC) ? concat(faces, this.findVariantFaces(layer, FontVariant.BOLD), this.findVariantFaces(layer, FontVariant.ITALIC)) : faces;
+    }
+
+    @NotNull
+    private int[] findFaces(@NotNull Collection<FontFile> files, boolean emoji, @NotNull FontVariant variant) {
+        return files.stream().mapToInt(file -> this.indexOf(file, emoji, variant)).filter(index -> index >= 0).toArray();
+    }
+
+    /**
+     * Returns -1 if the font has too many files, and this is one of those that don't get used.
+     */
+    private int indexOf(@NotNull FontFile file, boolean emoji, @NotNull FontVariant variant) {
+        for (int i = 0; i < this.faces.length; i++) {
+            if (this.faces[i].isSame(file, emoji, variant.ordinal())) return i;
         }
-        return Arrays.copyOf(found, count);
+        return -1;
     }
 
     @NotNull
@@ -169,12 +206,12 @@ final class FontFamily {
     /**
      * Finds the file that draws a character. The result is only final if it isn't {@link #PENDING}.
      *
+     * @param codepoint the first one of the character
      * @param variant see {@link FontVariant}
-     * @param emoji if the character should look like a colored emoji
      * @return the index of the file, {@link #MISSING} or {@link #PENDING}
      */
-    int findFace(int codepoint, int variant, boolean emoji) {
-        int orderIndex = variant + (emoji ? FontVariant.COUNT : 0);
+    int findFace(int codepoint, int variant, @NotNull GlyphLook look) {
+        int orderIndex = orderIndex(look, variant);
         Int2IntOpenHashMap found = this.foundFaces[orderIndex];
         if (found == null) {
             found = new Int2IntOpenHashMap();
@@ -183,12 +220,23 @@ final class FontFamily {
         }
         int face = found.get(codepoint);
         if (face != UNKNOWN) return face;
-        face = this.searchFace(codepoint, this.orders[orderIndex], emoji);
+        face = this.searchLayers(codepoint, this.orders[orderIndex], look);
         if (face != PENDING) found.put(codepoint, face);
         return face;
     }
 
-    private int searchFace(int codepoint, @NotNull int[] order, boolean emoji) {
+    private int searchLayers(int codepoint, @NotNull int[][] layers, @NotNull GlyphLook look) {
+        for (int i = 0; i < layers.length; i++) {
+            int face = this.searchFace(codepoint, layers[i], look, (i + 1) < layers.length);
+            if (face != MISSING) return face;
+        }
+        return MISSING;
+    }
+
+    /**
+     * @param moreLayers if there are other files left for characters that these ones can't draw completely
+     */
+    private int searchFace(int codepoint, @NotNull int[] order, @NotNull GlyphLook look, boolean moreLayers) {
         int coloredFace = MISSING;
         for (int index : order) {
             FontFace face = this.faces[index];
@@ -196,7 +244,8 @@ final class FontFamily {
             if (face.isPending()) return PENDING;
             LoadedFace loaded = face.get();
             if ((loaded == null) || !loaded.canDisplay(codepoint)) continue;
-            if (emoji || !loaded.hasColorGlyphs() || !loaded.isColorGlyph(loaded.glyphOf(codepoint))) return index;
+            if ((look == GlyphLook.EMOJI_SEQUENCE) && moreLayers && !face.isEmoji() && !loaded.hasColorGlyphs()) continue;
+            if ((look != GlyphLook.TEXT) || !loaded.hasColorGlyphs() || !loaded.isColorGlyph(loaded.glyphOf(codepoint))) return index;
             // Normal characters, like a heart that isn't meant as emoji, should only get colorful if there is no other option
             if (coloredFace == MISSING) coloredFace = index;
         }
@@ -219,6 +268,16 @@ final class FontFamily {
     }
 
     /**
+     * How much bigger the letters of a file have to get, so they are as big as the ones of the main file. Colored emojis have their own {@linkplain #emojiScale() scale}.
+     */
+    float letterScale(int index) {
+        float capHeight = this.faces[index].capHeight();
+        float mainCapHeight = this.metrics().capHeightEm();
+        // Icon fonts can be the main file too, and don't have any letters
+        return ((capHeight > 0.0F) && (mainCapHeight > 0.0F)) ? Math.clamp(mainCapHeight / capHeight, MIN_LETTER_SCALE, MAX_LETTER_SCALE) : 1.0F;
+    }
+
+    /**
      * Finds the glyph of an icon.
      *
      * @return NULL if the font has no visible glyph for the character, or if its file still loads
@@ -227,7 +286,7 @@ final class FontFamily {
     IconGlyph findIcon(int codepoint) {
         IconGlyph icon = this.icons.get(codepoint);
         if ((icon != null) || this.icons.containsKey(codepoint)) return icon;
-        int face = this.findFace(codepoint, FontVariant.PLAIN.ordinal(), false);
+        int face = this.findFace(codepoint, FontVariant.PLAIN.ordinal(), GlyphLook.TEXT);
         if (face == PENDING) return null;
         LoadedFace loaded = (face != MISSING) ? this.face(face) : null;
         if (loaded != null) {
@@ -268,6 +327,9 @@ final class FontFamily {
 
     void close() {
         if (this.atlas != null) this.atlas.close();
+        for (FontFace face : this.faces) {
+            face.close();
+        }
     }
 
 }

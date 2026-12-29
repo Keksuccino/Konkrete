@@ -52,6 +52,18 @@ final class MarkdownLinkPainter {
         return Math.max(0.0F, width) * fragment.getScale();
     }
 
+    /**
+     * Returns the top of the underline below the fragment of a link.
+     */
+    static float getUnderlineY(@NotNull MarkdownTextFragment fragment) {
+        MarkdownRenderer renderer = fragment.renderer;
+        MarkdownFontMetrics metrics = renderer.textFont.metrics();
+        float baseline = fragment.getTextY() + (metrics.baseline() * fragment.getScale());
+        // Smooth fonts move their letters to whole pixels, and the space between them and the line would be different in every line without that
+        if (!metrics.pixelFont()) baseline = renderer.scaling.roundY(baseline);
+        return baseline + (metrics.underlineOffset() * fragment.getScale());
+    }
+
     static void renderUnderline(@NotNull GuiGraphicsExtractor graphics, @NotNull MarkdownTextFragment fragment) {
         ColorOption colorOption = getUnderlineColor(fragment);
         if (colorOption == null) return;
@@ -59,7 +71,7 @@ final class MarkdownLinkPainter {
         MarkdownFontMetrics metrics = renderer.textFont.metrics();
         float scale = fragment.getScale();
         float x = fragment.getTextX();
-        float y = fragment.getTextY() + ((metrics.baseline() + metrics.underlineOffset()) * scale);
+        float y = getUnderlineY(fragment);
         float width = getUnderlineWidth(fragment);
         float thickness = metrics.underlineThickness() * scale;
         int color = renderer.getRenderColor(colorOption);

@@ -47,7 +47,7 @@ final class MarkdownCalloutPainter {
                 return MarkdownPixelArt.CALLOUT_ICON_SIZE;
             case SMOOTH:
                 // A bit taller than a capital letter, because icons fill their area less than letters do
-                return renderer.textFont.metrics().baseline() * SMOOTH_ICON_SCALE;
+                return renderer.textFont.metrics().capHeight() * SMOOTH_ICON_SCALE;
             default:
                 return 0.0F;
         }
@@ -68,11 +68,14 @@ final class MarkdownCalloutPainter {
         MarkdownRenderer renderer = marker.renderer;
         float scale = marker.getScale();
         float size = getIconSize(renderer) * scale;
-        if (renderer.style.calloutIcons.get() == MarkdownCalloutIcons.SMOOTH) {
+        MarkdownFontMetrics metrics = renderer.textFont.metrics();
+        boolean smooth = renderer.style.calloutIcons.get() == MarkdownCalloutIcons.SMOOTH;
+        if (smooth || !metrics.pixelFont()) {
             // The middle of the icon is the middle of the capital letters of the label
-            return marker.getTextY() + ((renderer.textFont.metrics().baseline() * scale) - size) / 2;
+            float y = marker.getTextY() + ((metrics.baseline() - (metrics.capHeight() / 2.0F)) * scale) - (size / 2.0F);
+            return smooth ? y : renderer.scaling.roundY(y);
         }
-        // Pixel art stands in the middle of the line of the label, on whole pixels of the text, which keeps it on the grid of the font
+        // With a pixelated font, pixel art stands in the middle of the line of the label, on whole pixels of the text, which keeps it on the grid of the font
         return marker.getTextY() + ((float) Math.floor(((marker.getTextHeight() - size) / 2) / scale) * scale);
     }
 

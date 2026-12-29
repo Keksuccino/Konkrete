@@ -153,7 +153,7 @@ final class MarkdownTextFont {
     }
 
     float lineHeight() {
-        return this.renderer.style.fullLineHeight.get() ? this.font().getFullLineHeight() : this.font().getLineHeight();
+        return this.font().getLineHeight();
     }
 
     @NotNull

@@ -6,6 +6,7 @@ import de.keksuccino.persephone.threading.ClientExecutor;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import java.awt.geom.Rectangle2D;
 import java.io.ByteArrayInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -134,7 +135,7 @@ class SmoothFontTest {
         assertTrue(read.await(10L, TimeUnit.SECONDS));
         // The game runs these tasks in every frame
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10L);
-        while ((SmoothFont.getRevision() == revision) && (System.nanoTime() < deadline)) {
+        while ((TestFonts.layout(font, "a日b").glyphCount < 3) && (System.nanoTime() < deadline)) {
             ClientExecutor.INSTANCE.runTasks();
             Thread.onSpinWait();
         }
@@ -205,6 +206,40 @@ class SmoothFontTest {
         assertEquals(normal.getBaseline(40.0F) - 6.0F, changed.getBaseline(40.0F), TOLERANCE);
         assertEquals(normal.getAscent(40.0F), changed.getAscent(40.0F), TOLERANCE);
         assertEquals(30.0F, TestFonts.font(this.environment, builder -> builder.baseSize(20.0F).lineHeight(15.0F), TestFonts.BASE).getLineHeight(40.0F), TOLERANCE);
+    }
+
+    /**
+     * Text with multiple lines would run into each other otherwise.
+     */
+    @Test
+    void linesHaveSpaceForAllLetters() {
+        SmoothFont font = SmoothFont.builder(this.environment.notoSans().base()).fallbackToNotoSans().backgroundLoading(false).build(this.environment);
+        FontFamily family = font.family();
+        assertNotNull(family);
+        for (String text : List.of("Ấ", "gjpqy", "ọ", "अ", "日", "한", "語")) {
+            GlyphLayout layout = TestFonts.layout(font, text);
+            LoadedFace face = family.face(layout.glyphFaces[0]);
+            assertNotNull(face);
+            Rectangle2D bounds = face.font().deriveFont(SIZE).createGlyphVector(LoadedFace.RENDER_CONTEXT, text).getVisualBounds();
+            assertTrue((font.getBaseline(SIZE) + bounds.getMinY()) >= 0.0D, text);
+            assertTrue((font.getBaseline(SIZE) + bounds.getMaxY()) <= font.getLineHeight(SIZE), text);
+        }
+    }
+
+    @Test
+    void linesBelowAndThroughTextNeverLookLikeTheOtherOne() {
+        // The icons don't say where the lines should be, so both would be on the baseline
+        for (String file : List.of(TestFonts.BASE, TestFonts.MATERIAL_ICONS)) {
+            SmoothFont font = TestFonts.font(file);
+            for (float size : new float[]{5.0F, 10.0F, 40.0F}) {
+                assertTrue(font.getUnderlineOffset(size) >= font.getUnderlineThickness(size), file);
+                float strikethrough = -font.getStrikethroughOffset(size) - (font.metrics().strikethroughThickness() * (size / font.getBaseSize()) / 2.0F);
+                assertTrue((strikethrough > (font.getXHeight(size) * 0.3F)) && (strikethrough < (font.getXHeight(size) * 0.7F)), file);
+            }
+        }
+        // Higher lines don't change the letters, so the lines have to stay where they are too
+        SmoothFont highLines = TestFonts.font(this.environment, builder -> builder.lineHeight(100.0F), TestFonts.BASE);
+        assertEquals(TestFonts.font(TestFonts.BASE).getStrikethroughOffset(SIZE), highLines.getStrikethroughOffset(SIZE), TOLERANCE);
     }
 
     @Test

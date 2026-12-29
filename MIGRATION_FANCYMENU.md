@@ -528,13 +528,14 @@ Remove `MixinResourceLoadStateTracker` together with `MinecraftResourceReloadObs
 
 `MarkdownRenderer` shows the texts, `ScrollableMarkdownRenderer` does the same with scroll bars, and `MarkdownParser` reads a text without rendering it. The syntax, the layout and all
 default values are the same as in FancyMenu. 600,000 random texts with random looks, options, widths and scales had exactly the same lines, positions, sizes and styles in both. Images,
-smooth fonts, hovering and the drawing itself were not part of that.
+smooth fonts, hovering and the drawing itself were not part of that. Only two default values are different: inline code in the neutral look has a padding of 2 above and 0 below instead of 1 and 1, and the list markers of
+the classic look use `X_HEIGHT`, which is the same position with Minecraft's font.
 
 ### Replacements
 
 | FancyMenu / Konkrete | Persephone |
 | --- | --- |
-| `util/rendering/text/markdown/*` with `style/*` | `markdown.*` and `markdown.style.*`. The option classes and enums of the style have the same names, the same keys and the same values. |
+| `util/rendering/text/markdown/*` with `style/*` | `markdown.*` and `markdown.style.*`. The option classes and enums of the style have the same names, the same keys and the same values, except for `fullLineHeight`, which doesn't exist. All smooth fonts have full lines now. |
 | `MarkdownRenderer#setText` | `setTextWithPlaceholders` in `TextElement` and `TooltipElement`, `setText` everywhere else |
 | `setX`, `setY`, `setOptimalWidth`, `getRealWidth`, `getRealHeight` | `setPosition`, `setWidth`, `getWidth`, `getHeight` |
 | `setTextBaseScale`, `setTextOpacity`, `setAutoLineBreakingEnabled`, `setParseMarkdown` | `setTextScale`, `setOpacity`, `setLineWrapping`, `setMarkdownEnabled` |
@@ -574,6 +575,9 @@ Also delete `textures/markdown/code_font.png` and `pixel_art.png`, the translati
 
 **Can break things:**
 
+- **Height of smooth text:** Lines of `SmoothFonts.NOTO_SANS` are higher now, see `rendering.font`. The Markdown elements always use Minecraft's font, so nothing changes in layouts. `CreditsScreen`, `WelcomeWindowBody` and
+  `ManageProfilesWindowBody` get higher texts, with 16.6 instead of 13.5 per line at size 10. If that's too much there, `getStyle().lineSpacing.set(0.0F)` brings back nearly the old height.
+- **Classic look:** It stays a normal look with its name and all of its options, also for new layouts. Never hide it and don't treat it as something old.
 - **Placeholders:** `setText` doesn't replace them. Only use `setTextWithPlaceholders` for texts of the user.
 - **Saved fonts:** `code_font` of the pixel look is `persephone:markdown_code` now, but existing layouts contain `fancymenu:markdown_code`. Keep FancyMenu's `font/markdown_code.json`, and let
   it use `persephone:markdown/code_font.png`. Otherwise, code in these layouts consists of boxes.
@@ -594,14 +598,15 @@ Also delete `textures/markdown/code_font.png` and `pixel_art.png`, the translati
 - Colors in texts follow `DrawableColor.parse`, which is a bit less strict.
 - All parts of a link change their color in the same frame, and links outside of the visible part of a scroll area don't react to the mouse.
 - The hand cursor comes from `requestCursor` of Minecraft, so it follows the option of the game for that.
-- Style options ignore values that aren't finite.
+- Style options ignore values that aren't finite. The key `full_line_height` in old layouts gets ignored. It never had an effect in elements.
 - Rows of long tables that aren't visible don't get drawn.
 - Texts get measured again after resource reloads and when a smooth font finished loading.
 - Cells behind the last column of a table don't exist anymore, see the bugs below.
 
 ### Stays in FancyMenu
 
-- `MarkdownSettings` and `MarkdownSettingsMenu`. `getOptions`, `getKey` and `getLookValue` still work the same way.
+- `MarkdownSettings` and `MarkdownSettingsMenu`. `getOptions`, `getKey` and `getLookValue` still work the same way. Remove `WITHOUT_EFFECT_IN_ELEMENTS` and its use in `MarkdownSettingsMenuTest`, because it's only for
+  `fullLineHeight`.
 - `TextEditorMarkdownFormatting`, except for the alignment.
 
 ### FancyMenu bugs
@@ -1537,6 +1542,17 @@ Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, th
 
 **Can break things:**
 
+- **Line height:** Lines of `NOTO_SANS` have space for all letters now, from the top of "Å" to the bottom of "g". FancyMenu made them only as high as the upper case letters. That centers the labels of its UI, but it also draws
+  lines of text, underlines and backgrounds into each other everywhere else. At size 10, lines are 13.6 instead of 7.4 high, and text at the same Y position is 3.1 lower. This affects `UIBase#getUITextHeight`, `Normal`,
+  `Large` and `Small`, which 54 files use, so go through all of them:
+  - **Single labels** never get centered with the line height. Add one method to `UIBase` that returns `getUIFont().getCenteredLineY(centerY, size)`, which centers the letters, and use it everywhere instead of
+    `centerY - getUITextHeight...() / 2`. For example in `IExtendedWidget#renderScrollingLabelInternalUiBase` and `...UiBaseScaled`, `ContextMenu.ClickableContextMenuEntry` (label and shortcut), `MenuBar`, `ExtendedEditBox`
+    (text and both hints), `TextScrollAreaEntry`, `TextListScrollAreaEntry`, `PiPWindow` (title), `ProfileUiRendering`, `AbstractBrowserWindowBody` and `TargetElementManagerScreen`.
+  - **Look of labels:** All of them are exactly centered then, 0.3 higher than before at size 10. With Minecraft's font, labels that used `getUITextHeight` are 1 pixel lower than before.
+  - **Multiple lines** use the line height without additional space. `UITooltip` (`renderTextLines`, `updateSize`), `EditorElementBorderDisplay` and `VariableRowEntry` add 2 per line, which only made up for the low lines.
+  - **`ComponentWidget#getHeight`** returns the whole line, so rows with these widgets get higher or need the new method.
+  - **Keeping the old lines somewhere:** Use an own font. It shares the big files of Noto Sans with Persephone, so it doesn't need much memory:
+    `SmoothFont.builder(FontFile.of(Identifier.fromNamespaceAndPath("persephone", "font/noto_sans/noto_sans.ttf"))).yOffset(-10.0F).lineHeightOffset(-20.0F).emojiScale(0.86F).fallbackToNotoSans().build()`
 - **Line breaks:** They start new lines by default. FancyMenu only does that with the option `smoothFontMultilineRendering`, which is off by default. To keep the option, use `TextSettings` with
   `multiline(...)` in `UIBase#renderText` and `getUITextWidth`.
 - **Text size with Minecraft's font:** FancyMenu ignores the text size there. `SmoothFonts.MINECRAFT` scales the font by the size divided by 10, so sizes like 8, 11 and 15 from `getUITextSizeNormal`, `Large`
@@ -1556,7 +1572,7 @@ Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, th
 
 ### Stays in FancyMenu
 
-- The options `useMinecraftFont` and `smoothFontMultilineRendering`, and the text sizes, heights and colors of `UIBase`.
+- The options `useMinecraftFont` and `smoothFontMultilineRendering`, and the text sizes and colors of `UIBase`. Its text heights mean something else now, see "Line height" above.
 
 ### FancyMenu bugs
 

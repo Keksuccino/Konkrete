@@ -19,8 +19,10 @@ import java.util.List;
  * <p>Fonts remember the layouts of recently used texts, so calling this for the same text in every frame is fast. Use {@link SmoothText} for text that people can click on or edit, for long texts, and for text with a maximum width or line count,
  * because only that one wraps and shortens languages like Arabic correctly.</p>
  *
- * <p>Line breaks start new lines, except if the {@link TextSettings} say something else. Strings can contain formatting codes. Colors are in the ARGB format, so {@code 0xFFFFFF} is invisible.
- * The Y position is the top of the first line. All sizes are in GUI units. Only works in the main thread.</p>
+ * <p>{@link SmoothFonts#NOTO_SANS} comes with Persephone and has nearly all languages and emojis. Own fonts can use it for the characters they don't have, see {@link SmoothFont.Builder#fallbackToNotoSans()}.</p>
+ *
+ * <p>Line breaks start new lines and strings can contain formatting codes, except if the {@link TextSettings} say something else. Colors are in the ARGB format, so {@code 0xFFFFFF} is invisible.
+ * The Y position is the top of the first line, and {@link SmoothFont#getCenteredLineY(float, float)} finds the right one for centered labels. All sizes are in GUI units. Only works in the main thread.</p>
  */
 public final class SmoothTextRenderer {
 
@@ -30,7 +32,7 @@ public final class SmoothTextRenderer {
     // ---------------------------------------- Drawing ----------------------------------------
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull String text, float x, float y, int color, float size, boolean shadow) {
-        render(graphics, font, font.layouts().get(text, LayoutOptions.MULTILINE), x, y, color, size, shadow);
+        render(graphics, font, font.layouts().get(text, LayoutOptions.MULTILINE, true), x, y, color, size, shadow);
     }
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull Component text, float x, float y, int color, float size, boolean shadow) {
@@ -46,7 +48,7 @@ public final class SmoothTextRenderer {
     }
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull String text, float x, float y, int color, @NotNull TextSettings settings) {
-        render(graphics, font, font.layouts().get(text, settings.layoutOptions()), x, y, color, settings);
+        render(graphics, font, font.layouts().get(text, settings.layoutOptions(), settings.hasFormattingCodes()), x, y, color, settings);
     }
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull Component text, float x, float y, int color, @NotNull TextSettings settings) {
@@ -74,7 +76,7 @@ public final class SmoothTextRenderer {
 
     /** The width of the widest line. */
     public static float getWidth(@NotNull SmoothFont font, @NotNull String text, float size) {
-        return font.layouts().get(text, LayoutOptions.MULTILINE).width * size;
+        return font.layouts().get(text, LayoutOptions.MULTILINE, true).width * size;
     }
 
     /** The width of the widest line. */
@@ -89,7 +91,7 @@ public final class SmoothTextRenderer {
 
     /** The width of the widest line. */
     public static float getWidth(@NotNull SmoothFont font, @NotNull String text, @NotNull TextSettings settings) {
-        return font.layouts().get(text, settings.layoutOptions()).width * settings.getSize();
+        return font.layouts().get(text, settings.layoutOptions(), settings.hasFormattingCodes()).width * settings.getSize();
     }
 
     /** The width of the widest line. */
@@ -104,7 +106,7 @@ public final class SmoothTextRenderer {
 
     /** 0 if the text is empty. Use {@link SmoothFont#getLineHeight(float)} for the height of a single line. */
     public static float getHeight(@NotNull SmoothFont font, @NotNull String text, float size) {
-        return font.layouts().get(text, LayoutOptions.MULTILINE).lineCount * font.getLineHeight(size);
+        return font.layouts().get(text, LayoutOptions.MULTILINE, true).lineCount * font.getLineHeight(size);
     }
 
     /** 0 if the text is empty. Use {@link SmoothFont#getLineHeight(float)} for the height of a single line. */

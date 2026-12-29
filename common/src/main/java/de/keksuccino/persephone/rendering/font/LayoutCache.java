@@ -43,15 +43,21 @@ final class LayoutCache {
     }
 
     /**
-     * @param text can contain formatting codes
+     * @param formattingCodes If the text can contain formatting codes. Otherwise, they are normal characters.
      */
     @NotNull
-    GlyphLayout get(@NotNull String text, @NotNull LayoutOptions options) {
+    GlyphLayout get(@NotNull String text, @NotNull LayoutOptions options, boolean formattingCodes) {
         this.removeOutdated();
-        Cache<String> cache = options.equals(LayoutOptions.MULTILINE) ? this.multilineStrings : (options.equals(LayoutOptions.SINGLE_LINE) ? this.singleLineStrings : null);
+        // Reading text without formatting codes is as fast as reading a component, so it doesn't need another cache
+        Cache<String> cache = !formattingCodes ? null : (options.equals(LayoutOptions.MULTILINE) ? this.multilineStrings : (options.equals(LayoutOptions.SINGLE_LINE) ? this.singleLineStrings : null));
         GlyphLayout layout = (cache != null) ? cache.get(text) : null;
         if (layout != null) return layout;
-        readFormatted(text, this.reusedContent.reset(options));
+        this.reusedContent.reset(options);
+        if (formattingCodes) {
+            readFormatted(text, this.reusedContent);
+        } else {
+            readUnformatted(text, this.reusedContent);
+        }
         layout = this.get(this.reusedContent);
         // Code that stacks multiple texts below each other expects that everything that isn't empty has a height
         if ((layout.lineCount == 0) && !text.isEmpty()) layout = GlyphLayout.EMPTY_LINE;
@@ -64,6 +70,13 @@ final class LayoutCache {
      */
     static boolean readFormatted(@NotNull String text, @NotNull FormattedCharSink output) {
         return isReordered(text) ? Language.getInstance().getVisualOrder(FormattedText.of(text)).accept(output) : StringDecomposer.iterateFormatted(text, Style.EMPTY, output);
+    }
+
+    /**
+     * Reads text in the order it got typed, so the characters of a text field stay where they are.
+     */
+    static boolean readUnformatted(@NotNull String text, @NotNull FormattedCharSink output) {
+        return StringDecomposer.iterate(text, Style.EMPTY, output);
     }
 
     /**

@@ -13,6 +13,10 @@ import java.awt.font.LineMetrics;
  */
 record FontMetrics(float baseSize, float lineHeight, float baseline, float ascent, float descent, float underlineOffset, float underlineThickness, float strikethroughOffset, float strikethroughThickness, float capHeightEm, float xHeightEm) {
 
+    /** Where the middle of a strikethrough can be, compared to the height of letters like "x". */
+    private static final float MIN_STRIKETHROUGH_POSITION = 0.4F;
+    private static final float MAX_STRIKETHROUGH_POSITION = 0.6F;
+
     @NotNull
     static FontMetrics measure(@NotNull LoadedFace face, @NotNull FontConfig config) {
         float baseSize = config.baseSize();
@@ -20,9 +24,22 @@ record FontMetrics(float baseSize, float lineHeight, float baseline, float ascen
         float lineHeight = Math.max(1.0F, metrics.getAscent() + metrics.getDescent());
         float scale = (config.lineHeight() > 0.0F) ? (config.lineHeight() / lineHeight) : 1.0F;
         float ascent = metrics.getAscent() * scale;
+        float xHeight = measureHeight(face, "x");
         return new FontMetrics(baseSize, Math.max(1.0F, (lineHeight * scale) + config.lineHeightOffset()), ascent + config.yOffset(), ascent, metrics.getDescent() * scale,
-                metrics.getUnderlineOffset() * scale, metrics.getUnderlineThickness() * scale, metrics.getStrikethroughOffset() * scale, metrics.getStrikethroughThickness() * scale,
-                measureHeight(face, "H"), measureHeight(face, "x"));
+                // The letters always keep their size, and these lines belong to the letters
+                metrics.getUnderlineOffset(), metrics.getUnderlineThickness(), findStrikethroughOffset(metrics, xHeight * baseSize), metrics.getStrikethroughThickness(),
+                measureHeight(face, "H"), xHeight);
+    }
+
+    /**
+     * Some fonts say that the line through their letters is right above the baseline, where it looks like an underline. It always has to go through the middle of the lower case letters.
+     */
+    private static float findStrikethroughOffset(@NotNull LineMetrics metrics, float xHeight) {
+        float halfThickness = metrics.getStrikethroughThickness() / 2.0F;
+        // Fonts without lower case letters
+        if (!(xHeight > 0.0F)) return metrics.getStrikethroughOffset();
+        float middle = Math.clamp(-metrics.getStrikethroughOffset() - halfThickness, xHeight * MIN_STRIKETHROUGH_POSITION, xHeight * MAX_STRIKETHROUGH_POSITION);
+        return -middle - halfThickness;
     }
 
     private static float measureHeight(@NotNull LoadedFace face, @NotNull String letter) {
@@ -53,8 +70,9 @@ record FontMetrics(float baseSize, float lineHeight, float baseline, float ascen
         return this.xHeightEm * size;
     }
 
+    /** The space above an underline is never smaller than the line itself. Some fonts want less, and then the line looks like a part of the letters, especially if it has to be thicker than the font wants. */
     float underlineOffset(float size) {
-        return this.scale(this.underlineOffset, size);
+        return Math.max(this.underlineThickness(size), this.scale(this.underlineOffset, size));
     }
 
     /** Never thinner than one GUI unit, because lines would nearly disappear at small GUI scales. */

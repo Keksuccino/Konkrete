@@ -6,7 +6,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.FormattedCharSink;
-import net.minecraft.util.StringDecomposer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
@@ -21,6 +20,8 @@ import java.util.Objects;
  * text.render(graphics, x, y, 0xFFFFFFFF);
  * Style clicked = text.getStyleAt(mouseX - x, mouseY - y);
  * }</pre>
+ *
+ * <p>{@link SmoothFonts#NOTO_SANS} comes with Persephone and has nearly all languages and emojis. Own fonts can use it for the characters they don't have, see {@link SmoothFont.Builder#fallbackToNotoSans()}.</p>
  *
  * <p>All positions are in GUI units and relative to the position the text gets drawn at. All indexes are the ones of {@link #getText()}, which is the visible text without formatting codes, in the order it gets shown.</p>
  *
@@ -62,7 +63,7 @@ public final class SmoothText {
 
     @NotNull
     public static SmoothText of(@NotNull SmoothFont font, @NotNull String text, @NotNull TextSettings settings) {
-        if (!settings.hasFormattingCodes()) return new SmoothText(font, settings, sink -> StringDecomposer.iterate(text, Style.EMPTY, sink), null, !text.isEmpty());
+        if (!settings.hasFormattingCodes()) return new SmoothText(font, settings, sink -> LayoutCache.readUnformatted(text, sink), null, !text.isEmpty());
         return new SmoothText(font, settings, sink -> LayoutCache.readFormatted(text, sink), Component.literal(text), !text.isEmpty());
     }
 
@@ -128,7 +129,7 @@ public final class SmoothText {
      * Draws the text. If its color changes a part of the text, like a red word, the transparency of this color still counts.
      *
      * @param x what this is depends on {@link TextSettings.Builder#alignment}
-     * @param y the top of the first line
+     * @param y The top of the first line. {@link SmoothFont#getCenteredLineY(float, float)} finds the right one for a centered label.
      * @param color in the ARGB format
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, int color) {

@@ -37,14 +37,10 @@ public interface MarkdownFont {
 
     float getWidth(@NotNull Component text);
 
-    float getLineHeight();
-
     /**
-     * The height of a line that has room for everything below the baseline, like the lower part of "g". {@link de.keksuccino.persephone.markdown.style.MarkdownStyle#fullLineHeight} uses it.
+     * Needs to have enough space for all letters, from the top of the highest ones to the bottom of "g". The lines below headlines and the backgrounds of code start right where a line ends.
      */
-    default float getFullLineHeight() {
-        return this.getLineHeight();
-    }
+    float getLineHeight();
 
     @NotNull
     MarkdownFontMetrics getMetrics();

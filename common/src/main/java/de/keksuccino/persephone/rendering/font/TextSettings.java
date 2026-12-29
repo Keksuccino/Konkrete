@@ -141,7 +141,8 @@ public final class TextSettings {
         }
 
         /**
-         * Defines what the X position of the text is: the left side of its lines (default), their center or their right side. To center text in an area, draw it at the center of the area.
+         * Defines what the X position of the text is: the left side of its lines (default), their center or their right side. To center text in an area, draw it at the center of the area. The Y position always is the top of the text,
+         * see {@link SmoothFont#getCenteredLineY(float, float)}.
          */
         @NotNull
         public Builder alignment(@NotNull TextAlignment alignment) {
@@ -159,7 +160,7 @@ public final class TextSettings {
         }
 
         /**
-         * Gets added between two lines. Can be negative. The default is 0, which is too tight for fonts with low lines like {@link SmoothFonts#NOTO_SANS}.
+         * Gets added between two lines. Can be negative. The default is 0, so the lines have the distance the font wants.
          */
         @NotNull
         public Builder lineSpacing(float lineSpacing) {
@@ -195,7 +196,7 @@ public final class TextSettings {
         }
 
         /**
-         * If formatting codes like {@code §a} in strings change how the text looks, which is the default. Turn this off for text fields, so everything people type stays visible. Components aren't affected.
+         * If formatting codes like {@code §a} in strings change how the text looks, which is the default. Turn this off for text fields, so everything people type stays visible and in the same order, also in languages like Arabic. Components aren't affected.
          */
         @NotNull
         public Builder formattingCodes(boolean formattingCodes) {

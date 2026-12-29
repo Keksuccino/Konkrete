@@ -1,12 +1,12 @@
 package de.keksuccino.persephone.rendering.font;
 
-import net.minecraft.server.packs.resources.IoSupplier;
 import org.jetbrains.annotations.NotNull;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Everything a {@link SmoothFont.Builder} collected.
+ *
+ * @param layers the first one has the main file of the font
  */
-record FontConfig(@NotNull String name, @NotNull IoSupplier<List<FontFile>> files, @NotNull List<FontFile> emojiFiles, @NotNull Map<FontVariant, List<FontFile>> variantFiles, @NotNull Map<String, List<FontFile>> languageOrders, float baseSize, float lineHeight, float lineHeightOffset, float yOffset, float emojiScale, boolean backgroundLoading, boolean centered, int atlasPageSize) {
+record FontConfig(@NotNull String name, @NotNull List<FontLayer> layers, float baseSize, float lineHeight, float lineHeightOffset, float yOffset, float emojiScale, boolean backgroundLoading, boolean centered, int atlasPageSize) {
 }
