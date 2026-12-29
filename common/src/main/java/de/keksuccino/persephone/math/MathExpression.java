@@ -13,12 +13,18 @@ import org.jetbrains.annotations.NotNull;
  * }</pre>
  *
  * <ul>
- *     <li><b>Operators:</b> {@code + - * / % ^}, and brackets, where {@code ()}, {@code []} and {@code {}} are the same. The {@code *} is optional in things like {@code 2pi} and {@code 2(3 + 1)}.</li>
+ *     <li><b>Operators:</b> {@code + - * / % ^}, in the order everyone knows from school. {@code %} is the rest of a division, {@code -2^2} is -4, and {@code 2^3^2} is {@code 2^9}.</li>
+ *     <li><b>Brackets:</b> {@code ()}, {@code []} and {@code {}} do the same, but every bracket has to get closed by one of the same kind.</li>
+ *     <li><b>Multiplications without a sign:</b> The {@code *} is optional in things like {@code 2pi} and {@code 2(3 + 1)}, but not between two numbers. It makes no difference, so {@code 1/2pi} is {@code 1/2*pi}.</li>
  *     <li><b>Functions:</b> {@code sin}, {@code cos}, {@code tan}, {@code cot}, {@code asin}, {@code acos}, {@code atan}, {@code sinh}, {@code cosh}, {@code tanh} (all with radians), {@code abs}, {@code signum},
- *     {@code ceil}, {@code floor}, {@code sqrt}, {@code cbrt}, {@code exp}, {@code expm1}, {@code log} (the natural one), {@code log2}, {@code log10}, {@code log1p} and {@code pow(base, exponent)}.
- *     Without brackets, a function takes everything behind it: {@code sin 1 + 2} is {@code sin(1 + 2)}.</li>
- *     <li><b>Constants:</b> {@code pi} or {@code π}, {@code e}, and {@code φ}.</li>
- *     <li><b>Numbers:</b> Always with a dot, like {@code 1.5}, {@code .5} and {@code 2e3}. Commas only separate the values of functions.</li>
+ *     {@code ceil}, {@code floor}, {@code sqrt}, {@code cbrt}, {@code exp}, {@code expm1}, {@code log}, {@code log2}, {@code log10}, {@code log1p} and {@code pow(base, exponent)}.
+ *     {@code log} is the natural logarithm, like in most programming languages.</li>
+ *     <li><b>Functions without brackets:</b> Functions with one value also work like {@code sin 1}. They take the next value with its sign, its powers and all multiplications without a {@code *}, up to the next function.
+ *     So {@code sin 1 + 2} is {@code sin(1) + 2}, {@code sin 2pi} is {@code sin(2pi)}, {@code sin -2^2} is {@code sin(-(2^2))}, and {@code sin 2 cos 3} is {@code sin(2) * cos(3)}.</li>
+ *     <li><b>Constants:</b> {@code pi} or {@code π}, {@code e}, and the golden ratio {@code φ}.</li>
+ *     <li><b>Names:</b> Functions, constants and variables are always whole words, so {@code pie} and {@code Pi} are unknown names. Numbers can be directly in front of them, but not behind them.</li>
+ *     <li><b>Numbers:</b> Like {@code 5}, {@code 1.5}, {@code .5} and {@code 2e3}, which is 2000. Without digits behind it, the {@code e} is the constant. Decimal numbers need a dot, because commas only separate the values of functions.</li>
+ *     <li><b>Whitespace:</b> Allowed everywhere, except inside of numbers and names.</li>
  * </ul>
  *
  * <p>Works in every thread. The length and the number of nested brackets have no limit, because parsing uses no recursion and takes the same time for every character.</p>
@@ -57,7 +63,7 @@ public final class MathExpression {
 
     /**
      * @param variables The names of all variables the expression can use. They can have letters, digits, {@code _} and {@code .}, but can't start with a digit or dot, and can't be the name of a function or constant.
-     * @throws IllegalArgumentException If the expression or the name of a variable isn't valid.
+     * @throws IllegalArgumentException If the expression or the name of a variable isn't valid. The message says what's wrong, and at which character of the expression.
      */
     @NotNull
     public static MathExpression parse(@NotNull String expression, @NotNull String... variables) {
@@ -68,7 +74,7 @@ public final class MathExpression {
      * Without variables, this only returns the result that already got calculated while parsing.
      *
      * @param variables The values of all variables, in the order {@link #parse(String, String...)} got their names.
-     * @return Can be infinite or {@code NaN}, for example for {@code sqrt(-1)}.
+     * @return Can be infinite or {@code NaN}, for example for {@code sqrt(-1)}, but never is {@code -0.0}.
      * @throws ArithmeticException If the expression divides by 0.
      */
     public double evaluate(double @NotNull ... variables) {
@@ -93,7 +99,8 @@ public final class MathExpression {
                 stack[top] = operation.apply(stack[top], 0.0D);
             }
         }
-        return stack[0];
+        // Turns -0 into 0 and changes nothing else. Nobody expects a -0, for example as the result of 0 * -1.
+        return stack[0] + 0.0D;
     }
 
 }

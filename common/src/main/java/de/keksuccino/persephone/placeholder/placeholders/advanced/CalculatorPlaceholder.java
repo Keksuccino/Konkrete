@@ -59,8 +59,8 @@ public final class CalculatorPlaceholder extends BuiltInPlaceholder {
         }
 
         /**
-         * Only replaces the scientific notation, which {@link Double#toString(double)} uses for very big and very small numbers. All others have to stay exactly as Java writes them, also with the
-         * {@code .0} of whole numbers, because texts of users can compare them.
+         * Only replaces the scientific notation, which {@link Double#toString(double)} uses for very big and very small numbers. For all others, its text is perfect already, because it has as few digits as
+         * possible, but still stands for exactly the same number.
          */
         @NotNull
         private static String toPlainText(double result) {

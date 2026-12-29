@@ -63,7 +63,7 @@ final class NumberSyntax {
     /**
      * @return The index after the last character that belongs to the number, or -1 if there is no number at the start.
      */
-    private static int findDecimalEnd(@NotNull String text, int start, int end) {
+    static int findDecimalEnd(@NotNull String text, int start, int end) {
         int index = findDigitsEnd(text, start, end);
         int digits = index - start;
         if ((index < end) && (text.charAt(index) == '.')) {

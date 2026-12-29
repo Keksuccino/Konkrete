@@ -126,7 +126,7 @@ class NumberPlaceholderTest {
     }
 
     @ParameterizedTest
-    @CsvSource(nullValues = "null", value = {"2 + 1 - 10,true,-7.0", "2 + 1 - 10,FALSE,-7", "5000000*2,null,10000000", "5000000*-2,true,-10000000", "12345678.5,true,12345678.5", "9999999,true,9999999.0", "0.001,true,0.001", "0.00012,true,0.00012", "2^60,true,1152921504606846976", "1e23,true,100000000000000000000000", "0*-1,true,-0.0", "1e999,true,Infinity", "5000000*2,false,10000000", "5/2,abc,2.5", "5/2,false,3", "sqrt(-1),true,NaN", "sqrt(-1),false,0", "1e999,false,9223372036854775807", "1/0,true,null", "2 +,false,null", "'',true,null", "null,true,null"})
+    @CsvSource(nullValues = "null", value = {"2 + 1 - 10,true,-7.0", "2 + 1 - 10,FALSE,-7", "5000000*2,null,10000000", "5000000*-2,true,-10000000", "12345678.5,true,12345678.5", "9999999,true,9999999.0", "0.001,true,0.001", "0.00012,true,0.00012", "2^60,true,1152921504606846976", "1e23,true,100000000000000000000000", "0*-1,true,0.0", "0*-1,false,0", "-0.4,false,0", "1e999,true,Infinity", "5000000*2,false,10000000", "5/2,abc,2.5", "5/2,false,3", "sqrt(-1),true,NaN", "sqrt(-1),false,0", "1e999,false,9223372036854775807", "1/0,true,null", "2 +,false,null", "'',true,null", "null,true,null"})
     void calculator(String expression, String decimal, String expected) {
         DeserializedPlaceholderString dps = DeserializedPlaceholderString.of("calc");
         if (expression != null) dps.params.put("expression", expression);
@@ -145,7 +145,7 @@ class NumberPlaceholderTest {
             String text = calculate(Double.toString(number));
             assertEquals(number, Double.parseDouble(text));
             assertTrue(text.matches("-?\\d+(\\.\\d+)?"), text);
-            // All other numbers look the way Java writes them
+            // Without an exponent, Java's own text is the shortest one that still stands for exactly this number
             if (Double.toString(number).indexOf('E') < 0) assertEquals(Double.toString(number), text);
         }
     }

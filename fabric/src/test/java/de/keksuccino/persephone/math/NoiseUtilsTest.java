@@ -35,7 +35,7 @@ class NoiseUtilsTest {
 
     @Test
     void differentSeedsNeverLookSimilar() {
-        // These seeds had very similar patterns when the hash used the seed only once
+        // A hash that uses the seed only once has very similar patterns for these seeds
         for (int[] seeds : new int[][]{{289, 382}, {0, 1}, {1, 2}, {-1, 1}}) {
             double correlation = 0.0D;
             for (int i = 0; i < 10_000; i++) correlation += (NoiseUtils.hash(i % 100, i / 100, seeds[0]) - 0.5D) * (NoiseUtils.hash(i % 100, i / 100, seeds[1]) - 0.5D);
@@ -44,8 +44,8 @@ class NoiseUtilsTest {
     }
 
     @Test
-    void resultsNeverChange() {
-        // Mods build textures and layouts from these values, so a different hash would change how they look
+    void sameInputGivesTheSameResultEverywhere() {
+        // Things that get built from these values have to look the same after every start and on every computer
         assertEquals(List.of(0.5081244F, 0.76827455F, 0.5445527F, 0.8625991F), List.of(NoiseUtils.hash(1, 0), NoiseUtils.hash(0, 1), NoiseUtils.hash(-17, 23), NoiseUtils.hash(5, 5, 42)));
     }
 

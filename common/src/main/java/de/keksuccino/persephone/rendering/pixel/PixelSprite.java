@@ -7,14 +7,14 @@ import org.jetbrains.annotations.NotNull;
  * Pixel art written as text. Every character is one pixel, and a {@link PixelPalette} decides about the colors, so the same sprite can get drawn in many colors.
  *
  * <pre>{@code
- * static final PixelSprite SNOWFLAKE = PixelSprite.of(
- *         "..2..",
+ * static final PixelSprite HEART = PixelSprite.of(
  *         ".1.1.",
- *         "2.3.2",
- *         ".1.1.",
- *         "..2..");
+ *         "11111",
+ *         "11111",
+ *         "21112",
+ *         ".212.");
  *
- * SNOWFLAKE.draw(graphics, ICE, x, y);
+ * HEART.draw(graphics, RED, x, y);
  * }</pre>
  *
  * <p>Sprites never change, so keep them in constants. The first time a sprite gets drawn with a palette, it goes into a texture that all sprites share. After that, drawing it is as cheap as every
@@ -57,7 +57,7 @@ public final class PixelSprite {
     }
 
     /**
-     * For sprites that get created by code, for example clouds out of noise.
+     * For sprites that get created by code, for example QR codes.
      *
      * @param codes the characters, row by row
      */

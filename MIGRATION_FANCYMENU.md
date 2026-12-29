@@ -18,6 +18,8 @@ Name classes and methods instead of line numbers, and only add points that were 
 - **Old setups have to keep working:** Layouts, variables, options and everything else that users made with older versions of FancyMenu must keep working correctly in some way. Most of it does on its own.
   Where Persephone works differently on purpose, FancyMenu needs its own support for old setups, and the parts below say where. Prefer correcting old files once when they get loaded, so everything new uses
   Persephone the normal way without converting anything all the time.
+- **Recognizing old layouts:** Layouts don't store which version saved them, only their `last_edited_time`. So `Layout#serialize` needs a new value in the `meta` section, and `Layout#deserialize` counts every layout
+  without it as old. Otherwise, corrections would happen twice. `math` (`calc`) and `rendering.blur` (radius) need this.
 - Persephone has no code that only FancyMenu needs, and knows nothing about layouts, elements or editors. Add such things on FancyMenu's side, never in Persephone.
 - `file.FileOpener`, `file.NativeFileDialog` and `web.LinkOpener` only stay silent in test clients if `PERSEPHONE_TEST_OFFSCREEN` is set. FancyMenu's `offscreen_client.sh` has to set it together with
   `FANCYMENU_TEST_OFFSCREEN`, otherwise tests open files and links on the real screen. Both mods then change the game window with their own mixins, which wasn't tested together yet.
@@ -614,8 +616,8 @@ Also delete `textures/markdown/code_font.png` and `pixel_art.png`, the translati
 
 ## `math`
 
-`MathExpression` replaces exp4j, which only `CalculatorPlaceholder` uses. 6,000,000 random expressions had the same results in both, also the invalid ones. Remove `net.objecthunter:exp4j` from `common/build.gradle`,
-`fabric/build.gradle` (`include`) and `neoforge/build.gradle` (`jarJar`).
+`MathExpression` replaces exp4j, which only `CalculatorPlaceholder` uses. It follows the rules of common calculators, so some expressions of `calc` have other results or are errors now, see below. If nothing needs exp4j
+for old layouts anymore, remove `net.objecthunter:exp4j` from `common/build.gradle`, `fabric/build.gradle` (`include`) and `neoforge/build.gradle` (`jarJar`).
 
 ### Replacements
 
@@ -646,6 +648,15 @@ Delete `MathUtilsWholeNumberFormattingTest` together with its class. `PixelMathT
 
 **Can break things:**
 
+- **Other results in `calc`:** Functions without brackets only take the next value. `sin 1 + 2` was `sin(1 + 2)` and is `sin(1) + 2` now, `sqrt 8 * 2` was 4 and is 5.66, and `sin 2 cos 1` was `sin(2 * cos(1))` and is
+  `sin(2) * cos(1)`. With brackets, nothing changes.
+- **Errors in `calc`:** These worked before, and keep the placeholder in the text now:
+  - Names directly in front of digits or other names: `log28`, `pi2`, `e2`, `pie`, `2eπ`, `sin1`. This also affects `sin{"placeholder":...}`, because it turns into something like `sin5`. With brackets or a space, it works.
+  - Brackets of different kinds: `(2]`.
+  - Commas and values in the wrong place: `(1,)`, `(2, 3) +`, `pow((2, 10))`.
+- **Old layouts with such expressions:** Expressions often contain other placeholders, so nobody can convert them while loading. To keep them working, FancyMenu can keep exp4j and its old `CalculatorPlaceholder` with an own
+  identifier like `legacy_calc`, because Persephone already uses `calc`, and hide it from lists with `isShownInLists()`. `Layout#deserialize` then renames `calc` to `legacy_calc` in all placeholders of old layouts, see
+  "Recognizing old layouts" at the top. Texts outside of layouts, like variables and text files, need the same or use the new rules.
 - **Hashes:** Never replace `PixelMath#hash` with `NoiseUtils.hash`. Calls with whole numbers compile with both, but the results are completely different, so string lights, frost,
   petals, embers and plants would look different. Only `latticeHash` is the same function.
 - **Decimals as whole numbers:** `parseInt("5.0", fallback)` returns the fallback. `VariableLists#parseIndex`, `SliderElement` and `LegacyMarkdownSettings`
@@ -657,12 +668,14 @@ Delete `MathUtilsWholeNumberFormattingTest` together with its class. `PixelMathT
 
 **Smaller differences:**
 
+- `calc`: `φ` has all digits (before: 1.61803398874), `log2` is exact for powers of two (`log2(536870912)` was 29.000000000000004), `signum(NaN)` is `NaN` instead of 0, and there is no `-0.0` anymore.
+- `calc`: `sin -1`, `2e+pi` and unusual whitespace at the end work now. Before, they kept the placeholder in the text.
 - `NoiseUtils.valueNoise` differs from `PixelMath#valueNoise` by up to 0.0000003, which can change single pixels by one color step.
 - `parseFloat`, `parseDouble` and their `tryParse` versions reject `NaN` and infinite numbers, `isFloat` and `isDouble` still accept them.
 
 ### Stays in FancyMenu
 
-- `PixelRandom` moves to `rendering.pixel`. Never replace it with `RandomUtils`, because overlays are built from its exact number sequence, and the overlay preview sets its seed.
+- `PixelRandom`, see `rendering.pixel`.
 - `PixelMath#hash`. The color methods are in `rendering.pixel` now.
 - `CreeperGrower#angleDifference`, because it uses radians.
 - `ColorPickerState#parseChannelValue`: it turns numbers that are too big for an integer into 255, `MathUtils.parseInt` returns the fallback.
@@ -881,6 +894,7 @@ The core of the placeholder system. Scanning, nesting, escaping, memo, caches, l
 parsers had identical results. Only the parameters of a placeholder get replaced in another order, see below. All mods share one parser and one registry.
 
 Old layouts keep working without changing them: `"values"` still gets read, only new placeholders get written with `"params"`, and every renamed placeholder still knows its old identifier.
+The only exception are some expressions of `calc`, see `math`.
 This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 1857 and 1883. What they plan for actions, requirements, listeners and the user interface is still open.
 
 ### Replacements
@@ -1034,7 +1048,7 @@ Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceh
 - `number_base_convert` still uses base 10 without `to_base`, but `PlaceholderParser.findProblems` reports the missing value.
 - `switch_case` supports results with a colon and empty ones, like `1:https://example.com,2:`.
 - The case placeholders keep `%n%`.
-- `calc` never uses the scientific notation, so `5000000*2` is `10000000` instead of `1.0E7`. All results that didn't use it before are the same, also `5.0`.
+- `calc` never uses the scientific notation, so `5000000*2` is `10000000` instead of `1.0E7`. Some expressions have other results or are errors, see `math`.
 - `math_round` accepts very high numbers for `decimals`, and keeps the placeholder if the result has more than 100,000 digits.
 - `random_number` works for all ranges.
 - `minecraft_option_value` also finds options without an `OptionInstance`, like `lang`. `keybind_key` also finds keybinds that aren't in the controls menu.
@@ -1648,30 +1662,27 @@ The toolkit below the decoration overlays, without everything that only makes se
 
 | FancyMenu | Persephone |
 | --- | --- |
-| `PixelSprite`, `PixelPalette`, `PixelCanvas`, `PixelRandom` | The same names |
+| `PixelSprite`, `PixelPalette`, `PixelCanvas` | The same names |
 | `PixelAtlas`, `PixelAtlasPacker`, `PixelTexture`, `PixelTextures` | Nothing, sprites and canvases use them internally |
 | `PixelGraphics#sprite`, `#canvas`, `#line` | `PixelSprite#draw`, `PixelCanvas#draw`, `PixelLine.draw` |
 | `PixelGraphics#pixel`, `#rect` | `GuiGraphicsExtractor#fill` |
 | `PixelSprite.fromCodes`, `#rotatedClockwise`, `#codeAt`, `#bake(palette)` | `PixelSprite.of(width, height, codes)`, `#rotateClockwise`, `#getCode`, `#toPixels` |
 | `PixelCanvas#get`, `#set`, `#blend`, `#stamp`, `#fill`, `#pixels` | `#getPixel`, `#setPixel`, `#blendPixel`, `#blendSprite`, `#fillRect` with the whole size, `#getPixels` |
 | `PixelCanvas#markAllDirty` | `PixelCanvas#markDirty()` |
-| `PixelRandom#next` | `PixelRandom#nextFloat` |
 | `PixelMath#mix`, `#blendOver`, `#scaleRgb` | `PixelColors.mix`, `blendOver`, `darken` |
 | `PixelMath#withAlpha`, `#scaleAlpha` | `DrawableColor.withAlpha`, `multiplyOpacity` |
 | `PixelMath#opaque`, `#argb`, `#alpha`, `#red`, `#green`, `#blue` | `ARGB.opaque`, `color`, `alpha`, `red`, `green`, `blue` of Minecraft. See below for `argb`. |
 | `width()` and `height()` everywhere | `getWidth()` and `getHeight()` |
 
-`PixelRandom` and `PixelColors` give exactly the same results as before, so all overlays look the same. Never replace `PixelColors` with the similar methods of `ARGB`, they round differently.
+`PixelColors` gives exactly the same results as before, so all overlays look the same. Never replace `PixelColors` with the similar methods of `ARGB`, they round differently.
 The same goes for `PixelColors.mix` and `DrawableColor.blend`, which gives other results if the colors have a different alpha.
 
-Delete `PixelAtlasTest`, `PixelCanvasTest`, `PixelSpriteTest` and `RecordingPixelTexture`. `PixelMathTest` only keeps the part about `hash`.
+Delete `PixelAtlasTest`, `PixelCanvasTest`, `PixelSpriteTest` and `RecordingPixelTexture`. `PixelMathTest` only keeps the parts about `hash` and `PixelRandom`.
 
 ### Different behavior
 
 **Can break things:**
 
-- **Seeds:** `PixelRandom.create` and `#setSeedOverride` are gone, because only the overlay preview needs them. FancyMenu needs its own method that creates a `new PixelRandom()`, or a `new PixelRandom(seed)`
-  with `override + 0x9E3779B9 * counter` while the preview is active.
 - **Limits of channels:** `PixelMath#argb` moves channels into the range from 0 to 255, `ARGB.color` cuts off their upper bits instead. `SunbeamsPalette#tint` needs the limit, so use
   `DrawableColor.of(r, g, b, 0).argb()` there.
 
@@ -1679,12 +1690,12 @@ Delete `PixelAtlasTest`, `PixelCanvasTest`, `PixelSpriteTest` and `RecordingPixe
 
 - A canvas without any visible content doesn't get drawn, and it only creates its texture when it has content for the first time.
 - Changes of a canvas only upload the rectangle that changed, not the complete rows.
-- `PixelRandom` is also a `RandomGenerator`, so it works with the methods of `RandomUtils`. They use other numbers than `range`, `rangeInt` and `pick`, so don't mix them up in existing overlays.
 
 ### Stays in FancyMenu
 
 - `PixelDecorationOverlay`, `PixelGraphics`, `PixelPointer`, `PixelSurfaces` and `CollisionAreaBounds`. `PixelGraphics` is only a small wrapper then, which overlays need for the size of the screen and
   the number of their quads. `PixelLine.split` gives the parts of a line, so it can count them.
+- `PixelRandom`, completely. Never replace it with `RandomUtils`, because overlays are built from its exact numbers, most methods of `RandomUtils` give other ones, and the overlay preview sets its seed.
 - `PixelMath#hash`. `PixelMath#bayer4` is unused.
 
 ## `rendering.scissor`

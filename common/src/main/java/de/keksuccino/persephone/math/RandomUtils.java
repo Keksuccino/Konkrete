@@ -9,7 +9,7 @@ import java.util.random.RandomGenerator;
 
 /**
  * Random numbers and picks. The methods without a {@link RandomGenerator} are safe to use from all threads.<br>
- * Pass an own generator with a seed, like {@code new SplittableRandom(seed)}, to get the same results every time. Not made for security-related things like tokens.
+ * Pass an own generator with a seed, like {@code new SplittableRandom(seed)}, to get the same results every time, for example for pictures that code draws. Not made for security-related things like tokens.
  */
 public final class RandomUtils {
 

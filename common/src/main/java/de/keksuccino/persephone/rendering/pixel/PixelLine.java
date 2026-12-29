@@ -4,7 +4,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Lines that are exactly one pixel thick and consist of whole pixels, for example for strings, webs or grass.
+ * Lines that are exactly one pixel thick and consist of whole pixels, so they are always sharp and fit to other pixel art.
  */
 public final class PixelLine {
 

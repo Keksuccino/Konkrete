@@ -6,14 +6,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * An image that code paints pixel by pixel and that gets drawn as a single texture. Good for everything that would need too many rectangles or sprites otherwise, like fog, snow or thousands of particles.
+ * An image that code paints pixel by pixel and that gets drawn as a single texture. Good for everything that would need too many rectangles or sprites otherwise, like charts, maps or paintings.
  *
  * <pre>{@code
- * private final PixelCanvas canvas = new PixelCanvas("snow");
+ * private final PixelCanvas canvas = new PixelCanvas("chart");
  *
  * // A new size also clears the canvas
- * if (this.canvas.resize(width, height)) this.canvas.fillRect(0, height - 3, width, 3, 0xFFFFFFFF);
- * this.canvas.setPixel(x, y, 0xFFFFFFFF);
+ * if (this.canvas.resize(width, height)) this.canvas.fillRect(0, height - 1, width, 1, 0xFFFFFFFF);
+ * this.canvas.setPixel(x, y, 0xFF55FF55);
  * this.canvas.draw(graphics, 0, 0);
  * }</pre>
  *

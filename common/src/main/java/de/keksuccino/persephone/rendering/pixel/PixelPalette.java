@@ -10,9 +10,9 @@ import java.util.Arrays;
  * Gives the characters of a {@link PixelSprite} their colors. Characters without a color are transparent, which is usually the {@code '.'}.
  *
  * <pre>{@code
- * static final PixelPalette ICE = PixelPalette.builder()
- *         .rgb('1', 0x93B0DC)
- *         .rgb('2', 0xD3E3F7, 130) // Transparent, with an alpha of 130 of 255
+ * static final PixelPalette RED = PixelPalette.builder()
+ *         .rgb('1', 0xE03A3A)
+ *         .rgb('2', 0xA01E2C, 130) // Transparent, with an alpha of 130 of 255
  *         .build();
  * }</pre>
  *
