@@ -1225,11 +1225,10 @@ The names in lists don't have the "(FM)" at the end anymore, and the identifiers
 | `UniversalModContainer` | `platform.mod.ModInfo` |
 | `IPlatformHelper#getItemKey`, `#getEffectKey`, `#getEntityKey` | `BuiltInRegistries.ITEM`, `MOB_EFFECT` and `ENTITY_TYPE` with `getKey`, which is all these methods did |
 | `IPlatformHelper#getLoadedClientResourceLocations`, `util/resource/ClientResourceIndex`, `ClientResourceIndexBuilder` | `platform.LoadedResources.getLocations`, or `loadLocations` to not block the main thread |
-| `util/CommandUtils#getStringSuggestions` | Minecraft's `SuggestionContext.suggest(suggestions, builder)` |
 
 Delete `MixinFilePackResources`, `MixinPathPackResources`, `MixinFixedPathPackResources` and `PackResourcesRootEnumeration`, Persephone has the same hooks. `FancyMenuResourceReload` still has to run its
 own listeners, but doesn't need the `PreparedIndex` anymore, so its listener only has to do something in `apply`. Delete `FabricPlatformHelperTest`, `ClientResourceIndexTest` and
-`PackResourcesRootEnumerationTest` together with their classes. `CommandUtils#buildStringSuggestionsList` has no callers.
+`PackResourcesRootEnumerationTest` together with their classes.
 
 ### Different behavior
 
@@ -1240,7 +1239,6 @@ own listeners, but doesn't need the `PreparedIndex` anymore, so its listener onl
 - `getLoadedMods` creates its list only once, so `getLoadedMod` is fast enough for every frame. On Fabric, `getLoadedMod` also finds mods by their aliases (`provides`).
 - `ModInfo.license` separates multiple licenses with commas instead of line breaks. The checks of `ModValidator` give the same results.
 - `ModInfo.description` is empty on NeoForge if a mod has none, instead of `MISSING DESCRIPTION`, and has no empty lines at the end.
-- `SuggestionContext.suggest` only returns the suggestions that match the typed text. `CommandUtils` returns all of them.
 
 ### FancyMenu bugs
 
@@ -1937,9 +1935,6 @@ Delete `TrackingGuiPoseStack` without a replacement, and `GuiPoseTransformUtilTe
 | `LocalizationUtils#getComponentLocalizationKey` (`WidgetMeta`) | `component.getContents() instanceof TranslatableContents contents ? contents.getKey() : null` |
 | `SerializationHelper#deserializeBoolean` | `StringUtils.parseBoolean(text, fallback)` |
 | `SerializationHelper#deserializeNumber` | `math.MathUtils.parseInt`, `parseLong`, `parseFloat`, `parseDouble` |
-| `ConsumingSupplier` | `Function` of Java |
-| `TripleConsumer`, `Trio`, `ObjectHolder` | `TriConsumer`, `MutableTriple` and `MutableObject` of Commons Lang, or a small record |
-| `ObjectUtils`, `ListUtils#mergeLists`, `getLast`, `allInListEqual`, `filterList`, `of` | Streams and lists of Java |
 
 Delete `TextCaseUtilsTest`, `CharacterFilterTest` and `TextFormattingUtilsFormattingCodesTest` together with their classes. Tests of the callers stay.
 
@@ -1999,8 +1994,7 @@ Remove the mixin `MixinStringDecomposer` together with `TextColorFormatterRegist
 - The private copies in the AFMA standalone tools (`Afma*StandaloneTool`). They run from the command line, without Persephone.
 - `VariableLists` (JSON form) and the previews of `VariableTextUtils`.
 - `FmDataCommand#splitCommands`, which has its own escape rules.
-- `ListUtils#contentEqualIgnoreOrder`: requirements only have an `equals` method and no matching `hashCode`, so comparing them with sets or maps would be wrong.
-- `CloseableUtils`, `ClassExtender`, and the methods for resources and sound channels in `SerializationHelper`. Properties can use `properties.types.CycleProperty.ofNames` for sound channels.
+- `ClassExtender`, and the methods for resources and sound channels in `SerializationHelper`. Properties can use `properties.types.CycleProperty.ofNames` for sound channels.
 
 ### FancyMenu bugs
 
@@ -2084,6 +2078,22 @@ to find the classes of the mod.
 
 - Repeated tasks stop forever after their first exception, and nothing gets logged. This affects `garbageChecker` and `asyncTicker` of `NativeVideoElement` and `RinkuVideoElement`, and the playback
   listener of `RinkuVideoPlayer`. Only `TaskTimer` runs them again, the scheduling methods of a pool from `DaemonThreads.newPool` just log the exception.
+
+## `util`
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `util/CloseableUtils`, `CommandUtils`, `ConsumingSupplier`, `ListUtils`, `ObjectHolder`, `ObjectUtils`, `Pair`, `Trio`, `TripleConsumer` | Same names, methods and results. Only the import changes. |
+
+Delete `ListUtilsTest` together with its class.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- `ListUtils#changeIndexOf` and `#offsetIndexOf` throw an `IndexOutOfBoundsException` if the new index is behind the end of the list, and the object is already removed from the list then.
 
 ## `web`
 
