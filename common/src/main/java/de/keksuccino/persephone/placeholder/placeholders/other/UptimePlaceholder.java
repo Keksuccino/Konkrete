@@ -1,8 +1,11 @@
 package de.keksuccino.persephone.placeholder.placeholders.other;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
@@ -12,7 +15,7 @@ import java.util.function.LongSupplier;
  */
 public final class UptimePlaceholder extends BuiltInPlaceholder {
 
-    private static final String AS_MILLISECONDS = "output_as_millis";
+    private static final Parameter AS_MILLISECONDS = Parameter.builder("output_as_millis", ParameterType.BOOLEAN).defaultValue("false").optional().build();
 
     private final LongSupplier clockNanos;
     private volatile long startNanos;
@@ -22,7 +25,7 @@ public final class UptimePlaceholder extends BuiltInPlaceholder {
     }
 
     UptimePlaceholder(@NotNull LongSupplier clockNanos) {
-        super("uptime_duration", PlaceholderCategory.OTHER, AS_MILLISECONDS, "false");
+        super("uptime_duration", Category.SYSTEM, PlaceholderAvailability.EVERYWHERE, AS_MILLISECONDS);
         this.clockNanos = clockNanos;
         this.startNanos = clockNanos.getAsLong();
     }
@@ -35,7 +38,7 @@ public final class UptimePlaceholder extends BuiltInPlaceholder {
     @Override
     @NotNull
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        TimeUnit unit = dps.getBoolean(AS_MILLISECONDS, false) ? TimeUnit.MILLISECONDS : TimeUnit.SECONDS;
+        TimeUnit unit = dps.getBoolean(AS_MILLISECONDS) ? TimeUnit.MILLISECONDS : TimeUnit.SECONDS;
         return Long.toString(unit.convert(this.clockNanos.getAsLong() - this.startNanos, TimeUnit.NANOSECONDS));
     }
 

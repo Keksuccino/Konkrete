@@ -1,12 +1,17 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -36,61 +41,61 @@ class PlaceholderRegistryTest {
         ParsedPlaceholder parsed = PlaceholderParser.findPlaceholders("{\"placeholder\":\"\"}").get(0);
         assertNull(parsed.getIdentifier());
         assertNull(parsed.getPlaceholder());
-        assertNull(parsed.getValues());
+        assertNull(parsed.getParameters());
         assertEquals("{\"placeholder\":\"\"}", parsed.getReplacement());
     }
 
     @Test
     void mainIdentifierIsFoundDirectly() {
         TestPlaceholder placeholder = new TestPlaceholder("registry_test_main", null, null);
-        PlaceholderRegistry.register(placeholder);
+        PlaceholderRegistry.register("persephone_test", placeholder);
         assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_main"));
         assertNull(PlaceholderRegistry.getPlaceholder("registry_test_main_unknown"));
     }
 
     @Test
-    void alternativeIdentifierFindsItsPlaceholder() {
-        TestPlaceholder placeholder = new TestPlaceholder("registry_test_alternative", List.of("registry_test_alternative_a", "registry_test_alternative_b"), null);
-        PlaceholderRegistry.register(placeholder);
-        assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_alternative_a"));
-        assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_alternative_b"));
+    void legacyIdentifierFindsItsPlaceholder() {
+        TestPlaceholder placeholder = new TestPlaceholder("registry_test_legacy", List.of("registry_test_legacy_a", "registry_test_legacy_b"), null);
+        PlaceholderRegistry.register("persephone_test", placeholder);
+        assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_legacy_a"));
+        assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_legacy_b"));
     }
 
     @Test
-    void mainIdentifierWinsOverAlternativeIdentifierOfEarlierPlaceholder() {
-        TestPlaceholder withAlternative = new TestPlaceholder("registry_test_early_alias_owner", List.of("registry_test_contested_late_main"), null);
+    void mainIdentifierWinsOverLegacyIdentifierOfEarlierPlaceholder() {
+        TestPlaceholder withLegacy = new TestPlaceholder("registry_test_early_legacy_owner", List.of("registry_test_contested_late_main"), null);
         TestPlaceholder withMain = new TestPlaceholder("registry_test_contested_late_main", null, null);
-        PlaceholderRegistry.register(withAlternative);
-        assertSame(withAlternative, PlaceholderRegistry.getPlaceholder("registry_test_contested_late_main"));
-        PlaceholderRegistry.register(withMain);
+        PlaceholderRegistry.register("persephone_test", withLegacy);
+        assertSame(withLegacy, PlaceholderRegistry.getPlaceholder("registry_test_contested_late_main"));
+        PlaceholderRegistry.register("persephone_test", withMain);
         assertSame(withMain, PlaceholderRegistry.getPlaceholder("registry_test_contested_late_main"));
-        assertSame(withAlternative, PlaceholderRegistry.getPlaceholder("registry_test_early_alias_owner"));
+        assertSame(withLegacy, PlaceholderRegistry.getPlaceholder("registry_test_early_legacy_owner"));
     }
 
     @Test
-    void mainIdentifierWinsOverAlternativeIdentifierOfLaterPlaceholder() {
+    void mainIdentifierWinsOverLegacyIdentifierOfLaterPlaceholder() {
         TestPlaceholder withMain = new TestPlaceholder("registry_test_contested_early_main", null, null);
-        TestPlaceholder withAlternative = new TestPlaceholder("registry_test_late_alias_owner", List.of("registry_test_contested_early_main"), null);
-        PlaceholderRegistry.register(withMain);
-        PlaceholderRegistry.register(withAlternative);
+        TestPlaceholder withLegacy = new TestPlaceholder("registry_test_late_legacy_owner", List.of("registry_test_contested_early_main"), null);
+        PlaceholderRegistry.register("persephone_test", withMain);
+        PlaceholderRegistry.register("persephone_test", withLegacy);
         assertSame(withMain, PlaceholderRegistry.getPlaceholder("registry_test_contested_early_main"));
     }
 
     @Test
-    void firstRegisteredAlternativeIdentifierWins() {
-        TestPlaceholder first = new TestPlaceholder("registry_test_first_alias_owner", List.of("registry_test_shared_alias"), null);
-        TestPlaceholder second = new TestPlaceholder("registry_test_second_alias_owner", List.of("registry_test_shared_alias"), null);
-        PlaceholderRegistry.register(first);
-        PlaceholderRegistry.register(second);
-        assertSame(first, PlaceholderRegistry.getPlaceholder("registry_test_shared_alias"));
+    void firstRegisteredLegacyIdentifierWins() {
+        TestPlaceholder first = new TestPlaceholder("registry_test_first_legacy_owner", List.of("registry_test_shared_legacy"), null);
+        TestPlaceholder second = new TestPlaceholder("registry_test_second_legacy_owner", List.of("registry_test_shared_legacy"), null);
+        PlaceholderRegistry.register("persephone_test", first);
+        PlaceholderRegistry.register("persephone_test", second);
+        assertSame(first, PlaceholderRegistry.getPlaceholder("registry_test_shared_legacy"));
     }
 
     @Test
     void duplicateMainIdentifierIsRejectedAndKeepsTheFirstPlaceholder() {
         TestPlaceholder first = new TestPlaceholder("registry_test_duplicate", null, null);
-        PlaceholderRegistry.register(first);
+        PlaceholderRegistry.register("persephone_test", first);
         long revision = PlaceholderRegistry.getRevision();
-        assertThrows(IllegalStateException.class, () -> PlaceholderRegistry.register(new TestPlaceholder("registry_test_duplicate", null, null)));
+        assertThrows(IllegalStateException.class, () -> PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_duplicate", null, null)));
         assertSame(first, PlaceholderRegistry.getPlaceholder("registry_test_duplicate"));
         assertEquals(revision, PlaceholderRegistry.getRevision());
     }
@@ -99,8 +104,8 @@ class PlaceholderRegistryTest {
     void registrationKeepsTheOrderAndCallsOnRegistered() {
         TestPlaceholder first = new TestPlaceholder("registry_test_order_first", null, null);
         TestPlaceholder second = new TestPlaceholder("registry_test_order_second", null, null);
-        PlaceholderRegistry.register(first);
-        PlaceholderRegistry.register(second);
+        PlaceholderRegistry.register("persephone_test", first);
+        PlaceholderRegistry.register("persephone_test", second);
         List<Placeholder> placeholders = PlaceholderRegistry.getPlaceholders();
         assertTrue(placeholders.indexOf(first) < placeholders.indexOf(second));
         assertEquals(1, first.registrations.get());
@@ -112,57 +117,86 @@ class PlaceholderRegistryTest {
     @Test
     void revisionIncreasesWithEveryRegistration() {
         long before = PlaceholderRegistry.getRevision();
-        PlaceholderRegistry.register(new TestPlaceholder("registry_test_revision_a", null, null));
+        PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_revision_a", null, null));
         long afterFirst = PlaceholderRegistry.getRevision();
-        PlaceholderRegistry.register(new TestPlaceholder("registry_test_revision_b", List.of("registry_test_revision_b_alias"), null));
+        PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_revision_b", List.of("registry_test_revision_b_legacy"), null));
         long afterSecond = PlaceholderRegistry.getRevision();
         assertTrue(afterFirst > before);
         assertTrue(afterSecond > afterFirst);
     }
 
     @Test
-    void valueNamesGetReadOnceWhenThePlaceholderGetsRegistered() {
-        AtomicInteger valueNameCalls = new AtomicInteger();
-        TestPlaceholder placeholder = new TestPlaceholder("registry_test_value_names", null, () -> {
-            valueNameCalls.incrementAndGet();
-            return new ArrayList<>(List.of("first", "second"));
+    void parametersGetReadOnceWhenThePlaceholderGetsRegistered() {
+        AtomicInteger parameterCalls = new AtomicInteger();
+        TestPlaceholder placeholder = new TestPlaceholder("registry_test_parameters", null, () -> {
+            parameterCalls.incrementAndGet();
+            return new ArrayList<>(parameters("first", "second"));
         });
-        PlaceholderRegistry.register(placeholder);
-        assertEquals(1, valueNameCalls.get());
-        String text = "{\"placeholder\":\"registry_test_value_names\",\"values\":{\"first\":\"a\",\"second\":\"b\"}}";
+        PlaceholderRegistry.register("persephone_test", placeholder);
+        assertEquals(1, parameterCalls.get());
+        String text = "{\"placeholder\":\"registry_test_parameters\",\"params\":{\"first\":\"a\",\"second\":\"b\"}}";
         for (int i = 0; i < 3; i++) assertEquals("a|b", PlaceholderParser.replacePlaceholders(text));
-        assertEquals(2, PlaceholderParser.findPlaceholders(text).get(0).getValues().size());
-        assertEquals(1, valueNameCalls.get());
-        assertEquals(List.of("first", "second"), PlaceholderRegistry.getValueNames(placeholder));
+        assertEquals(2, PlaceholderParser.findPlaceholders(text).get(0).getParameters().size());
+        assertEquals(1, parameterCalls.get());
+        assertEquals(List.of("first", "second"), PlaceholderRegistry.getParameters(placeholder).getNames());
+    }
+
+    @Test
+    void registrationRemembersTheMod() {
+        TestPlaceholder placeholder = new TestPlaceholder("registry_test_mod", List.of("registry_test_mod_legacy"), null);
+        PlaceholderRegistry.register("some_mod", placeholder);
+        assertEquals("some_mod", PlaceholderRegistry.getRegistration("registry_test_mod").modId());
+        assertSame(placeholder, PlaceholderRegistry.getRegistration("registry_test_mod_legacy").entry());
+        assertNull(PlaceholderRegistry.getRegistration("registry_test_mod_unknown"));
+    }
+
+    @Test
+    void invalidPlaceholdersDontGetRegistered() {
+        long revision = PlaceholderRegistry.getRevision();
+        for (String identifier : new String[]{"", "Registry_test", "registry test", "registry:test", "registry_t\u00E4st", "registry\"test"}) {
+            assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", new TestPlaceholder(identifier, null, null)), identifier);
+        }
+        for (String legacyIdentifier : new String[]{"", "registry\"test"}) {
+            assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_invalid", List.of(legacyIdentifier), null)), legacyIdentifier);
+        }
+        assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_invalid", null, () -> parameters("same", "same"))));
+        assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder("registry_test_invalid", List.<PlaceholderAvailability>of(), dps -> "").build()));
+        assertNull(PlaceholderRegistry.getPlaceholder("registry_test_invalid"));
+        assertEquals(revision, PlaceholderRegistry.getRevision());
+        // Old identifiers can have all other characters
+        PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test-valid_1", List.of("Registry Test: Valid!"), null));
+        assertEquals("null|null", PlaceholderParser.replacePlaceholders("{\"placeholder\":\"Registry Test: Valid!\"}"));
     }
 
     @Test
     void categoriesAreSortedByNameWithTheOtherOnesAtTheEnd() {
         Object editor = new Object();
+        Category first = Category.register("registry_test_category_a", "registry_test.category_a", "icon");
+        Category second = Category.register("registry_test_category_b", "registry_test.category_b", "icon");
+        Category hidden = Category.register("registry_test_category_hidden", "registry_test.category_hidden", "icon");
         // Upper case letters come before lower case ones without a real name order
-        register("registry_test_category_1", "b name", "registry_test_category_b", editor);
-        register("registry_test_category_2", "A name", "registry_test_category_b", editor);
-        register("registry_test_category_4", "same name", "Registry_test_category_a", editor);
-        register("registry_test_category_3", "same name", "Registry_test_category_a", editor);
-        register("registry_test_category_5", "without category", null, editor);
-        register("registry_test_category_6", "with other category", PlaceholderCategory.OTHER.getDisplayName(), editor);
-        register("registry_test_category_7", "hidden", "registry_test_category_hidden", new Object());
+        register("registry_test_category_1", "b name", second, editor);
+        register("registry_test_category_2", "A name", second, editor);
+        register("registry_test_category_4", "same name", first, editor);
+        register("registry_test_category_3", "same name", first, editor);
+        register("registry_test_category_5", "with other category", Category.OTHER, editor);
+        register("registry_test_category_6", "hidden", hidden, new Object());
 
-        Map<String, List<Placeholder>> categories = PlaceholderRegistry.getPlaceholdersByCategory(editor);
-        List<String> names = new ArrayList<>(categories.keySet());
-        assertEquals(PlaceholderCategory.OTHER.getDisplayName(), names.getLast());
-        assertTrue(names.indexOf("Registry_test_category_a") < names.indexOf("registry_test_category_b"));
-        assertFalse(names.contains("registry_test_category_hidden"));
-        assertEquals(List.of("registry_test_category_2", "registry_test_category_1"), identifiers(categories.get("registry_test_category_b")));
-        assertEquals(List.of("registry_test_category_3", "registry_test_category_4"), identifiers(categories.get("Registry_test_category_a")));
-        assertTrue(identifiers(categories.get(PlaceholderCategory.OTHER.getDisplayName())).containsAll(List.of("registry_test_category_5", "registry_test_category_6")));
+        Map<Category, List<Placeholder>> categories = PlaceholderRegistry.getPlaceholdersByCategory(editor);
+        List<Category> order = new ArrayList<>(categories.keySet());
+        assertEquals(Category.OTHER, order.getLast());
+        assertTrue(order.contains(first) && (order.indexOf(first) < order.indexOf(second)));
+        assertFalse(order.contains(hidden));
+        assertEquals(List.of("registry_test_category_2", "registry_test_category_1"), identifiers(categories.get(second)));
+        assertEquals(List.of("registry_test_category_3", "registry_test_category_4"), identifiers(categories.get(first)));
+        assertTrue(identifiers(categories.get(Category.OTHER)).contains("registry_test_category_5"));
     }
 
     /**
      * @param editor The only editor whose list shows the placeholder.
      */
-    private static void register(@NotNull String identifier, @NotNull String displayName, @Nullable String category, @NotNull Object editor) {
-        PlaceholderRegistry.register(new TestPlaceholder(identifier, null, null) {
+    private static void register(@NotNull String identifier, @NotNull String displayName, @NotNull Category category, @NotNull Object editor) {
+        PlaceholderRegistry.register("persephone_test", new TestPlaceholder(identifier, null, null) {
 
             @Override
             public @NotNull String getDisplayName() {
@@ -170,12 +204,12 @@ class PlaceholderRegistryTest {
             }
 
             @Override
-            public String getCategory() {
+            public @NotNull Category getCategory() {
                 return category;
             }
 
             @Override
-            public boolean shouldShowUpInPlaceholderMenu(@Nullable Object currentEditor) {
+            public boolean isShownIn(@Nullable Object currentEditor) {
                 return currentEditor == editor;
             }
 
@@ -187,32 +221,22 @@ class PlaceholderRegistryTest {
         return placeholders.stream().map(Placeholder::getIdentifier).toList();
     }
 
-    @Test
-    void valueNamesOfUnregisteredPlaceholderComeFromThePlaceholder() {
-        TestPlaceholder unregistered = new TestPlaceholder("registry_test_unregistered", null, () -> List.of("text"));
-        assertEquals(List.of("text"), PlaceholderRegistry.getValueNames(unregistered));
-        TestPlaceholder withoutValues = new TestPlaceholder("registry_test_unregistered_without_values", null, () -> null);
-        assertEquals(List.of(), PlaceholderRegistry.getValueNames(withoutValues));
+    @NotNull
+    private static List<Parameter> parameters(@NotNull String... names) {
+        return Arrays.stream(names).map(name -> Parameter.builder(name, ParameterType.TEXT).build()).toList();
     }
 
     @Test
-    void placeholderWithSameIdentifierAsRegisteredOneDoesNotGetItsValueNames() {
-        TestPlaceholder registered = new TestPlaceholder("registry_test_same_identifier", null, () -> List.of("registered"));
-        PlaceholderRegistry.register(registered);
-        TestPlaceholder other = new TestPlaceholder("registry_test_same_identifier", null, () -> List.of("other"));
-        assertEquals(List.of("other"), PlaceholderRegistry.getValueNames(other));
+    void parametersOfUnregisteredPlaceholderComeFromThePlaceholder() {
+        assertEquals(List.of("text"), PlaceholderRegistry.getParameters(new TestPlaceholder("registry_test_unregistered", null, () -> parameters("text"))).getNames());
+        assertTrue(PlaceholderRegistry.getParameters(new TestPlaceholder("registry_test_unregistered_without_parameters", null, null)).isEmpty());
     }
 
     @Test
-    void valueNamesThatFailDuringRegistrationGetReadAgainLater() {
-        AtomicInteger valueNameCalls = new AtomicInteger();
-        TestPlaceholder placeholder = new TestPlaceholder("registry_test_failing_value_names", null, () -> {
-            if (valueNameCalls.getAndIncrement() == 0) throw new IllegalStateException("not ready yet");
-            return List.of("text");
-        });
-        PlaceholderRegistry.register(placeholder);
-        assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_failing_value_names"));
-        assertEquals(List.of("text"), PlaceholderRegistry.getValueNames(placeholder));
+    void placeholderWithSameIdentifierAsRegisteredOneDoesNotGetItsParameters() {
+        PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_same_identifier", null, () -> parameters("registered")));
+        TestPlaceholder other = new TestPlaceholder("registry_test_same_identifier", null, () -> parameters("other"));
+        assertEquals(List.of("other"), PlaceholderRegistry.getParameters(other).getNames());
     }
 
     @Test
@@ -229,7 +253,7 @@ class PlaceholderRegistryTest {
                 futures.add(executor.submit(() -> {
                     await(start);
                     for (int i = 0; i < perThread; i++) {
-                        PlaceholderRegistry.register(new TestPlaceholder("registry_test_concurrent_" + threadIndex + "_" + i, List.of("registry_test_concurrent_alias_" + threadIndex + "_" + i), null));
+                        PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_concurrent_" + threadIndex + "_" + i, List.of("registry_test_concurrent_legacy_" + threadIndex + "_" + i), null));
                     }
                 }));
             }
@@ -247,7 +271,7 @@ class PlaceholderRegistryTest {
                 String identifier = "registry_test_concurrent_" + thread + "_" + i;
                 assertTrue(registered.contains(identifier));
                 Placeholder placeholder = PlaceholderRegistry.getPlaceholder(identifier);
-                assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_concurrent_alias_" + thread + "_" + i));
+                assertSame(placeholder, PlaceholderRegistry.getPlaceholder("registry_test_concurrent_legacy_" + thread + "_" + i));
             }
         }
     }
@@ -263,29 +287,34 @@ class PlaceholderRegistryTest {
 
     private static class TestPlaceholder extends Placeholder {
 
-        private final List<String> alternativeIdentifiers;
-        private final Supplier<List<String>> valueNames;
+        private final List<String> legacyIdentifiers;
+        private final Supplier<List<Parameter>> parameters;
         private final AtomicInteger registrations = new AtomicInteger();
 
-        private TestPlaceholder(@NotNull String identifier, @Nullable List<String> alternativeIdentifiers, @Nullable Supplier<List<String>> valueNames) {
+        private TestPlaceholder(@NotNull String identifier, @Nullable List<String> legacyIdentifiers, @Nullable Supplier<List<Parameter>> parameters) {
             super(identifier);
-            this.alternativeIdentifiers = alternativeIdentifiers;
-            this.valueNames = valueNames;
+            this.legacyIdentifiers = Objects.requireNonNullElse(legacyIdentifiers, List.of());
+            this.parameters = Objects.requireNonNullElse(parameters, List::of);
         }
 
         @Override
-        public String getReplacementFor(DeserializedPlaceholderString dps) {
-            return dps.values.get("first") + "|" + dps.values.get("second");
+        public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
+            return dps.params.get("first") + "|" + dps.params.get("second");
         }
 
         @Override
-        public List<String> getValueNames() {
-            return (this.valueNames != null) ? this.valueNames.get() : null;
+        public @NotNull List<PlaceholderAvailability> getAvailability() {
+            return List.of(PlaceholderAvailability.EVERYWHERE);
         }
 
         @Override
-        public List<String> getAlternativeIdentifiers() {
-            return this.alternativeIdentifiers;
+        public @NotNull List<Parameter> getParameters() {
+            return this.parameters.get();
+        }
+
+        @Override
+        public @NotNull List<String> getLegacyIdentifiers() {
+            return this.legacyIdentifiers;
         }
 
         @Override
@@ -299,13 +328,13 @@ class PlaceholderRegistryTest {
         }
 
         @Override
-        public List<String> getDescription() {
-            return List.of();
+        public @Nullable String getDescription() {
+            return null;
         }
 
         @Override
-        public String getCategory() {
-            return "test";
+        public @NotNull Category getCategory() {
+            return Category.ADVANCED;
         }
 
     }

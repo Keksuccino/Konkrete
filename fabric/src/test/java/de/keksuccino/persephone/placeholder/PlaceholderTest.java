@@ -1,5 +1,10 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookup;
+import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterType;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -13,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Where placeholders get replaced, and the examples and typed values of placeholders.
+ * Where placeholders get replaced, and their default texts and typed values.
  */
 @ExtendWith(TestPlaceholderCaching.class)
 class PlaceholderTest {
@@ -29,7 +34,7 @@ class PlaceholderTest {
 
     @Test
     void mainThreadOnlyPlaceholderGetsSkippedAndReportedOnceInOtherThreads() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_main_thread", dps -> "replaced").mainThreadOnly());
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_main_thread", PlaceholderAvailability.EVERYWHERE, dps -> "replaced").mainThreadOnly());
         String text = placeholder.getDefaultPlaceholderString().toString();
         PlaceholderParser.addSkipListener(this.skipListener);
 
@@ -45,7 +50,7 @@ class PlaceholderTest {
 
     @Test
     void clientOnlyPlaceholderGetsSkippedOnDedicatedServers() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_client_only", dps -> "replaced").clientOnly());
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_client_only", PlaceholderAvailability.EVERYWHERE, dps -> "replaced").clientOnly());
         String text = placeholder.getDefaultPlaceholderString().toString();
         PlaceholderParser.addSkipListener(this.skipListener);
 
@@ -61,7 +66,7 @@ class PlaceholderTest {
 
     @Test
     void failingSkipListenerDoesNotBreakTheText() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_failing_listener", dps -> "replaced").mainThreadOnly());
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_failing_listener", PlaceholderAvailability.EVERYWHERE, dps -> "replaced").mainThreadOnly());
         String text = placeholder.getDefaultPlaceholderString().toString();
         MainThread.setSide(new MainThread.Side(true, () -> false));
         Consumer<Placeholder> failing = ignored -> {
@@ -76,12 +81,31 @@ class PlaceholderTest {
     }
 
     @Test
-    void examplesStandInTextsTheWayTheyGetParsed() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_example", dps -> dps.getString("b", "") + dps.getString("a", "")).value("b", "say \"hi\" ").value("a", TestPlaceholders.echo("nested")));
-        String example = placeholder.getDefaultPlaceholderString().toString();
-        assertEquals("{\"placeholder\":\"placeholder_test_example\",\"values\":{\"b\":\"say \"hi\" \",\"a\":\"" + TestPlaceholders.echo("nested") + "\"}}", example);
-        assertEquals("say \"hi\" nested", PlaceholderParser.replacePlaceholders(example));
+    void defaultsStandInTextsTheWayTheyGetParsed() {
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_default", PlaceholderAvailability.EVERYWHERE, dps -> dps.getString("b", "") + dps.getString("a", "")).parameter("b", "say \"hi\" ").parameter("a", TestPlaceholders.echo("nested")));
+        String text = placeholder.getDefaultPlaceholderString().toString();
+        assertEquals("{\"placeholder\":\"placeholder_test_default\",\"params\":{\"b\":\"say \"hi\" \",\"a\":\"" + TestPlaceholders.echo("nested") + "\"}}", text);
+        assertEquals("say \"hi\" nested", PlaceholderParser.replacePlaceholders(text));
         assertEquals("{\"placeholder\":\"x\"}", DeserializedPlaceholderString.build("x", null).toString());
+    }
+
+    @Test
+    void newPlaceholdersInAnEditorGetValuesThatExistThere() {
+        Identifier elements = Identifier.fromNamespaceAndPath("persephone_test", "placeholder_test_elements");
+        ParameterLookups.register(elements, context -> (context.editor() instanceof List<?> ids) ? ids.stream().map(id -> ParameterLookup.Entry.of(context.parameter().getName() + "_" + id)).toList() : List.of());
+        Placeholder placeholder = SimplePlaceholder.builder("placeholder_test_editor", PlaceholderAvailability.EVERYWHERE, dps -> "")
+                .parameter(Parameter.builder("element", ParameterType.ELEMENT_ID).lookup(elements).build())
+                .parameter(Parameter.builder("with_default", ParameterType.LOOKUP).lookup(elements).defaultValue("own").build())
+                .parameter(Parameter.builder("always_empty", ParameterType.LOOKUP).lookup(elements).defaultValue("").build())
+                .parameter(Parameter.builder("unknown_lookup", ParameterType.LOOKUP).lookup(Identifier.fromNamespaceAndPath("persephone_test", "placeholder_test_missing")).build())
+                .parameter(Parameter.builder("for_code", ParameterType.TEXT).defaultValue("hidden").hidden().build())
+                .build();
+        String withoutElement = "{element=, with_default=own, always_empty=, unknown_lookup=}";
+
+        assertEquals(withoutElement, placeholder.getDefaultPlaceholderString().params.toString());
+        assertEquals("{element=element_first, with_default=own, always_empty=, unknown_lookup=}", placeholder.getDefaultPlaceholderString(List.of("first", "second")).params.toString());
+        assertEquals(withoutElement, placeholder.getDefaultPlaceholderString(List.of()).params.toString());
+        assertEquals(withoutElement, placeholder.getDefaultPlaceholderString(null).params.toString());
     }
 
     @Test
@@ -105,7 +129,7 @@ class PlaceholderTest {
     @NotNull
     private static Placeholder register(@NotNull SimplePlaceholder.Builder builder) {
         Placeholder placeholder = builder.build();
-        PlaceholderRegistry.register(placeholder);
+        PlaceholderRegistry.register("persephone_test", placeholder);
         return placeholder;
     }
 

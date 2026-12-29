@@ -1,6 +1,8 @@
 package de.keksuccino.persephone.placeholder.placeholders.server;
 
+import de.keksuccino.persephone.Persephone;
 import de.keksuccino.persephone.level.ServerInfo;
+import de.keksuccino.persephone.placeholder.Placeholder;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import org.jetbrains.annotations.NotNull;
 
@@ -13,11 +15,15 @@ public final class ServerPlaceholders {
     }
 
     public static void registerAll() {
-        PlaceholderRegistry.register(new ServerInfoPlaceholder("serverping", info -> String.valueOf(info.pingMillis())));
-        PlaceholderRegistry.register(new ServerInfoPlaceholder("serverstatus", ServerPlaceholders::getStatus));
-        PlaceholderRegistry.register(new ServerInfoPlaceholder("serverversion", ServerPlaceholders::getVersion));
-        PlaceholderRegistry.register(new ServerInfoPlaceholder("serverplayercount", ServerPlaceholders::getPlayerCount));
-        PlaceholderRegistry.register(new ServerMotdPlaceholder());
+        register(new ServerInfoPlaceholder("server_ping", info -> String.valueOf(info.pingMillis())).withLegacyIdentifiers("serverping"));
+        register(new ServerInfoPlaceholder("server_status", ServerPlaceholders::getStatus).withLegacyIdentifiers("serverstatus"));
+        register(new ServerInfoPlaceholder("server_version", ServerPlaceholders::getVersion).withLegacyIdentifiers("serverversion"));
+        register(new ServerInfoPlaceholder("server_player_count", ServerPlaceholders::getPlayerCount).withLegacyIdentifiers("serverplayercount"));
+        register(new ServerMotdPlaceholder());
+    }
+
+    private static void register(@NotNull Placeholder placeholder) {
+        PlaceholderRegistry.register(Persephone.MOD_ID, placeholder);
     }
 
     /**

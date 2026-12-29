@@ -1,11 +1,14 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
 import de.keksuccino.persephone.placeholder.placeholders.remote.GameruleQuery;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueCache;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueRequests;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueSource;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -18,11 +21,11 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class GameruleValuePlaceholder extends WorldPlaceholder {
 
-    private static final String NAME = "name";
+    private static final Parameter NAME = Parameter.builder("name", ParameterType.LOOKUP).lookup(ParameterLookups.GAME_RULES).defaultValue("advance_time").build();
     private static final ServerValueCache<GameruleQuery> SERVER_VALUES = new ServerValueCache<>(ServerValueRequests.GAMERULES);
 
     public GameruleValuePlaceholder() {
-        super("gamerule_value", PlaceholderCategory.WORLD, "", NAME, "advance_time");
+        super("gamerule_value", Category.WORLD, "", NAME);
     }
 
     /**

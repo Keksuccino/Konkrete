@@ -1,12 +1,15 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.file.FileUtils;
-import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.file.type.MediaKind;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFileCache;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFiles;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.web.WebCache;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -18,13 +21,13 @@ import java.util.List;
  */
 public final class FileTextPlaceholder extends BuiltInPlaceholder {
 
-    private static final String PATH_OR_URL = "path_or_url";
-    private static final String MODE = "mode";
-    private static final String SEPARATOR = "separator";
-    private static final String LAST_LINES = "last_lines";
     private static final String LAST_LINES_MODE = "last";
     /** The way people write a line break in the separator. No other escapes work there. */
     private static final String ESCAPED_LINE_BREAK = "\\n";
+    private static final Parameter PATH_OR_URL = Parameter.builder("path_or_url", ParameterType.FILE_OR_URL).mediaKind(MediaKind.TEXT).defaultValue("/options.txt").example("https://example.com/news.txt").build();
+    private static final Parameter MODE = Parameter.builder("mode", ParameterType.CHOICE).options("all", LAST_LINES_MODE).defaultValue("all").optional().build();
+    private static final Parameter SEPARATOR = Parameter.builder("separator", ParameterType.TEXT).defaultValue(ESCAPED_LINE_BREAK).optional().build();
+    private static final Parameter LAST_LINES = Parameter.builder("last_lines", ParameterType.INTEGER).min(1).defaultValue("1").optional().onlyWhen("mode", LAST_LINES_MODE).build();
     private static final Duration WEB_REFRESH_INTERVAL = Duration.ofSeconds(10L);
 
     private final PlaceholderFileCache<Lines> files;
@@ -35,19 +38,19 @@ public final class FileTextPlaceholder extends BuiltInPlaceholder {
     }
 
     FileTextPlaceholder(@NotNull PlaceholderFileCache.PathResolver pathResolver) {
-        super("file_text", PlaceholderCategory.ADVANCED, PATH_OR_URL, "/config/some_file.txt", MODE, "all", SEPARATOR, ESCAPED_LINE_BREAK, LAST_LINES, "1");
+        super("file_text", Category.FILES, PlaceholderAvailability.EVERYWHERE, PATH_OR_URL, MODE, SEPARATOR, LAST_LINES);
         this.files = new PlaceholderFileCache<>("Persephone-FileTextPlaceholder", pathResolver, file -> new Lines(FileUtils.readLines(file)), new Lines(List.of()));
     }
 
     @Override
     @NotNull
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String source = dps.getString(PATH_OR_URL, "");
-        if (source.isEmpty()) return "";
+        String source = dps.getValue(PATH_OR_URL);
+        if ((source == null) || source.isEmpty()) return "";
         Lines lines = isWebSource(source) ? this.webFiles.get(source) : this.files.get(source);
         if (lines == null) return "";
-        int count = LAST_LINES_MODE.equals(dps.getValue(MODE)) ? Math.max(1, MathUtils.parseInt(dps.getValue(LAST_LINES), 1)) : Integer.MAX_VALUE;
-        return lines.join(dps.getString(SEPARATOR, ESCAPED_LINE_BREAK), count);
+        int count = dps.getChoice(MODE).equals(LAST_LINES_MODE) ? Math.max(1, dps.getInt(LAST_LINES)) : Integer.MAX_VALUE;
+        return lines.join(dps.getString(SEPARATOR), count);
     }
 
     /**

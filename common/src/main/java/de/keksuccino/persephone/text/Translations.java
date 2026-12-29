@@ -6,6 +6,7 @@ import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +31,26 @@ public final class Translations {
      */
     public static boolean exists(@NotNull String key) {
         return Language.getInstance().has(key);
+    }
+
+    /**
+     * @return The translation, or NULL if there is none, for texts that should get left out then instead of showing the key.
+     */
+    @Nullable
+    public static String find(@NotNull String key) {
+        return exists(key) ? Component.translatable(key).getString() : null;
+    }
+
+    /**
+     * Gets the name of something that always needs one.
+     *
+     * @param key NULL if there is no translation.
+     * @param identifier Becomes the name if there is no translation, in a readable version, so {@code mouse_pos_x} becomes {@code Mouse Pos X}.
+     */
+    @NotNull
+    public static String getName(@Nullable String key, @NotNull String identifier) {
+        String name = (key != null) ? find(key) : null;
+        return (name != null) ? name : TextCase.TITLE.convert(identifier.replace('_', ' ').replace('-', ' ').strip());
     }
 
     /**

@@ -6,13 +6,16 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.SequencedSet;
 import java.util.Set;
 
 /**
- * Replaces the placeholders of texts and of placeholder values, see {@link PlaceholderParser}.
+ * Replaces the placeholders of texts and of parameter values, see {@link PlaceholderParser}.
  *
- * <p>A parse of a text goes through these steps. Placeholder values go through the same steps when their placeholder gets replaced:</p>
+ * <p>A parse of a text goes through these steps. The values of parameters go through the same steps when their placeholder gets replaced:</p>
  * <ol>
  *     <li>A cached result of the text gets returned (see {@link PlaceholderResultCache}), unless the parse runs inside a {@link FreshValuesScope}.</li>
  *     <li>The BEFORE processors run on it. If it contains no placeholders and no {@code $$} references after that (see {@link #passesGate(String)}),
@@ -28,7 +31,10 @@ import java.util.Set;
  *
  * <p>Identical placeholders of one parse get replaced once and share their replacement, across all values and passes
  * (the memo of {@link EvaluationState}). Placeholders that get evaluated per occurrence (see {@link Placeholder#isEvaluatedPerOccurrence(DeserializedPlaceholderString)})
- * and placeholders with such a placeholder in their values get replaced at every occurrence instead.</p>
+ * and placeholders with such a placeholder in their parameters get replaced at every occurrence instead.</p>
+ *
+ * <p>Previews (see {@link PlaceholderParser#preview(String)}) keep all placeholders that don't work where the game is right now, also the ones that other placeholders return. They count as skipped, like
+ * placeholders that only work on the main thread, so their results never get cached.</p>
  *
  * <p>Whether a parse runs inside a {@link FreshValuesScope} gets read once, when its {@link ParsingContext} gets created, and holds for all of
  * its values and passes. A parse that a placeholder starts itself through {@link PlaceholderParser} while it gets replaced gets a
@@ -40,7 +46,7 @@ final class PlaceholderEvaluator {
     private static final Logger LOGGER = LogManager.getLogger();
     private static final long LOG_COOLDOWN_MS = 10000;
     private static final int LOG_COOLDOWN_MAX_ENTRIES = 256;
-    // Errors of placeholders whose values can't be read contain their raw text, which can be as long as a whole text, see PlaceholderParser#MAX_TEXT_LENGTH.
+    // Errors of placeholders whose parameters can't be read contain their raw text, which can be as long as a whole text, see PlaceholderParser#MAX_TEXT_LENGTH.
     // An error heavier than this would never get its cooldown and get logged every frame.
     private static final long LOG_COOLDOWN_MAX_WEIGHT = 1_048_576L;
     // Every text that gets parsed goes through this cache on every parse, also texts without placeholders. Screens parse their texts in the same order every frame,
@@ -111,16 +117,16 @@ final class PlaceholderEvaluator {
     }
 
     /**
-     * Replaces the placeholders of a text or of a placeholder value, see the class comment.
+     * Replaces the placeholders of a text or of the value of a parameter, see the class comment.
      *
      * @param text The text before any processor ran on it.
-     * @param slot The compiled value, if the text is the raw text of a value of a {@link PlaceholderTemplate}.
-     * @param value If the text is the value of a placeholder.
+     * @param slot The compiled parameter, if the text is the raw value of a parameter of a {@link PlaceholderTemplate}.
+     * @param value If the text is the value of a parameter.
      * @param context The context of the parse, which is the context of the state if there is one.
      * @param state The state of the running parse, or null if this starts a new parse.
      */
     @NotNull
-    static String replacePlaceholders(@NotNull String text, @Nullable PlaceholderTemplate.ValueSlot slot, boolean value, @NotNull ParsingContext context, @Nullable EvaluationState state) {
+    static String replacePlaceholders(@NotNull String text, @Nullable PlaceholderTemplate.ParameterSlot slot, boolean value, @NotNull ParsingContext context, @Nullable EvaluationState state) {
 
         if (context.limitTextLength() && PlaceholderParser.isTooLongToParse(text)) return PlaceholderParser.getTextTooLongMessage();
 
@@ -145,7 +151,7 @@ final class PlaceholderEvaluator {
         }
 
         if (state == null) state = new EvaluationState(context);
-        int asyncSkips = state.asyncSkips;
+        int skips = state.skips;
         int perOccurrenceReplacements = state.perOccurrenceReplacements;
         String result = replaceTemplate(template, state);
 
@@ -154,11 +160,25 @@ final class PlaceholderEvaluator {
         // The main thread must never get a result that still contains placeholders that got skipped because they can only get replaced on the main thread.
         // Values that replaced a placeholder evaluated per occurrence don't get cached either, or the next occurrence of the same value would get the same result.
         // Whole texts still keep their per-occurrence values for the caching duration. The counters include nested values and later passes, because they only grow.
-        boolean cacheable = (state.asyncSkips == asyncSkips) && (!value || (state.perOccurrenceReplacements == perOccurrenceReplacements));
+        boolean cacheable = (state.skips == skips) && (!value || (state.perOccurrenceReplacements == perOccurrenceReplacements));
         if (context.cachePlaceholders() && cacheable) PlaceholderResultCache.put(text, result, value, context);
 
         return result;
 
+    }
+
+    /**
+     * See {@link PlaceholderParser#preview(String)}.
+     */
+    @NotNull
+    static PlaceholderPreview preview(@NotNull String text) {
+        // Cached results come from texts that really get shown, which also replace the placeholders that don't work right now
+        ParsingContext context = createParsingContext(false, true).withoutCachedResults();
+        EvaluationState state = new EvaluationState(context);
+        state.unavailable = new LinkedHashSet<>();
+        String result = replacePlaceholders(text, null, false, context, state);
+        // Every pass goes from the last placeholder to the first one
+        return new PlaceholderPreview(result, List.copyOf(state.unavailable.reversed()));
     }
 
     /**
@@ -169,12 +189,12 @@ final class PlaceholderEvaluator {
     static String replaceParsedPlaceholder(@NotNull ParsedPlaceholder parsed, @NotNull Placeholder placeholder) {
         String raw = parsed.placeholderString;
         if (!placeholder.checkAsync()) return raw;
-        Map<String, String> values = parsed.getValues();
-        if (values == null) return raw;
+        Map<String, String> params = parsed.getParameters();
+        if (params == null) return raw;
         EvaluationState state = new EvaluationState(createParsingContext(false, true));
         DeserializedPlaceholderString dps = new DeserializedPlaceholderString(parsed.getIdentifier(), null, raw);
-        for (Map.Entry<String, String> value : values.entrySet()) {
-            dps.values.put(value.getKey(), replacePlaceholders(value.getValue(), null, true, state.context, state));
+        for (Map.Entry<String, String> parameter : params.entrySet()) {
+            dps.params.put(parameter.getKey(), replacePlaceholders(parameter.getValue(), null, true, state.context, state));
         }
         return getReplacement(placeholder, dps, state);
     }
@@ -185,7 +205,7 @@ final class PlaceholderEvaluator {
      * <p>There is deliberately no limit for the number of passes, complex texts can need many of them. Placeholders that return each other in a cycle
      * would never stop, and their text can double in every pass. All placeholders of a parse keep their replacement (see {@link EvaluationState#memo}),
      * so if more passes in a row than there are known placeholders only replaced known ones, at least one of them has to contain itself. That's where this stops.
-     * It also stops at a text that an earlier pass already returned, for cycles with placeholders that don't get remembered because their values contain skipped ones.
+     * It also stops at a text that an earlier pass already returned, for cycles with placeholders that don't get remembered because their parameters contain skipped ones.
      * Only placeholders evaluated per occurrence can still get out of a cycle, so texts with them never get stopped.</p>
      */
     @NotNull
@@ -265,19 +285,26 @@ final class PlaceholderEvaluator {
             String memoized = state.memo.get(node.raw);
             if (memoized != null) return memoized;
         }
-        if (!node.placeholder.checkAsync()) {
-            state.asyncSkips++;
+        if ((state.unavailable != null) && !node.placeholder.isAvailable()) {
+            state.unavailable.add(node.placeholder);
+            state.skips++;
             return node.raw;
         }
-        int asyncSkips = state.asyncSkips;
+        if (!node.placeholder.checkAsync()) {
+            state.skips++;
+            return node.raw;
+        }
+        int skips = state.skips;
         int perOccurrenceReplacements = state.perOccurrenceReplacements;
         DeserializedPlaceholderString dps = new DeserializedPlaceholderString(node.identifier, null, node.raw);
-        for (PlaceholderTemplate.ValueSlot slot : node.values) {
-            dps.values.put(slot.name, replacePlaceholders(slot.raw, slot, true, state.context, state));
+        for (PlaceholderTemplate.ParameterSlot slot : node.params) {
+            dps.params.put(slot.name, replacePlaceholders(slot.raw, slot, true, state.context, state));
         }
+        // Without all of its values, the result would be wrong. The placeholder could also parse its values again itself, which would replace the ones that must not get replaced.
+        if ((state.unavailable != null) && (state.skips != skips)) return node.raw;
         String replacement = getReplacement(node.placeholder, dps, state);
-        // Replacements that depend on their occurrence or miss skipped main-thread-only placeholders must not get shared
-        if ((state.asyncSkips == asyncSkips) && (state.perOccurrenceReplacements == perOccurrenceReplacements)) {
+        // Replacements that depend on their occurrence or contain skipped placeholders must not get shared
+        if ((state.skips == skips) && (state.perOccurrenceReplacements == perOccurrenceReplacements)) {
             if (state.memo == null) state.memo = new HashMap<>();
             state.memo.put(node.raw, replacement);
         }
@@ -326,12 +353,16 @@ final class PlaceholderEvaluator {
         /** Replacements of the placeholders of the parse, by raw placeholder text. */
         @Nullable
         HashMap<String, String> memo;
-        /** How many placeholders got skipped because they can only get replaced on the main thread. Only grows. */
-        int asyncSkips;
+        /** How many placeholders got skipped because they can only get replaced on the main thread, or because this is a preview, and they don't work right now. Only grows. */
+        int skips;
         /** How many placeholders got replaced that get evaluated per occurrence. Only grows. */
         int perOccurrenceReplacements;
         /** How many placeholders got asked for their replacement, so without the ones from the memo. Only grows. */
         int evaluations;
+
+        /** The placeholders that a preview skipped, or null if this isn't a preview. */
+        @Nullable
+        SequencedSet<Placeholder> unavailable;
 
         EvaluationState(@NotNull ParsingContext context) {
             this.context = context;
@@ -345,9 +376,15 @@ final class PlaceholderEvaluator {
      * @param cachePlaceholders If results get stored in the {@link PlaceholderResultCache}.
      * @param readCachedResults If results may come from the {@link PlaceholderResultCache}. Only true while caching is on and the parse
      *                          doesn't run inside a {@link FreshValuesScope}. Inside a scope, results still get stored, so rendering gets them too.
-     * @param limitTextLength If texts longer than {@link PlaceholderParser#MAX_TEXT_LENGTH} get answered with an error text. This includes the values of nested placeholders.
+     * @param limitTextLength If texts longer than {@link PlaceholderParser#MAX_TEXT_LENGTH} get answered with an error text. This includes the parameters of nested placeholders.
      */
     record ParsingContext(@NotNull ParsingProcessorRegistry.Snapshot processors, long cachingRevision, boolean cachePlaceholders, boolean readCachedResults, long cachingDurationMillis, boolean preserveFormattingCodes, boolean limitTextLength) {
+
+        @NotNull
+        ParsingContext withoutCachedResults() {
+            return new ParsingContext(this.processors, this.cachingRevision, this.cachePlaceholders, false, this.cachingDurationMillis, this.preserveFormattingCodes, this.limitTextLength);
+        }
+
     }
 
 }

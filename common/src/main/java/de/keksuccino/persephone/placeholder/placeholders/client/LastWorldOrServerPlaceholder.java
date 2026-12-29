@@ -2,9 +2,12 @@ package de.keksuccino.persephone.placeholder.placeholders.client;
 
 import de.keksuccino.persephone.level.LastLevel;
 import de.keksuccino.persephone.level.LastLevelTracker;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import org.jetbrains.annotations.NotNull;
 
@@ -16,8 +19,8 @@ import java.util.function.Supplier;
  */
 public final class LastWorldOrServerPlaceholder extends BuiltInPlaceholder {
 
-    private static final String TYPE = "type";
-    private static final String FULL_WORLD_PATH = "full_world_path";
+    private static final Parameter TYPE = Parameter.builder("type", ParameterType.CHOICE).options("both", "server", "world").defaultValue("both").build();
+    private static final Parameter FULL_WORLD_PATH = Parameter.builder("full_world_path", ParameterType.BOOLEAN).defaultValue("true").optional().onlyWhen("type", "both", "world").build();
 
     private final Supplier<LastLevel> lastLevel;
 
@@ -26,7 +29,7 @@ public final class LastWorldOrServerPlaceholder extends BuiltInPlaceholder {
     }
 
     LastWorldOrServerPlaceholder(@NotNull Supplier<LastLevel> lastLevel) {
-        super("last_world_server", PlaceholderCategory.CLIENT, TYPE, "both", FULL_WORLD_PATH, "true");
+        super("last_world_server", Category.WORLD, PlaceholderAvailability.EVERYWHERE, TYPE, FULL_WORLD_PATH);
         this.lastLevel = Objects.requireNonNull(lastLevel);
     }
 
@@ -35,10 +38,10 @@ public final class LastWorldOrServerPlaceholder extends BuiltInPlaceholder {
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
         LastLevel level = this.lastLevel.get();
         if (level == null) return "";
-        String type = dps.getString(TYPE, "");
-        if (!type.equals("both") && !type.equals(level.isServer() ? "server" : "world")) return "";
+        String type = dps.tryGetChoice(TYPE);
+        if (!"both".equals(type) && !(level.isServer() ? "server" : "world").equals(type)) return "";
         if (level.isServer()) return withPort(level.location());
-        return dps.getBoolean(FULL_WORLD_PATH, true) ? level.location() : level.shortLocation();
+        return dps.getBoolean(FULL_WORLD_PATH) ? level.location() : level.shortLocation();
     }
 
     /**

@@ -1,13 +1,16 @@
 package de.keksuccino.persephone.placeholder.placeholders;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import de.keksuccino.persephone.Persephone;
 import de.keksuccino.persephone.input.KeyMappings;
 import de.keksuccino.persephone.input.MouseInput;
 import de.keksuccino.persephone.options.MinecraftOption;
 import de.keksuccino.persephone.options.MinecraftOptions;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.Placeholder;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.placeholder.SimplePlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.client.LastWorldOrServerPlaceholder;
@@ -20,6 +23,7 @@ import de.keksuccino.persephone.placeholder.placeholders.other.TextHeightPlaceho
 import de.keksuccino.persephone.placeholder.placeholders.player.PlayerPlaceholders;
 import de.keksuccino.persephone.placeholder.placeholders.server.ServerPlaceholders;
 import de.keksuccino.persephone.placeholder.placeholders.world.WorldPlaceholders;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.system.Gpu;
 import de.keksuccino.persephone.text.FormattingCodes;
 import net.minecraft.client.KeyMapping;
@@ -38,26 +42,30 @@ import java.util.function.ToIntFunction;
  */
 public final class ClientPlaceholders {
 
+    private static final Parameter OPTION = Parameter.builder("name", ParameterType.LOOKUP).lookup(ParameterLookups.MINECRAFT_OPTIONS).defaultValue("renderDistance").build();
+    private static final Parameter KEYBIND = Parameter.builder("keybind", ParameterType.LOOKUP).lookup(ParameterLookups.KEYBINDS).defaultValue("key.jump").build();
+    private static final Parameter MOUSE_BUTTON = Parameter.builder("mouse_button", ParameterType.CHOICE).options("left", "right").defaultValue("left").optional().build();
+
     // ---------------------------------------- Client ----------------------------------------
 
-    public static final Placeholder MINECRAFT_OPTION_VALUE = builder("minecraft_option_value", PlaceholderCategory.CLIENT, ClientPlaceholders::getOptionValue).value("name", "option_name").mainThreadOnly().build();
-    public static final Placeholder KEYBIND_KEY = builder("keybind_key", PlaceholderCategory.CLIENT, ClientPlaceholders::getKeybindKey).value("keybind", "key.jump").mainThreadOnly().build();
+    public static final Placeholder MINECRAFT_OPTION_VALUE = builder("minecraft_option_value", Category.SYSTEM, ClientPlaceholders::getOptionValue).parameter(OPTION).mainThreadOnly().build();
+    public static final Placeholder KEYBIND_KEY = builder("keybind_key", Category.INPUT, ClientPlaceholders::getKeybindKey).parameter(KEYBIND).mainThreadOnly().build();
 
     // ---------------------------------------- GUI ----------------------------------------
 
-    public static final Placeholder SCREEN_WIDTH = builder("guiwidth", PlaceholderCategory.GUI, dps -> getScreenSize(screen -> screen.width)).mainThreadOnly().build();
-    public static final Placeholder SCREEN_HEIGHT = builder("guiheight", PlaceholderCategory.GUI, dps -> getScreenSize(screen -> screen.height)).mainThreadOnly().build();
+    public static final Placeholder SCREEN_WIDTH = builder("gui_width", Category.GUI, dps -> getScreenSize(screen -> screen.width)).legacyIdentifiers("guiwidth").mainThreadOnly().build();
+    public static final Placeholder SCREEN_HEIGHT = builder("gui_height", Category.GUI, dps -> getScreenSize(screen -> screen.height)).legacyIdentifiers("guiheight").mainThreadOnly().build();
     public static final Placeholder MOUSE_POS_X = MousePositionPlaceholder.x();
     public static final Placeholder MOUSE_POS_Y = MousePositionPlaceholder.y();
-    public static final Placeholder CLICKS_PER_SECOND = builder("clicks_per_second", PlaceholderCategory.GUI, ClientPlaceholders::getClicksPerSecond).value("mouse_button", "left").build();
-    public static final Placeholder GUI_SCALE = builder("guiscale", PlaceholderCategory.GUI, dps -> Integer.toString(Minecraft.getInstance().getWindow().getGuiScale())).build();
+    public static final Placeholder CLICKS_PER_SECOND = builder("clicks_per_second", Category.INPUT, ClientPlaceholders::getClicksPerSecond).parameter(MOUSE_BUTTON).build();
+    public static final Placeholder GUI_SCALE = builder("gui_scale", Category.GUI, dps -> Integer.toString(Minecraft.getInstance().getWindow().getGuiScale())).legacyIdentifiers("guiscale").build();
 
     // ---------------------------------------- Other ----------------------------------------
 
-    public static final Placeholder FPS = builder("fps", PlaceholderCategory.OTHER, dps -> Integer.toString(Minecraft.getInstance().getFps())).alternativeIdentifier("drippy_fps").build();
-    public static final Placeholder GPU_INFO = builder("gpuinfo", PlaceholderCategory.OTHER, dps -> Gpu.getName()).alternativeIdentifier("drippy_gpu_info").build();
-    public static final Placeholder OPEN_GL_VERSION = builder("glver", PlaceholderCategory.OTHER, dps -> Gpu.getDriver()).alternativeIdentifier("drippy_opengl_version").build();
-    public static final Placeholder TEXT_WIDTH = builder("text_width", PlaceholderCategory.OTHER, ClientPlaceholders::getTextWidth).value("text", "This is an example text.").build();
+    public static final Placeholder FPS = builder("fps", Category.SYSTEM, dps -> Integer.toString(Minecraft.getInstance().getFps())).legacyIdentifiers("drippy_fps").build();
+    public static final Placeholder GPU_INFO = builder("gpu_info", Category.SYSTEM, dps -> Gpu.getName()).legacyIdentifiers("gpuinfo", "drippy_gpu_info").build();
+    public static final Placeholder OPEN_GL_VERSION = builder("gl_ver", Category.SYSTEM, dps -> Gpu.getDriver()).legacyIdentifiers("glver", "drippy_opengl_version").build();
+    public static final Placeholder TEXT_WIDTH = builder("text_width", Category.GUI, ClientPlaceholders::getTextWidth).parameter(SharedParameters.text("This is an example text.")).build();
     public static final Placeholder TEXT_HEIGHT = new TextHeightPlaceholder();
     public static final Placeholder CLIPBOARD_CONTENT = new ClipboardPlaceholder();
 
@@ -67,26 +75,26 @@ public final class ClientPlaceholders {
     static void registerAll() {
 
         // Client
-        PlaceholderRegistry.register(MINECRAFT_OPTION_VALUE);
-        PlaceholderRegistry.register(KEYBIND_KEY);
-        PlaceholderRegistry.register(new WorldLoadProgressPlaceholder());
-        PlaceholderRegistry.register(new LastWorldOrServerPlaceholder());
+        register(MINECRAFT_OPTION_VALUE);
+        register(KEYBIND_KEY);
+        register(new WorldLoadProgressPlaceholder());
+        register(new LastWorldOrServerPlaceholder());
 
         // GUI
-        PlaceholderRegistry.register(SCREEN_WIDTH);
-        PlaceholderRegistry.register(SCREEN_HEIGHT);
-        PlaceholderRegistry.register(MOUSE_POS_X);
-        PlaceholderRegistry.register(MOUSE_POS_Y);
-        PlaceholderRegistry.register(CLICKS_PER_SECOND);
-        PlaceholderRegistry.register(GUI_SCALE);
+        register(SCREEN_WIDTH);
+        register(SCREEN_HEIGHT);
+        register(MOUSE_POS_X);
+        register(MOUSE_POS_Y);
+        register(CLICKS_PER_SECOND);
+        register(GUI_SCALE);
 
         // Other
-        PlaceholderRegistry.register(FPS);
-        PlaceholderRegistry.register(GPU_INFO);
-        PlaceholderRegistry.register(OPEN_GL_VERSION);
-        PlaceholderRegistry.register(TEXT_WIDTH);
-        PlaceholderRegistry.register(TEXT_HEIGHT);
-        PlaceholderRegistry.register(CLIPBOARD_CONTENT);
+        register(FPS);
+        register(GPU_INFO);
+        register(OPEN_GL_VERSION);
+        register(TEXT_WIDTH);
+        register(TEXT_HEIGHT);
+        register(CLIPBOARD_CONTENT);
 
         // Player, server and world
         PlayerPlaceholders.registerAll();
@@ -94,15 +102,19 @@ public final class ClientPlaceholders {
         WorldPlaceholders.registerAll();
 
         // Advanced
-        PlaceholderRegistry.register(new ClientNbtPlaceholder());
-        PlaceholderRegistry.register(new ServerNbtPlaceholder());
+        register(new ClientNbtPlaceholder());
+        register(new ServerNbtPlaceholder());
 
+    }
+
+    private static void register(@NotNull Placeholder placeholder) {
+        PlaceholderRegistry.register(Persephone.MOD_ID, placeholder);
     }
 
     // ---------------------------------------- Values ----------------------------------------
 
     @NotNull
-    private static SimplePlaceholder.Builder builder(@NotNull String id, @NotNull PlaceholderCategory category, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+    private static SimplePlaceholder.Builder builder(@NotNull String id, @NotNull Category category, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
         return BuiltInPlaceholder.builder(id, category, replacement).clientOnly();
     }
 
@@ -111,7 +123,7 @@ public final class ClientPlaceholders {
      */
     @Nullable
     private static String getOptionValue(@NotNull DeserializedPlaceholderString dps) {
-        String name = dps.getValue("name");
+        String name = dps.getValue(OPTION);
         if (name == null) return null;
         MinecraftOption option = MinecraftOptions.get(name);
         return (option != null) ? option.get() : "";
@@ -122,7 +134,7 @@ public final class ClientPlaceholders {
      */
     @Nullable
     private static String getKeybindKey(@NotNull DeserializedPlaceholderString dps) {
-        String name = dps.getValue("keybind");
+        String name = dps.getValue(KEYBIND);
         if (name == null) return null;
         KeyMapping keyMapping = KeyMappings.find(name);
         return (keyMapping != null) ? keyMapping.getTranslatedKeyMessage().getString() : "";
@@ -138,7 +150,7 @@ public final class ClientPlaceholders {
 
     @NotNull
     private static String getClicksPerSecond(@NotNull DeserializedPlaceholderString dps) {
-        return Integer.toString(MouseInput.getClicksPerSecond("right".equalsIgnoreCase(dps.getValue("mouse_button")) ? InputConstants.MOUSE_BUTTON_RIGHT : InputConstants.MOUSE_BUTTON_LEFT));
+        return Integer.toString(MouseInput.getClicksPerSecond(dps.getChoice(MOUSE_BUTTON).equals("right") ? InputConstants.MOUSE_BUTTON_RIGHT : InputConstants.MOUSE_BUTTON_LEFT));
     }
 
     /**

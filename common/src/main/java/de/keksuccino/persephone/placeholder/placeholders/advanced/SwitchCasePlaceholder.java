@@ -1,8 +1,13 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
+import de.keksuccino.persephone.parameter.KeyValueListFormat;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.text.TextKind;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -11,12 +16,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class SwitchCasePlaceholder extends BuiltInPlaceholder {
 
-    private static final String VALUE = "value";
-    private static final String CASES = "cases";
-    private static final String DEFAULT = "default";
+    private static final Parameter VALUE = Parameter.builder("value", ParameterType.TEXT).defaultValue("1").build();
+    private static final Parameter CASES = Parameter.builder("cases", ParameterType.KEY_VALUE_LIST).listFormat(new KeyValueListFormat(",", ":")).defaultValue("1:first case,2:second case,3:third case").build();
+    private static final Parameter DEFAULT = Parameter.builder("default", ParameterType.TEXT).textKind(TextKind.FORMATTING_CODES).defaultValue("default case").optional().build();
 
     public SwitchCasePlaceholder() {
-        super("switch_case", PlaceholderCategory.ADVANCED, VALUE, "1", CASES, "1:first case,2:second case,3:third case", DEFAULT, "default case");
+        super("switch_case", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, VALUE, CASES, DEFAULT);
     }
 
     @Override
@@ -25,15 +30,9 @@ public final class SwitchCasePlaceholder extends BuiltInPlaceholder {
         String value = dps.getValue(VALUE);
         String cases = dps.getValue(CASES);
         if ((value == null) || (cases == null)) return this.fail(dps, "This placeholder needs a value and cases");
-        int start = 0;
-        while (start < cases.length()) {
-            int end = cases.indexOf(',', start);
-            if (end < 0) end = cases.length();
-            int colon = cases.indexOf(':', start, end);
-            if ((colon >= 0) && cases.substring(start, colon).trim().equals(value)) return cases.substring(colon + 1, end).trim();
-            start = end + 1;
-        }
-        return dps.getValue(DEFAULT);
+        String result = CASES.getListFormat().find(cases, value);
+        // Without a default, the placeholder stays in the text
+        return (result != null) ? result : dps.getValue(DEFAULT);
     }
 
 }

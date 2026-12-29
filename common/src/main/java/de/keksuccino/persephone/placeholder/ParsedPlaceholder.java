@@ -1,8 +1,8 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.parameter.ParameterList;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -35,7 +35,7 @@ public final class ParsedPlaceholder {
     }
 
     /**
-     * @return The identifier as it stands in the text, which can be an alternative one, or NULL if it is empty.
+     * @return The identifier as it stands in the text, which can be a {@linkplain Placeholder#getLegacyIdentifiers() legacy one}, or NULL if it is empty.
      */
     @Nullable
     public String getIdentifier() {
@@ -51,33 +51,34 @@ public final class ParsedPlaceholder {
     }
 
     /**
-     * Reads the values as they stand in the text, so placeholders in them don't get replaced. Skips values the placeholder doesn't support, and ones without an end.
+     * Reads the parameters as they stand in the text, so placeholders in their values don't get replaced. Skips ones the placeholder doesn't support, and ones whose value has no end.
      *
-     * @return A new map with the values by name, or NULL if the placeholder is unknown or its values could not be read.
+     * @return A new map with the values by the names of their parameters, which never are {@linkplain de.keksuccino.persephone.parameter.Parameter#getLegacyNames() legacy names}, or NULL if the placeholder is unknown or its parameters could not be read.
      */
     @Nullable
-    public Map<String, String> getValues() {
+    public Map<String, String> getParameters() {
         Placeholder placeholder = this.getPlaceholder();
         if (placeholder == null) return null;
         try {
-            return PlaceholderValueParser.parseValues(this.placeholderString, this.identifierStart, PlaceholderRegistry.getValueNames(placeholder));
+            return PlaceholderParameterParser.parse(this.placeholderString, this.identifierStart, PlaceholderRegistry.getParameters(placeholder));
         } catch (Exception ex) {
-            PlaceholderEvaluator.logError("[PERSEPHONE] Failed to parse values of placeholder: " + this.placeholderString, ex);
+            PlaceholderEvaluator.logError("[PERSEPHONE] Failed to read the parameters of placeholder: " + this.placeholderString, ex);
             return null;
         }
     }
 
     /**
-     * Like {@link #getValues()}, but with the positions of the values in the placeholder string.
+     * Like {@link #getParameters()}, but with the positions of the values in the placeholder string.
      */
-    void forEachValue(@NotNull List<String> valueNames, @NotNull PlaceholderValueParser.ValueConsumer consumer) {
-        PlaceholderValueParser.parseValues(this.placeholderString, this.identifierStart, valueNames, consumer);
+    @NotNull
+    Map<String, PlaceholderParameterParser.Position> getParameterPositions(@NotNull ParameterList parameters) {
+        return PlaceholderParameterParser.findPositions(this.placeholderString, this.identifierStart, parameters);
     }
 
     /**
      * Replaces only this placeholder, the same way as if it was in a text, but without processing its replacement any further. So the replacement can contain placeholders again.
      *
-     * @return The raw text of the placeholder if it is unknown, can't run in this thread, has values that can't be read, fails or returns NULL.
+     * @return The raw text of the placeholder if it is unknown, can't run in this thread, has parameters that can't be read, fails or returns NULL.
      */
     @NotNull
     public String getReplacement() {

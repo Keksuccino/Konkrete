@@ -67,8 +67,6 @@ class RandomTextPlaceholderTest {
     @Test
     void normalTextIsALine() {
         assertEquals("just text", this.replace("source", "just text"));
-        assertEquals("just text", this.replace("path", "just text"));
-        assertEquals("source wins", this.replace("path", "just text", "source", "source wins"));
         assertEquals("\\n", this.replace("source", "\\n"));
         assertEquals("", this.replace("source", ""));
         assertNull(this.replace("interval", "5"));

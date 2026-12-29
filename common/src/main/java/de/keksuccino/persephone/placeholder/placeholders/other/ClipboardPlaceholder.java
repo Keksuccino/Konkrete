@@ -1,8 +1,9 @@
 package de.keksuccino.persephone.placeholder.placeholders.other;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.threading.ClientExecutor;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.NotNull;
@@ -18,7 +19,7 @@ public final class ClipboardPlaceholder extends BuiltInPlaceholder {
     private volatile String lastContent = "";
 
     public ClipboardPlaceholder() {
-        super("clipboard_content", PlaceholderCategory.OTHER);
+        super("clipboard_content", Category.SYSTEM, PlaceholderAvailability.EVERYWHERE);
     }
 
     /**

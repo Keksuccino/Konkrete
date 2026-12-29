@@ -11,7 +11,7 @@ import java.util.function.LongSupplier;
  * Keeps parse results for the caching duration (see {@link PlaceholderParser#setCachingDuration}),
  * so texts that get parsed every frame only get parsed again when their result can have changed.
  *
- * <p>Results are keyed by the text as it got passed to the parser, before any processor ran. Whole texts and the values of placeholders
+ * <p>Results are keyed by the text as it got passed to the parser, before any processor ran. Whole texts and the values of parameters
  * have separate caches: values don't get their formatting codes converted, so their results differ from the result of the same text
  * parsed on its own.</p>
  *
@@ -78,7 +78,7 @@ final class PlaceholderResultCache {
     }
 
     /**
-     * @param value If the text is the value of a placeholder.
+     * @param value If the text is the value of a parameter.
      * @return The cached result, or null if there is none that is still usable for the context.
      */
     @Nullable

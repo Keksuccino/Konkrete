@@ -6,9 +6,8 @@ import de.keksuccino.persephone.placeholder.Placeholder;
 import de.keksuccino.persephone.placeholder.PlaceholderParser;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.placeholder.TestPlaceholders;
-import net.minecraft.SharedConstants;
+import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholders;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,23 +28,21 @@ class ServerPlaceholdersTest {
 
     @BeforeAll
     static void registerPlaceholders() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        ServerPlaceholders.registerAll();
+        BuiltInPlaceholders.register();
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "serverping | {ip=someserver.com:25565}",
-            "serverstatus | {ip=someserver.com:25565}",
-            "serverversion | {ip=someserver.com:25565}",
-            "serverplayercount | {ip=someserver.com:25565}",
-            "servermotd | {ip=someserver.com:25565, line=1}"
+            "serverping | {ip=}",
+            "serverstatus | {ip=}",
+            "serverversion | {ip=}",
+            "serverplayercount | {ip=}",
+            "servermotd | {ip=, line=1}"
     })
     void placeholdersKeepTheirValuesAndStayInTheTextWithoutAnAddress(String id, String exampleValues) {
         Placeholder placeholder = PlaceholderRegistry.getPlaceholder(id);
 
-        assertEquals(exampleValues, placeholder.getDefaultPlaceholderString().values.toString());
+        assertEquals(exampleValues, placeholder.getDefaultPlaceholderString().params.toString());
         assertTrue(placeholder.canRunAsync());
         assertNull(placeholder.getReplacementFor(DeserializedPlaceholderString.of(id, "line", "1")));
     }

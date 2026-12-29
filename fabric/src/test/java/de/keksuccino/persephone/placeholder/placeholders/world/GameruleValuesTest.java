@@ -43,7 +43,7 @@ class GameruleValuesTest {
     void defaultPlaceholderNameIsACurrentGameRuleId() {
         GameRules gameRules = new GameRules(FeatureFlags.DEFAULT_FLAGS);
         gameRules.set(GameRules.ADVANCE_TIME, false, null);
-        String defaultName = new GameruleValuePlaceholder().getDefaultPlaceholderString().values.get("name");
+        String defaultName = new GameruleValuePlaceholder().getDefaultPlaceholderString().params.get("name");
         Identifier defaultId = Identifier.tryParse(defaultName);
 
         assertNotNull(defaultId, defaultName);

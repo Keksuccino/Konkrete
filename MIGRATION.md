@@ -953,10 +953,25 @@ Delete `IMixinOptions`, and the entries for `Options$FieldAccess` in `fancymenu.
 - Values that an option doesn't allow reset it to its default value, like an unknown device for `soundDevice`.
 - `MinecraftOptions` keeps the first list of keys forever, so keys that mods add after the first use are missing.
 
+## `parameter`
+
+New, FancyMenu has nothing like it. Describes one value that users can set, with its type, default value, texts and rules. Placeholders use it already. It is made so that actions, requirements and listeners can use the
+same classes later (issue 1849), which is also why nothing in it knows placeholders.
+
+- **`ParameterValues`** is the base class of `DeserializedPlaceholderString` and can also be the one for the values of actions and requirements. Its getters are the only place that reads numbers, booleans and choices.
+- **`ParameterType`** says what a user interface should show for a value, for example a switch, a list or a file chooser. `ParameterList#isUsed` and `#getType` also need the other values, because some parameters
+  only matter, or have another type, depending on them.
+- **`isValid` is only for warnings.** Values that aren't valid still get to the placeholder, and numbers outside of the range don't get changed.
+- **Lookups** (`ParameterLookups`) are suggestions, users can always enter something else. They can be slow, for example for all items, so only get them when a list opens. They have to get called in the main thread.
+- **`TextKind`, `ParameterType.MATH_EXPRESSION`, `REGEX` and so on** can choose the highlighting of text editors.
+
 ## `placeholder`
 
 The core of the placeholder system. Scanning, nesting, escaping, evaluation order, memo, caches, limits and error texts are the same: a random comparison of 300,000 texts between both
 parsers had identical results. All mods share one parser and one registry.
+
+Old layouts keep working without changing them: `"values"` still gets read, only new placeholders get written with `"params"`, and every renamed placeholder still knows its old identifier.
+This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 1857 and 1883. What they plan for actions, requirements, listeners and the user interface is still open.
 
 ### Replacements
 
@@ -973,7 +988,14 @@ parsers had identical results. All mods share one parser and one registry.
 | `isCachingPlaceholders`, `getPlaceholderCachingDurationMs` | `PlaceholderParser.getCachingDuration() > 0`, `getCachingDuration()` |
 | `ConsumingSupplier<String, String>` of the parsing processors | `UnaryOperator<String>` |
 | `TextEditorWindowBody#getPlaceholdersOrderedByCategories` | `PlaceholderRegistry.getPlaceholdersByCategory(LayoutEditorScreen.getCurrentInstance())` |
-| `SerializationHelper#deserializeNumber` and `#deserializeBoolean` with `dps.values.get(name)` | `dps.getInt(name, fallback)`, `getLong`, `getFloat`, `getDouble`, `getBoolean` |
+| `Placeholder#getValueNames` | `getParameters()` with a `parameter.Parameter` for every value |
+| `dps.values`, `ParsedPlaceholder#getValues` | `dps.params`, `ParsedPlaceholder#getParameters` |
+| `SerializationHelper#deserializeNumber` and `#deserializeBoolean` with `dps.values.get(name)` | `dps.getInt(PARAMETER)`, `getLong`, `getFloat`, `getDouble`, `getBoolean`, `getChoice`, which use the default value of the parameter. `tryGet...` returns NULL for invalid values, and there also are versions with a name and a fallback. |
+| Hints like `some.element.id` in `Placeholder#getDefaultPlaceholderString` | Real default values, see `Parameter.Builder#defaultValue`. Without one, `getDefaultPlaceholderString(editor)` takes the first entry of the parameter's lookup. |
+| `Placeholder#getAlternativeIdentifiers` | `getLegacyIdentifiers`. Renamed values have the same with `Parameter.Builder#legacyNames`. |
+| `Placeholder#shouldShowUpInPlaceholderMenu` | `isShownIn` |
+| `Placeholder#getCategory` (text) | `registry.Category`, for example `Category.LAYOUT`. The texts `fancymenu.placeholders.categories` can go. |
+| `PlaceholderRegistry#register(placeholder)` | `PlaceholderRegistry.register("fancymenu", placeholder)` |
 | Name, description and category methods of most placeholders | `LocalizedPlaceholder`, or `SimplePlaceholder` for placeholders without an own class |
 
 FancyMenu has to register these things once, before the first text gets parsed:
@@ -983,6 +1005,20 @@ FancyMenu has to register these things once, before the first text gets parsed:
 - A `VariableSource` for the variables with `VariableReferences.addSource`. `find` looks up one variable in `VariableStore`, `resolve` has to call `VariableStore#resolveReferences`, so all variables of
   a text still get their values from the same moment under one lock, and `getRevision` returns the revision of the variables. Without `getRevision`, `MarkdownRenderer` parses its texts every frame.
 - `PlaceholderParser.addSkipListener` with the dialog from `Placeholder#checkAsync`. The listener runs in the thread that parsed the text, so the dialog has to be opened in the main thread.
+- The lookups for the parameters of its own placeholders with `ParameterLookups.register`, see "Stays in FancyMenu" in the next section.
+
+Other places that have to change:
+
+- `LegacyMarkdownSettings#placeholder` builds its text itself and writes `"values"`. Use `DeserializedPlaceholderString.of(identifier, namesAndValues).toString()`.
+- `TextEditorWindowBody` has to paste `getDefaultPlaceholderString(LayoutEditorScreen.getCurrentInstance())`, otherwise the values don't fit to the layout. For showing what a placeholder returns in an editor, use
+  `PlaceholderParser.preview`, which never replaces placeholders that don't work in the current place.
+- `ActionBridge` (`fancymenu.placeholders` in the browser) has some traps, because websites that already exist have to keep working:
+  - It needs `getWithParams()`, with `getWithVars()` as second name for the same function.
+  - It fills the values into `DeserializedPlaceholderString` itself, but only the parser knows legacy names. So it has to convert every name with `PlaceholderRegistry.getParameters(placeholder).get(name)` and
+    `getName()`, or old names like `path` of `randomtext` stop working.
+  - It demands all value names. Only demand the parameters that aren't `isOptional()`.
+  - It answers with `placeholder.getIdentifier()`, which is the new identifier now. Return the one from the request instead, because websites can compare it.
+- `AiExportTypeWriter#writePlaceholder` can write the type, the options and the description of every parameter now. Its example should come from the version without editor.
 
 Delete all tests that are directly in `customization/placeholder`, plus `FreshValuesScopeTest`. `ValuePlaceholderHolderTest`, `ScriptValueFreshValuesScopeTest` and the tests of the variables stay.
 
@@ -994,15 +1030,24 @@ Delete all tests that are directly in `customization/placeholder`, plus `FreshVa
   At every `$$`, the longest name of all mods wins.
 - **Signatures:** `shouldShowUpInPlaceholderMenu` gets an `Object`, which is whatever was passed to `getPlaceholdersByCategory`. `DeserializedPlaceholderString` has no empty constructor anymore (32 calls), use
   `DeserializedPlaceholderString.of(id, "name", "value")` or `build(id, map)`. Constructor and `build` copy the map.
-- **Category names:** `getPlaceholdersByCategory` puts placeholders without category into `PlaceholderCategory.OTHER`. Placeholders that stay in FancyMenu should use the names of `PlaceholderCategory`
-  too, otherwise the list shows a category twice as soon as one of the translations changes.
+- **Identifiers** can only have `a-z`, `0-9`, `_` and `-`, everything else fails while registering. All placeholders of FancyMenu fit, but addons could have others. These need a new identifier, and the old one as legacy
+  identifier, which can have all characters except for quotes.
+- **Parameters:** Two of them with the same name, invalid default values and conditions that can never be true fail right when the game starts, so typos don't stay unnoticed.
+- **`getAvailability` is abstract**, so every placeholder has to say where it works. It doesn't change how texts get replaced, only previews care about it.
+- **Categories** come from one list for all kinds of things, with an icon for each. The placeholders of Persephone moved from Client, GUI, World and Other to better fitting ones like Player, Input, Files and Game & System.
+  `getPlaceholdersByCategory` returns `Category` objects as keys, already sorted by name.
+- **Descriptions** are one text with line breaks instead of a list of lines, and have no formatting codes. Every parameter has its own name and description, so the description of the placeholder doesn't explain them anymore.
+  A tooltip that only shows `getDescription()` tells the user nothing about the parameters.
 
 **Smaller differences:**
 
 - `ParsedPlaceholder` can't be extended anymore. Every `getReplacement()` is its own parse with the current processors and has its own memo.
 - Placeholders that return each other in a cycle (`a` returns `b`, `b` returns `a`) freeze the game in FancyMenu. The parser now stops there and logs it, also if the text gets longer in every round.
 - The first skip of a main-thread-only placeholder also gets logged.
-- `getDefaultPlaceholderString` isn't abstract anymore. By default, all values are empty.
+- `getDefaultPlaceholderString` isn't abstract anymore, it takes the default values of the parameters.
+- Numbers, booleans and choices ignore all whitespace and not only spaces, and choices also ignore upper and lower case, for example `Last` for the `mode` of `file_text`. FancyMenu used the default value for
+  these. `5.0` still is no whole number, because `calc` returns such numbers by default and existing layouts could change.
+- `PlaceholderParser.findProblems` also reports values that don't fit to their parameter. Optional parameters never count as missing.
 - Placeholders in the results of placeholders get replaced like in FancyMenu, for all placeholders and no matter who wrote the text. More than a million random nested and chained texts had the same results in
   both parsers.
 - Texts are still limited to 100,000 characters with the same error text, but it now comes from `persephone.placeholders.error.text_too_long`.
@@ -1020,8 +1065,11 @@ Delete all tests that are directly in `customization/placeholder`, plus `FreshVa
 
 ## `placeholder.placeholders`: all other placeholders
 
-80 placeholders with the same identifiers, value names and default values as in FancyMenu. Persephone registers them on its own. A comparison with random values had the same results for all text, number and time
+80 placeholders with the same value names as in FancyMenu. Persephone registers them on its own. A comparison with random values had the same results for all text, number and time
 placeholders, except for the differences below. `json` still returns exactly what Konkrete's `JsonUtils` returned, `JsonPlaceholderTest` checks that.
+
+Many identifiers got modernized, for example `mcversion` to `mc_version`, `playername` to `player_name`, and everything with `_fm` at the end lost it. The old ones stay as legacy identifiers, so texts of users don't have to
+change. Code, documentation and default layouts should use the new ones. The old names of all placeholders are where they get created, see the calls of `legacyIdentifiers` and `withLegacyIdentifiers`.
 
 ### Replacements
 
@@ -1051,16 +1099,16 @@ Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceh
 
 - **Local files load in the background** in `json`, `file_size` and `file_md5`. They return an empty text (`file_size`: `0`) until then, which mostly takes one frame. Before, they blocked the game while reading. Scripts still get the
   value right away, but only inside of the `FreshValuesScope` of Persephone, see `placeholder`.
-- **Whole numbers in `absnum` and `negnum`** stay whole numbers, so `-5` becomes `5` instead of `5.0`. Layouts that compare the result with `5.0` as text don't match anymore.
+- **Whole numbers in `abs_num` and `neg_num`** stay whole numbers, so `-5` becomes `5` instead of `5.0`. Layouts that compare the result with `5.0` as text don't match anymore.
 - **`snake_case_text`, `kebab_case_text`** and the other cases have the results of `TextCase`, see `text`.
-- **`cpuinfo`** is empty until the details are loaded. Scripts wait for them.
+- **`cpu_info`** is empty until the details are loaded. Scripts wait for them.
 
 **Smaller differences:**
 
-- `json` and `webtext` try failed links again on their own. Before, one failure turned them off until the next reload. The text still keeps the placeholder until loading works.
+- `json` and `web_text` try failed links again on their own. Before, one failure turned them off until the next reload. The text still keeps the placeholder until loading works.
 - `json` also accepts the source prefixes of FancyMenu, because all file placeholders use the same path converters.
-- `randomtext` shows normal text right away instead of being empty at first, and notices changed local files after 1 second instead of 30.
-- `file_text` and `randomtext` also show files that aren't valid UTF-8, and keep their text while the file or website can't get read.
+- `random_text` shows normal text right away instead of being empty at first, and notices changed local files after 1 second instead of 30.
+- `file_text` and `random_text` also show files that aren't valid UTF-8, and keep their text while the file or website can't get read.
 - `crop_text` counts missing, invalid and negative numbers as 0 instead of keeping the placeholder.
 - `switch_case` supports results with a colon and empty ones, like `1:https://example.com,2:`.
 - The case placeholders keep `%n%`.
@@ -1068,11 +1116,11 @@ Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceh
 - `math_round` accepts very high numbers for `decimals`, and keeps the placeholder if the result has more than 100,000 digits.
 - `random_number` works for all ranges.
 - `minecraft_option_value` also finds options without an `OptionInstance`, like `lang`. `keybind_key` also finds keybinds that aren't in the controls menu.
-- `loadedmods` and `totalmods` work in every thread. `totalmods` doesn't add OptiFine anymore.
+- `loaded_mods` and `total_mods` work in every thread. `total_mods` doesn't add OptiFine anymore.
 - `clipboard_content` outside of the main thread returns the last known content, because SDL doesn't allow reading it there.
-- `jvmcpu` and `oscpu` get measured at most every 0.5 seconds.
+- `jvm_cpu` and `os_cpu` get measured at most every 0.5 seconds.
 - Errors get logged at most every 10 seconds per placeholder instead of every time it gets replaced.
-- The examples of `file_text`, `file_size`, `file_md5`, `randomtext`, `replace_text` and `sentence_case_text` don't mention FancyMenu anymore. Only new placeholders from the list are affected.
+- The default values are real ones that work right away, for example a small JSON text for `json`. Only new placeholders from the list are affected.
 
 ### Stays in FancyMenu
 
@@ -1085,7 +1133,19 @@ Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceh
 | The 5 in `placeholders/audio` | Read audio elements |
 | The 8 in `placeholders/video` | Read video elements and video menu backgrounds |
 
-They can extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Persephone, because it uses the localization keys of Persephone.
+They can extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Persephone, because it uses the localization keys of Persephone. `LocalizedPlaceholder` needs the keys `<key>.name`, `<key>.desc` and
+`<key>.params.<name>.name` and `.desc`, so the texts have to move from `fancymenu.placeholders.<name>`.
+
+Their parameters:
+
+- **Elements** (`id`, `element_identifier`, `background_identifier`): `ParameterType.ELEMENT_ID` with `elementKinds` and a `lookup` that FancyMenu registers. It gets the parameter and the editor in its context, and has to
+  return the elements of the layout that fit to the kinds, with the best one first, because that becomes the value of new placeholders.
+- **`getvariable`, `list_get` and the other list placeholders, `vanillabuttonlabel`:** `ParameterType.LOOKUP` with own lookups for variables, list variables and the widgets of the screen.
+- **`audio_element_current_track`:** `display_name_mappings` is a `KEY_VALUE_LIST` with `new KeyValueListFormat("%:%", "=>")`, optional and empty by default. Its `find` replaces `AudioTrackPlaceholder#getDisplayNameForTrack`.
+- **`output_as_timestamp`** of the playtime placeholders only matters while `show_percentage` is off, so it needs `onlyWhen("show_percentage", "false")`.
+- Only the ones that read variables work everywhere (`PlaceholderAvailability.EVERYWHERE`). Decide for the others while looking at where their layouts can be shown, for example also while the game loads with Drippy.
+
+If one of them gets a new identifier too, for example `elementwidth`, the old one has to go into `getLegacyIdentifiers`.
 
 ### FancyMenu bugs
 
@@ -1099,7 +1159,7 @@ They can extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Perseph
 
 ## `placeholder.placeholders`: world, player, server and NBT
 
-All 87 placeholders have the same identifiers, value names, example values and results as in FancyMenu, except for the differences below. Persephone registers them on its own.
+All 87 placeholders have the same value names and results as in FancyMenu, except for the differences below. Some have new identifiers, see the section before this one. Persephone registers them on its own.
 
 ### Replacements
 
@@ -1113,7 +1173,7 @@ All 87 placeholders have the same identifiers, value names, example values and r
 
 Delete all of these classes with their fields and `register` calls in `Placeholders`, and `ActiveEffectPlaceholderTest`, `ActiveRaidPlaceholdersTest`, `GameruleValueResolverTest`,
 `SlotItemDisplayNameFmPlaceholderTest`, `ClientSideNbtDataGetPlaceholderTest` and `LastWorldOrServerPlaceholderTest`. `IMixinLevelLoadingScreen` and `IMixinProgressScreen` can go if nothing else uses them.
-The names in lists don't have the "(FM)" at the end anymore, the identifiers still have their `_fm`.
+The names in lists don't have the "(FM)" at the end anymore, and the identifiers don't have their `_fm`.
 
 ### Different behavior
 
@@ -1143,12 +1203,12 @@ The names in lists don't have the "(FM)" at the end anymore, the identifiers sti
 
 - Values from the server get forgotten when the player leaves. Before, they stayed forever, so other servers without FancyMenu showed the ones of the last server.
 - `boss_name` and `current_title` without `as_json` use `ComponentConverter.toLegacyText`, see `text`. With `as_json`, click events that could open files are missing.
-- `servermotd` returns the first line of a description that ends with a line break.
-- `serverplayercount` always is `0/0` for servers that are offline. Before, it was empty or the last known number, depending on why the server is offline.
-- `serverversion` is empty for servers that are offline or didn't answer yet. Before, it was the version of the client or the last known one of the server.
-- `serverstatus` is online for all servers that send their infos, also if they never answer the ping, like very old ones.
+- `server_motd` returns the first line of a description that ends with a line break.
+- `server_player_count` always is `0/0` for servers that are offline. Before, it was empty or the last known number, depending on why the server is offline.
+- `server_version` is empty for servers that are offline or didn't answer yet. Before, it was the version of the client or the last known one of the server.
+- `server_status` is online for all servers that send their infos, also if they never answer the ping, like very old ones.
 - `world_daytime_minute` is `59` in the last 4 ticks of every hour instead of `00`. All other ticks have the same minute as before.
-- `player_item_use_progress_fm` is the power of the shot for bows, so it reaches `1.0` after one second. Before, it stayed almost 0. All other items have the same value as before.
+- `player_item_use_progress` is the power of the shot for bows, so it reaches `1.0` after one second. Before, it stayed almost 0. All other items have the same value as before.
 - `last_world_server` returns an absolute path, also if the launcher uses a relative game folder.
 - `level_save_names` and `level_save_data` work in every thread.
 - NBT placeholders with a scale return a bigger number type if the result doesn't fit, see `nbt`. `nbt_data_get` logs invalid selectors, positions and paths only once.
@@ -1329,6 +1389,16 @@ Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `O
   `BuddyDecorationOverlay#applyStatConfig` and `AudioElement#updateVolume`. So changing the range of a slider builds it with the old range.
 - `ActionInstance`, `RequirementContainer` and `AudioInstance` read their values from `getProperties()`, which still have `%%!serialized_property_newline!%%` in them. So a line break in such a value is broken after loading.
 - `LongProperty` doesn't accept decimals from placeholders, unlike `IntegerProperty`. If the delay of a ticker comes from the calculator placeholder, `500.0` counts as invalid, so it runs without a delay.
+
+## `registry`
+
+New. The shared part of everything that users pick from a list (issue 1857). `Placeholder` extends `Describable`, and `PlaceholderRegistry` uses a `DescribableRegistry`. `Action`, `Requirement` and the listeners can switch to
+them later, one after another.
+
+- **Legacy identifiers** work for everything that is `Describable`. Texts of users always keep the identifier they have, nothing rewrites them.
+- **`Category`** knows the name of its icon, get it with `MaterialIcons.FONT.get(category.getIconName())`. Mods can add own categories with `Category.register`.
+- **`getSuccessor`** marks something as deprecated. Lists should not offer it then, or show a warning.
+- **Identifiers** can only have `a-z`, `0-9`, `_` and `-`. All actions, requirements and listeners of FancyMenu fit, but the ones of addons may not.
 
 ## `rendering`
 

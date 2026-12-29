@@ -1,8 +1,10 @@
 package de.keksuccino.persephone.placeholder.placeholders.player;
 
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.Persephone;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.placeholder.placeholders.world.ClientStatePlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -14,9 +16,9 @@ public final class PlayerPlaceholders {
     }
 
     public static void registerAll() {
-        PlaceholderRegistry.register(new ClientStatePlaceholder("playername", PlaceholderCategory.PLAYER, true, () -> Minecraft.getInstance().getUser().getName()));
-        PlaceholderRegistry.register(new ClientStatePlaceholder("playeruuid", PlaceholderCategory.PLAYER, true, () -> Minecraft.getInstance().getUser().getProfileId().toString()));
-        PlaceholderRegistry.register(new LastDeathMessagePlaceholder());
+        PlaceholderRegistry.register(Persephone.MOD_ID, new ClientStatePlaceholder("player_name", Category.PLAYER, PlaceholderAvailability.EVERYWHERE, true, () -> Minecraft.getInstance().getUser().getName()).withLegacyIdentifiers("playername"));
+        PlaceholderRegistry.register(Persephone.MOD_ID, new ClientStatePlaceholder("player_uuid", Category.PLAYER, PlaceholderAvailability.EVERYWHERE, true, () -> Minecraft.getInstance().getUser().getProfileId().toString()).withLegacyIdentifiers("playeruuid"));
+        PlaceholderRegistry.register(Persephone.MOD_ID, new LastDeathMessagePlaceholder());
     }
 
 }

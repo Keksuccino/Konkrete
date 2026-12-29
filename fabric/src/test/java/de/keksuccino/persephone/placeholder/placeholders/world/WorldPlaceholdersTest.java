@@ -4,11 +4,10 @@ import de.keksuccino.persephone.item.ItemStackUtils;
 import de.keksuccino.persephone.level.raid.RaidSnapshot;
 import de.keksuccino.persephone.placeholder.Placeholder;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
-import net.minecraft.SharedConstants;
+import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholders;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -33,9 +32,7 @@ class WorldPlaceholdersTest {
 
     @BeforeAll
     static void registerPlaceholders() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        WorldPlaceholders.registerAll();
+        BuiltInPlaceholders.register();
     }
 
     @ParameterizedTest
@@ -77,7 +74,7 @@ class WorldPlaceholdersTest {
             "slot_item | '' | {slot=0}",
             "slot_item_count | 0 | {slot=0}",
             "slot_item_durability | 0 | {slot=0, format=current}",
-            "slot_item_display_name_fm | '' | {slot=slot_number, ignore_spectator=false}",
+            "slot_item_display_name_fm | '' | {slot=0, ignore_spectator=false}",
             "inventory_slot_food_point_restore_amount | 0.0 | {slot=0}",
             "inventory_item_count | 0 | {item=minecraft:stone}",
             "hovered_inventory_item | '' | {}",
@@ -125,7 +122,7 @@ class WorldPlaceholdersTest {
             "active_raid_alive_raiders_list | true | {}",
             "level_save_count | true | {}",
             "level_save_names | true | {separator=, }",
-            "level_save_data | true | {level_name=World}"
+            "level_save_data | true | {level_name=}"
     })
     void placeholdersThatAlsoWorkOutsideOfWorlds(String id, boolean threadSafe, String exampleValues) {
         Placeholder placeholder = PlaceholderRegistry.getPlaceholder(id);
@@ -136,8 +133,8 @@ class WorldPlaceholdersTest {
     }
 
     private static void assertValues(Placeholder placeholder, String exampleValues) {
-        assertEquals(exampleValues, placeholder.getDefaultPlaceholderString().values.toString());
-        assertEquals(List.copyOf(placeholder.getDefaultPlaceholderString().values.keySet()), PlaceholderRegistry.getValueNames(placeholder));
+        assertEquals(exampleValues, placeholder.getDefaultPlaceholderString().params.toString());
+        assertEquals(List.copyOf(placeholder.getDefaultPlaceholderString().params.keySet()), PlaceholderRegistry.getParameters(placeholder).getNames());
         // Client classes must never get loaded on dedicated servers
         assertTrue(placeholder.isClientOnly());
     }

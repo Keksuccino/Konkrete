@@ -158,7 +158,7 @@ final class PlaceholderScanner {
     }
 
     /**
-     * Skips structural whitespace, which is allowed between the tokens of a placeholder (outside of identifiers, value names and values):
+     * Skips structural whitespace, which is allowed between the tokens of a placeholder (outside of identifiers, parameter names and values):
      * spaces, tabs, line breaks and the <code>%n%</code> line break code of single-line texts.
      *
      * @return The index of the first character that is not structural whitespace, or the length of the text.

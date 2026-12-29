@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.registry.Describable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -10,16 +12,18 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Something that {@link PlaceholderParser} replaces in texts, for example <code>{"placeholder":"mymod_coins","values":{"player":"Steve"}}</code>.
+ * Something that {@link PlaceholderParser} replaces in texts, for example <code>{"placeholder":"mymod_coins","params":{"player":"Steve"}}</code>.
  *
  * <p>Simple placeholders only need a {@link SimplePlaceholder}, and {@link LocalizedPlaceholder} is the best base for classes. Register them once while the game starts:</p>
  * <pre>{@code
- * PlaceholderRegistry.register(SimplePlaceholder.builder("mymod_coins", dps -> String.valueOf(getCoins(dps.getString("player", "")))).value("player", "Steve").build());
+ * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", PlaceholderAvailability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", "")))).parameter("player", "Steve").build());
  * }</pre>
  *
  * <p>Placeholders get replaced every frame and in many threads, so everything here has to be fast and thread-safe, or limited to the main thread with {@link #canRunAsync()}.</p>
+ *
+ * <p>People use the identifiers, parameter names and results of placeholders in their texts. Identifiers and names can only change if the old ones become {@linkplain #getLegacyIdentifiers() legacy identifiers} and {@linkplain Parameter#getLegacyNames() legacy names}.</p>
  */
-public abstract class Placeholder {
+public abstract class Placeholder implements Describable {
 
     private static final Logger LOGGER = LogManager.getLogger();
 
@@ -27,86 +31,75 @@ public abstract class Placeholder {
     private volatile boolean skipReported = false;
 
     /**
-     * @param id Has to be unique across all mods, so it should start with the ID of the mod. It can't contain quotes.
+     * @param id See {@link #getIdentifier()}.
      */
     public Placeholder(@NotNull String id) {
         this.id = Objects.requireNonNull(id);
     }
 
     /**
-     * @param dps The placeholder with its values, which already have their own placeholders replaced.
-     * @return The text that replaces the placeholder, which can contain placeholders again. NULL keeps the placeholder as it stands in the text, for example because its values are invalid.
+     * @param dps The placeholder with its parameters, whose values already have their own placeholders replaced.
+     * @return The text that replaces the placeholder, which can contain placeholders again. NULL keeps the placeholder as it stands in the text, for example because its parameters are invalid.
      */
     @Nullable
     public abstract String getReplacementFor(@NotNull DeserializedPlaceholderString dps);
 
     /**
-     * The names of all values the placeholder supports. Values with other names get ignored. Gets called once while registering the placeholder.
+     * Where the placeholder works. Outside of these places, it can be empty or return something useless. This only informs the user, so the placeholder still gets replaced everywhere, except for {@linkplain PlaceholderParser#preview previews}.
      *
-     * @return NULL or an empty list if the placeholder has no values.
-     */
-    @Nullable
-    public abstract List<String> getValueNames();
-
-    /**
-     * The localized name for lists of placeholders.
+     * @return At least one place, and always the same ones.
      */
     @NotNull
-    public abstract String getDisplayName();
+    public abstract List<PlaceholderAvailability> getAvailability();
 
     /**
-     * The lines of the localized description, or NULL if there is none.
+     * If the placeholder works where the game is right now. Always false on dedicated servers if it is {@linkplain #isClientOnly() only for the client}. Only for the main thread.
      */
-    @Nullable
-    public abstract List<String> getDescription();
-
-    /**
-     * The localized category for lists of placeholders, which can be the name of a {@link PlaceholderCategory} or an own one.
-     *
-     * @return NULL counts as {@link PlaceholderCategory#OTHER}.
-     */
-    @Nullable
-    public abstract String getCategory();
-
-    /**
-     * The example that editors add to the text when someone picks this placeholder. By default, all of its values are empty.
-     */
-    @NotNull
-    public DeserializedPlaceholderString getDefaultPlaceholderString() {
-        Map<String, String> values = new LinkedHashMap<>();
-        for (String name : PlaceholderRegistry.getValueNames(this)) {
-            values.put(name, "");
-        }
-        return DeserializedPlaceholderString.build(this.getIdentifier(), values);
+    public final boolean isAvailable() {
+        return !this.isOnWrongSide() && PlaceholderAvailability.isAnyCurrent(this.getAvailability());
     }
 
+    @Override
     @NotNull
     public String getIdentifier() {
         return this.id;
     }
 
     /**
-     * Other identifiers that also work in texts, for example old ones. Main identifiers of other placeholders always win over them.
+     * The placeholder with the default values of all its parameters, except for the hidden ones.
+     *
+     * @see Parameter#getDefaultValue()
      */
-    @Nullable
-    public List<String> getAlternativeIdentifiers() {
-        return null;
+    @NotNull
+    public DeserializedPlaceholderString getDefaultPlaceholderString() {
+        return this.getDefaultPlaceholderString(false, null);
     }
 
     /**
-     * If lists of placeholders should offer this placeholder. It always works in texts, no matter what this returns.
+     * What editors should add to the text when someone picks this placeholder. Its values fit to what exists right now, for example the first server of the server list. Only for the main thread.
      *
-     * @param editor Where the placeholder would get added to, for example a screen or editor. The mod that shows the list decides what this is. NULL if it is unknown.
+     * @param editor Where the placeholder gets added to, see {@link #isShownIn(Object)}.
+     * @see Parameter#getDefaultValue(Object)
      */
-    public boolean shouldShowUpInPlaceholderMenu(@Nullable Object editor) {
-        return true;
+    @NotNull
+    public DeserializedPlaceholderString getDefaultPlaceholderString(@Nullable Object editor) {
+        return this.getDefaultPlaceholderString(true, editor);
+    }
+
+    @NotNull
+    private DeserializedPlaceholderString getDefaultPlaceholderString(boolean useLookups, @Nullable Object editor) {
+        Map<String, String> params = new LinkedHashMap<>();
+        for (Parameter parameter : PlaceholderRegistry.getParameters(this)) {
+            if (!parameter.isHidden()) params.put(parameter.getName(), useLookups ? parameter.getDefaultValue(editor) : parameter.getDefaultValue());
+        }
+        return DeserializedPlaceholderString.build(this.getIdentifier(), params);
     }
 
     /**
      * Identical placeholders in one text get replaced only once and share their replacement, which saves a lot of work in long texts.
      * Return true here if this placeholder returns a new value on every call, like a random number, so every occurrence of it
      * gets its own {@link #getReplacementFor(DeserializedPlaceholderString)} call and its own value.
-     * Placeholders that have such a placeholder in their values then get replaced at every occurrence too, and these values don't get cached.
+     * Placeholders that have such a placeholder in their parameters then get replaced at every occurrence too, and the values of these parameters don't get cached.
      *
      * <p>This only affects one parse of a text. Whole parsed texts still get cached for the caching duration (see {@link PlaceholderParser#setCachingDuration}),
      * so a text keeps the values of its placeholders for that time.</p>
@@ -114,7 +107,7 @@ public abstract class Placeholder {
      * <p>Gets called right before {@link #getReplacementFor(DeserializedPlaceholderString)}, with the same instance. Keep it cheap and
      * don't change the given instance.</p>
      *
-     * @param dps The placeholder with its values, which already have their own placeholders replaced.
+     * @param dps The placeholder with its parameters, whose values already have their own placeholders replaced.
      */
     public boolean isEvaluatedPerOccurrence(@NotNull DeserializedPlaceholderString dps) {
         return false;
@@ -141,10 +134,14 @@ public abstract class Placeholder {
      * listeners of {@link PlaceholderParser#addSkipListener}. The parser calls this for every placeholder of every text.
      */
     public boolean checkAsync() {
-        boolean wrongSide = this.isClientOnly() && !MainThread.isClient();
+        boolean wrongSide = this.isOnWrongSide();
         if (!wrongSide && (this.canRunAsync() || MainThread.isCurrent())) return true;
         if (!this.skipReported) this.reportSkip(wrongSide);
         return false;
+    }
+
+    private boolean isOnWrongSide() {
+        return this.isClientOnly() && !MainThread.isClient();
     }
 
     private void reportSkip(boolean wrongSide) {
@@ -154,12 +151,6 @@ public abstract class Placeholder {
         }
         LOGGER.warn("[PERSEPHONE] The placeholder '{}' only works {}, so it didn't get replaced!", this.getIdentifier(), wrongSide ? "on the client" : "in the main thread");
         PlaceholderParser.notifySkipListeners(this);
-    }
-
-    /**
-     * Gets called right after the placeholder got registered.
-     */
-    public void onRegistered() {
     }
 
 }

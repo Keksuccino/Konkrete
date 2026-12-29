@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.placeholder.placeholders.nbt;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
+import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -11,9 +12,9 @@ class NbtQueryTest {
 
     @Test
     void placeholdersKeepTheirValues() {
-        assertEquals("{source_type=entity, entity_selector=@s, block_pos=, nbt_path=foodLevel, scale=1.0, return_type=value}", new ClientNbtPlaceholder().getDefaultPlaceholderString().values.toString());
-        assertEquals("{source_type=entity, entity_selector=@s, block_pos=, storage_id=minecraft:storage_key, nbt_path=foodLevel, scale=1.0, return_type=value}", new ServerNbtPlaceholder().getDefaultPlaceholderString().values.toString());
-        assertEquals(List.of("source_type", "entity_selector", "block_pos", "storage_id", "nbt_path", "scale", "return_type"), new ServerNbtPlaceholder().getValueNames());
+        assertEquals("{source_type=entity, entity_selector=@s, block_pos=, nbt_path=foodLevel, scale=1.0, return_type=value}", new ClientNbtPlaceholder().getDefaultPlaceholderString().params.toString());
+        assertEquals("{source_type=entity, entity_selector=@s, block_pos=, storage_id=, nbt_path=foodLevel, scale=1.0, return_type=value}", new ServerNbtPlaceholder().getDefaultPlaceholderString().params.toString());
+        assertEquals(List.of("source_type", "entity_selector", "block_pos", "storage_id", "nbt_path", "scale", "return_type"), PlaceholderRegistry.getParameters(new ServerNbtPlaceholder()).getNames());
     }
 
     @Test

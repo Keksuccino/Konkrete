@@ -1,23 +1,19 @@
 package de.keksuccino.persephone.placeholder.placeholders;
 
+import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.LocalizedPlaceholder;
 import de.keksuccino.persephone.placeholder.LogCooldownTracker;
 import de.keksuccino.persephone.placeholder.Placeholder;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.SimplePlaceholder;
-import de.keksuccino.persephone.text.TextLines;
-import net.minecraft.locale.Language;
-import net.minecraft.network.chat.Component;
+import de.keksuccino.persephone.registry.Category;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -30,31 +26,18 @@ public abstract class BuiltInPlaceholder extends LocalizedPlaceholder {
     private static final long LOG_COOLDOWN_MILLIS = 10_000L;
     private static final LogCooldownTracker LOG_COOLDOWN = new LogCooldownTracker(LOG_COOLDOWN_MILLIS, 256, 1_048_576L);
 
-    private final Map<String, String> exampleValues = new LinkedHashMap<>();
+    private List<String> legacyIdentifiers = List.of();
 
-    /**
-     * @param namesAndExamples The name of every value, followed by its content in the example that editors add to texts. If that is NULL, the example doesn't have the value.
-     */
-    protected BuiltInPlaceholder(@NotNull String id, @NotNull PlaceholderCategory category, @Nullable String... namesAndExamples) {
-        super(id, getLocalizationKey(id), category, getNames(namesAndExamples));
-        for (int i = 0; i < namesAndExamples.length; i += 2) {
-            if (namesAndExamples[i + 1] != null) this.exampleValues.put(namesAndExamples[i], namesAndExamples[i + 1]);
-        }
+    protected BuiltInPlaceholder(@NotNull String id, @NotNull Category category, @NotNull PlaceholderAvailability availability, @NotNull Parameter... parameters) {
+        super(id, getLocalizationKey(id), category, List.of(availability), parameters);
     }
 
     /**
      * For placeholders that don't need an own class.
      */
     @NotNull
-    static SimplePlaceholder.Builder builder(@NotNull String id, @NotNull PlaceholderCategory category, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
-        String nameKey = getLocalizationKey(id);
-        String descriptionKey = nameKey + ".desc";
-        return SimplePlaceholder.builder(id, replacement).category(category).displayName(() -> Component.translatable(nameKey).getString()).description(() -> getDescription(descriptionKey));
-    }
-
-    @Nullable
-    private static List<String> getDescription(@NotNull String key) {
-        return Language.getInstance().has(key) ? TextLines.splitLines(Component.translatable(key).getString()) : null;
+    static SimplePlaceholder.Builder builder(@NotNull String id, @NotNull Category category, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+        return SimplePlaceholder.builder(id, PlaceholderAvailability.EVERYWHERE, replacement).category(category).localizationKey(getLocalizationKey(id));
     }
 
     @NotNull
@@ -62,17 +45,21 @@ public abstract class BuiltInPlaceholder extends LocalizedPlaceholder {
         return "persephone.placeholders." + id;
     }
 
+    /**
+     * Only works before the placeholder gets registered.
+     *
+     * @see #getLegacyIdentifiers()
+     */
     @NotNull
-    private static String[] getNames(@Nullable String... namesAndExamples) {
-        String[] names = new String[namesAndExamples.length / 2];
-        Arrays.setAll(names, i -> namesAndExamples[i * 2]);
-        return names;
+    public final BuiltInPlaceholder withLegacyIdentifiers(@NotNull String... identifiers) {
+        this.legacyIdentifiers = List.of(identifiers);
+        return this;
     }
 
     @Override
     @NotNull
-    public DeserializedPlaceholderString getDefaultPlaceholderString() {
-        return DeserializedPlaceholderString.build(this.getIdentifier(), this.exampleValues);
+    public final List<String> getLegacyIdentifiers() {
+        return this.legacyIdentifiers;
     }
 
     /**

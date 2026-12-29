@@ -1,6 +1,8 @@
 package de.keksuccino.persephone;
 
 import de.keksuccino.persephone.networking.PersephonePackets;
+import de.keksuccino.persephone.parameter.lookup.ClientLookups;
+import de.keksuccino.persephone.parameter.lookup.CommonLookups;
 import de.keksuccino.persephone.placeholder.placeholders.Placeholders;
 import de.keksuccino.persephone.platform.Services;
 import de.keksuccino.persephone.rendering.glsl.GlslInputTracker;
@@ -24,6 +26,8 @@ public class Persephone {
 		}
 
 		PersephonePackets.registerAll();
+		CommonLookups.registerAll();
+		if (Services.PLATFORM.isOnClient()) ClientLookups.registerAll();
 		Placeholders.registerAll();
 		if (Services.PLATFORM.isOnClient()) GlslInputTracker.startListening();
     	

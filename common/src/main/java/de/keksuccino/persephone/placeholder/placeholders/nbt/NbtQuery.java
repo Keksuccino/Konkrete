@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.placeholder.placeholders.nbt;
 
-import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.text.StringUtils;
 import org.jetbrains.annotations.NotNull;
@@ -21,20 +21,12 @@ public record NbtQuery(@Nullable String source, @Nullable String entitySelector,
 
     @NotNull
     static NbtQuery of(@NotNull DeserializedPlaceholderString dps) {
-        return new NbtQuery(read(dps, "source_type"), read(dps, "entity_selector"), read(dps, "block_pos"), read(dps, "storage_id"), read(dps, "nbt_path"), read(dps, "return_type"), parseScale(dps));
+        return new NbtQuery(read(dps, NbtParameters.SERVER_SOURCE), read(dps, NbtParameters.ENTITY_SELECTOR), read(dps, NbtParameters.BLOCK_POSITION), read(dps, NbtParameters.STORAGE_ID), read(dps, NbtParameters.SERVER_PATH), read(dps, NbtParameters.RETURN_TYPE), dps.tryGetDouble(NbtParameters.SERVER_SCALE));
     }
 
     @Nullable
-    private static String read(@NotNull DeserializedPlaceholderString dps, @NotNull String name) {
-        return StringUtils.stripToNull(dps.getValue(name));
-    }
-
-    /**
-     * @return NULL if there is no valid scale.
-     */
-    @Nullable
-    static Double parseScale(@NotNull DeserializedPlaceholderString dps) {
-        return MathUtils.tryParseDouble(dps.getValue("scale"));
+    private static String read(@NotNull DeserializedPlaceholderString dps, @NotNull Parameter parameter) {
+        return StringUtils.stripToNull(dps.getValue(parameter));
     }
 
 }

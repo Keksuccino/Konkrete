@@ -1,7 +1,8 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
@@ -16,11 +17,8 @@ import java.util.List;
  */
 public final class WorldPlayersListPlaceholder extends WorldPlaceholder {
 
-    private static final String SEPARATOR = "separator";
-    private static final String DEFAULT_SEPARATOR = ", ";
-
     public WorldPlayersListPlaceholder() {
-        super("world_players_list", PlaceholderCategory.WORLD, "", SEPARATOR, DEFAULT_SEPARATOR);
+        super("world_players_list", Category.WORLD, "", SharedParameters.SEPARATOR);
     }
 
     @Override
@@ -30,7 +28,7 @@ public final class WorldPlayersListPlaceholder extends WorldPlaceholder {
         List<String> names = new ArrayList<>(players.size());
         for (AbstractClientPlayer other : players) names.add(other.getName().getString());
         names.sort(null);
-        return String.join(dps.getString(SEPARATOR, DEFAULT_SEPARATOR), names);
+        return String.join(dps.getString(SharedParameters.SEPARATOR), names);
     }
 
 }

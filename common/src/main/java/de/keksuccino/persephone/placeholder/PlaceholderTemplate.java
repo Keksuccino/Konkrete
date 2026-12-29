@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.registry.DescribableRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
@@ -10,11 +11,11 @@ import java.util.Map;
  * A text compiled for replacing its placeholders, so texts that get parsed again and again only get scanned once.
  *
  * <p>A template holds the text and the placeholders {@link PlaceholderScanner} finds in it, as nodes in text order. Each node
- * knows its {@link Placeholder}, identifier, raw text and values. Values that contain placeholders or {@code $$} references get
+ * knows its {@link Placeholder}, identifier, raw text and parameters. Values of parameters that contain placeholders or {@code $$} references get
  * compiled into templates of their own, after the BEFORE processors ran on them, like at parse time.</p>
  *
  * <p>Only placeholders that can get replaced become nodes. Unknown placeholders, placeholders without identifier and placeholders
- * whose values can't be read always keep their raw text, so they are just part of the text between the nodes.</p>
+ * whose parameters can't be read always keep their raw text, so they are just part of the text between the nodes.</p>
  *
  * <p>Templates never change after compiling, so they are safe to share between threads. A cached template is only valid for the
  * processor revision its values got processed with and the registry revision its identifiers got resolved with, so placeholders
@@ -30,7 +31,7 @@ final class PlaceholderTemplate {
     private static final long CACHE_MAX_WEIGHT = 4_194_304L;
     private static final long OVERHEAD_WEIGHT = 64L;
     private static final Node[] NO_NODES = new Node[0];
-    private static final ValueSlot[] NO_VALUES = new ValueSlot[0];
+    private static final ParameterSlot[] NO_PARAMETERS = new ParameterSlot[0];
     private static final char QUOTE = '"';
 
     // Weights count the retained UTF-16 code units of all texts of a template, plus a fixed allowance for each of its objects
@@ -106,33 +107,33 @@ final class PlaceholderTemplate {
         int identifierEnd = text.indexOf(QUOTE, identifierStart);
         if ((identifierEnd <= identifierStart) || (identifierEnd >= end)) return null;
         String identifier = text.substring(identifierStart, identifierEnd);
-        Placeholder placeholder = PlaceholderRegistry.getPlaceholder(identifier);
-        if (placeholder == null) return null;
+        DescribableRegistry.Registration<Placeholder> registration = PlaceholderRegistry.getRegistration(identifier);
+        if (registration == null) return null;
         String raw = text.substring(start, end);
-        Map<String, String> values;
+        Map<String, String> params;
         try {
-            values = PlaceholderValueParser.parseValues(raw, identifierStart - start, PlaceholderRegistry.getValueNames(placeholder));
+            params = PlaceholderParameterParser.parse(raw, identifierStart - start, registration.parameters());
         } catch (Exception ex) {
-            PlaceholderEvaluator.logError("[PERSEPHONE] Failed to parse values of placeholder: " + raw, ex);
+            PlaceholderEvaluator.logError("[PERSEPHONE] Failed to read the parameters of placeholder: " + raw, ex);
             return null;
         }
-        ValueSlot[] slots = NO_VALUES;
+        ParameterSlot[] slots = NO_PARAMETERS;
         long weight = OVERHEAD_WEIGHT + raw.length();
-        if (!values.isEmpty()) {
-            slots = new ValueSlot[values.size()];
+        if (!params.isEmpty()) {
+            slots = new ParameterSlot[params.size()];
             int index = 0;
-            // Placeholders get their values in the iteration order of the parsed values, like ParsedPlaceholder#getReplacement() passes them
-            for (Map.Entry<String, String> value : values.entrySet()) {
-                ValueSlot slot = compileValue(value.getKey(), value.getValue(), context, registryRevision);
+            // Placeholders get their parameters in the iteration order of the parsed ones, like ParsedPlaceholder#getReplacement() passes them
+            for (Map.Entry<String, String> parameter : params.entrySet()) {
+                ParameterSlot slot = compileParameter(parameter.getKey(), parameter.getValue(), context, registryRevision);
                 slots[index++] = slot;
                 weight += slot.weight;
             }
         }
-        return new Node(start, end, raw, identifier, placeholder, slots, weight);
+        return new Node(start, end, raw, identifier, registration.entry(), slots, weight);
     }
 
     @NotNull
-    private static ValueSlot compileValue(@NotNull String name, @NotNull String raw, @NotNull PlaceholderEvaluator.ParsingContext context, long registryRevision) {
+    private static ParameterSlot compileParameter(@NotNull String name, @NotNull String raw, @NotNull PlaceholderEvaluator.ParsingContext context, long registryRevision) {
         String processed = context.processors().processBeforeReplacement(raw);
         // BEFORE processors with a cache can return the cached instance of a value they already processed for an earlier compile,
         // which is an equal text, but not the new copy of the value. The slot then holds that instance as its raw value too, instead of keeping two copies of the
@@ -140,7 +141,7 @@ final class PlaceholderTemplate {
         if ((processed != raw) && processed.equals(raw)) raw = processed;
         PlaceholderTemplate template = PlaceholderEvaluator.passesGate(processed) ? compile(processed, context, registryRevision) : null;
         long weight = OVERHEAD_WEIGHT + raw.length() + ((processed != raw) ? processed.length() : 0L) + ((template != null) ? (template.weight - processed.length()) : 0L);
-        return new ValueSlot(name, raw, processed, template, weight);
+        return new ParameterSlot(name, raw, processed, template, weight);
     }
 
     /**
@@ -159,30 +160,30 @@ final class PlaceholderTemplate {
         final String identifier;
         @NotNull
         final Placeholder placeholder;
-        /** The values the placeholder has in its raw text. Value names of the placeholder that are missing in its text are missing here too. */
+        /** The parameters the placeholder has in its raw text. Ones that are missing in its text are missing here too. */
         @NotNull
-        final ValueSlot[] values;
+        final ParameterSlot[] params;
         private final long weight;
 
-        private Node(int start, int end, @NotNull String raw, @NotNull String identifier, @NotNull Placeholder placeholder, @NotNull ValueSlot[] values, long weight) {
+        private Node(int start, int end, @NotNull String raw, @NotNull String identifier, @NotNull Placeholder placeholder, @NotNull ParameterSlot[] params, long weight) {
             this.start = start;
             this.end = end;
             this.raw = raw;
             this.identifier = identifier;
             this.placeholder = placeholder;
-            this.values = values;
+            this.params = params;
             this.weight = weight;
         }
 
     }
 
     /**
-     * A value of a node.
+     * A parameter of a node.
      *
      * <p>BEFORE processors still run on the raw value every time it gets parsed, because a processor can return something else
      * the next time. The compiled template only gets used while they return the same text as when it got compiled.</p>
      */
-    static final class ValueSlot {
+    static final class ParameterSlot {
 
         @NotNull
         final String name;
@@ -197,7 +198,7 @@ final class PlaceholderTemplate {
         final PlaceholderTemplate template;
         private final long weight;
 
-        private ValueSlot(@NotNull String name, @NotNull String raw, @NotNull String processed, @Nullable PlaceholderTemplate template, long weight) {
+        private ParameterSlot(@NotNull String name, @NotNull String raw, @NotNull String processed, @Nullable PlaceholderTemplate template, long weight) {
             this.name = name;
             this.raw = raw;
             this.processed = processed;

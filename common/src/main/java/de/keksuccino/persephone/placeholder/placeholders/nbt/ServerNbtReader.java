@@ -1,13 +1,12 @@
 package de.keksuccino.persephone.placeholder.placeholders.nbt;
 
 import com.google.common.collect.MapMaker;
-import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import de.keksuccino.persephone.nbt.NbtNumbers;
+import de.keksuccino.persephone.nbt.NbtPaths;
 import de.keksuccino.persephone.placeholder.PlaceholderParser;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValue;
 import de.keksuccino.persephone.text.ComponentConverter;
-import net.minecraft.commands.arguments.NbtPathArgument;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
@@ -163,7 +162,7 @@ public final class ServerNbtReader {
     @NotNull
     private static Tag findTag(@NotNull CompoundTag data, @Nullable String path) throws CommandSyntaxException {
         if ((path == null) || path.isEmpty()) return data;
-        return NbtPathArgument.nbtPath().parse(new StringReader(path)).get(data).getFirst();
+        return NbtPaths.parse(path).get(data).getFirst();
     }
 
     /**

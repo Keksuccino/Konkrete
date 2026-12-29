@@ -1,16 +1,19 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
+import de.keksuccino.persephone.Persephone;
 import de.keksuccino.persephone.level.LevelNames;
 import de.keksuccino.persephone.level.LocalLevels;
 import de.keksuccino.persephone.level.raid.ActiveRaid;
 import de.keksuccino.persephone.level.raid.RaidSnapshot;
 import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinAbstractContainerScreen;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.Placeholder;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.placeholder.placeholders.world.WorldValuePlaceholder.PlayerNumber;
 import de.keksuccino.persephone.player.CameraMovement;
 import de.keksuccino.persephone.player.HudInfo;
 import de.keksuccino.persephone.player.PlayerUtils;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
@@ -62,57 +65,57 @@ public final class WorldPlaceholders {
         registerWithMax("current_player_hunger", player -> player.getFoodData().getFoodLevel(), "max_player_hunger", player -> MAX_FOOD_LEVEL, "current_player_hunger_percent");
         registerWithMax("current_player_armor", LocalPlayer::getArmorValue, "max_player_armor", player -> MAX_ARMOR, "current_player_armor_percent");
         registerWithMax("current_player_oxygen", LocalPlayer::getAirSupply, "max_player_oxygen", LocalPlayer::getMaxAirSupply, "current_player_oxygen_percent");
-        PlaceholderRegistry.register(WorldValuePlaceholder.decimal("current_player_hunger_saturation", player -> player.getFoodData().getSaturationLevel()));
-        PlaceholderRegistry.register(WorldValuePlaceholder.decimal("player_armor_toughness", player -> (float) player.getAttributeValue(Attributes.ARMOR_TOUGHNESS)));
-        PlaceholderRegistry.register(WorldValuePlaceholder.decimal("current_player_exp", player -> player.totalExperience));
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("current_player_exp_progress", player -> (int) (player.experienceProgress * 100)));
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("current_player_level", player -> player.experienceLevel));
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("player_attack_strength", player -> (int) (player.getAttackStrengthScale(0.0F) * 100.0F)));
-        PlaceholderRegistry.register(WorldValuePlaceholder.decimal("player_item_use_progress_fm", PlayerUtils::getItemUseProgress));
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("effects_count", player -> player.getActiveEffects().size()));
-        PlaceholderRegistry.register(new ActiveEffectPlaceholder());
-        PlaceholderRegistry.register(WorldValuePlaceholder.text("player_gamemode", player -> getGameMode()));
+        register(WorldValuePlaceholder.decimal("current_player_hunger_saturation", Category.PLAYER, player -> player.getFoodData().getSaturationLevel()));
+        register(WorldValuePlaceholder.decimal("player_armor_toughness", Category.PLAYER, player -> (float) player.getAttributeValue(Attributes.ARMOR_TOUGHNESS)));
+        register(WorldValuePlaceholder.decimal("current_player_exp", Category.PLAYER, player -> player.totalExperience));
+        register(WorldValuePlaceholder.wholeNumber("current_player_exp_progress", Category.PLAYER, player -> (int) (player.experienceProgress * 100)));
+        register(WorldValuePlaceholder.wholeNumber("current_player_level", Category.PLAYER, player -> player.experienceLevel));
+        register(WorldValuePlaceholder.wholeNumber("player_attack_strength", Category.PLAYER, player -> (int) (player.getAttackStrengthScale(0.0F) * 100.0F)));
+        register(WorldValuePlaceholder.decimal("player_item_use_progress", Category.PLAYER, PlayerUtils::getItemUseProgress).withLegacyIdentifiers("player_item_use_progress_fm"));
+        register(WorldValuePlaceholder.wholeNumber("effects_count", Category.PLAYER, player -> player.getActiveEffects().size()));
+        register(new ActiveEffectPlaceholder());
+        register(WorldValuePlaceholder.text("player_gamemode", Category.PLAYER, player -> getGameMode()));
     }
 
     private static void registerMount() {
         registerWithMax("current_mount_health", player -> getMountValue(player, LivingEntity::getHealth), "max_mount_health", player -> getMountValue(player, LivingEntity::getMaxHealth), "current_mount_health_percent");
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("current_mount_jump_meter", player -> (player.jumpableVehicle() != null) ? (int) (player.getJumpRidingScale() * 100.0F) : 0));
+        register(WorldValuePlaceholder.wholeNumber("current_mount_jump_meter", Category.PLAYER, player -> (player.jumpableVehicle() != null) ? (int) (player.getJumpRidingScale() * 100.0F) : 0));
     }
 
     private static void registerMovement() {
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("player_x_coordinate", player -> player.blockPosition().getX()));
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("player_y_coordinate", player -> player.blockPosition().getY()));
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("player_z_coordinate", player -> player.blockPosition().getZ()));
-        PlaceholderRegistry.register(WorldValuePlaceholder.text("player_view_direction", player -> player.getDirection().getName()));
-        registerClientState("player_position_delta_x_fm", () -> String.valueOf(CameraMovement.getDeltaX()));
-        registerClientState("player_position_delta_y_fm", () -> String.valueOf(CameraMovement.getDeltaY()));
-        registerClientState("player_position_delta_z_fm", () -> String.valueOf(CameraMovement.getDeltaZ()));
-        registerClientState("camera_rotation_x_fm", () -> getCameraRotation(Entity::getXRot));
-        registerClientState("camera_rotation_y_fm", () -> getCameraRotation(Entity::getYRot));
-        registerClientState("camera_rotation_delta_x_fm", () -> String.valueOf(CameraMovement.getDeltaPitch()));
-        registerClientState("camera_rotation_delta_y_fm", () -> String.valueOf(CameraMovement.getDeltaYaw()));
+        register(WorldValuePlaceholder.wholeNumber("player_x_coordinate", Category.PLAYER, player -> player.blockPosition().getX()));
+        register(WorldValuePlaceholder.wholeNumber("player_y_coordinate", Category.PLAYER, player -> player.blockPosition().getY()));
+        register(WorldValuePlaceholder.wholeNumber("player_z_coordinate", Category.PLAYER, player -> player.blockPosition().getZ()));
+        register(WorldValuePlaceholder.text("player_view_direction", Category.PLAYER, player -> player.getDirection().getName()));
+        registerClientState("player_position_delta_x", Category.PLAYER, () -> String.valueOf(CameraMovement.getDeltaX()));
+        registerClientState("player_position_delta_y", Category.PLAYER, () -> String.valueOf(CameraMovement.getDeltaY()));
+        registerClientState("player_position_delta_z", Category.PLAYER, () -> String.valueOf(CameraMovement.getDeltaZ()));
+        registerClientState("camera_rotation_x", Category.PLAYER, () -> getCameraRotation(Entity::getXRot));
+        registerClientState("camera_rotation_y", Category.PLAYER, () -> getCameraRotation(Entity::getYRot));
+        registerClientState("camera_rotation_delta_x", Category.PLAYER, () -> String.valueOf(CameraMovement.getDeltaPitch()));
+        registerClientState("camera_rotation_delta_y", Category.PLAYER, () -> String.valueOf(CameraMovement.getDeltaYaw()));
     }
 
     private static void registerItems() {
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("active_hotbar_slot", player -> player.getInventory().getSelectedSlot()));
-        PlaceholderRegistry.register(new InventorySlotPlaceholder("slot_item", "", InventorySlotPlaceholder::getItemKey));
-        PlaceholderRegistry.register(new InventorySlotPlaceholder("slot_item_count", "0", InventorySlotPlaceholder::getCount));
-        PlaceholderRegistry.register(new InventorySlotPlaceholder("inventory_slot_food_point_restore_amount", "0.0", InventorySlotPlaceholder::getFoodPoints));
-        PlaceholderRegistry.register(new SlotItemDurabilityPlaceholder());
-        PlaceholderRegistry.register(new SlotItemDisplayNamePlaceholder());
-        PlaceholderRegistry.register(new InventoryItemCountPlaceholder());
-        PlaceholderRegistry.register(WorldValuePlaceholder.text("hovered_inventory_item", player -> getHoveredItem()));
-        PlaceholderRegistry.register(new ItemCategoryPlaceholder());
+        register(WorldValuePlaceholder.wholeNumber("active_hotbar_slot", Category.PLAYER, player -> player.getInventory().getSelectedSlot()));
+        register(new InventorySlotPlaceholder("slot_item", "", InventorySlotPlaceholder::getItemKey));
+        register(new InventorySlotPlaceholder("slot_item_count", "0", InventorySlotPlaceholder::getCount));
+        register(new InventorySlotPlaceholder("inventory_slot_food_point_restore_amount", "0.0", InventorySlotPlaceholder::getFoodPoints));
+        register(new SlotItemDurabilityPlaceholder());
+        register(new SlotItemDisplayNamePlaceholder());
+        register(new InventoryItemCountPlaceholder());
+        register(WorldValuePlaceholder.text("hovered_inventory_item", Category.PLAYER, player -> getHoveredItem()));
+        register(new ItemCategoryPlaceholder());
     }
 
     private static void registerHud() {
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("boss_count", player -> HudInfo.getBossBars().size()));
-        PlaceholderRegistry.register(new BossNamePlaceholder());
-        PlaceholderRegistry.register(new CurrentBossHealthPlaceholder());
-        PlaceholderRegistry.register(new CurrentTitlePlaceholder());
-        registerClientState("action_bar_message_fm", WorldPlaceholders::getActionBarMessage);
-        registerClientState("action_bar_message_time_fm", () -> String.valueOf(HudInfo.getActionBarTicks()));
-        registerClientState("highlighted_item_time_fm", () -> String.valueOf(HudInfo.getHighlightedItemTicks()));
+        register(WorldValuePlaceholder.wholeNumber("boss_count", Category.WORLD, player -> HudInfo.getBossBars().size()));
+        register(new BossNamePlaceholder());
+        register(new CurrentBossHealthPlaceholder());
+        register(new CurrentTitlePlaceholder());
+        registerClientState("action_bar_message", Category.WORLD, WorldPlaceholders::getActionBarMessage);
+        registerClientState("action_bar_message_time", Category.WORLD, () -> String.valueOf(HudInfo.getActionBarTicks()));
+        registerClientState("highlighted_item_time", Category.WORLD, () -> String.valueOf(HudInfo.getHighlightedItemTicks()));
     }
 
     private static void registerRaid() {
@@ -124,37 +127,44 @@ public final class WorldPlaceholders {
     }
 
     private static void registerLevel() {
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("game_time", player -> player.level().getGameTime()));
-        PlaceholderRegistry.register(WorldValuePlaceholder.wholeNumber("world_daytime", player -> player.level().getDefaultClockTime()));
-        PlaceholderRegistry.register(WorldDayTimePlaceholder.hour());
-        PlaceholderRegistry.register(WorldDayTimePlaceholder.minute());
-        PlaceholderRegistry.register(WorldValuePlaceholder.text("world_difficulty", player -> player.level().getDifficulty().getSerializedName()));
-        PlaceholderRegistry.register(new LevelNamePlaceholder<>("current_dimension", player -> player.level().dimension(), LevelNames::getDimensionName));
-        PlaceholderRegistry.register(new LevelNamePlaceholder<>("current_biome", player -> player.level().getBiome(player.blockPosition()).unwrapKey().orElse(null), LevelNames::getBiomeName));
-        PlaceholderRegistry.register(WorldValuePlaceholder.text("current_world_seed", player -> getSeed()));
-        PlaceholderRegistry.register(WorldValuePlaceholder.text("current_server_ip", WorldPlaceholders::getServerAddress));
-        PlaceholderRegistry.register(new WorldPlayersListPlaceholder());
-        PlaceholderRegistry.register(new GameruleValuePlaceholder());
+        register(WorldValuePlaceholder.wholeNumber("game_time", Category.WORLD, player -> player.level().getGameTime()));
+        register(WorldValuePlaceholder.wholeNumber("world_daytime", Category.WORLD, player -> player.level().getDefaultClockTime()));
+        register(WorldDayTimePlaceholder.hour());
+        register(WorldDayTimePlaceholder.minute());
+        register(WorldValuePlaceholder.text("world_difficulty", Category.WORLD, player -> player.level().getDifficulty().getSerializedName()));
+        register(new LevelNamePlaceholder<>("current_dimension", player -> player.level().dimension(), LevelNames::getDimensionName));
+        register(new LevelNamePlaceholder<>("current_biome", player -> player.level().getBiome(player.blockPosition()).unwrapKey().orElse(null), LevelNames::getBiomeName));
+        register(WorldValuePlaceholder.text("current_world_seed", Category.WORLD, PlaceholderAvailability.WORLD_SINGLEPLAYER, player -> getSeed()));
+        register(WorldValuePlaceholder.text("current_server_ip", Category.SERVER, PlaceholderAvailability.WORLD_MULTIPLAYER, WorldPlaceholders::getServerAddress));
+        register(new WorldPlayersListPlaceholder());
+        register(new GameruleValuePlaceholder());
     }
 
     private static void registerSaves() {
-        PlaceholderRegistry.register(new ClientStatePlaceholder("level_save_count", PlaceholderCategory.WORLD, true, () -> String.valueOf(LocalLevels.count())));
-        PlaceholderRegistry.register(new LevelSaveNamesPlaceholder());
-        PlaceholderRegistry.register(new LevelSaveDataPlaceholder());
+        register(new ClientStatePlaceholder("level_save_count", Category.WORLD, PlaceholderAvailability.EVERYWHERE, true, () -> String.valueOf(LocalLevels.count())));
+        register(new LevelSaveNamesPlaceholder());
+        register(new LevelSaveDataPlaceholder());
+    }
+
+    private static void register(@NotNull Placeholder placeholder) {
+        PlaceholderRegistry.register(Persephone.MOD_ID, placeholder);
     }
 
     private static void registerWithMax(@NotNull String id, @NotNull PlayerNumber value, @NotNull String maxId, @NotNull PlayerNumber max, @NotNull String percentageId) {
-        PlaceholderRegistry.register(WorldValuePlaceholder.decimal(id, value));
-        PlaceholderRegistry.register(WorldValuePlaceholder.decimal(maxId, max));
-        PlaceholderRegistry.register(WorldValuePlaceholder.percentage(percentageId, value, max));
+        register(WorldValuePlaceholder.decimal(id, Category.PLAYER, value));
+        register(WorldValuePlaceholder.decimal(maxId, Category.PLAYER, max));
+        register(WorldValuePlaceholder.percentage(percentageId, Category.PLAYER, value, max));
     }
 
-    private static void registerClientState(@NotNull String id, @NotNull Supplier<String> value) {
-        PlaceholderRegistry.register(new ClientStatePlaceholder(id, PlaceholderCategory.WORLD, false, value));
+    /**
+     * All of these had {@code _fm} at the end of their identifier when they only existed in FancyMenu.
+     */
+    private static void registerClientState(@NotNull String id, @NotNull Category category, @NotNull Supplier<String> value) {
+        register(new ClientStatePlaceholder(id, category, PlaceholderAvailability.WORLD, false, value).withLegacyIdentifiers(id + "_fm"));
     }
 
     private static void registerRaidValue(@NotNull String id, @NotNull String fallback, @NotNull Function<RaidSnapshot, String> value) {
-        PlaceholderRegistry.register(new ClientStatePlaceholder(id, PlaceholderCategory.WORLD, true, () -> {
+        register(new ClientStatePlaceholder(id, Category.WORLD, PlaceholderAvailability.WORLD, true, () -> {
             RaidSnapshot raid = ActiveRaid.get();
             return (raid != null) ? value.apply(raid) : fallback;
         }));

@@ -164,7 +164,7 @@ class PlaceholderParserEvaluationTest {
 
     @Test
     void placeholderErrorsAreNotCaught() {
-        PlaceholderRegistry.register(SimplePlaceholder.builder(ERROR_IDENTIFIER, dps -> {
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(ERROR_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> {
             throw new TestError();
         }).build());
         String placeholder = "{\"placeholder\":\"" + ERROR_IDENTIFIER + "\"}";
@@ -227,7 +227,7 @@ class PlaceholderParserEvaluationTest {
     private static void assertCapturedText(@NotNull String key, @NotNull String expected) {
         DeserializedPlaceholderString captured = TestPlaceholders.captured(key);
         assertNotNull(captured, key);
-        assertEquals(expected, captured.values.get("text"));
+        assertEquals(expected, captured.params.get("text"));
     }
 
     private static void assertCapturedPlaceholderString(@NotNull String key, @NotNull String expected) {

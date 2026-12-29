@@ -1,8 +1,12 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.locale.Language;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -18,11 +22,11 @@ import java.util.function.Function;
  */
 public final class LocalizationPlaceholder extends BuiltInPlaceholder {
 
-    private static final String KEY = "key";
+    private static final Parameter KEY = Parameter.builder("key", ParameterType.LOOKUP).lookup(ParameterLookups.LOCALIZATION_KEYS).defaultValue("menu.singleplayer").build();
     private static final List<Function<String, String>> FALLBACKS = new CopyOnWriteArrayList<>();
 
     public LocalizationPlaceholder() {
-        super("local", PlaceholderCategory.ADVANCED, KEY, "localization.key");
+        super("local", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, KEY);
     }
 
     /**

@@ -1,10 +1,13 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFileCache;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFiles;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -12,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class FileInfoPlaceholder extends BuiltInPlaceholder {
 
-    private static final String PATH = "path";
+    private static final Parameter PATH = Parameter.builder("path", ParameterType.FILE).localizationKey("persephone.placeholders.params.path").defaultValue("/options.txt").build();
 
     private final String fallback;
     private final PlaceholderFileCache<String> files;
@@ -25,7 +28,7 @@ public final class FileInfoPlaceholder extends BuiltInPlaceholder {
     }
 
     FileInfoPlaceholder(@NotNull String id, @NotNull String fallback, @NotNull PlaceholderFileCache.Reader<String> reader, @NotNull PlaceholderFileCache.PathResolver pathResolver) {
-        super(id, PlaceholderCategory.ADVANCED, PATH, "/options.txt");
+        super(id, Category.FILES, PlaceholderAvailability.EVERYWHERE, PATH);
         this.fallback = fallback;
         this.files = new PlaceholderFileCache<>("Persephone-FileInfoPlaceholder", pathResolver, reader, fallback);
     }
@@ -33,8 +36,8 @@ public final class FileInfoPlaceholder extends BuiltInPlaceholder {
     @Override
     @NotNull
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String path = dps.getString(PATH, "").trim();
-        String info = path.isEmpty() ? null : this.files.getFresh(path);
+        String path = dps.getValue(PATH);
+        String info = ((path != null) && !path.isBlank()) ? this.files.getFresh(path.trim()) : null;
         return (info != null) ? info : this.fallback;
     }
 

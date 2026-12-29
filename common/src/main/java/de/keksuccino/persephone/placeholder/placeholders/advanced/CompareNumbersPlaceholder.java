@@ -1,9 +1,11 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
-import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.function.DoubleBinaryOperator;
@@ -13,8 +15,8 @@ import java.util.function.DoubleBinaryOperator;
  */
 public final class CompareNumbersPlaceholder extends BuiltInPlaceholder {
 
-    private static final String FIRST = "first";
-    private static final String SECOND = "second";
+    private static final Parameter FIRST = Parameter.builder("first", ParameterType.DECIMAL).localizationKey("persephone.placeholders.params.first").defaultValue("10").build();
+    private static final Parameter SECOND = Parameter.builder("second", ParameterType.DECIMAL).localizationKey("persephone.placeholders.params.second").defaultValue("15").build();
 
     private final DoubleBinaryOperator picker;
 
@@ -22,16 +24,16 @@ public final class CompareNumbersPlaceholder extends BuiltInPlaceholder {
      * @param picker Has to return one of its two numbers.
      */
     public CompareNumbersPlaceholder(@NotNull String id, @NotNull DoubleBinaryOperator picker) {
-        super(id, PlaceholderCategory.ADVANCED, FIRST, "10", SECOND, "15");
+        super(id, Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, FIRST, SECOND);
         this.picker = picker;
     }
 
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String firstText = dps.getValue(FIRST);
-        String secondText = dps.getValue(SECOND);
-        if (!MathUtils.isDouble(firstText) || !MathUtils.isDouble(secondText)) return this.fail(dps, "This placeholder needs two numbers");
+        String firstText = NumberPlaceholder.readNumber(dps, FIRST);
+        String secondText = NumberPlaceholder.readNumber(dps, SECOND);
+        if ((firstText == null) || (secondText == null)) return this.fail(dps, "This placeholder needs two numbers");
         double first = Double.parseDouble(firstText);
         return (this.picker.applyAsDouble(first, Double.parseDouble(secondText)) == first) ? firstText : secondText;
     }

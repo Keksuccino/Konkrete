@@ -1,11 +1,13 @@
 package de.keksuccino.persephone.placeholder.placeholders.realtime;
 
+import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.Calendar;
@@ -18,19 +20,18 @@ import java.util.function.Function;
  */
 public class RealtimePlaceholder extends BuiltInPlaceholder {
 
-    protected static final String TIME_ZONE = "timezone";
-    protected static final String SYSTEM_TIME_ZONE = "system";
+    private static final String SYSTEM_TIME_ZONE = "system";
     /** Empty for names that aren't valid. */
     private static final BoundedConcurrentCache<String, Optional<TimeZone>> TIME_ZONES = new BoundedConcurrentCache<>(256, 65_536L, (name, timeZone) -> 64L + name.length());
 
     private final Function<Calendar, String> value;
 
     public RealtimePlaceholder(@NotNull String id, @NotNull Function<Calendar, String> value) {
-        this(id, value, TIME_ZONE, SYSTEM_TIME_ZONE);
+        this(id, value, SharedParameters.TIME_ZONE);
     }
 
-    protected RealtimePlaceholder(@NotNull String id, @NotNull Function<Calendar, String> value, @Nullable String... namesAndExamples) {
-        super(id, PlaceholderCategory.REALTIME, namesAndExamples);
+    protected RealtimePlaceholder(@NotNull String id, @NotNull Function<Calendar, String> value, @NotNull Parameter... parameters) {
+        super(id, Category.REALTIME, PlaceholderAvailability.EVERYWHERE, parameters);
         this.value = value;
     }
 
@@ -53,7 +54,7 @@ public class RealtimePlaceholder extends BuiltInPlaceholder {
      */
     @NotNull
     protected static Calendar getCalendar(@NotNull DeserializedPlaceholderString dps) {
-        return Calendar.getInstance(getTimeZone(dps.getString(TIME_ZONE, SYSTEM_TIME_ZONE)));
+        return Calendar.getInstance(getTimeZone(dps.getString(SharedParameters.TIME_ZONE)));
     }
 
     @NotNull

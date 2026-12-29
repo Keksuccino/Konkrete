@@ -2,9 +2,13 @@ package de.keksuccino.persephone.placeholder.placeholders.world;
 
 import de.keksuccino.persephone.level.LevelInfo;
 import de.keksuccino.persephone.level.LocalLevels;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -12,10 +16,10 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class LevelSaveDataPlaceholder extends BuiltInPlaceholder {
 
-    private static final String LEVEL_NAME = "level_name";
+    private static final Parameter LEVEL_NAME = Parameter.builder("level_name", ParameterType.LOOKUP).lookup(ParameterLookups.WORLDS).example("New World").build();
 
     public LevelSaveDataPlaceholder() {
-        super("level_save_data", PlaceholderCategory.WORLD, LEVEL_NAME, "World");
+        super("level_save_data", Category.WORLD, PlaceholderAvailability.EVERYWHERE, LEVEL_NAME);
     }
 
     @Override

@@ -3,10 +3,9 @@ package de.keksuccino.persephone.placeholder.placeholders.player;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.Placeholder;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
+import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholders;
 import de.keksuccino.persephone.player.PlayerDeath;
-import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,9 +22,7 @@ class PlayerPlaceholdersTest {
 
     @BeforeAll
     static void registerPlaceholders() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        PlayerPlaceholders.registerAll();
+        BuiltInPlaceholders.register();
     }
 
     @ParameterizedTest
@@ -33,7 +30,7 @@ class PlayerPlaceholdersTest {
     void placeholdersKeepTheirValues(String id, String exampleValues) {
         Placeholder placeholder = PlaceholderRegistry.getPlaceholder(id);
 
-        assertEquals(exampleValues, placeholder.getDefaultPlaceholderString().values.toString());
+        assertEquals(exampleValues, placeholder.getDefaultPlaceholderString().params.toString());
         assertTrue(placeholder.canRunAsync());
         assertTrue(placeholder.isClientOnly());
     }

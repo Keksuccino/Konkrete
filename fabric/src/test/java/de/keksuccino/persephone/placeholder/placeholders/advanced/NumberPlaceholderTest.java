@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class NumberPlaceholderTest {
 
     private static String replace(Placeholder placeholder, String number) {
-        return placeholder.getReplacementFor(DeserializedPlaceholderString.of(placeholder.getIdentifier(), placeholder.getValueNames().getFirst(), number));
+        return placeholder.getReplacementFor(DeserializedPlaceholderString.of(placeholder.getIdentifier(), placeholder.getParameters().getFirst().getName(), number));
     }
 
     @ParameterizedTest
@@ -63,13 +63,24 @@ class NumberPlaceholderTest {
         assertNull(Placeholders.MAX_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("maxnum", "first", first)));
     }
 
+    /**
+     * Their parameters accept these numbers too, so nothing would tell the user why the placeholder doesn't work.
+     */
+    @Test
+    void whitespaceInNumbersNeverMatters() {
+        assertEquals("1000", replace(Placeholders.ABSOLUTE_NUMBER, "- 1\t000"));
+        assertEquals("1001", replace(Placeholders.MATH_CEIL, "1 000.5"));
+        assertEquals("1000", Placeholders.MAX_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("max_num", "first", "1 000", "second", "999")));
+        assertEquals("1000.26", Placeholders.MATH_ROUND.getReplacementFor(DeserializedPlaceholderString.of("math_round", "num", "1 000.256", "decimals", "2")));
+    }
+
     @ParameterizedTest
-    @CsvSource(nullValues = "null", value = {"3.14159,2,3.14", "3.14159,0,3", "3.14159,-1,3", "3.14159,null,3", "3.14159,abc,3", "2.5,0,3", "-2.5,0,-2", "2.50,2,2.5", "1.005,2,1.01", "5,3,5", "0.001,2,0", "-0.001,2,0", "' 1.25 ',' 1 ',1.3",
+    @CsvSource(nullValues = "null", value = {"3.14159,2,3.14", "3.14159,0,3", "3.14159,-1,3", "3.14159,null,3", "3.14159,abc,3", "3.14159,2.0,3", "2.5,0,3", "-2.5,0,-2", "2.50,2,2.5", "1.005,2,1.01", "5,3,5", "0.001,2,0", "-0.001,2,0", "' 1.25 ',' 1 ',1.3",
             "123456789012345678901234.56,1,123456789012345678901234.6", "NaN,0,0", "NaN,2,null", "5d,2,null", "abc,2,null", "null,2,null"})
     void rounding(String number, String decimals, String expected) {
         DeserializedPlaceholderString dps = DeserializedPlaceholderString.of("math_round");
-        if (number != null) dps.values.put("num", number);
-        if (decimals != null) dps.values.put("decimals", decimals);
+        if (number != null) dps.params.put("num", number);
+        if (decimals != null) dps.params.put("decimals", decimals);
         assertEquals(expected, Placeholders.MATH_ROUND.getReplacementFor(dps));
     }
 
@@ -89,9 +100,9 @@ class NumberPlaceholderTest {
             "340282366920938463463374607431768211455,10,16,FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", "12,99,abc,12", "12,null,null,12", "12,2,10,null", "1.2.3,10,2,null", "--5,10,2,null", "'',10,2,null", "null,10,2,null"})
     void baseConversion(String input, String from, String to, String expected) {
         DeserializedPlaceholderString dps = DeserializedPlaceholderString.of("number_base_convert");
-        if (input != null) dps.values.put("input", input);
-        if (from != null) dps.values.put("from_base", from);
-        if (to != null) dps.values.put("to_base", to);
+        if (input != null) dps.params.put("input", input);
+        if (from != null) dps.params.put("from_base", from);
+        if (to != null) dps.params.put("to_base", to);
         // Twice, because the second one comes from the cache
         assertEquals(expected, Placeholders.NUMBER_BASE_CONVERT.getReplacementFor(dps));
         assertEquals(expected, Placeholders.NUMBER_BASE_CONVERT.getReplacementFor(dps));
@@ -101,8 +112,8 @@ class NumberPlaceholderTest {
     @CsvSource(nullValues = "null", value = {"2 + 1 - 10,true,-7.0", "2 + 1 - 10,FALSE,-7", "5000000*2,null,10000000", "5000000*-2,true,-10000000", "12345678.5,true,12345678.5", "9999999,true,9999999.0", "0.001,true,0.001", "0.00012,true,0.00012", "2^60,true,1152921504606846976", "1e23,true,100000000000000000000000", "0*-1,true,-0.0", "1e999,true,Infinity", "5000000*2,false,10000000", "5/2,abc,2.5", "5/2,false,3", "sqrt(-1),true,NaN", "sqrt(-1),false,0", "1e999,false,9223372036854775807", "1/0,true,null", "2 +,false,null", "'',true,null", "null,true,null"})
     void calculator(String expression, String decimal, String expected) {
         DeserializedPlaceholderString dps = DeserializedPlaceholderString.of("calc");
-        if (expression != null) dps.values.put("expression", expression);
-        if (decimal != null) dps.values.put("decimal", decimal);
+        if (expression != null) dps.params.put("expression", expression);
+        if (decimal != null) dps.params.put("decimal", decimal);
         assertEquals(expected, Placeholders.CALCULATOR.getReplacementFor(dps));
         assertEquals(expected, Placeholders.CALCULATOR.getReplacementFor(dps));
     }

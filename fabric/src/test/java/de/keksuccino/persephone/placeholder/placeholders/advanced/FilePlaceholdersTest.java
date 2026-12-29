@@ -36,13 +36,13 @@ class FilePlaceholdersTest {
     // ---------------------------------------- Text ----------------------------------------
 
     @ParameterizedTest
-    @CsvSource(nullValues = "null", value = {"null,null,null,1|2||4", "all,', ',2,'1, 2, , 4'", "last,null,null,4", "last,null,2,|4", "last,-,3,2--4", "last,null,99,1|2||4", "last,null,0,4", "last,null,abc,4", "LAST,null,1,1|2||4"})
+    @CsvSource(nullValues = "null", value = {"null,null,null,1|2||4", "all,', ',2,'1, 2, , 4'", "last,null,null,4", "last,null,2,|4", "last,-,3,2--4", "last,null,99,1|2||4", "last,null,0,4", "last,null,abc,4", "LAST,null,1,4", "other,null,1,1|2||4"})
     void joinsTheLines(String mode, String separator, String lastLines, String expected) throws IOException {
         Files.writeString(this.directory.resolve("a.txt"), "1\r\n2\n\n4\n");
         DeserializedPlaceholderString dps = DeserializedPlaceholderString.of("file_text", "path_or_url", "/a.txt");
-        if (mode != null) dps.values.put("mode", mode);
-        if (separator != null) dps.values.put("separator", separator);
-        if (lastLines != null) dps.values.put("last_lines", lastLines);
+        if (mode != null) dps.params.put("mode", mode);
+        if (separator != null) dps.params.put("separator", separator);
+        if (lastLines != null) dps.params.put("last_lines", lastLines);
         FileTextPlaceholder placeholder = new FileTextPlaceholder(this.resolver::resolve);
         assertEquals("", placeholder.getReplacementFor(dps));
         assertEquals(expected.replace("|", "\n"), await(placeholder, dps));

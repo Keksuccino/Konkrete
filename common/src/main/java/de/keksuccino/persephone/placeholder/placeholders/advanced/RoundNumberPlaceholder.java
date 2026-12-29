@@ -1,10 +1,13 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
-import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.PlaceholderParser;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.math.BigDecimal;
@@ -15,23 +18,22 @@ import java.math.RoundingMode;
  */
 public final class RoundNumberPlaceholder extends BuiltInPlaceholder {
 
-    private static final String NUMBER = "num";
-    private static final String DECIMALS = "decimals";
+    private static final Parameter NUMBER = SharedParameters.number("3.14");
+    private static final Parameter DECIMALS = Parameter.builder("decimals", ParameterType.INTEGER).defaultValue("0").optional().build();
 
     public RoundNumberPlaceholder() {
-        super("math_round", PlaceholderCategory.ADVANCED, NUMBER, "3.14", DECIMALS, "-1");
+        super("math_round", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, NUMBER, DECIMALS);
     }
 
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String text = dps.getValue(NUMBER);
-        if (text != null) text = text.trim();
-        if (!MathUtils.isDouble(text)) return this.fail(dps, "This placeholder needs a number");
+        String text = NumberPlaceholder.readNumber(dps, NUMBER);
+        if (text == null) return this.fail(dps, "This placeholder needs a number");
         int decimals = this.parseDecimals(dps);
         if (decimals <= 0) return Long.toString(Math.round(Double.parseDouble(text)));
         try {
-            String result = round(new BigDecimal(text), decimals);
+            String result = round(new BigDecimal(text.trim()), decimals);
             return (result != null) ? result : this.fail(dps, "The number is too long");
         } catch (NumberFormatException ex) {
             // Only doubles support things like "NaN" and "5d"
@@ -40,10 +42,9 @@ public final class RoundNumberPlaceholder extends BuiltInPlaceholder {
     }
 
     private int parseDecimals(@NotNull DeserializedPlaceholderString dps) {
-        String text = dps.getString(DECIMALS, "").trim();
-        if (text.isEmpty()) return 0;
-        if (!MathUtils.isInteger(text)) this.logProblem(dps, "The number of decimal places isn't valid", null);
-        return MathUtils.parseInt(text, 0);
+        String text = dps.getValue(DECIMALS);
+        if ((text != null) && !text.isBlank() && (dps.tryGetInt(DECIMALS) == null)) this.logProblem(dps, "The number of decimal places isn't valid", null);
+        return dps.getInt(DECIMALS);
     }
 
     /**

@@ -1,8 +1,11 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.text.TextKind;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.nio.charset.StandardCharsets;
@@ -14,17 +17,13 @@ import java.util.function.UnaryOperator;
  */
 public final class Base64Placeholder extends BuiltInPlaceholder {
 
-    private static final String TEXT = "text";
-    /** Another name for {@link #TEXT}. */
-    private static final String VALUE = "value";
-
     private final UnaryOperator<String> converter;
 
     /**
      * @param converter Throws an {@link IllegalArgumentException} if the text isn't valid.
      */
-    private Base64Placeholder(@NotNull String id, @NotNull String example, @NotNull UnaryOperator<String> converter) {
-        super(id, PlaceholderCategory.ADVANCED, TEXT, example, VALUE, null);
+    private Base64Placeholder(@NotNull String id, @NotNull String defaultText, @NotNull UnaryOperator<String> converter) {
+        super(id, Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, SharedParameters.textBuilder(defaultText).textKind(TextKind.PLAIN).legacyNames("value").build());
         this.converter = converter;
     }
 
@@ -41,8 +40,7 @@ public final class Base64Placeholder extends BuiltInPlaceholder {
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String text = dps.getValue(TEXT);
-        if (text == null) text = dps.getValue(VALUE);
+        String text = dps.getValue("text");
         if (text == null) return this.fail(dps, "The text is missing");
         try {
             return this.converter.apply(text);

@@ -1,11 +1,13 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
+import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.text.Translations;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -14,10 +16,10 @@ import java.util.function.Supplier;
  * A placeholder that doesn't need its own class.
  *
  * <pre>{@code
- * PlaceholderRegistry.register(SimplePlaceholder.builder("mymod_coins", dps -> String.valueOf(getCoins(dps.getString("player", ""))))
- *         .value("player", "Steve")
- *         .displayName(() -> I18n.get("mymod.placeholders.coins"))
- *         .category(PlaceholderCategory.PLAYER)
+ * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", PlaceholderAvailability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", ""))))
+ *         .parameter("player", "Steve")
+ *         .localizationKey("mymod.placeholders.coins")
+ *         .category(Category.PLAYER)
  *         .mainThreadOnly()
  *         .build());
  * }</pre>
@@ -25,12 +27,14 @@ import java.util.function.Supplier;
 public final class SimplePlaceholder extends Placeholder {
 
     private final Function<DeserializedPlaceholderString, String> replacement;
-    private final Map<String, String> exampleValues;
-    private final List<String> valueNames;
-    private final List<String> alternativeIdentifiers;
+    private final List<PlaceholderAvailability> availability;
+    private final List<Parameter> parameters;
+    private final List<String> legacyIdentifiers;
     private final Supplier<String> displayName;
-    private final Supplier<List<String>> description;
-    private final Supplier<String> category;
+    private final Supplier<String> description;
+    private final Category category;
+    @Nullable
+    private final String successor;
     private final boolean mainThreadOnly;
     private final boolean clientOnly;
     private final boolean perOccurrence;
@@ -38,24 +42,34 @@ public final class SimplePlaceholder extends Placeholder {
     private SimplePlaceholder(@NotNull Builder builder) {
         super(builder.id);
         this.replacement = builder.replacement;
-        this.exampleValues = new LinkedHashMap<>(builder.exampleValues);
-        this.valueNames = List.copyOf(builder.exampleValues.keySet());
-        this.alternativeIdentifiers = List.copyOf(builder.alternativeIdentifiers);
+        this.availability = builder.availability;
+        this.parameters = (builder.localizationKey != null) ? LocalizedPlaceholder.localize(builder.localizationKey, builder.parameters) : List.copyOf(builder.parameters);
+        this.legacyIdentifiers = List.copyOf(builder.legacyIdentifiers);
         this.displayName = builder.displayName;
         this.description = builder.description;
         this.category = builder.category;
+        this.successor = builder.successor;
         this.mainThreadOnly = builder.mainThreadOnly;
         this.clientOnly = builder.clientOnly;
         this.perOccurrence = builder.perOccurrence;
     }
 
     /**
-     * @param id See {@link Placeholder#Placeholder(String)}.
+     * @param availability Where the placeholder works. If it's more than one place, use {@link #builder(String, List, Function)}.
      * @param replacement See {@link Placeholder#getReplacementFor(DeserializedPlaceholderString)}. NULL keeps the placeholder as it stands in the text.
      */
     @NotNull
-    public static Builder builder(@NotNull String id, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
-        return new Builder(id, replacement);
+    public static Builder builder(@NotNull String id, @NotNull PlaceholderAvailability availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+        return builder(id, List.of(availability), replacement);
+    }
+
+    /**
+     * @param availability See {@link Placeholder#getAvailability()}.
+     * @see #builder(String, PlaceholderAvailability, Function)
+     */
+    @NotNull
+    public static Builder builder(@NotNull String id, @NotNull List<PlaceholderAvailability> availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+        return new Builder(id, availability, replacement);
     }
 
     @Override
@@ -66,8 +80,14 @@ public final class SimplePlaceholder extends Placeholder {
 
     @Override
     @NotNull
-    public List<String> getValueNames() {
-        return this.valueNames;
+    public List<PlaceholderAvailability> getAvailability() {
+        return this.availability;
+    }
+
+    @Override
+    @NotNull
+    public List<Parameter> getParameters() {
+        return this.parameters;
     }
 
     @Override
@@ -78,26 +98,26 @@ public final class SimplePlaceholder extends Placeholder {
 
     @Override
     @Nullable
-    public List<String> getDescription() {
+    public String getDescription() {
         return this.description.get();
     }
 
     @Override
+    @NotNull
+    public Category getCategory() {
+        return this.category;
+    }
+
+    @Override
+    @NotNull
+    public List<String> getLegacyIdentifiers() {
+        return this.legacyIdentifiers;
+    }
+
+    @Override
     @Nullable
-    public String getCategory() {
-        return this.category.get();
-    }
-
-    @Override
-    @NotNull
-    public DeserializedPlaceholderString getDefaultPlaceholderString() {
-        return DeserializedPlaceholderString.build(this.getIdentifier(), this.exampleValues);
-    }
-
-    @Override
-    @NotNull
-    public List<String> getAlternativeIdentifiers() {
-        return this.alternativeIdentifiers;
+    public String getSuccessor() {
+        return this.successor;
     }
 
     @Override
@@ -118,44 +138,69 @@ public final class SimplePlaceholder extends Placeholder {
     public static final class Builder {
 
         private final String id;
+        private final List<PlaceholderAvailability> availability;
         private final Function<DeserializedPlaceholderString, String> replacement;
-        private final Map<String, String> exampleValues = new LinkedHashMap<>();
-        private final List<String> alternativeIdentifiers = new ArrayList<>();
+        private final List<Parameter> parameters = new ArrayList<>();
+        private final List<String> legacyIdentifiers = new ArrayList<>();
+        @Nullable
+        private String localizationKey;
         private Supplier<String> displayName;
-        private Supplier<List<String>> description = () -> null;
-        private Supplier<String> category = () -> null;
+        private Supplier<String> description = () -> null;
+        private Category category = Category.OTHER;
+        @Nullable
+        private String successor;
         private boolean mainThreadOnly = false;
         private boolean clientOnly = false;
         private boolean perOccurrence = false;
 
-        private Builder(@NotNull String id, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+        private Builder(@NotNull String id, @NotNull List<PlaceholderAvailability> availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
             this.id = Objects.requireNonNull(id);
+            this.availability = List.copyOf(availability);
             this.replacement = Objects.requireNonNull(replacement);
-            this.displayName = () -> id;
+            this.displayName = () -> Translations.getName(null, id);
         }
 
         /**
-         * Adds a value that the placeholder supports.
+         * Adds a parameter that the placeholder supports. All others get ignored.
+         */
+        @NotNull
+        public Builder parameter(@NotNull Parameter parameter) {
+            this.parameters.add(Objects.requireNonNull(parameter));
+            return this;
+        }
+
+        /**
+         * Adds a parameter whose value can be any text.
          *
-         * @param example The content of the value when someone picks the placeholder from a list.
+         * @param defaultValue See {@link Parameter.Builder#defaultValue(String)}.
          */
         @NotNull
-        public Builder value(@NotNull String name, @NotNull String example) {
-            this.exampleValues.put(Objects.requireNonNull(name), Objects.requireNonNull(example));
+        public Builder parameter(@NotNull String name, @NotNull String defaultValue) {
+            return this.parameter(Parameter.builder(name, ParameterType.TEXT).defaultValue(defaultValue).build());
+        }
+
+        /**
+         * @see Placeholder#getLegacyIdentifiers()
+         */
+        @NotNull
+        public Builder legacyIdentifiers(@NotNull String... identifiers) {
+            this.legacyIdentifiers.addAll(List.of(identifiers));
             return this;
         }
 
         /**
-         * @see Placeholder#getAlternativeIdentifiers()
+         * Takes the name, the description and the texts of all parameters from the language files, like {@link LocalizedPlaceholder} does it.
          */
         @NotNull
-        public Builder alternativeIdentifier(@NotNull String identifier) {
-            this.alternativeIdentifiers.add(Objects.requireNonNull(identifier));
+        public Builder localizationKey(@NotNull String localizationKey) {
+            this.localizationKey = Objects.requireNonNull(localizationKey);
+            this.displayName = () -> Translations.getName(localizationKey + ".name", this.id);
+            this.description = () -> Translations.find(localizationKey + ".desc");
             return this;
         }
 
         /**
-         * Gets asked every time, so the name can follow the language of the game. By default, it's the identifier.
+         * Gets asked every time, so the name can follow the language of the game. By default, it's a readable version of the identifier.
          */
         @NotNull
         public Builder displayName(@NotNull Supplier<String> displayName) {
@@ -167,22 +212,28 @@ public final class SimplePlaceholder extends Placeholder {
          * Gets asked every time, so the description can follow the language of the game.
          */
         @NotNull
-        public Builder description(@NotNull Supplier<List<String>> description) {
+        public Builder description(@NotNull Supplier<String> description) {
             this.description = Objects.requireNonNull(description);
             return this;
         }
 
+        /**
+         * {@link Category#OTHER} by default.
+         */
         @NotNull
-        public Builder category(@NotNull PlaceholderCategory category) {
-            return this.category(category::getDisplayName);
+        public Builder category(@NotNull Category category) {
+            this.category = Objects.requireNonNull(category);
+            return this;
         }
 
         /**
-         * Gets asked every time, so the name of the category can follow the language of the game.
+         * Marks the placeholder as deprecated.
+         *
+         * @see Placeholder#getSuccessor()
          */
         @NotNull
-        public Builder category(@NotNull Supplier<String> category) {
-            this.category = Objects.requireNonNull(category);
+        public Builder successor(@NotNull String identifier) {
+            this.successor = Objects.requireNonNull(identifier);
             return this;
         }
 

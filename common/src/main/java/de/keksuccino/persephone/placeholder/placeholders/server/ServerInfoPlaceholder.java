@@ -3,8 +3,10 @@ package de.keksuccino.persephone.placeholder.placeholders.server;
 import de.keksuccino.persephone.level.ServerInfo;
 import de.keksuccino.persephone.level.ServerStatusCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -12,17 +14,14 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * Something that a server tells about itself. The server with the address of the value {@code ip} gets pinged in the background.
+ * Something that a server tells about itself. The server with the address of the parameter {@code ip} gets pinged in the background.
  */
 public final class ServerInfoPlaceholder extends BuiltInPlaceholder {
-
-    static final String ADDRESS = "ip";
-    static final String EXAMPLE_ADDRESS = "someserver.com:25565";
 
     private final Function<ServerInfo, String> value;
 
     public ServerInfoPlaceholder(@NotNull String id, @NotNull Function<ServerInfo, String> value) {
-        super(id, PlaceholderCategory.SERVER, ADDRESS, EXAMPLE_ADDRESS);
+        super(id, Category.SERVER, PlaceholderAvailability.EVERYWHERE, SharedParameters.SERVER);
         this.value = Objects.requireNonNull(value);
     }
 
@@ -32,7 +31,7 @@ public final class ServerInfoPlaceholder extends BuiltInPlaceholder {
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String address = dps.getValue(ADDRESS);
+        String address = dps.getValue(SharedParameters.SERVER);
         return (address != null) ? this.value.apply(ServerStatusCache.get(address)) : null;
     }
 

@@ -2,10 +2,13 @@ package de.keksuccino.persephone.placeholder.placeholders.server;
 
 import de.keksuccino.persephone.level.ServerInfo;
 import de.keksuccino.persephone.level.ServerStatusCache;
-import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.TextSplitter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -17,11 +20,12 @@ import java.util.List;
  */
 public final class ServerMotdPlaceholder extends BuiltInPlaceholder {
 
-    private static final String LINE = "line";
     private static final int LINES = 2;
+    private static final Parameter LINE = Parameter.builder("line", ParameterType.INTEGER).range(1, LINES).defaultValue("1").build();
 
     public ServerMotdPlaceholder() {
-        super("servermotd", PlaceholderCategory.SERVER, ServerInfoPlaceholder.ADDRESS, ServerInfoPlaceholder.EXAMPLE_ADDRESS, LINE, "1");
+        super("server_motd", Category.SERVER, PlaceholderAvailability.EVERYWHERE, SharedParameters.SERVER, LINE);
+        this.withLegacyIdentifiers("servermotd");
     }
 
     /**
@@ -30,8 +34,8 @@ public final class ServerMotdPlaceholder extends BuiltInPlaceholder {
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String address = dps.getValue(ServerInfoPlaceholder.ADDRESS);
-        Integer line = MathUtils.tryParseInt(dps.getValue(LINE));
+        String address = dps.getValue(SharedParameters.SERVER);
+        Integer line = dps.tryGetInt(LINE);
         if ((address == null) || (line == null)) return null;
         ServerInfo info = ServerStatusCache.get(address);
         return (info.state() != ServerInfo.State.PINGING) ? getLine(info.motd().getString(), line) : "";

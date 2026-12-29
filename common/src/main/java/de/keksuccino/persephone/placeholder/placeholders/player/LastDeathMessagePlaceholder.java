@@ -1,10 +1,13 @@
 package de.keksuccino.persephone.placeholder.placeholders.player;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.player.PlayerDeath;
 import de.keksuccino.persephone.player.PlayerDeaths;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,7 +19,7 @@ import java.util.function.Supplier;
  */
 public final class LastDeathMessagePlaceholder extends BuiltInPlaceholder {
 
-    private static final String AS_JSON = "as_json_component";
+    private static final Parameter AS_JSON = Parameter.builder("as_json_component", ParameterType.BOOLEAN).localizationKey("persephone.placeholders.params.as_json").defaultValue("false").optional().build();
 
     private final Supplier<PlayerDeath> lastDeath;
     @Nullable
@@ -27,7 +30,9 @@ public final class LastDeathMessagePlaceholder extends BuiltInPlaceholder {
     }
 
     LastDeathMessagePlaceholder(@NotNull Supplier<PlayerDeath> lastDeath) {
-        super("lastdeathmessage", PlaceholderCategory.PLAYER, AS_JSON, "false");
+        // Also remembers deaths after the player left the world
+        super("last_death_message", Category.PLAYER, PlaceholderAvailability.EVERYWHERE, AS_JSON);
+        this.withLegacyIdentifiers("lastdeathmessage");
         this.lastDeath = Objects.requireNonNull(lastDeath);
     }
 
@@ -36,7 +41,7 @@ public final class LastDeathMessagePlaceholder extends BuiltInPlaceholder {
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
         PlayerDeath death = this.lastDeath.get();
         if (death == null) return "";
-        return dps.getBoolean(AS_JSON, false) ? death.json() : this.getText(death);
+        return dps.getBoolean(AS_JSON) ? death.json() : this.getText(death);
     }
 
     /**

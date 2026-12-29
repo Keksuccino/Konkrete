@@ -25,10 +25,12 @@ import java.util.function.UnaryOperator;
  * String text = PlaceholderParser.replacePlaceholders("You have {\"placeholder\":\"mymod_coins\"} coins!");
  * }</pre>
  *
- * <p>The values of placeholders can contain placeholders, and placeholders can return other placeholders:</p>
+ * <p>The parameters of placeholders can contain placeholders, and placeholders can return other placeholders:</p>
  * <pre>{@code
- * {"placeholder":"some_id","values":{"first_value":"{"placeholder":"other_id"}","second_value":"some text"}}
+ * {"placeholder":"some_id","params":{"first":"{"placeholder":"other_id"}","second":"some text"}}
  * }</pre>
+ *
+ * <p>Texts from older versions have {@code "values"} instead of {@code "params"}, and sometimes {@linkplain Placeholder#getLegacyIdentifiers() old identifiers}. Both always keep working.</p>
  *
  * <p>Works in every thread and on dedicated servers. Placeholders get added with {@link PlaceholderRegistry}, variables with {@link VariableReferences}, and code that has to see
  * changes right away, like scripts, uses {@link FreshValuesScope}.</p>
@@ -44,11 +46,11 @@ public final class PlaceholderParser {
 
     /**
      * The most characters a text can have to get its placeholders replaced by {@link #replacePlaceholders(String)} and
-     * {@link #replacePlaceholdersPreservingFormattingCodes(String)}. They answer longer texts, and longer values of nested placeholders,
+     * {@link #replacePlaceholdersPreservingFormattingCodes(String)}. They answer longer texts, and longer parameters of nested placeholders,
      * with an error text, unless the text gets parsed with {@link #replacePlaceholdersWithoutLengthLimit(String, boolean)}.
      */
     // The weight limits of the caches a parse goes through are sized so each of them holds at least eight texts of this length, together
-    // with their results and the values of their nested placeholders: the caches of PlaceholderResultCache, PlaceholderTemplate and
+    // with their results and the parameters of their nested placeholders: the caches of PlaceholderResultCache, PlaceholderTemplate and
     // PlaceholderEvaluator. A text heavier than the weight limit of a cache never gets cached, so it would get scanned or compiled again
     // every frame, and a cache that only holds a few long texts does the same if several of them get shown. Change these limits together.
     public static final int MAX_TEXT_LENGTH = 100_000;
@@ -59,7 +61,7 @@ public final class PlaceholderParser {
     private static final Logger LOGGER = LogManager.getLogger();
     private static final List<Consumer<Placeholder>> SKIP_LISTENERS = new CopyOnWriteArrayList<>();
 
-    /** Values of placeholders skip this processor, see {@link PlaceholderEvaluator}. */
+    /** The values of parameters skip this processor, see {@link PlaceholderEvaluator}. */
     static final long FORMATTING_CODE_PROCESSOR_ID;
 
     /** The result of {@link #getTextTooLongMessage()} and the language it got translated with. */
@@ -124,6 +126,19 @@ public final class PlaceholderParser {
     }
 
     /**
+     * Shows what the text would look like right now, for example in an editor. Unlike {@link #replacePlaceholders(String)}, this never replaces placeholders that don't work where the game is right now, see
+     * {@link Placeholder#getAvailability()}. So users can see why something is missing, and nothing happens that could be slow or have side effects.
+     *
+     * <p>Placeholders that parse their text again on their own do that like always, so the ones in there get replaced everywhere.</p>
+     *
+     * <p>Doesn't use cached results, so it's not as fast as the normal methods. Good enough for a few texts per frame, but not for whole lists. Only for the main thread.</p>
+     */
+    @NotNull
+    public static PlaceholderPreview preview(@Nullable String text) {
+        return PlaceholderEvaluator.preview((text != null) ? text : EMPTY_STRING);
+    }
+
+    /**
      * Checks if the text contains placeholders or variables. This only looks for the start of a placeholder (<code>&#123;"placeholder":"</code>, with the same whitespace
      * between its tokens that placeholders allow) or {@code $$} followed by at least one character, which is very fast.
      * It does not check if the placeholder has an end, or if a placeholder or variable with that name exists.
@@ -133,7 +148,7 @@ public final class PlaceholderParser {
     }
 
     /**
-     * Finds the placeholders of the text, but not the ones in their values. {@link ParsedPlaceholder#getValues()} returns these values, which can get searched again.
+     * Finds the placeholders of the text, but not the ones in their parameters. {@link ParsedPlaceholder#getParameters()} returns the values, which can get searched again.
      *
      * @return A new list with the placeholders in the order they have in the text. Also contains unknown ones, but none without an end.
      */
@@ -150,7 +165,7 @@ public final class PlaceholderParser {
     }
 
     /**
-     * Checks the text for everything that stops its placeholders from getting replaced, for example to underline it in an editor. Also checks placeholders in values.
+     * Checks the text for everything that stops its placeholders from getting replaced, for example to underline it in an editor. Also checks placeholders in parameters.
      * Too slow for calling it every frame.
      *
      * @return A new list with the problems in the order they have in the text, empty if everything is fine.
@@ -207,10 +222,10 @@ public final class PlaceholderParser {
      * Call {@link #clearCachedResults()} if a processor depends on more than the text and that changed.</p>
      *
      * <p>{@link ParsingProcessorTiming#BEFORE_REPLACING_PLACEHOLDERS} processors run on every text that is not too long to get parsed and has no cached result.
-     * They also run on the values of placeholders, before the placeholders in these values get replaced.</p>
+     * They also run on the values of parameters, before the placeholders in these values get replaced.</p>
      *
      * <p>{@link ParsingProcessorTiming#AFTER_REPLACING_PLACEHOLDERS} processors only run on texts that contain placeholders or variables (see {@link #containsPlaceholders(String)}).
-     * They also run on the values of placeholders that contain placeholders or variables. Only the conversion of {@code &} formatting codes skips values,
+     * They also run on the values of parameters that contain placeholders or variables. Only the conversion of {@code &} formatting codes skips values,
      * so placeholders get the original {@code &} characters.</p>
      *
      * @return The unique ID of the processor, for {@link #removeParsingProcessor(long)}.

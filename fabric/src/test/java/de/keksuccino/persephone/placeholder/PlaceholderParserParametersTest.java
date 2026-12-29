@@ -1,8 +1,13 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import org.jetbrains.annotations.NotNull;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.util.List;
 import java.util.Map;
 
@@ -13,13 +18,21 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * Reading the identifier and values of placeholders: value content is kept exactly as it is at every nesting depth,
+ * Reading the identifier and parameters of placeholders: values are kept exactly as they are at every nesting depth,
  * while structural whitespace between the tokens of a placeholder gets ignored.
  */
 @ExtendWith(TestPlaceholderCaching.class)
-class PlaceholderParserValuesTest {
+class PlaceholderParserParametersTest {
 
     private static final String JOIN = "{\"placeholder\":\"" + TestPlaceholders.joinIdentifier() + "\"";
+    private static final String LEGACY_NAMES_IDENTIFIER = "parameters_test_legacy_names";
+
+    @BeforeAll
+    static void registerPlaceholderWithLegacyNames() {
+        Parameter text = Parameter.builder("text", ParameterType.TEXT).legacyNames("old", "very old").build();
+        Parameter other = Parameter.builder("other", ParameterType.TEXT).build();
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(LEGACY_NAMES_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> dps.params.toString()).parameter(text).parameter(other).build());
+    }
 
     @Test
     void spacesInValuesAreKeptAtEveryNestingDepth() {
@@ -75,10 +88,53 @@ class PlaceholderParserValuesTest {
     }
 
     @Test
-    void valuesCanStandInAnyOrderAndUnknownValueNamesAreIgnored() {
+    void parametersCanStandInAnyOrderAndUnknownOnesAreIgnored() {
         assertEquals("a|b", PlaceholderParser.replacePlaceholders(JOIN + ",\"values\":{\"second\":\"b\",\"first\":\"a\"}}"));
         assertEquals("a|b", PlaceholderParser.replacePlaceholders(JOIN + ",\"values\":{\"other\":\"x\",\"first\":\"a\",\"second\":\"b\"}}"));
         assertEquals("a|null", PlaceholderParser.replacePlaceholders(JOIN + ",\"values\":{\"first\":\"a\"}}"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"values, values", "values, params", "params, values", "params, params"})
+    void oldAndNewTextsCanGetMixed(String outerName, String innerName) {
+        String inner = JOIN + ",\"" + innerName + "\":{\"first\":\"a\",\"second\":\"b\"}}";
+        String outer = JOIN + ",\"" + outerName + "\":{\"first\":\"" + inner + "\",\"second\":\"" + echo("c") + "\"}}";
+        assertEquals("a|b|c", PlaceholderParser.replacePlaceholders(outer));
+        assertEquals("a|b|c a|b", PlaceholderParser.replacePlaceholders(outer + " " + inner));
+        assertEquals(Map.of("first", inner, "second", echo("c")), parse(outer).getParameters());
+    }
+
+    @Test
+    void newTextsOnlyHaveParams() {
+        assertEquals(JOIN + ",\"params\":{\"first\":\"a\",\"second\":\"b\"}}", DeserializedPlaceholderString.of(TestPlaceholders.joinIdentifier(), "first", "a", "second", "b").toString());
+        assertEquals(JOIN + "}", DeserializedPlaceholderString.of(TestPlaceholders.joinIdentifier()).toString());
+    }
+
+    /**
+     * The last one counts if a parameter stands there twice, but old names never win over the real one.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "\"text\":\"a\"                                     | {text=a}",
+            "\"old\":\"a\"                                      | {text=a}",
+            "\"very old\":\"a\",\"other\":\"b\"                 | {other=b, text=a}",
+            "\"text\":\"a\",\"old\":\"b\"                       | {text=a}",
+            "\"old\":\"b\",\"text\":\"a\"                       | {text=a}",
+            "\"old\":\"b\",\"text\":\"a\",\"very old\":\"c\"    | {text=a}",
+            "\"old\":\"a\",\"very old\":\"b\"                   | {text=b}",
+            "\"very old\":\"a\",\"old\":\"b\"                   | {text=b}",
+            "\"text\":\"a\",\"text\":\"b\"                      | {text=b}",
+            "\"text\":\"\",\"old\":\"b\"                        | {text=}",
+            "\"unknown\":\"a\"                                  | {}"
+    })
+    void oldNamesLeadToTheRealParameter(String parameters, String expected) {
+        assertEquals(expected, PlaceholderParser.replacePlaceholders("{\"placeholder\":\"" + LEGACY_NAMES_IDENTIFIER + "\",\"params\":{" + parameters + "}}"));
+    }
+
+    @Test
+    void oldNamesCanHavePlaceholdersInTheirValues() {
+        String nested = "{\"placeholder\":\"" + LEGACY_NAMES_IDENTIFIER + "\",\"values\":{\"old\":\"" + echo("a") + "\"}}";
+        assertEquals("{text={text=a}}", PlaceholderParser.replacePlaceholders("{\"placeholder\":\"" + LEGACY_NAMES_IDENTIFIER + "\",\"values\":{\"very old\":\"" + nested + "\"}}"));
     }
 
     @Test
@@ -90,20 +146,17 @@ class PlaceholderParserValuesTest {
 
     @Test
     void valueWithoutEndIsMissing() {
-        Map<String, String> values = parse(JOIN + ",\"values\":{\"first\":\"a\" x}}").getValues();
-        assertNotNull(values);
-        assertNull(values.get("first"));
-        assertEquals(Map.of(), parse(JOIN + "}").getValues());
+        Map<String, String> parameters = parse(JOIN + ",\"values\":{\"first\":\"a\" x}}").getParameters();
+        assertNotNull(parameters);
+        assertNull(parameters.get("first"));
+        assertEquals(Map.of(), parse(JOIN + "}").getParameters());
     }
 
     @Test
-    void valuesOfParsedPlaceholderAreTheRawValueTexts() {
+    void parametersOfParsedPlaceholderHaveTheRawValues() {
         ParsedPlaceholder parsed = parse(join(echo("a  b"), "c%n%d"));
         assertEquals(TestPlaceholders.joinIdentifier(), parsed.getIdentifier());
-        Map<String, String> values = parsed.getValues();
-        assertNotNull(values);
-        assertEquals(echo("a  b"), values.get("first"));
-        assertEquals("c%n%d", values.get("second"));
+        assertEquals(Map.of("first", echo("a  b"), "second", "c%n%d"), parsed.getParameters());
     }
 
     @Test
@@ -114,12 +167,12 @@ class PlaceholderParserValuesTest {
     }
 
     @Test
-    void unknownPlaceholderHasNoValuesAndStaysAsItIs() {
-        String text = "{\"placeholder\":\"values_test_unknown\",\"values\":{\"text\":\"x\"}}";
+    void unknownPlaceholderHasNoParametersAndStaysAsItIs() {
+        String text = "{\"placeholder\":\"parameters_test_unknown\",\"values\":{\"text\":\"x\"}}";
         ParsedPlaceholder parsed = parse(text);
-        assertEquals("values_test_unknown", parsed.getIdentifier());
+        assertEquals("parameters_test_unknown", parsed.getIdentifier());
         assertNull(parsed.getPlaceholder());
-        assertNull(parsed.getValues());
+        assertNull(parsed.getParameters());
         assertEquals(text, PlaceholderParser.replacePlaceholders(text));
     }
 

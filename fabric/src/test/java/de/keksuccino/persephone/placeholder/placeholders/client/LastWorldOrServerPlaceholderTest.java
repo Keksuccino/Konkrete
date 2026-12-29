@@ -28,6 +28,7 @@ class LastWorldOrServerPlaceholderTest {
             "world, true, /games/.minecraft/saves/Season 1.5",
             "both, false, Season 1.5",
             "world, ' FALSE ', Season 1.5",
+            "' World', false, Season 1.5",
             "server, false, ''",
             "worlds, true, ''",
             "null, true, ''"
@@ -57,7 +58,7 @@ class LastWorldOrServerPlaceholderTest {
     @Test
     void nothingGetsReturnedBeforeTheFirstLevel() {
         assertEquals("", this.replace("both", "true"));
-        assertEquals("{type=both, full_world_path=true}", this.placeholder.getDefaultPlaceholderString().values.toString());
+        assertEquals("{type=both, full_world_path=true}", this.placeholder.getDefaultPlaceholderString().params.toString());
     }
 
     private String replace(@Nullable String type, @Nullable String fullPath) {

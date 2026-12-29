@@ -1,9 +1,11 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
-import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
 import de.keksuccino.persephone.player.HudInfo;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -19,16 +21,18 @@ import org.jetbrains.annotations.Nullable;
 public final class SlotItemDisplayNamePlaceholder extends WorldPlaceholder {
 
     private static final int LAST_HOTBAR_SLOT = 8;
+    private static final Parameter IGNORE_SPECTATOR = Parameter.builder("ignore_spectator", ParameterType.BOOLEAN).defaultValue("false").optional().build();
 
     public SlotItemDisplayNamePlaceholder() {
-        super("slot_item_display_name_fm", PlaceholderCategory.WORLD, "", "slot", "slot_number", "ignore_spectator", "false");
+        super("slot_item_display_name", Category.PLAYER, "", SharedParameters.SLOT, IGNORE_SPECTATOR);
+        this.withLegacyIdentifiers("slot_item_display_name_fm");
     }
 
     @Override
     @Nullable
     protected String read(@NotNull DeserializedPlaceholderString dps, @NotNull LocalPlayer player, @NotNull ClientLevel level) {
-        int slot = MathUtils.parseInt(dps.getValue("slot"), -1);
-        if ((slot >= 0) && (slot <= LAST_HOTBAR_SLOT) && player.isSpectator() && !dps.getBoolean("ignore_spectator", false)) {
+        Integer slot = dps.tryGetInt(SharedParameters.SLOT);
+        if ((slot != null) && (slot >= 0) && (slot <= LAST_HOTBAR_SLOT) && player.isSpectator() && !dps.getBoolean(IGNORE_SPECTATOR)) {
             Component text = HudInfo.getSpectatorMenuText();
             return (text != null) ? ComponentConverter.toJson(text, level.registryAccess()) : null;
         }

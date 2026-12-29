@@ -31,31 +31,31 @@ public final class TestPlaceholders {
     private static final Map<String, DeserializedPlaceholderString> CAPTURED = new ConcurrentHashMap<>();
 
     static {
-        register(SimplePlaceholder.builder(ECHO_IDENTIFIER, dps -> dps.getValue("text")).value("text", ""));
-        register(SimplePlaceholder.builder(VALUE_IDENTIFIER, dps -> {
+        register(SimplePlaceholder.builder(ECHO_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> dps.getValue("text")).parameter("text", ""));
+        register(SimplePlaceholder.builder(VALUE_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> {
             count(EVALUATIONS, dps.getValue("key"));
             return VALUES.getOrDefault(dps.getValue("key"), "");
-        }).value("key", ""));
-        register(SimplePlaceholder.builder(JOIN_IDENTIFIER, dps -> dps.getValue("first") + "|" + dps.getValue("second")).value("first", "").value("second", ""));
-        register(SimplePlaceholder.builder(COUNTER_IDENTIFIER, dps -> Integer.toString(count(COUNTERS, dps.getValue("key")))).value("key", ""));
-        register(SimplePlaceholder.builder(PER_OCCURRENCE_COUNTER_IDENTIFIER, dps -> Integer.toString(count(COUNTERS, dps.getValue("key")))).value("key", "").perOccurrence());
-        register(SimplePlaceholder.builder(NULL_IDENTIFIER, dps -> null).value("text", ""));
-        register(SimplePlaceholder.builder(FAILING_IDENTIFIER, dps -> {
+        }).parameter("key", ""));
+        register(SimplePlaceholder.builder(JOIN_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> dps.getValue("first") + "|" + dps.getValue("second")).parameter("first", "").parameter("second", ""));
+        register(SimplePlaceholder.builder(COUNTER_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> Integer.toString(count(COUNTERS, dps.getValue("key")))).parameter("key", ""));
+        register(SimplePlaceholder.builder(PER_OCCURRENCE_COUNTER_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> Integer.toString(count(COUNTERS, dps.getValue("key")))).parameter("key", "").perOccurrence());
+        register(SimplePlaceholder.builder(NULL_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> null).parameter("text", ""));
+        register(SimplePlaceholder.builder(FAILING_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> {
             throw new IllegalStateException("Test placeholder failure");
-        }).value("text", ""));
-        register(SimplePlaceholder.builder(CAPTURE_IDENTIFIER, dps -> {
+        }).parameter("text", ""));
+        register(SimplePlaceholder.builder(CAPTURE_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> {
             CAPTURED.put(dps.getValue("key"), dps);
             return "captured";
-        }).value("key", "").value("text", ""));
-        register(SimplePlaceholder.builder(MAIN_THREAD_VALUE_IDENTIFIER, dps -> VALUES.getOrDefault(dps.getValue("key"), "")).value("key", "").mainThreadOnly());
-        register(SimplePlaceholder.builder(NESTED_PARSE_IDENTIFIER, dps -> PlaceholderParser.replacePlaceholders(value(dps.getValue("key")))).value("key", ""));
+        }).parameter("key", "").parameter("text", ""));
+        register(SimplePlaceholder.builder(MAIN_THREAD_VALUE_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> VALUES.getOrDefault(dps.getValue("key"), "")).parameter("key", "").mainThreadOnly());
+        register(SimplePlaceholder.builder(NESTED_PARSE_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> PlaceholderParser.replacePlaceholders(value(dps.getValue("key")))).parameter("key", ""));
     }
 
     private TestPlaceholders() {
     }
 
     private static void register(@NotNull SimplePlaceholder.Builder placeholder) {
-        PlaceholderRegistry.register(placeholder.build());
+        PlaceholderRegistry.register("persephone_test", placeholder.build());
     }
 
     private static int count(@NotNull Map<String, AtomicInteger> counters, @NotNull String key) {

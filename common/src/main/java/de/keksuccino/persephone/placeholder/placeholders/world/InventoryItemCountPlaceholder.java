@@ -1,7 +1,10 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,18 +20,18 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class InventoryItemCountPlaceholder extends WorldPlaceholder {
 
-    private static final String ITEM = "item";
+    private static final Parameter ITEM = Parameter.builder("item", ParameterType.LOOKUP).lookup(ParameterLookups.ITEMS).defaultValue("minecraft:stone").optional().build();
 
     public InventoryItemCountPlaceholder() {
-        super("inventory_item_count", PlaceholderCategory.WORLD, "0", ITEM, "minecraft:stone");
+        super("inventory_item_count", Category.PLAYER, "0", ITEM);
     }
 
     @Override
     @Nullable
     protected String read(@NotNull DeserializedPlaceholderString dps, @NotNull LocalPlayer player, @NotNull ClientLevel level) {
-        String key = dps.getString(ITEM, "").trim();
-        if (key.isEmpty()) return String.valueOf(count(player.getInventory(), null));
-        Identifier id = Identifier.tryParse(key);
+        String key = dps.getValue(ITEM);
+        if ((key == null) || key.isBlank()) return String.valueOf(count(player.getInventory(), null));
+        Identifier id = Identifier.tryParse(key.trim());
         Item item = (id != null) ? BuiltInRegistries.ITEM.getOptional(id).orElse(null) : null;
         return (item != null) ? String.valueOf(count(player.getInventory(), item)) : null;
     }

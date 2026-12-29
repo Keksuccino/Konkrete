@@ -12,9 +12,9 @@ import java.util.Locale;
  * @param start The index of the first affected character.
  * @param end The index after the last affected character.
  * @param identifier The identifier of the affected placeholder, or NULL if it has none.
- * @param valueName The name of the affected value, or NULL if the problem isn't about a value.
+ * @param parameterName The name of the affected parameter, or NULL if the problem isn't about a parameter.
  */
-public record PlaceholderProblem(@NotNull Type type, int start, int end, @Nullable String identifier, @Nullable String valueName) {
+public record PlaceholderProblem(@NotNull Type type, int start, int end, @Nullable String identifier, @Nullable String parameterName) {
 
     /**
      * The localized description of the problem.
@@ -23,7 +23,7 @@ public record PlaceholderProblem(@NotNull Type type, int start, int end, @Nullab
     public Component getMessage() {
         Object[] arguments = switch (this.type) {
             case TEXT_TOO_LONG -> new Object[]{Translations.formatNumber(PlaceholderParser.MAX_TEXT_LENGTH)};
-            case MISSING_VALUE -> new Object[]{this.identifier, this.valueName};
+            case MISSING_PARAMETER, INVALID_PARAMETER -> new Object[]{this.identifier, this.parameterName};
             case UNKNOWN_PLACEHOLDER, CLIENT_ONLY -> new Object[]{this.identifier};
             case MISSING_END, MISSING_IDENTIFIER -> new Object[0];
         };
@@ -40,8 +40,10 @@ public record PlaceholderProblem(@NotNull Type type, int start, int end, @Nullab
         MISSING_IDENTIFIER,
         /** There is no placeholder with that identifier. */
         UNKNOWN_PLACEHOLDER,
-        /** The text doesn't contain one of the values the placeholder supports, or the value has no end. Only a hint, because some placeholders also work without all of their values. */
-        MISSING_VALUE,
+        /** A parameter that isn't optional is missing or empty, or its value has no end. Only a hint, because most placeholders use a default value then. */
+        MISSING_PARAMETER,
+        /** The value doesn't fit to the parameter, for example because it should be a number. Only a hint, like {@link #MISSING_PARAMETER}. */
+        INVALID_PARAMETER,
         /** The placeholder only works on the client, but this is a dedicated server. */
         CLIENT_ONLY
 

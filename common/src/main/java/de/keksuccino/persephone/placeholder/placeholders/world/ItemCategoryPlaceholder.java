@@ -1,8 +1,12 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
 import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinCreativeModeTabs;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -26,6 +30,8 @@ import java.util.Map;
 public final class ItemCategoryPlaceholder extends WorldPlaceholder {
 
     private static final String UNKNOWN = "UNKNOWN";
+    private static final Parameter ITEM = Parameter.builder("item", ParameterType.LOOKUP).lookup(ParameterLookups.ITEMS).defaultValue("minecraft:stone").build();
+    private static final Parameter AS_KEY = SharedParameters.asKey(false);
 
     private final Map<Item, CreativeModeTab> tabsByItem = new IdentityHashMap<>();
     /** What the content of the tabs depended on when the map got filled. */
@@ -33,17 +39,18 @@ public final class ItemCategoryPlaceholder extends WorldPlaceholder {
     private CreativeModeTab.ItemDisplayParameters indexedParameters;
 
     public ItemCategoryPlaceholder() {
-        super("item_category", PlaceholderCategory.WORLD, "", "item", "minecraft:stone", "as_key", "false");
+        super("item_category", Category.WORLD, "", ITEM, AS_KEY);
     }
 
     @Override
     @NotNull
     protected String read(@NotNull DeserializedPlaceholderString dps, @NotNull LocalPlayer player, @NotNull ClientLevel level) {
-        Identifier id = Identifier.tryParse(dps.getString("item", ""));
+        String itemKey = dps.getValue(ITEM);
+        Identifier id = (itemKey != null) ? Identifier.tryParse(itemKey.trim()) : null;
         Item item = (id != null) ? BuiltInRegistries.ITEM.getOptional(id).orElse(null) : null;
         CreativeModeTab tab = (item != null) ? this.findTab(item, player, level) : null;
         if (tab == null) return UNKNOWN;
-        if (!"true".equalsIgnoreCase(dps.getValue("as_key"))) return tab.getDisplayName().getString();
+        if (!dps.getBoolean(AS_KEY)) return tab.getDisplayName().getString();
         Identifier key = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
         return (key != null) ? key.toString() : UNKNOWN;
     }

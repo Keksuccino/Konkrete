@@ -1,8 +1,10 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.TextCase;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -12,7 +14,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TextCasePlaceholder extends BuiltInPlaceholder {
 
-    private static final String TEXT = "text";
     /** What people write to get a line break in texts. */
     private static final String LINE_BREAK = "%n%";
     /** Stands for {@link #LINE_BREAK} while the text gets converted, because it would become {@code %N%} otherwise. Counts as whitespace, so it ends words and sentences, but never shows up in normal text. */
@@ -20,15 +21,15 @@ public final class TextCasePlaceholder extends BuiltInPlaceholder {
 
     private final TextCase textCase;
 
-    public TextCasePlaceholder(@NotNull String id, @NotNull TextCase textCase, @NotNull String example) {
-        super(id, PlaceholderCategory.ADVANCED, TEXT, example);
+    public TextCasePlaceholder(@NotNull String id, @NotNull TextCase textCase, @NotNull String defaultText) {
+        super(id, Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, SharedParameters.text(defaultText));
         this.textCase = textCase;
     }
 
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String text = dps.getValue(TEXT);
+        String text = dps.getValue("text");
         if (text == null) return null;
         // Names in code have no line breaks
         boolean hasLineBreaks = (this.textCase != TextCase.SNAKE) && (this.textCase != TextCase.KEBAB) && text.contains(LINE_BREAK);

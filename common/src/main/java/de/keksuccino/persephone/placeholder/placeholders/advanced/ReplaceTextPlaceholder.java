@@ -1,9 +1,15 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.text.TextKind;
 import org.jetbrains.annotations.NotNull;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -12,17 +18,17 @@ import java.util.regex.Pattern;
  */
 public final class ReplaceTextPlaceholder extends BuiltInPlaceholder {
 
-    private static final String TEXT = "text";
-    private static final String SEARCH = "search";
-    private static final String REPLACEMENT = "replacement";
-    private static final String USE_REGEX = "use_regex";
-    private static final String REPLACE_ALL = "replace_all";
+    private static final Parameter TEXT = SharedParameters.text("Hello World! This is a test.");
+    private static final Parameter SEARCH = Parameter.builder("search", ParameterType.TEXT).typeWhen("use_regex", "true", ParameterType.REGEX).defaultValue("World").build();
+    private static final Parameter REPLACEMENT = Parameter.builder("replacement", ParameterType.TEXT).textKind(TextKind.FORMATTING_CODES).defaultValue("Minecraft").optional().build();
+    private static final Parameter USE_REGEX = Parameter.builder("use_regex", ParameterType.BOOLEAN).defaultValue("false").optional().build();
+    private static final Parameter REPLACE_ALL = Parameter.builder("replace_all", ParameterType.BOOLEAN).defaultValue("true").optional().build();
     private static final char ESCAPE = '\\';
 
     private final PatternCache patterns = new PatternCache();
 
     public ReplaceTextPlaceholder() {
-        super("replace_text", PlaceholderCategory.ADVANCED, TEXT, "Hello World! This is a test.", SEARCH, "World", REPLACEMENT, "Minecraft", USE_REGEX, "false", REPLACE_ALL, "true");
+        super("replace_text", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, TEXT, SEARCH, REPLACEMENT, USE_REGEX, REPLACE_ALL);
     }
 
     @Override
@@ -31,9 +37,10 @@ public final class ReplaceTextPlaceholder extends BuiltInPlaceholder {
         String text = dps.getValue(TEXT);
         String search = dps.getValue(SEARCH);
         if ((text == null) || (search == null)) return "";
-        String replacement = dps.getString(REPLACEMENT, "");
-        boolean replaceAll = dps.getBoolean(REPLACE_ALL, true);
-        if (dps.getBoolean(USE_REGEX, false)) return this.replaceRegex(dps, text, search, replacement, replaceAll);
+        // Without a replacement, the text gets removed
+        String replacement = Objects.requireNonNullElse(dps.getValue(REPLACEMENT), "");
+        boolean replaceAll = dps.getBoolean(REPLACE_ALL);
+        if (dps.getBoolean(USE_REGEX)) return this.replaceRegex(dps, text, search, replacement, replaceAll);
         String plainSearch = unescape(search);
         String plainReplacement = unescape(replacement);
         if (replaceAll) return text.replace(plainSearch, plainReplacement);

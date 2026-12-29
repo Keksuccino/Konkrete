@@ -1,10 +1,12 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
-import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.math.BigDecimal;
@@ -19,9 +21,10 @@ import java.util.Optional;
  */
 public final class NumberBaseConvertPlaceholder extends BuiltInPlaceholder {
 
-    private static final String INPUT = "input";
-    private static final String FROM_BASE = "from_base";
-    private static final String TO_BASE = "to_base";
+    /** Not a number parameter, because other bases also have letters. */
+    private static final Parameter INPUT = Parameter.builder("input", ParameterType.TEXT).validator(input -> !input.isBlank()).defaultValue("67").build();
+    private static final Parameter FROM_BASE = Parameter.builder("from_base", ParameterType.INTEGER).range(Character.MIN_RADIX, Character.MAX_RADIX).defaultValue("10").optional().build();
+    private static final Parameter TO_BASE = Parameter.builder("to_base", ParameterType.INTEGER).range(Character.MIN_RADIX, Character.MAX_RADIX).defaultValue("2").optional().build();
     private static final int DEFAULT_BASE = 10;
     private static final int MAX_DECIMAL_PLACES = 16;
     private static final MathContext PRECISION = new MathContext(50, RoundingMode.HALF_UP);
@@ -31,15 +34,15 @@ public final class NumberBaseConvertPlaceholder extends BuiltInPlaceholder {
     private final BoundedConcurrentCache<Conversion, Optional<String>> results = new BoundedConcurrentCache<>(256, 262_144L, (conversion, result) -> 128L + conversion.input().length() + result.map(String::length).orElse(0));
 
     public NumberBaseConvertPlaceholder() {
-        super("number_base_convert", PlaceholderCategory.ADVANCED, INPUT, "67", FROM_BASE, "10", TO_BASE, "2");
+        super("number_base_convert", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, INPUT, FROM_BASE, TO_BASE);
     }
 
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String input = dps.getString(INPUT, "").trim();
-        if (input.isEmpty()) return this.fail(dps, "The number is missing");
-        Conversion conversion = new Conversion(input, this.parseBase(dps, FROM_BASE), this.parseBase(dps, TO_BASE));
+        String input = dps.getValue(INPUT);
+        if ((input == null) || input.isBlank()) return this.fail(dps, "The number is missing");
+        Conversion conversion = new Conversion(input.trim(), this.parseBase(dps, FROM_BASE), this.parseBase(dps, TO_BASE));
         Optional<String> result = this.results.get(conversion);
         if (result == null) {
             result = Optional.ofNullable(convert(conversion));
@@ -48,11 +51,14 @@ public final class NumberBaseConvertPlaceholder extends BuiltInPlaceholder {
         return result.isPresent() ? result.get() : this.fail(dps, "This isn't a valid number in base " + conversion.fromBase());
     }
 
-    private int parseBase(@NotNull DeserializedPlaceholderString dps, @NotNull String valueName) {
-        String text = dps.getString(valueName, "").trim();
-        if (text.isEmpty()) return DEFAULT_BASE;
-        int base = MathUtils.parseInt(text, 0);
-        if ((base >= Character.MIN_RADIX) && (base <= Character.MAX_RADIX)) return base;
+    /**
+     * Always falls back to {@link #DEFAULT_BASE} and never to the default value of the parameter, because texts of users can depend on that.
+     */
+    private int parseBase(@NotNull DeserializedPlaceholderString dps, @NotNull Parameter parameter) {
+        String text = dps.getValue(parameter);
+        if ((text == null) || text.isBlank()) return DEFAULT_BASE;
+        Integer base = dps.tryGetInt(parameter);
+        if ((base != null) && parameter.isInRange(base)) return base;
         this.logProblem(dps, "The base has to be a number from " + Character.MIN_RADIX + " to " + Character.MAX_RADIX + ", so " + DEFAULT_BASE + " gets used instead of '" + text + "'", null);
         return DEFAULT_BASE;
     }

@@ -1,10 +1,15 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.text.TextKind;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -12,22 +17,22 @@ import java.util.regex.Pattern;
  */
 public final class SplitTextPlaceholder extends BuiltInPlaceholder {
 
-    private static final String INPUT = "input";
-    private static final String REGEX = "regex";
-    private static final String MAX_PARTS = "max_parts";
-    private static final String SPLIT_INDEX = "split_index";
+    private static final Parameter INPUT = Parameter.builder("input", ParameterType.TEXT).textKind(TextKind.FORMATTING_CODES).multiLine().defaultValue("some text").build();
+    private static final Parameter REGEX = Parameter.builder("regex", ParameterType.REGEX).defaultValue("e").build();
+    private static final Parameter MAX_PARTS = Parameter.builder("max_parts", ParameterType.INTEGER).defaultValue("-1").optional().build();
+    private static final Parameter SPLIT_INDEX = Parameter.builder("split_index", ParameterType.INTEGER).min(0).defaultValue("0").build();
 
     private final PatternCache patterns = new PatternCache();
 
     public SplitTextPlaceholder() {
-        super("split_text", PlaceholderCategory.ADVANCED, INPUT, "some text", REGEX, "e", MAX_PARTS, "2", SPLIT_INDEX, "0");
+        super("split_text", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, INPUT, REGEX, MAX_PARTS, SPLIT_INDEX);
     }
 
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        int maxParts = dps.getInt(MAX_PARTS, -1);
-        int index = dps.getInt(SPLIT_INDEX, -1);
+        int maxParts = dps.getInt(MAX_PARTS);
+        int index = Objects.requireNonNullElse(dps.tryGetInt(SPLIT_INDEX), -1);
         // The order of the checks matters, because some of them return an empty text, and others keep the placeholder in the text
         if ((maxParts > 0) && (index >= maxParts)) {
             this.logProblem(dps, "The index of the part has to be lower than the maximum number of parts, because it starts at 0", null);

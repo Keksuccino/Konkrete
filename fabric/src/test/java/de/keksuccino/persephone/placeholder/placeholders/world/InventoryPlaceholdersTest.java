@@ -1,6 +1,9 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
 import de.keksuccino.persephone.item.ItemStackUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterValues;
+import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.component.DataComponents;
@@ -15,6 +18,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -48,7 +53,10 @@ class InventoryPlaceholdersTest {
     @ParameterizedTest
     @CsvSource({"current, 150", "remaining, 150", "CURRENT, 150", "unknown, 150", "'', 150", "max, 250", "damage, 100", "percentage, 60", "Percent, 60"})
     void durabilityHasMultipleFormats(String format, String expected) {
-        assertEquals(expected, SlotItemDurabilityPlaceholder.format(format, 100, 250));
+        Parameter parameter = PlaceholderRegistry.getParameters(new SlotItemDurabilityPlaceholder()).get("format");
+        String option = new ParameterValues(Map.of("format", format)).getChoice(parameter);
+
+        assertEquals(expected, SlotItemDurabilityPlaceholder.format(option, 100, 250));
     }
 
     @Test

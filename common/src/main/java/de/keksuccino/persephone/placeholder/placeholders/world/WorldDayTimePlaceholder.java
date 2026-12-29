@@ -1,8 +1,10 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
 import de.keksuccino.persephone.level.DayTime;
+import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import org.jetbrains.annotations.NotNull;
@@ -13,20 +15,19 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class WorldDayTimePlaceholder extends WorldPlaceholder {
 
-    private static final String TWELVE_HOUR_FORMAT = "twelve_hour_format";
     private static final int TICKS_PER_HOUR = 1000;
     private static final float TICKS_PER_MINUTE = 16.6F;
 
     private final boolean hour;
 
-    private WorldDayTimePlaceholder(@NotNull String id, boolean hour, @NotNull String... namesAndExamples) {
-        super(id, PlaceholderCategory.WORLD, hour ? formatHour(0L, false) : formatMinute(0L), namesAndExamples);
+    private WorldDayTimePlaceholder(@NotNull String id, boolean hour, @NotNull Parameter... parameters) {
+        super(id, Category.WORLD, hour ? formatHour(0L, false) : formatMinute(0L), parameters);
         this.hour = hour;
     }
 
     @NotNull
     public static WorldDayTimePlaceholder hour() {
-        return new WorldDayTimePlaceholder("world_daytime_hour", true, TWELVE_HOUR_FORMAT, "false");
+        return new WorldDayTimePlaceholder("world_daytime_hour", true, SharedParameters.TWELVE_HOUR_FORMAT);
     }
 
     @NotNull
@@ -38,7 +39,7 @@ public final class WorldDayTimePlaceholder extends WorldPlaceholder {
     @Nullable
     protected String read(@NotNull DeserializedPlaceholderString dps, @NotNull LocalPlayer player, @NotNull ClientLevel level) {
         long time = level.getDefaultClockTime();
-        return this.hour ? formatHour(time, dps.getBoolean(TWELVE_HOUR_FORMAT, false)) : formatMinute(time);
+        return this.hour ? formatHour(time, dps.getBoolean(SharedParameters.TWELVE_HOUR_FORMAT)) : formatMinute(time);
     }
 
     @NotNull

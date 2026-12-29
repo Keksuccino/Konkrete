@@ -1,8 +1,11 @@
 package de.keksuccino.persephone.placeholder.placeholders.other;
 
+import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -13,7 +16,7 @@ import java.util.function.IntSupplier;
  */
 public final class TextHeightPlaceholder extends BuiltInPlaceholder {
 
-    private static final String TEXT = "text";
+    private static final Parameter TEXT = SharedParameters.text("This is an example text.%n%And this is its second line.");
     private static final String WRITTEN_LINE_BREAK = "%n%";
 
     private final IntSupplier lineHeight;
@@ -23,7 +26,7 @@ public final class TextHeightPlaceholder extends BuiltInPlaceholder {
     }
 
     TextHeightPlaceholder(@NotNull IntSupplier lineHeight) {
-        super("text_height", PlaceholderCategory.OTHER, TEXT, "This is an example text.%n%And this is its second line.");
+        super("text_height", Category.GUI, PlaceholderAvailability.EVERYWHERE, TEXT);
         this.lineHeight = lineHeight;
     }
 

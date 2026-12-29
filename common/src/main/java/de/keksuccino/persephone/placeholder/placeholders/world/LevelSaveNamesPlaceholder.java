@@ -3,8 +3,10 @@ package de.keksuccino.persephone.placeholder.placeholders.world;
 import de.keksuccino.persephone.level.LevelInfo;
 import de.keksuccino.persephone.level.LocalLevels;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -15,17 +17,14 @@ import java.util.StringJoiner;
  */
 public final class LevelSaveNamesPlaceholder extends BuiltInPlaceholder {
 
-    private static final String SEPARATOR = "separator";
-    private static final String DEFAULT_SEPARATOR = ", ";
-
     public LevelSaveNamesPlaceholder() {
-        super("level_save_names", PlaceholderCategory.WORLD, SEPARATOR, DEFAULT_SEPARATOR);
+        super("level_save_names", Category.WORLD, PlaceholderAvailability.EVERYWHERE, SharedParameters.SEPARATOR);
     }
 
     @Override
     @NotNull
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        return joinNames(LocalLevels.getAll(), dps.getString(SEPARATOR, DEFAULT_SEPARATOR));
+        return joinNames(LocalLevels.getAll(), dps.getString(SharedParameters.SEPARATOR));
     }
 
     @NotNull

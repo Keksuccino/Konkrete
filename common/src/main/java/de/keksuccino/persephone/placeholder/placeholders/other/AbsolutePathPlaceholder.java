@@ -3,9 +3,12 @@ package de.keksuccino.persephone.placeholder.placeholders.other;
 import com.google.common.base.Suppliers;
 import de.keksuccino.persephone.file.MinecraftDirectories;
 import de.keksuccino.persephone.file.PathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.FormattingCodes;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -18,7 +21,7 @@ import java.util.function.Supplier;
  */
 public final class AbsolutePathPlaceholder extends BuiltInPlaceholder {
 
-    private static final String SHORT_PATH = "short_path";
+    private static final Parameter SHORT_PATH = Parameter.builder("short_path", ParameterType.FILE).defaultValue("config").optional().build();
 
     private final Supplier<String> gameDirectory;
 
@@ -27,7 +30,7 @@ public final class AbsolutePathPlaceholder extends BuiltInPlaceholder {
     }
 
     AbsolutePathPlaceholder(@NotNull Supplier<Path> gameDirectory) {
-        super("absolute_path", PlaceholderCategory.OTHER, SHORT_PATH, "short/path/to/make/absolute");
+        super("absolute_path", Category.FILES, PlaceholderAvailability.EVERYWHERE, SHORT_PATH);
         this.gameDirectory = Suppliers.memoize(() -> PathUtils.toPortableString(gameDirectory.get()));
     }
 

@@ -54,13 +54,13 @@ class PlaceholderTemplateTest {
         assertEquals(echo, text.substring(first.start, first.end));
         assertEquals(TestPlaceholders.echoIdentifier(), first.identifier);
         assertSame(PlaceholderRegistry.getPlaceholder(TestPlaceholders.echoIdentifier()), first.placeholder);
-        assertEquals(1, first.values.length);
-        assertNotNull(first.values[0].template);
-        assertEquals(1, first.values[0].template.nodes.length);
+        assertEquals(1, first.params.length);
+        assertNotNull(first.params[0].template);
+        assertEquals(1, first.params[0].template.nodes.length);
         PlaceholderTemplate.Node second = template.nodes[1];
         assertEquals(join, second.raw);
-        Map<String, PlaceholderTemplate.ValueSlot> values = new HashMap<>();
-        for (PlaceholderTemplate.ValueSlot slot : second.values) values.put(slot.name, slot);
+        Map<String, PlaceholderTemplate.ParameterSlot> values = new HashMap<>();
+        for (PlaceholderTemplate.ParameterSlot slot : second.params) values.put(slot.name, slot);
         assertNull(values.get("first").template);
         assertEquals("plain", values.get("first").raw);
         assertNotNull(values.get("second").template);
@@ -112,8 +112,8 @@ class PlaceholderTemplateTest {
         Map<String, String> cache = new ConcurrentHashMap<>();
         this.addProcessor(PlaceholderParser.ParsingProcessorTiming.BEFORE_REPLACING_PLACEHOLDERS, in -> cache.computeIfAbsent(in, ignored -> in));
         String value = "template_test_kept_once " + echo("x");
-        PlaceholderTemplate.ValueSlot first = PlaceholderTemplate.compile("first " + echo(value), context()).nodes[0].values[0];
-        PlaceholderTemplate.ValueSlot second = PlaceholderTemplate.compile("second " + echo(value), context()).nodes[0].values[0];
+        PlaceholderTemplate.ParameterSlot first = PlaceholderTemplate.compile("first " + echo(value), context()).nodes[0].params[0];
+        PlaceholderTemplate.ParameterSlot second = PlaceholderTemplate.compile("second " + echo(value), context()).nodes[0].params[0];
 
         assertSame(first.processed, second.processed);
         assertSame(second.processed, second.raw);
@@ -204,7 +204,7 @@ class PlaceholderTemplateTest {
 
     private static void registerConstant(@NotNull String identifier, @NotNull String replacement) {
         if (PlaceholderRegistry.getPlaceholder(identifier) != null) return;
-        PlaceholderRegistry.register(SimplePlaceholder.builder(identifier, dps -> replacement).build());
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(identifier, PlaceholderAvailability.EVERYWHERE, dps -> replacement).build());
     }
 
 }

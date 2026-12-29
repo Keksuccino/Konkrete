@@ -2,10 +2,13 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.math.MathExpression;
 import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,14 +19,14 @@ import java.math.BigDecimal;
  */
 public final class CalculatorPlaceholder extends BuiltInPlaceholder {
 
-    private static final String EXPRESSION = "expression";
-    private static final String DECIMAL = "decimal";
+    private static final Parameter EXPRESSION = Parameter.builder("expression", ParameterType.MATH_EXPRESSION).defaultValue("2 + 1 - 10").build();
+    private static final Parameter DECIMAL = Parameter.builder("decimal", ParameterType.BOOLEAN).defaultValue("true").optional().build();
 
     /** Most expressions stay the same for a long time, also the ones with placeholders in them. */
     private final BoundedConcurrentCache<String, Result> results = new BoundedConcurrentCache<>(1024, 524_288L, (expression, result) -> 128L + expression.length());
 
     public CalculatorPlaceholder() {
-        super("calc", PlaceholderCategory.ADVANCED, EXPRESSION, "2 + 1 - 10", DECIMAL, "true");
+        super("calc", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, EXPRESSION, DECIMAL);
     }
 
     @Override
@@ -37,7 +40,7 @@ public final class CalculatorPlaceholder extends BuiltInPlaceholder {
             this.results.put(expression, result);
         }
         if (result.problem() != null) return this.fail(dps, result.problem());
-        return "false".equalsIgnoreCase(dps.getValue(DECIMAL)) ? result.wholeNumber() : result.decimalNumber();
+        return dps.getBoolean(DECIMAL) ? result.decimalNumber() : result.wholeNumber();
     }
 
     /**

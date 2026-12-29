@@ -20,7 +20,7 @@ class TextPlaceholdersTest {
     private static String replace(Placeholder placeholder, String... namesAndValues) {
         DeserializedPlaceholderString dps = DeserializedPlaceholderString.of(placeholder.getIdentifier());
         for (int i = 0; i < namesAndValues.length; i += 2) {
-            if (namesAndValues[i + 1] != null) dps.values.put(namesAndValues[i], namesAndValues[i + 1]);
+            if (namesAndValues[i + 1] != null) dps.params.put(namesAndValues[i], namesAndValues[i + 1]);
         }
         return placeholder.getReplacementFor(dps);
     }
@@ -56,7 +56,7 @@ class TextPlaceholdersTest {
     // ---------------------------------------- Parts ----------------------------------------
 
     @ParameterizedTest
-    @CsvSource(nullValues = "null", value = {"abcdef,1,2,bcd", "abcdef,0,0,abcdef", "abcdef,2,null,cdef", "abcdef,null,2,abcd", "abcdef,abc,-3,abcdef", "abcdef,' 1 ',0,bcdef", "abcdef,3,3,''", "abcdef,2147483647,2147483647,''", "'',0,0,''", "null,1,1,null"})
+    @CsvSource(nullValues = "null", value = {"abcdef,1,2,bcd", "abcdef,0,0,abcdef", "abcdef,2,null,cdef", "abcdef,null,2,abcd", "abcdef,abc,-3,abcdef", "abcdef,' 1 ',0,bcdef", "abcdef,1.0,2.00,abcdef", "abcdef,1.5,0,abcdef", "abcdef,3,3,''", "abcdef,2147483647,2147483647,''", "'',0,0,''", "null,1,1,null"})
     void cropping(String text, String start, String end, String expected) {
         assertEquals(expected, replace(Placeholders.CROP_TEXT, "text", text, "remove_from_start", start, "remove_from_end", end));
     }
@@ -109,8 +109,7 @@ class TextPlaceholdersTest {
     @Test
     void base64() {
         assertEquals("w6QgYg==", replace(Placeholders.BASE64_ENCODE, "text", "ä b"));
-        assertEquals("ä b", replace(Placeholders.BASE64_DECODE, "value", "w6QgYg=="));
-        assertEquals("text", replace(Placeholders.BASE64_DECODE, "text", "dGV4dA==", "value", "w6QgYg=="));
+        assertEquals("ä b", replace(Placeholders.BASE64_DECODE, "text", "w6QgYg=="));
         assertNull(replace(Placeholders.BASE64_DECODE, "text", "%%%"));
         assertNull(replace(Placeholders.BASE64_ENCODE));
     }

@@ -1,9 +1,12 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
+import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.function.DoubleFunction;
@@ -11,19 +14,19 @@ import java.util.function.DoubleUnaryOperator;
 import java.util.function.UnaryOperator;
 
 /**
- * Turns one number into another one. Reads everything that {@link MathUtils#isDouble(String)} accepts, also {@code NaN}.
+ * Turns one number into another one.
  */
 public final class NumberPlaceholder extends BuiltInPlaceholder {
 
-    private final String valueName;
+    private final Parameter number;
     private final UnaryOperator<String> function;
 
     /**
      * @param function Gets the text of the number and returns the result, or NULL if the text is no number.
      */
-    public NumberPlaceholder(@NotNull String id, @NotNull String valueName, @NotNull String example, @NotNull UnaryOperator<String> function) {
-        super(id, PlaceholderCategory.ADVANCED, valueName, example);
-        this.valueName = valueName;
+    public NumberPlaceholder(@NotNull String id, @NotNull Parameter number, @NotNull UnaryOperator<String> function) {
+        super(id, Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, number);
+        this.number = number;
         this.function = function;
     }
 
@@ -31,13 +34,13 @@ public final class NumberPlaceholder extends BuiltInPlaceholder {
      * The result always has a decimal point, also for whole numbers.
      */
     @NotNull
-    public static NumberPlaceholder calculate(@NotNull String id, @NotNull String valueName, @NotNull String example, @NotNull DoubleUnaryOperator function) {
-        return format(id, valueName, example, number -> Double.toString(function.applyAsDouble(number)));
+    public static NumberPlaceholder calculate(@NotNull String id, @NotNull Parameter number, @NotNull DoubleUnaryOperator function) {
+        return format(id, number, value -> Double.toString(function.applyAsDouble(value)));
     }
 
     @NotNull
-    public static NumberPlaceholder format(@NotNull String id, @NotNull String valueName, @NotNull String example, @NotNull DoubleFunction<String> function) {
-        return new NumberPlaceholder(id, valueName, example, text -> MathUtils.isDouble(text) ? function.apply(Double.parseDouble(text)) : null);
+    public static NumberPlaceholder format(@NotNull String id, @NotNull Parameter number, @NotNull DoubleFunction<String> function) {
+        return new NumberPlaceholder(id, number, text -> MathUtils.isDouble(text) ? function.apply(Double.parseDouble(text)) : null);
     }
 
     /**
@@ -69,10 +72,23 @@ public final class NumberPlaceholder extends BuiltInPlaceholder {
         return (number <= 0.0D) ? text : Double.toString(-number);
     }
 
+    /**
+     * Reads a number without changing the way it is written, except for whitespace in it. Unlike {@link DeserializedPlaceholderString#tryGetDouble(Parameter)}, this also accepts {@code NaN} and infinite numbers.
+     *
+     * @return NULL if the value is missing or no number.
+     */
+    @Nullable
+    static String readNumber(@NotNull DeserializedPlaceholderString dps, @NotNull Parameter parameter) {
+        String text = dps.getValue(parameter);
+        if (MathUtils.isDouble(text)) return text;
+        String withoutWhitespace = StringUtils.deleteWhitespace(text);
+        return MathUtils.isDouble(withoutWhitespace) ? withoutWhitespace : null;
+    }
+
     @Override
     @Nullable
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
-        String text = dps.getValue(this.valueName);
+        String text = readNumber(dps, this.number);
         String result = (text != null) ? this.function.apply(text) : null;
         return (result != null) ? result : this.fail(dps, "This placeholder needs a number");
     }

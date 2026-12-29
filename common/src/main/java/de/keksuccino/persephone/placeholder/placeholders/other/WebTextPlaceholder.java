@@ -1,8 +1,12 @@
 package de.keksuccino.persephone.placeholder.placeholders.other;
 
+import de.keksuccino.persephone.file.type.MediaKind;
+import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
+import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.FormattingCodes;
 import de.keksuccino.persephone.web.WebCache;
 import de.keksuccino.persephone.web.WebContent;
@@ -15,12 +19,13 @@ import java.util.List;
  */
 public final class WebTextPlaceholder extends BuiltInPlaceholder {
 
-    private static final String LINK = "link";
+    private static final Parameter LINK = Parameter.builder("link", ParameterType.URL).mediaKind(MediaKind.TEXT).example("https://example.com/news.txt").build();
 
     private final WebCache<List<String>> webFiles = WebCache.builder(WebContent::lines).build();
 
     public WebTextPlaceholder() {
-        super("webtext", PlaceholderCategory.OTHER, LINK, "http://somewebsite.com/textfile.txt");
+        super("web_text", Category.NETWORK, PlaceholderAvailability.EVERYWHERE, LINK);
+        this.withLegacyIdentifiers("webtext");
     }
 
     @Override
@@ -28,7 +33,7 @@ public final class WebTextPlaceholder extends BuiltInPlaceholder {
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
         String value = dps.getValue(LINK);
         if (value == null) return null;
-        String link = FormattingCodes.toAmpersands(value);
+        String link = FormattingCodes.toAmpersands(value).strip();
         if (!isWebSource(link)) return this.fail(dps, "This isn't a link to a website");
         List<String> lines = this.webFiles.get(link);
         if (lines != null) return lines.isEmpty() ? null : lines.getFirst();

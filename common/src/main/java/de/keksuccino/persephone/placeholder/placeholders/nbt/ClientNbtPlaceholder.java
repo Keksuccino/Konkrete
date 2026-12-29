@@ -5,10 +5,12 @@ import de.keksuccino.persephone.level.BlockCoordinates;
 import de.keksuccino.persephone.lifecycle.ClientHook;
 import de.keksuccino.persephone.lifecycle.ClientHooks;
 import de.keksuccino.persephone.nbt.NbtNumbers;
+import de.keksuccino.persephone.nbt.NbtPaths;
+import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.FreshValuesScope;
-import de.keksuccino.persephone.placeholder.PlaceholderCategory;
 import de.keksuccino.persephone.placeholder.placeholders.world.WorldPlaceholder;
+import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -29,7 +31,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.IdentityHashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -53,7 +54,7 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
     private ClientHook.Listener frameListener;
 
     public ClientNbtPlaceholder() {
-        super("nbt_data_get", PlaceholderCategory.ADVANCED, "", "source_type", "entity", "entity_selector", "@s", "block_pos", "", "nbt_path", "foodLevel", "scale", "1.0", "return_type", "value");
+        super("nbt_data_get", Category.ADVANCED, "", NbtParameters.CLIENT_SOURCE, NbtParameters.ENTITY_SELECTOR, NbtParameters.BLOCK_POSITION, NbtParameters.PATH, NbtParameters.CLIENT_SCALE, NbtParameters.RETURN_TYPE);
     }
 
     // ---------------------------------------- Parsing ----------------------------------------
@@ -71,7 +72,7 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
     @Nullable
     private static NbtPathArgument.NbtPath parsePath(@NotNull String text) {
         try {
-            return NbtPathArgument.NbtPath.of(text);
+            return NbtPaths.parse(text);
         } catch (CommandSyntaxException ex) {
             LOGGER.error("[PERSEPHONE] Invalid path in an NBT placeholder: '{}' ({})", text, ex.getMessage());
             return null;
@@ -85,8 +86,8 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
      */
     @Override
     public boolean isEvaluatedPerOccurrence(@NotNull DeserializedPlaceholderString dps) {
-        String selector = dps.getValue("entity_selector");
-        if ((selector == null) || !"entity".equals(getSource(dps))) return false;
+        String selector = dps.getValue(NbtParameters.ENTITY_SELECTOR);
+        if ((selector == null) || !NbtParameters.ENTITY.equals(dps.tryGetChoice(NbtParameters.CLIENT_SOURCE))) return false;
         ClientEntitySelector parsed = this.selectors.get(selector);
         return (parsed != null) && parsed.isRandom();
     }
@@ -94,12 +95,12 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
     @Override
     @Nullable
     protected String read(@NotNull DeserializedPlaceholderString dps, @NotNull LocalPlayer player, @NotNull ClientLevel level) {
-        NbtPathArgument.NbtPath path = parse(dps, "nbt_path", this.paths);
+        NbtPathArgument.NbtPath path = parse(dps, NbtParameters.PATH, this.paths);
         if (path == null) return null;
-        CompoundTag data = switch (getSource(dps)) {
-            case "entity" -> this.getEntityData(parse(dps, "entity_selector", this.selectors), player, level);
-            case "block" -> getBlockData(parse(dps, "block_pos", this.positions), player, level);
-            default -> null;
+        CompoundTag data = switch (dps.tryGetChoice(NbtParameters.CLIENT_SOURCE)) {
+            case NbtParameters.ENTITY -> this.getEntityData(parse(dps, NbtParameters.ENTITY_SELECTOR, this.selectors), player, level);
+            case NbtParameters.BLOCK -> getBlockData(parse(dps, NbtParameters.BLOCK_POSITION, this.positions), player, level);
+            case null, default -> null;
         };
         if (data == null) return null;
         try {
@@ -110,15 +111,10 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
         }
     }
 
-    @NotNull
-    private static String getSource(@NotNull DeserializedPlaceholderString dps) {
-        return dps.getString("source_type", "").toLowerCase(Locale.ROOT);
-    }
-
     @Nullable
-    private static <T> T parse(@NotNull DeserializedPlaceholderString dps, @NotNull String valueName, @NotNull ParsedTexts<T> parsedTexts) {
-        String text = dps.getString(valueName, "");
-        return text.isEmpty() ? null : parsedTexts.get(text);
+    private static <T> T parse(@NotNull DeserializedPlaceholderString dps, @NotNull Parameter parameter, @NotNull ParsedTexts<T> parsedTexts) {
+        String text = dps.getValue(parameter);
+        return ((text != null) && !text.isEmpty()) ? parsedTexts.get(text) : null;
     }
 
     @Nullable
@@ -150,7 +146,7 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
      */
     @NotNull
     static String toText(@NotNull Tag tag, @NotNull DeserializedPlaceholderString dps, @NotNull HolderLookup.Provider registries) {
-        return switch (dps.getString("return_type", "").toLowerCase(Locale.ROOT)) {
+        return switch (dps.getChoice(NbtParameters.RETURN_TYPE)) {
             case "string" -> tag.asString().orElse("");
             case "snbt" -> tag.toString();
             case "json" -> (tag instanceof CompoundTag) ? ComponentConverter.toJson(NbtUtils.toPrettyComponent(tag), registries) : toValue(tag, dps);
@@ -161,8 +157,7 @@ public final class ClientNbtPlaceholder extends WorldPlaceholder {
     @NotNull
     private static String toValue(@NotNull Tag tag, @NotNull DeserializedPlaceholderString dps) {
         if (tag instanceof NumericTag number) {
-            Double scale = NbtQuery.parseScale(dps);
-            return NbtNumbers.format(number, (scale != null) ? scale : 1.0D);
+            return NbtNumbers.format(number, dps.getDouble(NbtParameters.CLIENT_SCALE));
         }
         return (tag instanceof StringTag text) ? text.value() : tag.toString();
     }
