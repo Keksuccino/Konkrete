@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.rendering.font;
 
+import de.keksuccino.persephone.rendering.font.color.ColorGlyph;
+import de.keksuccino.persephone.rendering.font.color.Pixels;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.awt.AlphaComposite;
@@ -11,7 +13,6 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
-import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 
@@ -25,8 +26,10 @@ final class GlyphRasterizer {
 
     static final int PADDING = 1;
     static final GlyphBitmap EMPTY = new GlyphBitmap(0, 0, 0, 0, null, null);
-    /** Rounding errors that don't make an icon one pixel bigger. */
+    /** Rounding errors that don't make an icon or emoji one pixel bigger. */
     private static final float INK_TOLERANCE = 1.0E-3F;
+    /** Only broken fonts have colored glyphs that are many times larger than the text. */
+    private static final int MAX_COLORED_PIXELS = 2048 * 2048;
 
     private GlyphRasterizer() {
     }
@@ -90,50 +93,35 @@ final class GlyphRasterizer {
      */
     @NotNull
     static GlyphBitmap rasterizeColored(@NotNull LoadedFace face, int glyph, float pixelsPerEm, float centerAboveBaseline) {
-        ColorGlyphReader reader = face.colorGlyphs();
-        if ((reader == null) || (pixelsPerEm <= 0.0F)) return EMPTY;
-        int[] layers = reader.findLayers(glyph);
-        if (layers != null) return rasterizeLayers(face, layers, pixelsPerEm, centerAboveBaseline);
-        ColorGlyphReader.EmbeddedBitmap bitmap = reader.findBitmap(glyph, pixelsPerEm);
-        BufferedImage image = (bitmap != null) ? face.decodeBitmap(glyph, bitmap) : null;
-        if (image == null) return EMPTY;
+        ColorGlyphCache glyphs = face.colorGlyphs();
+        if ((glyphs == null) || (pixelsPerEm <= 0.0F)) return EMPTY;
+        ColorGlyph shapes = glyphs.findShapes(glyph);
+        if (shapes != null) return rasterizeShapes(glyphs, shapes, pixelsPerEm, centerAboveBaseline);
+        ColorGlyphReader.EmbeddedBitmap bitmap = glyphs.reader().findBitmap(glyph, pixelsPerEm);
+        BufferedImage image = (bitmap != null) ? glyphs.decodeImage(glyph, bitmap) : null;
+        if ((image == null) || (bitmap.ppem() <= 0)) return EMPTY;
         float scale = pixelsPerEm / (float)bitmap.ppem();
         int width = Math.max(1, Math.round(image.getWidth() * scale));
         int height = Math.max(1, Math.round(image.getHeight() * scale));
+        if (((long)width * height) > MAX_COLORED_PIXELS) return EMPTY;
         int left = Math.round(bitmap.offsetX() * scale) - PADDING;
         int top = Math.round(-centerAboveBaseline - (height / 2.0F)) - PADDING;
         return addBorder(scaleImage(image, width, height), width, height, left, top);
     }
 
     @NotNull
-    private static GlyphBitmap rasterizeLayers(@NotNull LoadedFace face, @NotNull int[] layers, float pixelsPerEm, float centerAboveBaseline) {
-        Font font = face.rasterFont(FontVariant.PLAIN.ordinal(), Math.max(1, Math.round(pixelsPerEm)));
-        Shape[] shapes = new Shape[layers.length / 2];
-        Rectangle2D bounds = null;
-        for (int i = 0; i < shapes.length; i++) {
-            shapes[i] = font.createGlyphVector(LoadedFace.RENDER_CONTEXT, new int[]{layers[i * 2]}).getGlyphOutline(0);
-            Rectangle2D layerBounds = shapes[i].getBounds2D();
-            if (!layerBounds.isEmpty()) bounds = (bounds == null) ? layerBounds : bounds.createUnion(layerBounds);
-        }
-        if (bounds == null) return EMPTY;
+    private static GlyphBitmap rasterizeShapes(@NotNull ColorGlyphCache glyphs, @NotNull ColorGlyph shapes, float pixelsPerEm, float centerAboveBaseline) {
+        OpenTypeTables tables = glyphs.reader().tables();
+        double scale = (double)pixelsPerEm / tables.unitsPerEm();
         // Centers the whole line of the emoji font instead of the single glyph, so all of its glyphs are on the same baseline
-        OpenTypeTables tables = face.tables();
-        float ascent = (tables != null) ? (((float)tables.ascender() / tables.unitsPerEm()) * pixelsPerEm) : (pixelsPerEm * 0.8F);
-        float descent = (tables != null) ? (((float)-tables.descender() / tables.unitsPerEm()) * pixelsPerEm) : (pixelsPerEm * 0.2F);
-        int baseline = Math.round(ascent - centerAboveBaseline - ((ascent + descent) / 2.0F));
-        int left = (int)Math.floor(bounds.getMinX());
-        int top = (int)Math.floor(bounds.getMinY());
-        int width = (int)Math.ceil(bounds.getMaxX()) - left;
-        int height = (int)Math.ceil(bounds.getMaxY()) - top;
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = createGraphics(image);
-        graphics.translate(-left, -top);
-        for (int i = 0; i < shapes.length; i++) {
-            graphics.setColor(new Color(layers[(i * 2) + 1], true));
-            graphics.fill(shapes[i]);
-        }
-        graphics.dispose();
-        return addBorder(getPixels(image), width, height, left - PADDING, top + baseline - PADDING);
+        double baseline = (((tables.ascender() + tables.descender()) / 2.0D) * scale) - centerAboveBaseline;
+        double left = Math.floor((shapes.left() * scale) + INK_TOLERANCE);
+        double top = Math.floor((baseline - (shapes.top() * scale)) + INK_TOLERANCE);
+        double width = Math.max(1.0D, Math.ceil((shapes.right() * scale) - INK_TOLERANCE) - left);
+        double height = Math.max(1.0D, Math.ceil((baseline - (shapes.bottom() * scale)) - INK_TOLERANCE) - top);
+        if ((width * height) > MAX_COLORED_PIXELS) return EMPTY;
+        int[] pixels = glyphs.painter().paint(shapes, scale, -left, baseline - top, (int)width, (int)height);
+        return addBorder(pixels, (int)width, (int)height, (int)left - PADDING, (int)top - PADDING);
     }
 
     /**
@@ -149,14 +137,7 @@ final class GlyphRasterizer {
         }
         if ((current.getWidth() != width) || (current.getHeight() != height)) current = copyScaled(current, width, height, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         int[] pixels = getPixels(current);
-        for (int i = 0; i < pixels.length; i++) {
-            int alpha = pixels[i] >>> 24;
-            if ((alpha == 0) || (alpha == 255)) continue;
-            int red = Math.min(255, ((((pixels[i] >> 16) & 0xFF) * 255) + (alpha / 2)) / alpha);
-            int green = Math.min(255, ((((pixels[i] >> 8) & 0xFF) * 255) + (alpha / 2)) / alpha);
-            int blue = Math.min(255, (((pixels[i] & 0xFF) * 255) + (alpha / 2)) / alpha);
-            pixels[i] = (alpha << 24) | (red << 16) | (green << 8) | blue;
-        }
+        Pixels.unpremultiply(pixels);
         return pixels;
     }
 
@@ -179,18 +160,39 @@ final class GlyphRasterizer {
     static GlyphBitmap addBorder(@NotNull int[] pixels, int width, int height, int left, int top) {
         int borderedWidth = width + (PADDING * 2);
         int borderedHeight = height + (PADDING * 2);
-        int[] source = new int[borderedWidth * borderedHeight];
+        int[] result = new int[borderedWidth * borderedHeight];
+        // One bit for every visible pixel, with an empty row above and below, because checking 64 pixels at once is much faster. The last word of a row never has a bit behind the row, because the border is invisible.
+        int rowWords = (borderedWidth + 63) >> 6;
+        long[] visible = new long[rowWords * (borderedHeight + 2)];
         for (int y = 0; y < height; y++) {
-            System.arraycopy(pixels, y * width, source, ((y + PADDING) * borderedWidth) + PADDING, width);
+            int row = ((y + PADDING) * borderedWidth) + PADDING;
+            System.arraycopy(pixels, y * width, result, row, width);
+            int visibleRow = (y + PADDING + 1) * rowWords;
+            for (int x = 0; x < width; x++) {
+                if ((result[row + x] >>> 24) != 0) visible[visibleRow + ((x + PADDING) >> 6)] |= 1L << (x + PADDING);
+            }
         }
-        int[] result = source.clone();
         for (int y = 0; y < borderedHeight; y++) {
-            for (int x = 0; x < borderedWidth; x++) {
-                int index = (y * borderedWidth) + x;
-                if ((source[index] >>> 24) == 0) result[index] = averageNeighbors(source, borderedWidth, borderedHeight, x, y);
+            int visibleRow = (y + 1) * rowWords;
+            long previous = 0L;
+            long current = combineRows(visible, visibleRow, rowWords);
+            for (int word = 0; word < rowWords; word++) {
+                long next = ((word + 1) < rowWords) ? combineRows(visible, visibleRow + word + 1, rowWords) : 0L;
+                long near = current | (current << 1) | (current >>> 1) | (previous >>> 63) | (next << 63);
+                // Changing them right away is no problem, because they stay invisible
+                for (long pixel = near & ~visible[visibleRow + word]; pixel != 0L; pixel &= pixel - 1L) {
+                    int x = (word << 6) + Long.numberOfTrailingZeros(pixel);
+                    result[(y * borderedWidth) + x] = averageNeighbors(result, borderedWidth, borderedHeight, x, y);
+                }
+                previous = current;
+                current = next;
             }
         }
         return new GlyphBitmap(borderedWidth, borderedHeight, left, top, null, result);
+    }
+
+    private static long combineRows(@NotNull long[] rows, int index, int rowLength) {
+        return rows[index - rowLength] | rows[index] | rows[index + rowLength];
     }
 
     /**

@@ -25,6 +25,8 @@ final class TextShaper {
     private static final float PENDING_ADVANCE = 1.0F;
     /** How many characters in front of and behind a text AWT checks to find out if the first and the last letter are connected with something. */
     private static final int CONTEXT_LENGTH = 5;
+    /** Shows marks that have no letter, for example in explanations. */
+    private static final int DOTTED_CIRCLE = 0x25CC;
 
     private final SmoothFont font;
     /** NULL if everything gets drawn with Minecraft's font. */
@@ -136,6 +138,8 @@ final class TextShaper {
         if (this.clusterDirections != null) this.clusterDirections[start] = RightToLeft.isLetter(this.codepoints[this.isMirrored() ? (end - 1) : start]);
         int base = this.findBase(start);
         int codepoint = this.findLetter(base);
+        // Every file has spaces, so for marks without a letter, only the mark tells which one is right
+        if ((base == start) && ((end - start) > 1) && (Character.isSpaceChar(codepoint) || (codepoint == DOTTED_CIRCLE))) codepoint = this.visibleCodepoint(start + 1);
         int variant = TextContent.variant(this.content.style(base));
         FontDescription description = this.content.font(base);
         if (description != null) {
@@ -302,7 +306,7 @@ final class TextShaper {
     /**
      * Adds the glyphs of a range that a single file can draw.
      *
-     * @param needsPictures if nothing should happen when the font only has pictures, but none for this text
+     * @param needsPictures if nothing should happen when something of the text would be missing or invisible, because the font has no picture for all of it
      * @return false if nothing happened
      */
     private boolean shapeGlyphs(int start, int end, @NotNull SmoothFont font, @NotNull FontFamily family, int face, int variant, boolean needsPictures) {
@@ -318,16 +322,18 @@ final class TextShaper {
         int glyphCount = vector.getNumGlyphs();
         int[] glyphs = vector.getGlyphCodes(0, glyphCount, null);
         int[] glyphCharacters = vector.getGlyphCharIndices(0, glyphCount, null);
-        if (needsPictures && !loaded.hasOutlines()) {
+        if (needsPictures) {
             for (int glyph : glyphs) {
-                if ((glyph < LoadedFace.FIRST_INVISIBLE_GLYPH) && !loaded.isColorGlyph(glyph)) return false;
+                if ((glyph < LoadedFace.FIRST_INVISIBLE_GLYPH) && !loaded.isVisible(glyph)) return false;
             }
         }
         int fontIndex = this.layout.addFont(font, this.getFontOffset(font, family));
         float letterScale = family.letterScale(face);
-        // AWT doesn't know how wide colored glyphs are
-        float[] positions = loaded.hasColorGlyphs() ? null : vector.getGlyphPositions(0, glyphCount + 1, null);
+        // AWT doesn't know how wide glyphs are that only have an image
+        float[] positions = loaded.hasImages() ? null : vector.getGlyphPositions(0, glyphCount + 1, null);
         float width = 0.0F;
+        // How far everything moves to the right, because colored glyphs in front of it have another size than letters
+        float shift = 0.0F;
         for (int i = 0; i < glyphCount; i++) {
             int glyph = glyphs[i];
             int codepointIndex = this.characterCodepoints[this.firstCharacter + glyphCharacters[i]];
@@ -337,9 +343,11 @@ final class TextShaper {
             float y = 0.0F;
             float advance;
             if (positions != null) {
-                x = (positions[i * 2] / LoadedFace.LAYOUT_SIZE) * letterScale;
+                x = shift + ((positions[i * 2] / LoadedFace.LAYOUT_SIZE) * letterScale);
                 y = (positions[(i * 2) + 1] / LoadedFace.LAYOUT_SIZE) * letterScale;
-                advance = ((positions[(i + 1) * 2] - positions[i * 2]) / LoadedFace.LAYOUT_SIZE) * letterScale;
+                float unscaledAdvance = (positions[(i + 1) * 2] - positions[i * 2]) / LoadedFace.LAYOUT_SIZE;
+                advance = unscaledAdvance * (colored ? family.emojiScale() : letterScale);
+                if (colored) shift += unscaledAdvance * (family.emojiScale() - letterScale);
             } else {
                 advance = invisible ? 0.0F : (loaded.tableAdvance(glyph) * (colored ? family.emojiScale() : letterScale));
                 width += advance;
@@ -359,7 +367,7 @@ final class TextShaper {
             }
             this.layout.addGlyph(glyph, fontIndex, face, colored ? FontVariant.PLAIN.ordinal() : synthesizedVariant, flags, this.pen + x - (y * slant), y, advance, codepointIndex, style, this.content.shadowColor(codepointIndex));
         }
-        if (positions != null) width = (positions[glyphCount * 2] / LoadedFace.LAYOUT_SIZE) * letterScale;
+        if (positions != null) width = shift + ((positions[glyphCount * 2] / LoadedFace.LAYOUT_SIZE) * letterScale);
         // Marks can have a width of their own, so the letter doesn't always start where the text does
         if (rightToLeft) this.layout.carets[reading ? this.clusterStarts[end - 1] : start] = this.pen;
         if (rightToLeft && reading) this.reverseCarets(start, end, this.pen + width);

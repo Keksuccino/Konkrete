@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.subtitle.shape;
 
+import de.keksuccino.persephone.file.woff2.Woff2Reader;
 import de.keksuccino.persephone.media.subtitle.font.FontSource;
 import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,8 +37,8 @@ class TextShaperTest {
     }
 
     private static byte[] read(String name) throws IOException {
-        try (InputStream stream = TextShaperTest.class.getResourceAsStream("/assets/persephone/font/noto_sans/" + name + ".ttf")) {
-            return stream.readAllBytes();
+        try (InputStream stream = TextShaperTest.class.getResourceAsStream("/assets/persephone/font/noto_sans/" + name + ".woff2")) {
+            return Woff2Reader.readFont(stream);
         }
     }
 

@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A TTF or OTF font that contains icons instead of letters, like Font Awesome, Bootstrap Icons or {@link MaterialIcons}.
+ * A TTF, OTF or WOFF2 font that contains icons instead of letters, like Font Awesome, Bootstrap Icons or {@link MaterialIcons}.
  *
  * <pre>{@code
  * private static final IconFont ICONS = IconFont.of(Identifier.fromNamespaceAndPath("mymod", "font/icons.ttf"));

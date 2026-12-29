@@ -111,7 +111,7 @@ final class TextMesh {
             if (line < parameters.firstLine) continue;
             if (line > parameters.lastLine) break;
             boolean colored = (layout.glyphFlags[i] & GlyphLayout.COLORED) != 0;
-            // Emojis are images, so they have no shape an outline could follow
+            // Emojis are pictures in the atlas, so they have no shape an outline could follow
             if (colored && (pass == OUTLINE_PASS)) continue;
             int color = this.getColor(layout.glyphStyles[i], (layout.glyphShadowColors != null) ? layout.glyphShadowColors[i] : 0, colored, layout, pass);
             if ((color >>> 24) == 0) continue;

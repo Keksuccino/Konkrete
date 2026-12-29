@@ -92,8 +92,8 @@ final class FontFace {
         return this.loader().get();
     }
 
-    void cleanUp() {
-        if (this.used) this.file.loader().cleanUp();
+    void cleanUp(long nowNanos) {
+        if (this.used) this.file.loader().cleanUp(nowNanos);
     }
 
     /**

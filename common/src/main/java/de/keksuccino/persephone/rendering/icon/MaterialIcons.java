@@ -19,7 +19,7 @@ import java.util.Collection;
 @SuppressWarnings("unused")
 public final class MaterialIcons {
 
-    public static final IconFont FONT = IconFont.builder(FontFile.of(Identifier.fromNamespaceAndPath("persephone", "font/material_icons.ttf")))
+    public static final IconFont FONT = IconFont.builder(FontFile.of(Identifier.fromNamespaceAndPath("persephone", "font/material_icons.woff2")))
             .name("material_icons")
             .styleId(Identifier.fromNamespaceAndPath("persephone", "material_icons"))
             .build();

@@ -5,6 +5,7 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -13,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -143,6 +145,38 @@ class OpenTypeFontTest {
         assertEquals(List.of("Web"), compressed.getNames().families());
         assertEquals(5000, compressed.getTable("GSUB").length());
         assertTrue(compressed.getOutline(compressed.getGlyph('A'), new Outline()));
+    }
+
+    /**
+     * All tables of these files are compressed together, so nothing can get read without unpacking the complete file.
+     */
+    @Test
+    void unpacksFontsOnlyWhenTheyGetUsed() throws IOException {
+        CountingSource source = new CountingSource(readFile("small.woff2"));
+        OpenTypeFont font = OpenTypeFont.readAll(source).get(0);
+        OpenTypeFont original = OpenTypeFont.readAll(FontSource.of("test", readFile("small.ttf"))).get(0);
+        assertEquals(List.of("Persephone Test"), font.getNames().families());
+        // The first read finds out what it is
+        assertEquals(2, source.reads);
+        for (int glyph = 0; glyph < 24; glyph++) {
+            Outline outline = new Outline();
+            Outline expected = new Outline();
+            assertEquals(original.getOutline(glyph, expected), font.getOutline(glyph, outline));
+            assertEquals(getPoints(expected), getPoints(outline));
+            assertEquals(original.getAdvance(glyph), font.getAdvance(glyph));
+        }
+        assertEquals(3, source.reads);
+        assertTrue(OpenTypeFont.readAll(FontSource.of("test", Arrays.copyOf(readFile("small.woff2"), 1000))).isEmpty());
+    }
+
+    private static List<Float> getPoints(Outline outline) {
+        return IntStream.range(0, outline.getPointCount() * 2).mapToObj(i -> (i % 2 == 0) ? outline.getX(i / 2) : outline.getY(i / 2)).toList();
+    }
+
+    private static byte[] readFile(String name) throws IOException {
+        try (InputStream in = OpenTypeFontTest.class.getResourceAsStream("/fonts/" + name)) {
+            return in.readAllBytes();
+        }
     }
 
     @Test

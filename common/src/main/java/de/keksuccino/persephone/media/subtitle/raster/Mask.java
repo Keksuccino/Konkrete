@@ -129,6 +129,20 @@ public final class Mask {
     }
 
     /**
+     * The coverage of all pixels row by row, for reading many of them. It's not a copy, so nobody else is allowed to change it, and it can be another array after the next change of the mask.
+     */
+    public byte @NotNull [] getData() {
+        return this.data;
+    }
+
+    /**
+     * How many bytes the start of a row in {@link #getData()} is away from the start of the next one. It's at least the width.
+     */
+    public int getStride() {
+        return this.stride;
+    }
+
+    /**
      * How many bytes of memory the pixels need, for caches.
      */
     public int getMemorySize() {

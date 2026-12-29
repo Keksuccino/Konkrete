@@ -240,16 +240,26 @@ final class FontFamily {
         int coloredFace = MISSING;
         for (int index : order) {
             FontFace face = this.faces[index];
-            if (!face.file().supportsScriptOf(codepoint)) continue;
+            if (!face.file().isUsedFor(codepoint)) continue;
             if (face.isPending()) return PENDING;
             LoadedFace loaded = face.get();
             if ((loaded == null) || !loaded.canDisplay(codepoint)) continue;
-            if ((look == GlyphLook.EMOJI_SEQUENCE) && moreLayers && !face.isEmoji() && !loaded.hasColorGlyphs()) continue;
+            if ((look == GlyphLook.EMOJI_SEQUENCE) && moreLayers && !face.isEmoji() && !canHavePicture(loaded, codepoint)) continue;
             if ((look != GlyphLook.TEXT) || !loaded.hasColorGlyphs() || !loaded.isColorGlyph(loaded.glyphOf(codepoint))) return index;
             // Normal characters, like a heart that isn't meant as emoji, should only get colorful if there is no other option
             if (coloredFace == MISSING) coloredFace = index;
         }
         return coloredFace;
+    }
+
+    /**
+     * If a file could have a picture for an emoji that consists of multiple characters. Its first character is colored too then, or there is nothing to draw for it alone. Fonts for text can have a few colored glyphs, but their
+     * digits, for example, are no part of emojis like 1️⃣.
+     */
+    private static boolean canHavePicture(@NotNull LoadedFace face, int codepoint) {
+        if (!face.hasColorGlyphs()) return false;
+        int glyph = face.glyphOf(codepoint);
+        return face.isColorGlyph(glyph) || !face.isVisible(glyph);
     }
 
     /**
@@ -321,7 +331,7 @@ final class FontFamily {
     void cleanUp(long nowNanos) {
         if (this.atlas != null) this.atlas.cleanUp(nowNanos);
         for (FontFace face : this.faces) {
-            face.cleanUp();
+            face.cleanUp(nowNanos);
         }
     }
 

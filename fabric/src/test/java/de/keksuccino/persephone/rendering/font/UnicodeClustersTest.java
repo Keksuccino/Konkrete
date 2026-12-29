@@ -21,6 +21,11 @@ class UnicodeClustersTest {
             "e\u0301a, e\u0301|a",
             // Korean syllables can also consist of their single letters
             "\u1112\u1161\u11AB\u1100, \u1112\u1161\u11AB|\u1100",
+            // Joiners change how the letter in front of them gets connected, in Kannada also together with a mark behind them
+            "\u0CB0\u200D\u0CCD\u0CAF, \u0CB0\u200D\u0CCD|\u0CAF",
+            "\u0D28\u0D4D\u200Da, \u0D28\u0D4D\u200D|a",
+            "a\u200C\u0301b, a\u200C\u0301|b",
+            "\u06CC\u200C\u062E, \u06CC|\u200C|\u062E",
             "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC7F!, 🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC7F|!"
     })
     void splitsTextIntoVisibleCharacters(String text, String clusters) {
@@ -41,6 +46,8 @@ class UnicodeClustersTest {
             "1️⃣, true",
             // Can be both, so the selector behind it decides
             "❤, false",
+            "\u0CB0\u200D\u0CCD, false",
+            "❤\u200D🔥, true",
             "❤️, true",
             "😀\uFE0E, false",
             // Would officially be a normal symbol without a selector

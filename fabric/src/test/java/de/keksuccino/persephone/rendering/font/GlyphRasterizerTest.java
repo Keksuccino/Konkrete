@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import java.io.ByteArrayInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -18,7 +19,7 @@ class GlyphRasterizerTest {
 
     @BeforeAll
     static void loadFont() throws Exception {
-        base = LoadedFace.read(TestFonts.read(TestFonts.BASE));
+        base = LoadedFace.read(TestFonts.open(TestFonts.BASE));
     }
 
     @Test
@@ -56,14 +57,16 @@ class GlyphRasterizerTest {
 
     @Test
     void emojisHaveColorsAndTheWantedSize() throws Exception {
-        LoadedFace emojis = LoadedFace.read(TestFonts.read(TestFonts.COLOR_EMOJI));
-        GlyphRasterizer.GlyphBitmap bitmap = GlyphRasterizer.rasterizeColored(emojis, emojis.glyphOf(0x1F600), 24.0F, 9.0F);
+        LoadedFace emojis = LoadedFace.read(TestFonts.open(TestFonts.COLOR_EMOJI));
+        int smiley = emojis.glyphOf(0x1F600);
+        GlyphRasterizer.GlyphBitmap bitmap = GlyphRasterizer.rasterizeColored(emojis, smiley, 24.0F, 9.0F);
         assertNull(bitmap.coverage());
         int[] argb = bitmap.argb();
         assertNotNull(argb);
-        // The images are 136x128 pixels big at a size of 109
-        assertEquals(30 + BORDER, bitmap.width(), 1);
-        assertEquals(28 + BORDER, bitmap.height(), 1);
+        // It's a circle in the middle of the space it has, which is wider than the text size
+        assertEquals(26 + BORDER, bitmap.width(), 1);
+        assertEquals(bitmap.width(), bitmap.height(), 1);
+        assertEquals(24.0F * 1.245F / 2.0F, bitmap.left() + (bitmap.width() / 2.0F), 1.0F);
         assertEquals(-9.0F, bitmap.top() + (bitmap.height() / 2.0F), 1.0F);
         int colorful = 0;
         for (int pixel : argb) {
@@ -75,18 +78,49 @@ class GlyphRasterizerTest {
     }
 
     @Test
+    void imagesInFontsGetScaledToTheWantedSize() throws Exception {
+        LoadedFace face = LoadedFace.read(new ByteArrayInputStream(ColorFonts.cbdt(1, 17, 40)));
+        GlyphRasterizer.GlyphBitmap bitmap = GlyphRasterizer.rasterizeColored(face, ColorFonts.GLYPH, 20.0F, 7.0F);
+        assertEquals(20 + BORDER, bitmap.width());
+        assertEquals(10 + BORDER, bitmap.height());
+        assertEquals(2 - GlyphRasterizer.PADDING, bitmap.left());
+        assertEquals(-7.0F, bitmap.top() + (bitmap.height() / 2.0F));
+        int[] argb = bitmap.argb();
+        assertNotNull(argb);
+        assertEquals(0x00FF0000, argb[0]);
+        assertEquals(0xFFFF0000, argb[(bitmap.width() * 5) + 10]);
+        assertTrue(GlyphRasterizer.rasterizeColored(face, 3, 20.0F, 7.0F).isEmpty());
+        assertTrue(GlyphRasterizer.rasterizeColored(face, ColorFonts.GLYPH, 10_000.0F, 7.0F).isEmpty(), "far too large");
+    }
+
+    @Test
     void invisiblePixelsHaveTheColorOfTheirNeighbors() {
         int[] argb = GlyphRasterizer.addBorder(new int[]{0xFFFF0000}, 1, 1, 0, 0).argb();
         assertNotNull(argb);
         for (int i = 0; i < argb.length; i++) {
             assertEquals((i == 4) ? 0xFFFF0000 : 0x00FF0000, argb[i]);
         }
+        // Wide images check many pixels at once
+        int width = 200;
+        int[] pixels = new int[width * 3];
+        for (int x : new int[]{0, 61, 62, 63, 126, 199}) pixels[width + x] = 0x80000000 | x;
+        argb = GlyphRasterizer.addBorder(pixels, width, 3, 0, 0).argb();
+        for (int y = 1; y < 4; y++) {
+            int row = y * (width + 2);
+            assertEquals(0, argb[row + 3]);
+            assertEquals(61, argb[row + 61]);
+            assertEquals(63, argb[row + 65]);
+            assertEquals(126, argb[row + 126]);
+            assertEquals(126, argb[row + 128]);
+            assertEquals(199, argb[row + 201]);
+        }
+        assertEquals(62, argb[(width + 2) + 63], "the average of three neighbors");
     }
 
     @ParameterizedTest
     @ValueSource(ints = {9, 14, 20, 31})
     void iconsHaveSharpEdgesAtEverySize(int size) throws Exception {
-        LoadedFace icons = LoadedFace.read(TestFonts.read(TestFonts.MATERIAL_ICONS));
+        LoadedFace icons = LoadedFace.read(TestFonts.open(TestFonts.MATERIAL_ICONS));
         // The "stop" icon is a square
         IconGlyph icon = IconGlyph.load(icons, 0, 0xE047);
         assertNotNull(icon);

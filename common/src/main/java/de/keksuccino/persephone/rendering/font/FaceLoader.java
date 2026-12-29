@@ -104,12 +104,12 @@ final class FaceLoader {
     @NotNull
     private LoadedFace read() throws IOException {
         try (InputStream in = this.opener.get()) {
-            return LoadedFace.read(in.readAllBytes());
+            return LoadedFace.read(in);
         }
     }
 
-    void cleanUp() {
-        if (this.face != null) this.face.clearDecodedBitmaps();
+    void cleanUp(long nowNanos) {
+        if (this.face != null) this.face.cleanUp(nowNanos);
     }
 
 }

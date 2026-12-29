@@ -134,6 +134,23 @@ class SubtitleFontsTest {
         assertEquals("Noto Emoji", getFamily("ja", 0x1F600));
     }
 
+    /**
+     * These come before the fonts of the system, so they look the same everywhere.
+     */
+    @Test
+    void manyScriptsHaveTheirOwnBundledFont() {
+        Map<Integer, String> scripts = Map.of(0x0639, "Arabic", 0x0540, "Armenian", 0x10E5, "Georgian", 0x10330, "Gothic", 0x05E9, "Hebrew", 0x0C95, "Kannada", 0x0EA5, "Lao", 0x0D2E, "Malayalam", 0x0BA4, "Tamil", 0x0E01, "Thai");
+        SubtitleFonts fonts = new SubtitleFonts(() -> {
+            throw new AssertionError("The system doesn't matter");
+        });
+        scripts.forEach((codepoint, script) -> {
+            OpenTypeFont font = fonts.select("", 400, false).find(codepoint).font();
+            assertEquals("Noto Sans " + script, font.getNames().families().get(0));
+            assertNotEquals(0, font.getGlyph(codepoint));
+            assertSame(font, BundledFonts.get("noto sans " + script));
+        });
+    }
+
     private static String getFamily(String language, int codepoint) {
         SubtitleFonts fonts = new SubtitleFonts(false);
         fonts.setLanguage(language);
@@ -171,47 +188,47 @@ class SubtitleFontsTest {
 
     @Test
     void searchesSystemFontsForCharacters(@TempDir Path folder) throws IOException {
-        // Thai, with and without the bit that promises it. The hidden font has everything, but isn't meant for anybody
-        byte[] characters = FontBuilder.segments(0xE01, 0xE03, 1 - 0xE01, 0);
+        // Telugu, with and without the bit that promises it. The hidden font has everything, but isn't meant for anybody
+        byte[] characters = FontBuilder.segments(0xC01, 0xC03, 1 - 0xC01, 0);
         Files.write(folder.resolve("a.ttf"), font("Wrong", "Wrong", 400, 0).characters(3, 1, characters).build());
-        Files.write(folder.resolve("b.ttf"), withRange(font(".Hidden", ".Hidden", 400, 0), 24).characters(3, 1, characters).build());
-        Files.write(folder.resolve("c.ttf"), withRange(font("Thai", "Thai Black", 900, 0), 24).characters(3, 1, characters).build());
-        Files.write(folder.resolve("d.ttf"), withRange(font("Thai", "Thai Regular", 400, 0), 24).characters(3, 1, characters).build());
+        Files.write(folder.resolve("b.ttf"), withRange(font(".Hidden", ".Hidden", 400, 0), 21).characters(3, 1, characters).build());
+        Files.write(folder.resolve("c.ttf"), withRange(font("Telugu", "Telugu Black", 900, 0), 21).characters(3, 1, characters).build());
+        Files.write(folder.resolve("d.ttf"), withRange(font("Telugu", "Telugu Regular", 400, 0), 21).characters(3, 1, characters).build());
         SystemFonts system = new SystemFonts(List.of(folder));
         SubtitleFonts fonts = new SubtitleFonts(() -> system);
         FontSelection selection = fonts.select("", 400, false);
-        assertEquals("Thai Regular", getName(selection.find(0xE01)));
-        assertSame(selection.find(0xE01), selection.find(0xE02));
-        assertSame(selection.getMain(), selection.find(0xE04));
+        assertEquals("Telugu Regular", getName(selection.find(0xC01)));
+        assertSame(selection.find(0xC01), selection.find(0xC02));
+        assertSame(selection.getMain(), selection.find(0xC04));
     }
 
     @Test
     void charactersComeFromTheFittingFontOfAFamily(@TempDir Path folder) throws IOException {
-        byte[] characters = FontBuilder.segments(0xE01, 0xE02, 1 - 0xE01, 0);
-        write(folder, "a", font("Thai", "Thai Regular", 400, 0).characters(3, 1, FontBuilder.segments(0xE01, 0xE03, 1 - 0xE01, 0)));
-        write(folder, "b", font("Thai", "Thai Bold", 700, BOLD).characters(3, 1, characters));
-        write(folder, "c", font("Thai", "Thai Italic", 400, ITALIC).characters(3, 1, characters));
+        byte[] characters = FontBuilder.segments(0xC01, 0xC02, 1 - 0xC01, 0);
+        write(folder, "a", font("Telugu", "Telugu Regular", 400, 0).characters(3, 1, FontBuilder.segments(0xC01, 0xC03, 1 - 0xC01, 0)));
+        write(folder, "b", font("Telugu", "Telugu Bold", 700, BOLD).characters(3, 1, characters));
+        write(folder, "c", font("Telugu", "Telugu Italic", 400, ITALIC).characters(3, 1, characters));
         SystemFonts system = new SystemFonts(List.of(folder));
         SubtitleFonts fonts = new SubtitleFonts(() -> system);
-        SelectedFont bold = fonts.select("", 700, false).find(0xE01);
-        assertEquals("Thai Bold", getName(bold));
+        SelectedFont bold = fonts.select("", 700, false).find(0xC01);
+        assertEquals("Telugu Bold", getName(bold));
         assertFalse(bold.fakeBold());
-        assertEquals("Thai Italic", getName(fonts.select("", 400, true).find(0xE01)));
+        assertEquals("Telugu Italic", getName(fonts.select("", 400, true).find(0xC01)));
         // The bold one doesn't have this character
-        SelectedFont fake = fonts.select("", 700, false).find(0xE03);
-        assertEquals("Thai Regular", getName(fake));
+        SelectedFont fake = fonts.select("", 700, false).find(0xC03);
+        assertEquals("Telugu Regular", getName(fake));
         assertTrue(fake.fakeBold());
     }
 
     @Test
     void asksTheBestSystemFontsFirst(@TempDir Path folder) throws IOException {
-        // From the worst to the best one. Only the first one of them doesn't tell that it has Thai characters. It gets found too, but later than all others
-        String[] families = {"A", "Unifont", "B", "Noto Sans Thai", "Tahoma"};
+        // From the worst to the best one. Only the first one of them doesn't tell that it has Telugu characters. It gets found too, but later than all others
+        String[] families = {"A", "Unifont", "B", "Noto Sans Telugu", "Tahoma"};
         for (int i = 0; i < families.length; i++) {
             FontBuilder font = font(families[i], families[i], 400, 0);
-            write(folder, "" + i, ((i == 0) ? font : withRange(font, 24)).characters(3, 1, FontBuilder.segments(0xE01, 0xE01, 1 - 0xE01, 0)));
+            write(folder, "" + i, ((i == 0) ? font : withRange(font, 21)).characters(3, 1, FontBuilder.segments(0xC01, 0xC01, 1 - 0xC01, 0)));
             SystemFonts system = new SystemFonts(List.of(folder));
-            assertEquals(families[i], getName(new SubtitleFonts(() -> system).select("", 400, false).find(0xE01)));
+            assertEquals(families[i], getName(new SubtitleFonts(() -> system).select("", 400, false).find(0xC01)));
         }
     }
 

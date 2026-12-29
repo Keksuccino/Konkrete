@@ -3,12 +3,15 @@ package de.keksuccino.persephone.rendering.font;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,6 +61,23 @@ class NotoSansFallbackTest {
             "ko_kr, 直, Noto Sans KR Regular",
             "zh_cn, 直, Noto Sans SC Regular",
             "zh_tw, 直, Noto Sans TC Regular",
+            "en_us, ع, Noto Sans Arabic Regular",
+            "ar_sa, ع, Noto Sans Arabic Regular",
+            "en_us, ש, Noto Sans Hebrew Regular",
+            "en_us, ก, Noto Sans Thai Regular",
+            "en_us, ລ, Noto Sans Lao Regular",
+            "en_us, Հ, Noto Sans Armenian Regular",
+            "en_us, ქ, Noto Sans Georgian Regular",
+            "en_us, த, Noto Sans Tamil Regular",
+            "en_us, ಕ, Noto Sans Kannada Regular",
+            "en_us, മ, Noto Sans Malayalam Regular",
+            "en_us, 𐌰, Noto Sans Gothic Regular",
+            // Belongs to no script
+            "ja_jp, \u060C, Noto Sans Arabic Regular",
+            // Marks without a letter, and letters with a joiner between them and their mark
+            "en_us, ' \u0CCA', Noto Sans Kannada Regular",
+            "en_us, \u25CC\u0D4D, Noto Sans Malayalam Regular",
+            "en_us, \u0CB0\u200D\u0CCD\u0CAF, Noto Sans Kannada Regular",
             "en_us, 😀, Noto Color Emoji",
             "en_us, 🇩🇪, Noto Color Emoji",
             "en_us, 1️⃣, Noto Color Emoji",
@@ -103,17 +123,47 @@ class NotoSansFallbackTest {
         SmoothFont font = this.font(builder -> builder);
         TestFonts.layout(font, "\uE88A");
         assertEquals(List.of(TestFonts.MATERIAL_ICONS), List.copyOf(this.environment.loads.keySet()));
-        // Thai is one of the few languages that Noto Sans doesn't have
-        assertEquals(1, TestFonts.layout(font, "ก").minecraftRuns.length);
+        // Telugu is one of the few languages that Noto Sans doesn't have
+        assertEquals(1, TestFonts.layout(font, "క").minecraftRuns.length);
         assertEquals(2, this.environment.loads.size());
         assertEquals(1, this.environment.loadsOf(TestFonts.BASE));
+        TestFonts.layout(font, "ภาษาไทย");
+        assertEquals(3, this.environment.loads.size());
+        assertEquals(1, this.environment.loadsOf("noto_sans/noto_sans_thai.woff2"));
     }
 
-    @Test
-    void textNeverDisappearsWhileTheFileOfTheLanguageLoads() {
-        this.environment.language = "ko_kr";
+    @ParameterizedTest
+    @CsvSource({"ko_kr, 한국어, Noto Sans KR Regular", "ar_sa, العربية, Noto Sans Arabic Regular", "zlm_arab, ملايو, Noto Sans Arabic Regular", "th_th, ภาษาไทย, Noto Sans Thai Regular"})
+    void textNeverDisappearsWhileTheFileOfTheLanguageLoads(String language, String text, String file) {
+        this.environment.language = language;
         SmoothFont font = SmoothFont.builder(this.icons).fallbackToNotoSans().build(this.environment);
-        assertEquals(KOREAN, fileOf(font, "한국어"));
+        assertEquals(file, fileOf(font, text));
+    }
+
+    /**
+     * A single character must not load all large files for East Asian languages, only the one that text in the language needs anyway.
+     */
+    @ParameterizedTest
+    @CsvSource({"en_us, noto_sans", "ja_jp, noto_sans_jp", "ko_kr, noto_sans_kr", "zh_cn, noto_sans_sc", "zh_tw, noto_sans_tc"})
+    void punctuationOnlyLoadsTheFileOfItsScript(String language, String file) {
+        this.environment.language = language;
+        TestFonts.layout(this.font(builder -> builder), "\u060C\u061F");
+        Set<String> expected = new HashSet<>(List.of(TestFonts.MATERIAL_ICONS, TestFonts.BASE, "noto_sans/noto_sans_arabic.woff2", "noto_sans/" + file + ".woff2"));
+        assertEquals(expected, this.environment.loads.keySet());
+    }
+
+    /**
+     * Everything has to come from one file, or the letters can't get connected.
+     */
+    @Test
+    void joinersNeverSplitWords() {
+        for (String word : List.of("\u0CB0\u200D\u0CCD\u0CAF\u0CBE\u0C82\u0C95\u0CCD", "\u0D05\u0D35\u0D28\u0D4D\u200D", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645")) {
+            GlyphLayout layout = TestFonts.layout(this.font(builder -> builder), word);
+            for (int i = 0; i < layout.glyphCount; i++) {
+                assertEquals(layout.glyphFaces[0], layout.glyphFaces[i], word);
+                assertNotEquals(0, layout.glyphs[i], word);
+            }
+        }
     }
 
     @Test

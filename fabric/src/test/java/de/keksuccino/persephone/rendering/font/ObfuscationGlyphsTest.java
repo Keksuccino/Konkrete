@@ -14,10 +14,10 @@ class ObfuscationGlyphsTest {
 
     @ParameterizedTest
     @CsvSource({
-            "noto_sans/noto_sans.ttf, abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÄßéПриветЖщΕλληνικά",
-            "noto_sans/noto_sans_jp.ttf, 日本語の設定カタカナ",
-            "noto_sans/noto_sans_kr.ttf, 한국어설정",
-            "noto_sans/noto_sans_sc.ttf, 简体中文设置"
+            "noto_sans/noto_sans.woff2, abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÄßéПриветЖщΕλληνικά",
+            "noto_sans/noto_sans_jp.woff2, 日本語の設定カタカナ",
+            "noto_sans/noto_sans_kr.woff2, 한국어설정",
+            "noto_sans/noto_sans_sc.woff2, 简体中文设置"
     })
     void everyCharacterGetsReplacedBySimilarOnes(String file, String text) {
         SmoothFont font = TestFonts.font(file);

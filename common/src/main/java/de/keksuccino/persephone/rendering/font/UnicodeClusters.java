@@ -8,6 +8,7 @@ import org.jetbrains.annotations.NotNull;
  */
 final class UnicodeClusters {
 
+    private static final int ZERO_WIDTH_NON_JOINER = 0x200C;
     static final int ZERO_WIDTH_JOINER = 0x200D;
     /** Turns the character before it into a normal character without colors. */
     static final int TEXT_PRESENTATION_SELECTOR = 0xFE0E;
@@ -38,6 +39,9 @@ final class UnicodeClusters {
                 index++;
             } else if ((next == ZERO_WIDTH_JOINER) && ((index + 1) < end) && Character.isExtendedPictographic(codepoints[index + 1])) {
                 index += 2;
+            } else if (isJoiner(next) && Character.isLetter(first) && !RightToLeft.isLetter(first)) {
+                // Languages of India use them to change how a letter gets connected, so its marks can also be behind them
+                index++;
             } else {
                 break;
             }
@@ -55,7 +59,7 @@ final class UnicodeClusters {
         int clusterEnd = findEnd(codepoints, start, end);
         // The marks at the end can already belong to the next letter
         if ((clusterEnd < end) && RightToLeft.isLetter(codepoints[clusterEnd])) {
-            while ((clusterEnd > (start + 1)) && RightToLeft.isMark(codepoints[clusterEnd - 1])) clusterEnd--;
+            while ((clusterEnd > (start + 1)) && (RightToLeft.isMark(codepoints[clusterEnd - 1]) || isJoiner(codepoints[clusterEnd - 1]))) clusterEnd--;
         }
         return clusterEnd;
     }
@@ -70,7 +74,8 @@ final class UnicodeClusters {
         for (int i = start + 1; i < end; i++) {
             int codepoint = codepoints[i];
             if (codepoint == TEXT_PRESENTATION_SELECTOR) return false;
-            if ((codepoint == EMOJI_PRESENTATION_SELECTOR) || (codepoint == COMBINING_KEYCAP) || (codepoint == ZERO_WIDTH_JOINER) || Character.isEmojiModifier(codepoint) || isTag(codepoint)) emoji = true;
+            if ((codepoint == EMOJI_PRESENTATION_SELECTOR) || (codepoint == COMBINING_KEYCAP) || Character.isEmojiModifier(codepoint) || isTag(codepoint)) emoji = true;
+            if ((codepoint == ZERO_WIDTH_JOINER) && ((i + 1) < end) && Character.isExtendedPictographic(codepoints[i + 1])) emoji = true;
         }
         return emoji;
     }
@@ -90,6 +95,10 @@ final class UnicodeClusters {
         if (Character.isEmojiModifier(codepoint) || isTag(codepoint) || isTrailingJamo(codepoint)) return true;
         int type = Character.getType(codepoint);
         return (type == Character.NON_SPACING_MARK) || (type == Character.ENCLOSING_MARK) || (type == Character.COMBINING_SPACING_MARK);
+    }
+
+    private static boolean isJoiner(int codepoint) {
+        return (codepoint == ZERO_WIDTH_JOINER) || (codepoint == ZERO_WIDTH_NON_JOINER);
     }
 
     private static boolean isRegionalIndicator(int codepoint) {

@@ -10,8 +10,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.awt.Font;
 import java.awt.geom.Rectangle2D;
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,6 +56,46 @@ class TextShaperTest {
             assertTrue(Float.isNaN(layout.carets[i]), "the text can't get split at " + i);
         }
         assertEquals(layout.width, layout.carets[length]);
+    }
+
+    /**
+     * Only the colored glyph itself has the size of emojis. Letters still move closer together, and marks stay above and below them.
+     */
+    @Test
+    void coloredGlyphsDontChangeTheTextAroundThem() throws Exception {
+        byte[] file = ColorFonts.textWithColoredAsterisk();
+        SmoothFont colored = SmoothFont.builder(FontFile.of("colored", () -> new ByteArrayInputStream(file))).emojiScale(0.5F).backgroundLoading(false).build(new TestFonts.Environment());
+        for (String text : List.of("AVATo", "x\u0323\u0301y", "AV*AV*x\u0323\u0301")) {
+            GlyphLayout expected = layout(text);
+            GlyphLayout actual = TestFonts.layout(colored, text);
+            assertEquals(expected.glyphCount, actual.glyphCount);
+            assertArrayEquals(expected.glyphY, actual.glyphY, TOLERANCE);
+            float shift = 0.0F;
+            for (int i = 0; i < expected.glyphCount; i++) {
+                assertEquals(expected.glyphX[i] - shift, actual.glyphX[i], TOLERANCE, text + ": " + i);
+                boolean asterisk = text.charAt(i) == '*';
+                assertEquals(asterisk ? GlyphLayout.COLORED : 0, actual.glyphFlags[i]);
+                if (asterisk) shift += layout("*").width * 0.5F;
+            }
+            assertEquals(expected.width - shift, actual.width, TOLERANCE);
+        }
+    }
+
+    /**
+     * Emoji fonts can have characters without a picture for them, or only the first part of an emoji.
+     */
+    @Test
+    void emojisWithoutAPictureComeFromAnotherFile() throws Exception {
+        byte[] images = ColorFonts.cbdt(1, 17, 20);
+        SmoothFont emojis = SmoothFont.builder(FontFile.of("base", () -> TestFonts.open(TestFonts.BASE)), FontFile.of("mono", () -> TestFonts.open(TestFonts.MONO_EMOJI)))
+                .emojis(FontFile.of("images", () -> new ByteArrayInputStream(images))).backgroundLoading(false).build(new TestFonts.Environment());
+        GlyphLayout layout = TestFonts.layout(emojis, "❤\uFE0F");
+        assertEquals("Noto Emoji Regular", emojis.family().face(layout.glyphFaces[0]).font().getFontName(Locale.ENGLISH));
+        byte[] text = ColorFonts.textWithColoredAsterisk();
+        SmoothFont fallback = SmoothFont.builder(FontFile.of("colored", () -> new ByteArrayInputStream(text))).fallbackToNotoSans().backgroundLoading(false).build(new TestFonts.Environment());
+        layout = TestFonts.layout(fallback, "1️⃣");
+        assertEquals(1, layout.glyphCount);
+        assertEquals(GlyphLayout.COLORED, layout.glyphFlags[0]);
     }
 
     @Test
@@ -158,7 +200,7 @@ class TextShaperTest {
      */
     @Test
     void marksFollowTiltedLetters() throws Exception {
-        Font plain = Font.createFont(Font.TRUETYPE_FONT, TestFonts.open(TestFonts.BASE)).deriveFont(1000.0F);
+        Font plain = LoadedFace.read(TestFonts.open(TestFonts.BASE)).font().deriveFont(1000.0F);
         double plainTop = plain.createGlyphVector(LoadedFace.RENDER_CONTEXT, "l").getOutline().getBounds2D().getMaxX();
         Rectangle2D tilted = plain.deriveFont(Font.ITALIC).createGlyphVector(LoadedFace.RENDER_CONTEXT, "l").getOutline().getBounds2D();
         assertEquals(LoadedFace.ITALIC_SLANT, (tilted.getMaxX() - plainTop) / -tilted.getMinY(), 1.0E-3D);

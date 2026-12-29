@@ -1553,7 +1553,7 @@ Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, th
   - **Multiple lines** use the line height without additional space. `UITooltip` (`renderTextLines`, `updateSize`), `EditorElementBorderDisplay` and `VariableRowEntry` add 2 per line, which only made up for the low lines.
   - **`ComponentWidget#getHeight`** returns the whole line, so rows with these widgets get higher or need the new method.
   - **Keeping the old lines somewhere:** Use an own font. It shares the big files of Noto Sans with Persephone, so it doesn't need much memory:
-    `SmoothFont.builder(FontFile.of(Identifier.fromNamespaceAndPath("persephone", "font/noto_sans/noto_sans.ttf"))).yOffset(-10.0F).lineHeightOffset(-20.0F).emojiScale(0.86F).fallbackToNotoSans().build()`
+    `SmoothFont.builder(FontFile.of(Identifier.fromNamespaceAndPath("persephone", "font/noto_sans/noto_sans.woff2"))).yOffset(-10.0F).lineHeightOffset(-20.0F).emojiScale(0.86F).fallbackToNotoSans().build()`
 - **Line breaks:** They start new lines by default. FancyMenu only does that with the option `smoothFontMultilineRendering`, which is off by default. To keep the option, use `TextSettings` with
   `multiline(...)` in `UIBase#renderText` and `getUITextWidth`.
 - **Text size with Minecraft's font:** FancyMenu ignores the text size there. `SmoothFonts.MINECRAFT` scales the font by the size divided by 10, so sizes like 8, 11 and 15 from `getUITextSizeNormal`, `Large`
@@ -1570,7 +1570,7 @@ Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, th
 - Shadow colors in the style of a component are visible, also if the text itself has no shadow.
 - Tabs are as wide as a space.
 - Chinese, Japanese and Korean text has the same weight as Latin text. Before, it always looked bolder, because these files of Noto Sans were SemiBold. Its size and position are the same.
-- Unknown characters, like Thai or Arabic ones, get drawn with Minecraft's font instead of `?`.
+- Unknown characters, like Khmer or Telugu ones, get drawn with Minecraft's font instead of `?`.
 - Fonts that have Arabic and Hebrew letters connect them correctly and put vowel points where they belong. `SmoothText.getText()` returns the real letters, in the order they are visible in.
 
 ### Stays in FancyMenu
@@ -1677,7 +1677,7 @@ released keys, `head_charTyped_FancyMenu`). The rest of these hooks does other t
 | `IconAnimation.Offset`, `getOffsetX`, `getOffsetY`, `getRotationDegrees` | `IconTransform` from `Player.getTransform()`, which `Icon.render` takes directly |
 | `SHORT_WIGGLE_LEFT_RIGHT`, `SHORT_SPIN_UP`, `SHORT_SPIN_UP_SUBTLE`, `SHORT_PENDULUM_SWAY`, `SHORT_DIAGONAL_BOUNCE` | `IconAnimations.WIGGLE`, `SPIN`, `SPIN_ONCE`, `SWAY`, `HOP`, with the same values |
 
-Delete `assets/fancymenu/textures/icons/material_icons.ttf`. The font is `assets/persephone/font/material_icons.ttf` now.
+Delete `assets/fancymenu/textures/icons/material_icons.ttf`. The font is `assets/persephone/font/material_icons.woff2` now.
 
 ### Different behavior
 

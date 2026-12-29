@@ -14,7 +14,7 @@
  * {@code OpenTypeFont} is one font of a file, {@code FontDirectory} knows where its tables are. Everything gets read when it's needed for the first time, because videos come with many fonts that they hardly use. All fonts are
  * untrusted: a {@code FontTable} never reads behind its end, and everything that a file can make large or slow has a limit.<br><br>
  *
- * Works with TrueType and OpenType fonts, collections of them, and WOFF. Variable fonts always have their default look. Fonts that only have images, WOFF2 and the formats from before OpenType (Type 1 and suitcases of Macintosh)
- * don't work.
+ * Works with TrueType and OpenType fonts, collections of them, WOFF and WOFF2. Variable fonts always have their default look. Fonts that only have images and the formats from before OpenType (Type 1 and suitcases of
+ * Macintosh) don't work.
  */
 package de.keksuccino.persephone.media.subtitle.font;

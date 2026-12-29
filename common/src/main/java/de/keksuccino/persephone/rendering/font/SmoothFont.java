@@ -299,7 +299,7 @@ public final class SmoothFont {
         }
 
         /**
-         * Emojis use these files first, and everything else only uses them as last option. Supports color fonts with embedded images (CBDT, sbix) or colored layers (COLR version 0).
+         * Emojis use these files first, and everything else only uses them as last option. Supports color fonts with embedded images (CBDT, sbix) or colored shapes (COLR).
          */
         @NotNull
         public Builder emojis(@NotNull FontFile... files) {
@@ -352,7 +352,7 @@ public final class SmoothFont {
          * has a character, no matter when this gets called: fallbacks, files for bold or italic text, emojis and the orders for languages always come first. Emojis that consist of multiple characters, like flags, only
          * come from files with colors or from {@link #emojis}. The main file still defines all metrics, and without it, the font still can't get used. The letters of Noto Sans get as big as the ones of the main file.
          *
-         * <p>All files together are about 40 MB, but only the ones that text really needs get loaded, and all fonts share them. Every further font only needs memory for the characters it draws.</p>
+         * <p>All files together are about 14 MB, and three times as much when they get unpacked, but only the ones that text really needs get loaded, and all fonts share them. Every further font only needs memory for the characters it draws.</p>
          */
         @NotNull
         public Builder fallbackToNotoSans() {

@@ -59,8 +59,8 @@ class SmoothFontTest {
         // Symbols belong to no script, so every file could have them
         assertEquals(1, TestFonts.layout(font, "①").glyphCount);
         // Private characters belong to other fonts, but unknown ones can be new emojis
-        assertFalse(japanese.supportsScriptOf(0xE000));
-        assertTrue(japanese.supportsScriptOf(0x1FAFF));
+        assertFalse(japanese.isUsedFor(0xE000));
+        assertTrue(japanese.isUsedFor(0x1FAFF));
     }
 
     @Test
@@ -145,10 +145,11 @@ class SmoothFontTest {
 
     @Test
     void foldersCanContainTheFiles(@TempDir Path folder) throws Exception {
+        // Files don't have to be what their names say
         Files.write(folder.resolve("b.TTF"), TestFonts.read(TestFonts.MATERIAL_ICONS));
-        Files.write(folder.resolve("a.ttf"), TestFonts.read(TestFonts.BASE));
+        Files.write(folder.resolve("a.woff2"), TestFonts.read(TestFonts.BASE));
         Files.writeString(folder.resolve("license.txt"), "");
-        assertEquals(List.of(FontFile.of(folder.resolve("a.ttf")), FontFile.of(folder.resolve("b.TTF"))), FontFile.findAll(folder));
+        assertEquals(List.of(FontFile.of(folder.resolve("a.woff2")), FontFile.of(folder.resolve("b.TTF"))), FontFile.findAll(folder));
         SmoothFont font = SmoothFont.builder(() -> FontFile.findAll(folder)).backgroundLoading(false).build(this.environment);
         assertEquals(1, TestFonts.layout(font, "\uE88A").glyphFaces[0]);
         assertTrue(SmoothFont.builder(() -> FontFile.findAll(folder.resolve("missing"))).build(this.environment).isMinecraftFont());
@@ -240,6 +241,23 @@ class SmoothFontTest {
         // Higher lines don't change the letters, so the lines have to stay where they are too
         SmoothFont highLines = TestFonts.font(this.environment, builder -> builder.lineHeight(100.0F), TestFonts.BASE);
         assertEquals(TestFonts.font(TestFonts.BASE).getStrikethroughOffset(SIZE), highLines.getStrikethroughOffset(SIZE), TOLERANCE);
+    }
+
+    /**
+     * The pictures of emojis are in memory twice after drawing them, because the atlas has them too.
+     */
+    @Test
+    void unusedPicturesGetRemovedFromMemory() {
+        SmoothFont font = TestFonts.font(this.environment, builder -> builder, TestFonts.BASE, TestFonts.COLOR_EMOJI);
+        GlyphLayout layout = TestFonts.layout(font, "😀");
+        FontFamily family = font.family();
+        LoadedFace face = family.face(layout.glyphFaces[0]);
+        assertFalse(GlyphRasterizer.rasterizeColored(face, layout.glyphs[0], 20.0F, 7.0F).isEmpty());
+        family.cleanUp(0L);
+        family.cleanUp(ColorGlyphCache.KEPT_NANOS);
+        assertEquals(1, face.colorGlyphs().size());
+        family.cleanUp(ColorGlyphCache.KEPT_NANOS + 1L);
+        assertEquals(0, face.colorGlyphs().size());
     }
 
     @Test

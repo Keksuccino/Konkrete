@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.subtitle.font;
 
+import de.keksuccino.persephone.file.woff2.Woff2Reader;
 import de.keksuccino.persephone.media.subtitle.raster.Outline;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -120,12 +121,18 @@ public final class OpenTypeFont {
     public static List<OpenTypeFont> readAll(@NotNull FontSource source) {
         try {
             LazyTable headers = FontDirectory.openHeaders(source);
+            Woff2FontSource unpacked = Woff2Reader.isWoff2(headers.read(0, 4).getData()) ? new Woff2FontSource(source) : null;
+            if (unpacked != null) {
+                source = unpacked;
+                headers = FontDirectory.openHeaders(source);
+            }
             List<OpenTypeFont> fonts = new ArrayList<>(1);
             for (FontDirectory directory : FontDirectory.readAll(source, headers)) {
                 if (!isUsable(directory)) continue;
                 FontNames names = NameTable.read(directory.read(NAME, headers));
                 fonts.add(new OpenTypeFont(directory, names, directory.read(HEAD, headers), directory.read(OS2, headers)));
             }
+            if (unpacked != null) unpacked.release();
             return fonts;
         } catch (IOException ex) {
             LOGGER.warn("[PERSEPHONE] Failed to read the font {}: {}", source.getName(), ex.toString());

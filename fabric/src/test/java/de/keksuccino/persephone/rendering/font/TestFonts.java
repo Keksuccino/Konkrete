@@ -35,13 +35,13 @@ import java.util.function.UnaryOperator;
  */
 public final class TestFonts {
 
-    public static final String BASE = "noto_sans/noto_sans.ttf";
-    static final String JAPANESE = "noto_sans/noto_sans_jp.ttf";
-    static final String KOREAN = "noto_sans/noto_sans_kr.ttf";
-    static final String SIMPLIFIED_CHINESE = "noto_sans/noto_sans_sc.ttf";
-    static final String COLOR_EMOJI = "noto_sans/noto_color_emoji.ttf";
-    static final String MONO_EMOJI = "noto_sans/noto_sans_emoji.ttf";
-    static final String MATERIAL_ICONS = "material_icons.ttf";
+    public static final String BASE = "noto_sans/noto_sans.woff2";
+    static final String JAPANESE = "noto_sans/noto_sans_jp.woff2";
+    static final String KOREAN = "noto_sans/noto_sans_kr.woff2";
+    static final String SIMPLIFIED_CHINESE = "noto_sans/noto_sans_sc.woff2";
+    static final String COLOR_EMOJI = "noto_sans/noto_color_emoji.woff2";
+    static final String MONO_EMOJI = "noto_sans/noto_sans_emoji.woff2";
+    static final String MATERIAL_ICONS = "material_icons.woff2";
     static final float MINECRAFT_ADVANCE = 0.6F;
     static final float EMOJI_SCALE = 0.86F;
 
@@ -195,7 +195,7 @@ public final class TestFonts {
 
         final Map<String, Integer> loads = new ConcurrentHashMap<>();
         final List<Texture> textures = new ArrayList<>();
-        final NotoSans notoSans = new NotoSans(name -> this.file("noto_sans/" + name + ".ttf"));
+        final NotoSans notoSans = new NotoSans(file -> this.file(file.path().substring("font/".length())));
         String language = "en_us";
 
         /**

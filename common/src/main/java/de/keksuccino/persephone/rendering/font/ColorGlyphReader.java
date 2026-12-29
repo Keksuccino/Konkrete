@@ -1,30 +1,42 @@
 package de.keksuccino.persephone.rendering.font;
 
+import de.keksuccino.persephone.rendering.font.color.ColorGlyph;
+import de.keksuccino.persephone.rendering.font.color.ColorPaintReader;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.awt.Shape;
 import java.nio.ByteBuffer;
+import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
- * Reads colored glyphs, which AWT can't: embedded images ({@code CBDT} and {@code CBLC} like in Noto Color Emoji, or {@code sbix} like in Apple Color Emoji), and glyphs that consist of colored layers
- * ({@code COLR} version 0 with a {@code CPAL} palette, like in Twemoji). The gradients of {@code COLR} version 1 aren't supported. Glyphs that only exist in this format get drawn as normal ones.
+ * Reads colored glyphs, which AWT can't: embedded images ({@code CBDT} and {@code CBLC} like in older versions of Noto Color Emoji, or {@code sbix} like in Apple Color Emoji), and glyphs that consist of colored shapes
+ * ({@code COLR} with a {@code CPAL} palette, like in the current version of Noto Color Emoji and in Twemoji).
  */
 final class ColorGlyphReader {
 
     private static final int IMAGE_TYPE_PNG = OpenTypeTables.tag("png ");
     private static final int IMAGE_TYPE_JPG = OpenTypeTables.tag("jpg ");
     private static final int IMAGE_TYPE_DUPE = OpenTypeTables.tag("dupe");
-    private static final int FOREGROUND_PALETTE_INDEX = 0xFFFF;
     private static final byte[] NO_IMAGE_DATA = new byte[0];
 
+    /** All other tables only matter for images. */
+    private static final Set<String> TABLES_OF_SHAPES = Set.of("COLR", "CPAL");
+
+    private final OpenTypeTables tables;
     private final ByteBuffer data;
     private final int cblc;
     private final int cbdt;
     private final int sbix;
     private final int numGlyphs;
-    private final int colr;
-    private final int cpal;
+    /** NULL if the font has no glyphs that consist of shapes. */
+    @Nullable
+    private final ColorPaintReader shapes;
 
-    private ColorGlyphReader(@NotNull OpenTypeTables tables) {
+    private ColorGlyphReader(@NotNull OpenTypeTables file, @NotNull IntFunction<Shape> outlines) {
+        // Fonts with shapes are mostly outlines, which AWT keeps on its own
+        OpenTypeTables tables = (file.has("CBDT") || file.has("sbix")) ? file : file.copyOnly(TABLES_OF_SHAPES);
+        this.tables = tables;
         this.data = tables.data();
         int cblcOffset = tables.offsetOf("CBLC");
         int cbdtOffset = tables.offsetOf("CBDT");
@@ -35,27 +47,40 @@ final class ColorGlyphReader {
         this.numGlyphs = tables.numGlyphs();
         int colrOffset = tables.offsetOf("COLR");
         int cpalOffset = tables.offsetOf("CPAL");
-        boolean hasColr = (colrOffset >= 0) && (cpalOffset >= 0) && ((this.data.getShort(colrOffset + 2) & 0xFFFF) > 0);
-        this.colr = hasColr ? colrOffset : -1;
-        this.cpal = hasColr ? cpalOffset : -1;
+        ColorPaintReader shapes = ((colrOffset >= 0) && (cpalOffset >= 0)) ? new ColorPaintReader(this.data, colrOffset, cpalOffset, outlines) : null;
+        this.shapes = ((shapes != null) && shapes.hasGlyphs()) ? shapes : null;
     }
 
     /**
-     * Returns NULL if the font has no colored glyphs that can get read.
+     * @param outlines returns the outline of a glyph in the units of the font, with Y going down
+     * @return NULL if the font has no colored glyphs that can get read
      */
     @Nullable
-    static ColorGlyphReader create(@NotNull OpenTypeTables tables) {
+    static ColorGlyphReader create(@NotNull OpenTypeTables tables, @NotNull IntFunction<Shape> outlines) {
+        if (!tables.has("CBDT") && !tables.has("sbix") && !tables.has("COLR")) return null;
         try {
-            ColorGlyphReader reader = new ColorGlyphReader(tables);
-            return (reader.cbdt >= 0 || reader.sbix >= 0 || reader.colr >= 0) ? reader : null;
+            ColorGlyphReader reader = new ColorGlyphReader(tables, outlines);
+            return (reader.hasImages() || (reader.shapes != null)) ? reader : null;
         } catch (IndexOutOfBoundsException ex) {
             return null;
         }
     }
 
+    /**
+     * The tables that belong to the glyphs. It's only the whole file if it has {@linkplain #hasImages() images}, which are nearly everything in there.
+     */
+    @NotNull
+    OpenTypeTables tables() {
+        return this.tables;
+    }
+
+    boolean hasImages() {
+        return (this.cbdt >= 0) || (this.sbix >= 0);
+    }
+
     boolean hasColorGlyph(int glyphId) {
         try {
-            if (this.colr >= 0 && this.findBaseGlyphRecord(glyphId) >= 0) {
+            if (this.shapes != null && this.shapes.hasGlyph(glyphId)) {
                 return true;
             }
             if (this.cbdt >= 0 && this.findCbdtImage(this.findCbdtStrike(Float.MAX_VALUE), glyphId, false) != null) {
@@ -65,6 +90,14 @@ final class ColorGlyphReader {
         } catch (IndexOutOfBoundsException ex) {
             return false;
         }
+    }
+
+    /**
+     * Returns the shapes of a glyph, or NULL if it doesn't consist of shapes.
+     */
+    @Nullable
+    ColorGlyph findShapes(int glyphId) {
+        return (this.shapes != null) ? this.shapes.read(glyphId) : null;
     }
 
     /**
@@ -86,68 +119,6 @@ final class ColorGlyphReader {
             return null;
         }
         return null;
-    }
-
-    /**
-     * Returns the glyph and the ARGB color of every layer, one after another and starting with the lowest layer, or NULL if the glyph has no layers. Layers that should have the color of the text are white.
-     */
-    @Nullable
-    int[] findLayers(int glyphId) {
-        if (this.colr < 0) {
-            return null;
-        }
-        try {
-            int record = this.findBaseGlyphRecord(glyphId);
-            if (record < 0) {
-                return null;
-            }
-            int firstLayer = this.data.getShort(record + 2) & 0xFFFF;
-            int numLayers = this.data.getShort(record + 4) & 0xFFFF;
-            int layerRecords = this.colr + this.data.getInt(this.colr + 8);
-            int colorRecords = this.cpal + this.data.getInt(this.cpal + 8);
-            int numColorRecords = this.data.getShort(this.cpal + 6) & 0xFFFF;
-            int paletteStart = this.data.getShort(this.cpal + 12) & 0xFFFF;
-            int[] layers = new int[numLayers * 2];
-            for (int i = 0; i < numLayers; i++) {
-                int layer = layerRecords + ((firstLayer + i) * 4);
-                int paletteIndex = this.data.getShort(layer + 2) & 0xFFFF;
-                int argb = 0xFFFFFFFF;
-                int colorIndex = paletteStart + paletteIndex;
-                if (paletteIndex != FOREGROUND_PALETTE_INDEX && colorIndex < numColorRecords) {
-                    int color = colorRecords + (colorIndex * 4);
-                    int blue = this.data.get(color) & 0xFF;
-                    int green = this.data.get(color + 1) & 0xFF;
-                    int red = this.data.get(color + 2) & 0xFF;
-                    int alpha = this.data.get(color + 3) & 0xFF;
-                    argb = (alpha << 24) | (red << 16) | (green << 8) | blue;
-                }
-                layers[i * 2] = this.data.getShort(layer) & 0xFFFF;
-                layers[(i * 2) + 1] = argb;
-            }
-            return layers;
-        } catch (IndexOutOfBoundsException ex) {
-            return null;
-        }
-    }
-
-    private int findBaseGlyphRecord(int glyphId) {
-        int numBaseGlyphs = this.data.getShort(this.colr + 2) & 0xFFFF;
-        int baseRecords = this.colr + this.data.getInt(this.colr + 4);
-        int low = 0;
-        int high = numBaseGlyphs - 1;
-        while (low <= high) {
-            int mid = (low + high) >>> 1;
-            int record = baseRecords + (mid * 6);
-            int recordGlyph = this.data.getShort(record) & 0xFFFF;
-            if (recordGlyph < glyphId) {
-                low = mid + 1;
-            } else if (recordGlyph > glyphId) {
-                high = mid - 1;
-            } else {
-                return ((this.data.getShort(record + 4) & 0xFFFF) > 0) ? record : -1;
-            }
-        }
-        return -1;
     }
 
     private int findCbdtStrike(float targetPpem) {

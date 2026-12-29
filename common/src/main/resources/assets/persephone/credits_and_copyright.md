@@ -6,25 +6,67 @@ This file lists everything from other people that comes with Persephone.
 
 All files are in `assets/persephone/font/`.
 
-### Noto Sans (`noto_sans/noto_sans.ttf`)
+### Noto Sans (`noto_sans/noto_sans.woff2`)
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
 Licensed under the SIL Open Font License, Version 1.1.
 
-### Noto Sans Japanese, Korean, Simplified Chinese and Traditional Chinese (`noto_sans/noto_sans_jp.ttf`, `noto_sans_kr.ttf`, `noto_sans_sc.ttf`, `noto_sans_tc.ttf`)
+### Noto Sans for other scripts
+Licensed under the SIL Open Font License, Version 1.1.
+
+- Arabic (`noto_sans/noto_sans_arabic.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+- Armenian (`noto_sans/noto_sans_armenian.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/armenian)
+- Georgian (`noto_sans/noto_sans_georgian.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/georgian)
+- Gothic (`noto_sans/noto_sans_gothic.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gothic)
+- Hebrew (`noto_sans/noto_sans_hebrew.woff2`): Copyright 2024 The Noto Project Authors (https://github.com/notofonts/hebrew)
+- Kannada (`noto_sans/noto_sans_kannada.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/kannada)
+- Lao (`noto_sans/noto_sans_lao.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/lao)
+- Malayalam (`noto_sans/noto_sans_malayalam.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
+- Tamil (`noto_sans/noto_sans_tamil.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
+- Thai (`noto_sans/noto_sans_thai.woff2`): Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+
+### Noto Sans Japanese, Korean, Simplified Chinese and Traditional Chinese (`noto_sans/noto_sans_jp.woff2`, `noto_sans_kr.woff2`, `noto_sans_sc.woff2`, `noto_sans_tc.woff2`)
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
 Licensed under the SIL Open Font License, Version 1.1.
 
-### Noto Color Emoji (`noto_sans/noto_color_emoji.ttf`)
+### Noto Color Emoji (`noto_sans/noto_color_emoji.woff2`)
 Copyright 2022 Google Inc.
 Licensed under the SIL Open Font License, Version 1.1.
 
-### Noto Emoji (`noto_sans/noto_sans_emoji.ttf`)
+### Noto Emoji (`noto_sans/noto_sans_emoji.woff2`)
 Copyright 2013 Google LLC
 Licensed under the SIL Open Font License, Version 1.1.
 
-### Material Symbols (`material_icons.ttf`)
+### Material Symbols (`material_icons.woff2`)
 Copyright 2025 Google LLC
 Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+## Brotli Dictionary
+
+The words that every reader of the compressed font files needs (`assets/persephone/brotli/dictionary.bin`). They come from Brotli (https://github.com/google/brotli).
+
+```
+MIT License
+
+Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
 
 ## Subtitles
 

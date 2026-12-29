@@ -13,15 +13,15 @@ import java.util.zip.Deflater;
 /**
  * Makes tiny fonts for tests. A new one has all necessary tables: 4 glyphs with the advances 500, 600, 700 and 800, of which glyph 1 is a square from (100, 0) to (400, 300) for the letter A.
  */
-final class FontBuilder {
+public final class FontBuilder {
 
-    static final byte[] SQUARE = shorts(1, 100, 0, 400, 300, 3, 0, 0x0101, 0x0101, 100, 0, 300, 0, 0, 300, 0, -300);
+    public static final byte[] SQUARE = shorts(1, 100, 0, 400, 300, 3, 0, 0x0101, 0x0101, 100, 0, 300, 0, 0, 300, 0, -300);
 
     private final Map<String, byte[]> tables = new TreeMap<>();
     private final List<byte[]> names = new ArrayList<>();
     private final ByteArrayOutputStream nameStorage = new ByteArrayOutputStream();
 
-    FontBuilder() {
+    public FontBuilder() {
         this.table("head", concat(new byte[18], shorts(1000), new byte[16], shorts(-10, -200, 900, 800), new byte[6], shorts(0, 0)));
         this.table("hhea", concat(new byte[4], shorts(800, -200, 0), new byte[24], shorts(4)));
         this.table("maxp", concat(ints(0x10000), shorts(4), new byte[26]));
@@ -31,25 +31,25 @@ final class FontBuilder {
         this.characters(3, 1, segments('A', 'A', 1 - 'A', 0));
     }
 
-    static byte[] shorts(int... values) {
+    public static byte[] shorts(int... values) {
         ByteBuffer buffer = ByteBuffer.allocate(values.length * 2);
         for (int value : values) buffer.putShort((short) value);
         return buffer.array();
     }
 
-    static byte[] ints(int... values) {
+    public static byte[] ints(int... values) {
         ByteBuffer buffer = ByteBuffer.allocate(values.length * 4);
         for (int value : values) buffer.putInt(value);
         return buffer.array();
     }
 
-    static byte[] bytes(int... values) {
+    public static byte[] bytes(int... values) {
         byte[] data = new byte[values.length];
         for (int i = 0; i < values.length; i++) data[i] = (byte) values[i];
         return data;
     }
 
-    static byte[] concat(byte[]... parts) {
+    public static byte[] concat(byte[]... parts) {
         ByteArrayOutputStream stream = new ByteArrayOutputStream();
         for (byte[] part : parts) stream.writeBytes(part);
         return stream.toByteArray();
@@ -58,10 +58,14 @@ final class FontBuilder {
     /**
      * @param data NULL removes the table.
      */
-    FontBuilder table(String tag, byte[] data) {
+    public FontBuilder table(String tag, byte[] data) {
         if (data == null) this.tables.remove(tag);
         else this.tables.put(tag, data);
         return this;
+    }
+
+    public Map<String, byte[]> getTables() {
+        return this.tables;
     }
 
     FontBuilder os2(int weight, int selection, int windowsAscent, int windowsDescent) {
@@ -78,7 +82,7 @@ final class FontBuilder {
     /**
      * Adds the names for Windows.
      */
-    FontBuilder names(String family, String fullName, String postScriptName) {
+    public FontBuilder names(String family, String fullName, String postScriptName) {
         return this.name(3, 1, 0x409, 1, family).name(3, 1, 0x409, 4, fullName).name(3, 1, 0x409, 6, postScriptName);
     }
 
@@ -95,7 +99,7 @@ final class FontBuilder {
         return this.table("glyf", data.toByteArray()).table("loca", shorts(offsets));
     }
 
-    FontBuilder characters(int platform, int encoding, byte[] subtable) {
+    public FontBuilder characters(int platform, int encoding, byte[] subtable) {
         return this.table("cmap", concat(shorts(0, 1, platform, encoding), ints(12), subtable));
     }
 
@@ -104,7 +108,7 @@ final class FontBuilder {
      *
      * @param values First character, last character, delta and offset of every segment.
      */
-    static byte[] segments(int... values) {
+    public static byte[] segments(int... values) {
         int count = values.length / 4;
         byte[][] columns = new byte[4][];
         for (int column = 0; column < 4; column++) {
@@ -115,7 +119,7 @@ final class FontBuilder {
         return concat(shorts(4, 16 + count * 8, 0, count * 2, 0, 0, 0), columns[1], shorts(0), columns[0], columns[2], columns[3]);
     }
 
-    byte[] build() {
+    public byte[] build() {
         return this.build(0);
     }
 

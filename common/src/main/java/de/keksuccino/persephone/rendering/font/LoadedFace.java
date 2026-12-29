@@ -1,27 +1,23 @@
 package de.keksuccino.persephone.rendering.font;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
+import de.keksuccino.persephone.file.woff2.Woff2Reader;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import javax.imageio.ImageIO;
 import java.awt.Font;
 import java.awt.FontFormatException;
+import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
-import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Map;
 
 /**
  * A font file that got read and parsed. AWT reads the outlines of the glyphs and shapes the text, but it can't read colored glyphs, so {@link ColorGlyphReader} does that.
  */
 final class LoadedFace {
-
-    private static final Logger LOGGER = LogManager.getLogger();
 
     /** The size text gets shaped at. Everything grows linearly from there, because the layout uses exact metrics without hinting. */
     static final float LAYOUT_SIZE = 64.0F;
@@ -32,33 +28,25 @@ final class LoadedFace {
     /** AWT returns glyphs from this ID on for invisible characters, like zero-width joiners. */
     static final int FIRST_INVISIBLE_GLYPH = 0xFFFE;
 
-    /** Zooming draws the same emojis at a new size in nearly every frame, and decoding them takes much longer than scaling them. */
-    private static final int MAX_DECODED_BITMAPS = 64;
-
     private final Font font;
-    /** Only fonts with colored glyphs keep their tables, and with them the whole file. */
+    /** NULL if the font has no colored glyphs. Only fonts with them keep a part of their file. */
     @Nullable
-    private final OpenTypeTables tables;
-    @Nullable
-    private final ColorGlyphReader colorGlyphs;
-    private final boolean outlines;
+    private final ColorGlyphCache colorGlyphs;
     private final Font[] layoutFonts = new Font[FontVariant.COUNT];
     private final Int2ObjectOpenHashMap<Font> rasterFonts = new Int2ObjectOpenHashMap<>();
-    private final Int2ObjectLinkedOpenHashMap<BufferedImage> decodedBitmaps = new Int2ObjectLinkedOpenHashMap<>();
     private final ObfuscationGlyphs[] obfuscationGlyphs = new ObfuscationGlyphs[FontVariant.COUNT];
 
-    private LoadedFace(@NotNull Font font, @Nullable OpenTypeTables tables, @Nullable ColorGlyphReader colorGlyphs, boolean outlines) {
+    private LoadedFace(@NotNull Font font, @Nullable ColorGlyphReader colorGlyphs) {
         this.font = font;
-        this.tables = tables;
-        this.colorGlyphs = colorGlyphs;
-        this.outlines = outlines;
+        this.colorGlyphs = (colorGlyphs != null) ? new ColorGlyphCache(colorGlyphs) : null;
     }
 
     /**
-     * Works in every thread, but the result has to stay in one thread.
+     * Reads a TTF, OTF or WOFF2 file. Works in every thread, but the result has to stay in one thread.
      */
     @NotNull
-    static LoadedFace read(@NotNull byte[] file) throws IOException {
+    static LoadedFace read(@NotNull InputStream in) throws IOException {
+        byte[] file = Woff2Reader.readFont(in);
         Font font;
         try {
             // Also is the right type for OTF files, no matter which kind of outlines they have
@@ -67,9 +55,12 @@ final class LoadedFace {
             throw new IOException("The file is no font that can get read", ex);
         }
         OpenTypeTables tables = OpenTypeTables.parse(file);
-        ColorGlyphReader colorGlyphs = (tables != null) ? ColorGlyphReader.create(tables) : null;
-        boolean outlines = (tables == null) || tables.has("glyf") || tables.has("CFF ") || tables.has("CFF2");
-        LoadedFace face = new LoadedFace(font, (colorGlyphs != null) ? tables : null, colorGlyphs, outlines);
+        ColorGlyphReader colorGlyphs = null;
+        if (tables != null) {
+            Font outlineFont = font.deriveFont((float)tables.unitsPerEm());
+            colorGlyphs = ColorGlyphReader.create(tables, glyph -> outline(outlineFont, glyph));
+        }
+        LoadedFace face = new LoadedFace(font, colorGlyphs);
         // AWT only reads most of the file when it shapes the first text, which would freeze the game if it happened later
         face.layoutFont(FontVariant.PLAIN.ordinal()).layoutGlyphVector(RENDER_CONTEXT, new char[]{'A'}, 0, 1, Font.LAYOUT_LEFT_TO_RIGHT).getGlyphPosition(1);
         return face;
@@ -116,62 +107,50 @@ final class LoadedFace {
         return this.layoutFont(FontVariant.PLAIN.ordinal()).createGlyphVector(RENDER_CONTEXT, Character.toChars(codepoint)).getGlyphCode(0);
     }
 
+    @NotNull
+    private static Shape outline(@NotNull Font font, int glyph) {
+        return font.createGlyphVector(RENDER_CONTEXT, new int[]{glyph}).getGlyphOutline(0);
+    }
+
     /**
-     * False if the font only consists of colored images.
+     * If there is something to draw for a glyph. Fonts with colored glyphs often have no other ones, or only parts of the colored ones, so they can't draw everything they have a character for.
      */
-    boolean hasOutlines() {
-        return this.outlines;
+    boolean isVisible(int glyph) {
+        // The first glyph is the box for missing characters
+        return (glyph != 0) && (this.isColorGlyph(glyph) || !outline(this.layoutFont(FontVariant.PLAIN.ordinal()), glyph).getBounds2D().isEmpty());
     }
 
     boolean hasColorGlyphs() {
         return this.colorGlyphs != null;
     }
 
+    /**
+     * If the font has embedded images. Many of these fonts have no outlines at all.
+     */
+    boolean hasImages() {
+        return (this.colorGlyphs != null) && this.colorGlyphs.reader().hasImages();
+    }
+
     boolean isColorGlyph(int glyph) {
-        return (this.colorGlyphs != null) && this.colorGlyphs.hasColorGlyph(glyph);
+        return (this.colorGlyphs != null) && this.colorGlyphs.reader().hasColorGlyph(glyph);
     }
 
     @Nullable
-    ColorGlyphReader colorGlyphs() {
+    ColorGlyphCache colorGlyphs() {
         return this.colorGlyphs;
     }
 
-    @Nullable
-    OpenTypeTables tables() {
-        return this.tables;
-    }
-
     /**
-     * The width of a glyph compared to the text size. Only works for fonts with colored glyphs, which need it because AWT doesn't know the width of glyphs without outlines.
+     * The width of a glyph compared to the text size. Only works for {@linkplain #hasImages() fonts with images}, which need it because AWT doesn't know the width of glyphs without outlines.
      */
     float tableAdvance(int glyph) {
-        return (this.tables != null) ? ((float)this.tables.advanceWidth(glyph) / (float)this.tables.unitsPerEm()) : 0.0F;
+        if (this.colorGlyphs == null) return 0.0F;
+        OpenTypeTables tables = this.colorGlyphs.reader().tables();
+        return (float)tables.advanceWidth(glyph) / (float)tables.unitsPerEm();
     }
 
-    /**
-     * Returns the decoded image of a colored glyph.
-     *
-     * @return NULL if the image is broken
-     */
-    @Nullable
-    BufferedImage decodeBitmap(int glyph, @NotNull ColorGlyphReader.EmbeddedBitmap bitmap) {
-        // Fonts can have the same glyph in multiple sizes
-        int key = (bitmap.ppem() << 16) | glyph;
-        BufferedImage image = this.decodedBitmaps.getAndMoveToFirst(key);
-        if (image != null) return image;
-        try {
-            image = ImageIO.read(new ByteArrayInputStream(bitmap.imageData()));
-        } catch (IOException | RuntimeException ex) {
-            LOGGER.warn("[PERSEPHONE] Failed to read the image of a colored character!", ex);
-        }
-        if (image == null) return null;
-        if (this.decodedBitmaps.size() >= MAX_DECODED_BITMAPS) this.decodedBitmaps.removeLast();
-        this.decodedBitmaps.putAndMoveToFirst(key, image);
-        return image;
-    }
-
-    void clearDecodedBitmaps() {
-        this.decodedBitmaps.clear();
+    void cleanUp(long nowNanos) {
+        if (this.colorGlyphs != null) this.colorGlyphs.cleanUp(nowNanos);
     }
 
     /**

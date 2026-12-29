@@ -10,7 +10,8 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
- * Where the tables of a font are in its file. Handles single fonts, collections ("ttcf") and compressed fonts for websites (WOFF 1.0).
+ * Where the tables of a font are in its file. Handles single fonts, collections ("ttcf") and compressed fonts for websites (WOFF 1.0). {@link Woff2FontSource} turns the
+ * newer format for websites into one of these.
  */
 final class FontDirectory {
 
