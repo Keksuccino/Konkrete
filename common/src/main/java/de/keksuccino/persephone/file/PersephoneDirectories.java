@@ -22,7 +22,14 @@ public final class PersephoneDirectories {
     }
 
     /**
-     * For files that only exist while something uses them, see {@link TempPath}.
+     * For files that only exist while something uses them, like a web video while it plays. All parts of Persephone that need temporary files should put them in here, and not in the temp directory of the
+     * system. What has to survive a restart belongs in {@link #getDataDirectory()}.
+     *
+     * <p><b>Always create the files with {@link TempPath}</b>, so they get deleted when they get closed, or at the latest when the game exits. Everything else would stay in here forever, because nothing
+     * empties this directory when the game starts.</p>
+     *
+     * <p>That's also why {@link TempPath#openChannel(Path, String)} is the best choice. Its files are gone after a crash too, at least on most systems. The other methods of {@link TempPath} are only for
+     * code that needs a real path, and their files stay in here after a crash. A feature that needs them has to take care of that.</p>
      */
     @NotNull
     public static Path getTempDirectory() {
