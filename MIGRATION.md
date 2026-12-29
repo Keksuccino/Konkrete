@@ -1357,7 +1357,7 @@ Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `O
 | `RenderFrameCounter` | `FrameCounter.get`. Tests count a frame with `ClientHooks.FRAME_START.run()`. |
 | `EarlyShaderSource` | Nothing to do, but see "Shaders" below |
 | `RenderingUtils#resetGuiScale` | `GuiScale.reset` |
-| `AspectRatio#getAspectRatioWidth`, `#getAspectRatioHeight`, `#getAspectRatioSizeByMinimumSize`, `#getAspectRatioSizeByMaximumSize` | `AspectRatio.getWidthFor`, `getHeightFor`, `cover`, `fit`. The results are the same, but `cover` and `fit` return a `Size` instead of an array. If the original size is 0, the results are 0 too. |
+| `AspectRatio#getAspectRatioWidth`, `#getAspectRatioHeight`, `#getAspectRatioSizeByMinimumSize`, `#getAspectRatioSizeByMaximumSize` | `AspectRatio.getWidthFor`, `getHeightFor`, `cover`, `fit`. The results are the same except for the bug below, but `cover` and `fit` return a `Size` instead of an array. If the original width or height is 0, `getWidthFor` and `getHeightFor` return 0, and at least one side of the `Size` is 0. |
 | `RenderableResource#getResourceLocation`, `PlayableResource` | `RenderableTexture.getTextureLocation`, `media.Playable`. The interfaces of the resource system can extend them, so everything in Persephone also accepts the resources of FancyMenu. |
 | `RenderableResource#MISSING_TEXTURE_LOCATION` | `RenderableTexture.MISSING_TEXTURE` |
 
@@ -1410,6 +1410,7 @@ Remove these mixins and hooks, Persephone has them now:
 - The bounds of elements with decimals can be one unit too small, because they get rounded before the pose moves them. Things that overlap there can get drawn in the wrong order.
 - `DrawableColor.of(int)` loses the transparency in `getHex` and `getColor`.
 - `replaceAlphaInColor` turns negative values into a visible color.
+- `AspectRatio` has rounding errors, so images can be 1 pixel too small. In rare cases, they get the size of the whole area instead and are slightly stretched.
 - `fillGradientHorizontal` creates one element per column. The color picker creates hundreds of them every frame, and Minecraft compares each new element with the other ones.
 
 ## `rendering.blur`
