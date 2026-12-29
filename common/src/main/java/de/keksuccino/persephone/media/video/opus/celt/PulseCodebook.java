@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.opus.celt;
 
 import de.keksuccino.persephone.media.video.opus.RangeDecoder;
 import org.jetbrains.annotations.NotNull;
+import java.util.Arrays;
 
 /**
  * The codebooks for the shape of a band (RFC 6716, section 4.3.4.2). A codebook has all vectors of N numbers whose absolute values have the sum K, which are called pulses. Instances hold one of
@@ -17,51 +18,30 @@ import org.jetbrains.annotations.NotNull;
 final class PulseCodebook {
 
     static final int MAX_LENGTH = 176;
-    static final int MAX_PULSES = 128;
+    private static final int MAX_PULSES = 128;
     /** Sizes of codebooks get stored with 32 bits. */
     private static final long MAX_CODEBOOK = (1L << 32) - 1L;
     /** Bands choose between this many different numbers of pulses at most. */
     private static final int MAX_CHOICES = 40;
     /** Zeros before every row, so that the search doesn't have to look for the start of it. */
     private static final int PADDING = 3;
-    /** U(N, K), with a row for every N. It only has the values that the existing codebooks need. The last ones of a row can be unsigned. */
+    /** U(N, K), with a row for every N. The rows end before the first value that doesn't fit into 32 bits, because no codebook needs it. The last values of a row can be unsigned. */
     private static final int[] COUNTS;
-    /** Where the row for every N starts. */
-    private static final int[] ROWS = new int[MAX_LENGTH + 1];
+    /** Where the row for every N starts. There is one more behind the last one, to know where that one ends. */
+    private static final int[] ROWS = new int[MAX_LENGTH + 2];
     /** For every length of a vector that exists, the bits (in eighths) that every choice for the number of pulses needs. The first one is always 0. */
     private static final short[][] COSTS = new short[MAX_LENGTH + 1][];
     /** For every length of a vector that exists, the choice for every number of available bits. */
     private static final byte[][] CHOICES = new byte[MAX_LENGTH + 1][];
 
     static {
-        double[][] counts = new double[MAX_LENGTH + 1][MAX_PULSES + 2];
-        counts[0][0] = 1.0D;
-        for (int n = 1; n <= MAX_LENGTH; n++) {
-            for (int k = 1; k <= (MAX_PULSES + 1); k++) counts[n][k] = counts[n - 1][k] + counts[n][k - 1] + counts[n - 1][k - 1];
-        }
+        COUNTS = createCounts();
         // Bands can get split into two halves, so the shortest vectors have half the size of a band in the shortest frames
-        int[] pulses = new int[MAX_LENGTH + 1];
         for (int band = 0; band < Bands.COUNT; band++) {
             for (int shift = 0; shift <= (Bands.MAX_SIZE_SHIFT + 1); shift++) {
                 int length = ((Bands.EDGES[band + 1] - Bands.EDGES[band]) << shift) >> 1;
-                if ((length == 0) || (COSTS[length] != null)) continue;
-                createCosts(length, counts[length]);
-                pulses[length] = getPulses(COSTS[length].length - 1);
+                if ((length > 0) && (COSTS[length] == null)) createCosts(length);
             }
-        }
-        int size = 0;
-        int[] rowLengths = new int[MAX_LENGTH + 1];
-        for (int n = MAX_LENGTH; n >= 0; n--) {
-            if (n < MAX_LENGTH) pulses[n] = Math.max(pulses[n], pulses[n + 1]);
-            rowLengths[n] = PADDING + pulses[n] + 2;
-            size += rowLengths[n];
-        }
-        COUNTS = new int[size];
-        int position = 0;
-        for (int n = 0; n <= MAX_LENGTH; n++) {
-            ROWS[n] = position + PADDING;
-            for (int k = 0; k < (rowLengths[n] - PADDING); k++) COUNTS[ROWS[n] + k] = (int) (long) counts[n][k];
-            position += rowLengths[n];
         }
     }
 
@@ -72,12 +52,53 @@ final class PulseCodebook {
     /** The sum of the squares of all numbers. */
     private int energy;
 
-    private static void createCosts(int length, double @NotNull [] counts) {
+    /**
+     * Also fills {@link #ROWS}.
+     */
+    private static int @NotNull [] createCounts() {
+        int[][] rows = new int[MAX_LENGTH + 1][];
+        long[] row = new long[MAX_PULSES + 2];
+        int rowLength = row.length;
+        row[0] = 1L;
+        ROWS[0] = PADDING;
+        for (int n = 0; n <= MAX_LENGTH; n++) {
+            if (n > 0) rowLength = calculateNextRow(row, rowLength);
+            rows[n] = new int[rowLength];
+            for (int k = 0; k < rowLength; k++) rows[n][k] = (int) row[k];
+            ROWS[n + 1] = ROWS[n] + rowLength + PADDING;
+        }
+        int[] counts = new int[ROWS[MAX_LENGTH + 1]];
+        for (int n = 0; n <= MAX_LENGTH; n++) System.arraycopy(rows[n], 0, counts, ROWS[n], rows[n].length);
+        return counts;
+    }
+
+    /**
+     * Replaces the row for N - 1 with the one for N: {@code U(N, K) = U(N - 1, K) + U(N, K - 1) + U(N - 1, K - 1)}.
+     *
+     * @return The new length of the row. It never gets longer, because the values only get larger.
+     */
+    private static int calculateNextRow(long @NotNull [] row, int length) {
+        long diagonal = row[0];
+        row[0] = 0L;
+        for (int k = 1; k < length; k++) {
+            long above = row[k];
+            long value = above + row[k - 1] + diagonal;
+            if (value > MAX_CODEBOOK) return k;
+            row[k] = value;
+            diagonal = above;
+        }
+        return length;
+    }
+
+    private static void createCosts(int length) {
+        short[] costs = new short[MAX_CHOICES + 1];
         int choices = 1;
-        while ((choices <= MAX_CHOICES) && (getSize(counts, getPulses(choices)) <= MAX_CODEBOOK)) choices++;
-        short[] costs = new short[choices];
-        for (int i = 1; i < choices; i++) costs[i] = (short) Bands.logarithm((long) getSize(counts, getPulses(i)));
-        COSTS[length] = costs;
+        for (; choices <= MAX_CHOICES; choices++) {
+            long size = getSize(length, getPulses(choices));
+            if (size > MAX_CODEBOOK) break;
+            costs[choices] = (short) Bands.logarithm(size);
+        }
+        COSTS[length] = Arrays.copyOf(costs, choices);
         // One more entry for everything above the largest codebook. That makes a difference if the last two choices need the same bits.
         byte[] nearest = new byte[costs[choices - 1] + 2];
         int choice = 0;
@@ -88,8 +109,15 @@ final class PulseCodebook {
         CHOICES[length] = nearest;
     }
 
-    private static double getSize(double @NotNull [] counts, int pulses) {
-        return counts[pulses] + counts[pulses + 1];
+    /**
+     * V(N, K).
+     *
+     * @return More than {@link #MAX_CODEBOOK} if the codebook is too large.
+     */
+    private static long getSize(int length, int pulses) {
+        int position = ROWS[length] + pulses;
+        if ((position + 1) >= (ROWS[length + 1] - PADDING)) return Long.MAX_VALUE;
+        return Integer.toUnsignedLong(COUNTS[position]) + Integer.toUnsignedLong(COUNTS[position + 1]);
     }
 
     /**

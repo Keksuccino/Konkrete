@@ -104,15 +104,16 @@ final class ClusterFinder {
      * Returns the position of the last intact cluster that starts in the given range, or {@link #NOT_FOUND}.
      */
     long findLast(long from, long to) throws IOException {
-        byte[] buffer = this.getBuffer();
         long end = to;
+        // Hard drives are slow at reading backwards, so this only takes a few large steps back and reads forward from there
+        long step = SCAN_SIZE;
         while (end > from) {
-            long start = Math.max(from, end - SCAN_SIZE);
-            int length = this.reader.read(start, buffer, 0, (int) (end - start) + ID_OVERLAP);
-            for (int i = length - ID_OVERLAP - 1; i >= 0; i--) {
-                if (isClusterId(buffer, i) && this.readTime(start + i) != NOT_FOUND) return start + i;
-            }
+            long start = Math.max(from, end - step);
+            long last = NOT_FOUND;
+            for (long next = this.findFirst(start, end); next != NOT_FOUND; next = this.findFirst(next + 1, end)) last = next;
+            if (last != NOT_FOUND) return last;
             end = start;
+            step *= 2;
         }
         return NOT_FOUND;
     }

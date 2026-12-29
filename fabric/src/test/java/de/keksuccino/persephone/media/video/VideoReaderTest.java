@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.matroska.MatroskaWriter;
+import de.keksuccino.persephone.media.video.mp4.Mp4Writer;
 import de.keksuccino.persephone.media.video.vp8.RandomVp8Stream;
 import de.keksuccino.persephone.media.video.vp8.Vp8Sample;
 import de.keksuccino.persephone.media.video.vp9.RandomVp9Stream;
@@ -20,7 +21,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -70,6 +73,37 @@ class VideoReaderTest {
             assertEquals(pictures.subList(pictures.size() - 1, pictures.size()), readAll(reader));
             reader.seek(-1L);
             assertEquals(pictures, readAll(reader));
+        }
+    }
+
+    /**
+     * Cutting an MP4 file without converting it keeps everything since the last key frame, and only tells players to start later.
+     */
+    @ParameterizedTest
+    @EnumSource
+    void cutVideosStartWithTheFirstVisiblePicture(VideoCodec codec) throws IOException {
+        List<byte[]> packets = keyFrameSample(codec);
+        IntPredicate keyFrames = i -> isKeyFrame(codec, packets.get(i), i);
+        List<String> pictures;
+        try (VideoReader reader = open(Mp4Writer.videoFile(codec, packets, i -> i * FRAME_MILLIS, FRAME_MILLIS, keyFrames))) {
+            pictures = readAll(reader);
+        }
+        assertEquals(packets.size(), pictures.size());
+        for (int start : new int[]{1, VPX_KEY_FRAME, SECOND_KEY_FRAME, SECOND_KEY_FRAME + 2}) {
+            int length = packets.size() - start;
+            // The second start is in the middle of a picture
+            for (int offset : new int[]{0, 10}) {
+                int startMillis = (start * FRAME_MILLIS) + offset;
+                List<String> expected = pictures.subList(start, pictures.size()).stream().map(picture -> (Long.parseLong(picture.split(" ")[0]) - (startMillis * 1_000_000L)) + picture.substring(picture.indexOf(' '))).toList();
+                try (VideoReader reader = open(Mp4Writer.cutVideoFile(codec, packets, i -> i * FRAME_MILLIS, FRAME_MILLIS, keyFrames, startMillis, (length * FRAME_MILLIS) - offset))) {
+                    assertEquals((length * FRAME_NANOS) - (offset * 1_000_000L), reader.getDurationNanos());
+                    assertEquals(expected, readAll(reader));
+                    reader.seek(FRAME_NANOS - (offset * 1_000_000L));
+                    assertEquals(expected.subList(1, length), readAll(reader));
+                    reader.seek(-1000L);
+                    assertEquals(expected, readAll(reader));
+                }
+            }
         }
     }
 

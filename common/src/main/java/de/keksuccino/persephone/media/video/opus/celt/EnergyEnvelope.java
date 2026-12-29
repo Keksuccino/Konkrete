@@ -23,8 +23,8 @@ final class EnergyEnvelope {
     private static final float[] BAND_PREDICTION = {30147.0F / 32768.0F, 22282.0F / 32768.0F, 12124.0F / 32768.0F, 6554.0F / 32768.0F};
     private static final float INTRA_BAND_PREDICTION = 4915.0F / 32768.0F;
     /**
-     * The probability models of the coarse energy, for every size shift, first for normal and then for intra frames. Every band has two values: the probability of 0 in units of 1/256, and how fast the
-     * probability gets smaller for higher values, also in units of 1/256.
+     * The probability models of the coarse energy (e_prob_model in the specification, which only has it in its code), for every size shift, first for normal and then for intra frames. Every band has two
+     * values: the probability of 0 in units of 1/256, and how fast the probability gets smaller for higher values, also in units of 1/256.
      */
     private static final short[][] COARSE_MODELS = {
             {72, 127, 65, 129, 66, 128, 65, 128, 64, 128, 62, 128, 64, 128, 64, 128, 92, 78, 92, 79, 92, 78, 90, 79, 116, 41, 115, 40, 114, 40, 132, 26, 132, 26, 145, 17, 161, 12, 176, 10, 177, 11},

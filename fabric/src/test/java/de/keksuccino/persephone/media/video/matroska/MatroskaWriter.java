@@ -17,6 +17,7 @@ public final class MatroskaWriter {
 
     static final int VIDEO = 1;
     static final int AUDIO = 2;
+    static final int SUBTITLES = 17;
 
     private MatroskaWriter() {
     }
@@ -107,6 +108,44 @@ public final class MatroskaWriter {
 
     static byte[] simpleBlock(int track, int time, boolean keyFrame, byte[] data) {
         return element(ElementIds.SIMPLE_BLOCK, block(track, time, keyFrame ? 0x80 : 0, data));
+    }
+
+    /**
+     * A block with a duration, like the ones of subtitles.
+     */
+    static byte[] blockGroup(int track, int time, int duration, byte[] data) {
+        return element(ElementIds.BLOCK_GROUP, element(ElementIds.BLOCK, block(track, time, 0, data)), number(ElementIds.BLOCK_DURATION, duration));
+    }
+
+    /**
+     * Several frames in one block with Xiph lacing.
+     */
+    static byte[] lacedBlock(int track, int time, List<byte[]> frames) {
+        ByteArrayOutputStream sizes = new ByteArrayOutputStream();
+        sizes.write(frames.size() - 1);
+        for (byte[] frame : frames.subList(0, frames.size() - 1)) {
+            for (int i = 0; i < frame.length / 255; i++) sizes.write(255);
+            sizes.write(frame.length % 255);
+        }
+        return element(ElementIds.SIMPLE_BLOCK, block(track, time, 0x82, join(sizes.toByteArray(), join(frames.toArray(byte[][]::new)))));
+    }
+
+    /**
+     * A track setting that says that all frames went through a compression. Zlib has no settings.
+     */
+    static byte[] compression(int algorithm, int scope, byte[] settings) {
+        byte[] compression = element(ElementIds.CONTENT_COMPRESSION, number(ElementIds.CONTENT_COMPRESSION_ALGORITHM, algorithm), (settings.length > 0) ? element(ElementIds.CONTENT_COMPRESSION_SETTINGS, settings) : settings);
+        return element(ElementIds.CONTENT_ENCODINGS, element(ElementIds.CONTENT_ENCODING, number(ElementIds.CONTENT_ENCODING_SCOPE, scope), compression));
+    }
+
+    /**
+     * A cue that also tells where the block is and how long it's visible.
+     *
+     * @param relativePosition Relative to the start of the data of the cluster.
+     */
+    static byte[] blockCue(long time, int track, long segmentPosition, long relativePosition, long duration) {
+        return element(ElementIds.CUE_POINT, number(ElementIds.CUE_TIME, time), element(ElementIds.CUE_TRACK_POSITIONS, number(ElementIds.CUE_TRACK, track), position(ElementIds.CUE_CLUSTER_POSITION, segmentPosition),
+                position(ElementIds.CUE_RELATIVE_POSITION, relativePosition), (duration > 0) ? number(ElementIds.CUE_DURATION, duration) : new byte[0]));
     }
 
     static byte[] cue(long time, int track, long segmentPosition) {

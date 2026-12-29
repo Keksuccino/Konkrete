@@ -52,6 +52,7 @@ final class SpectrumDecoder {
             int free = total - used - 1;
             int bits = 0;
             if (band < allocation.codedBands) {
+                // Section 4.3.4.1: what the bands before didn't need gets spread over the next 3 bands
                 int share = balance / Math.min(allocation.codedBands - band, 3);
                 bits = Math.max(Math.min(Math.min(free + 1, allocation.shapeBits[band] + share), MAX_BAND_BITS), 0);
             }

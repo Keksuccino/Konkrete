@@ -54,7 +54,13 @@ public class SourceReader {
     public final byte @Nullable [] readBytes(long position, int size) throws IOException {
         long end = this.getEnd();
         if (size > end - position) return null;
-        byte[] data = new byte[(end == Long.MAX_VALUE) ? Math.min(size, UNCHECKED_ARRAY_SIZE) : size];
+        if (end == Long.MAX_VALUE) return this.readUncheckedBytes(position, size);
+        byte[] data = new byte[size];
+        return (this.read(position, data, 0, size) == size) ? data : null;
+    }
+
+    private byte @Nullable [] readUncheckedBytes(long position, int size) throws IOException {
+        byte[] data = new byte[Math.min(size, UNCHECKED_ARRAY_SIZE)];
         int length = 0;
         while (true) {
             length += this.read(position + length, data, length, data.length - length);
@@ -70,11 +76,19 @@ public class SourceReader {
      * @return How many bytes got read. Less than the length only at the end of the video.
      */
     public final int read(long position, byte @NotNull [] target, int offset, int length) throws IOException {
+        // Sources can wait for a download, even if they don't have to read anything
+        if (length == 0) return 0;
+        // Nearly all reads are small and get everything at once. Keeping them apart from the loop makes this method small enough to always get inlined
+        int count = this.source.read(position, target, offset, length);
+        return (count == length) ? length : this.readRest(position, target, offset, length, count);
+    }
+
+    private int readRest(long position, byte[] target, int offset, int length, int count) throws IOException {
         int total = 0;
-        while (total < length) {
-            int count = this.source.read(position + total, target, offset + total, length - total);
-            if (count <= 0) break;
+        while (count > 0) {
             total += count;
+            if (total == length) break;
+            count = this.source.read(position + total, target, offset + total, length - total);
         }
         return total;
     }

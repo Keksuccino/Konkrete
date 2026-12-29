@@ -43,17 +43,19 @@ class SilkDecoderTest {
      * Random packets use the rare values of all tables, and they have overflows that never happen in real ones.
      */
     @ParameterizedTest
-    @CsvSource({"1, c50e65f4db081ac15f6539845d7fa6e6", "2, ee3bf3a173711136f1e96563860523b6"})
+    @CsvSource({"1, 505e873904d78f3f3154394b34b1057d", "2, e347ecfd982073c5e8f93e8c54ba5870"})
     void randomPacketsMatchReferenceDecoder(int channels, String hash) throws NoSuchAlgorithmException {
-        // With this seed, no packet has enough data left at its end for a redundant CELT frame, which libopus would mix into the samples. And the stereo weights overflow once.
-        Random random = new Random(7456L);
+        Random random = new Random(1L);
         List<byte[]> packets = new ArrayList<>();
-        for (int i = 0; i < 300; i++) {
+        SilkDecoder decoder = new SilkDecoder(1);
+        while (packets.size() < 2000) {
             int configuration = random.nextInt(12);
             byte[] packet = new byte[4 + random.nextInt((14 * FRAME_SIZES[configuration & 3]) / 480)];
             random.nextBytes(packet);
             packet[0] = (byte) ((configuration << 3) | (random.nextInt(2) << 2));
-            packets.add(packet);
+            // With 17 or more bits left at the end, there would also be a redundant CELT frame, which libopus would mix into the samples
+            this.decode(decoder, List.of(packet), new float[1][MAX_FRAME_SIZE], 0);
+            if (((this.range.getSize() * 8) - this.range.getUsedBits()) < 17) packets.add(packet);
         }
         assertEquals(hash, this.hash(new SilkDecoder(channels), channels, packets));
     }

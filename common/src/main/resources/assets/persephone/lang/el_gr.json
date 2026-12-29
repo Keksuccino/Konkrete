@@ -582,7 +582,7 @@
   "persephone.video_player.error.bit_depth": "Τα βίντεο των %s bit δεν υποστηρίζονται ακόμα",
   "persephone.video_player.error.broken_data": "Αυτό το βίντεο είναι χαλασμένο",
   "persephone.video_player.error.chroma_format": "Τα βίντεο με χρώματα %s δεν υποστηρίζονται ακόμα",
-  "persephone.video_player.error.container": "Αυτό δεν είναι βίντεο WebM ή MKV",
+  "persephone.video_player.error.container": "Αυτό δεν είναι βίντεο WebM, MKV ή MP4",
   "persephone.video_player.error.encrypted": "Αυτό το βίντεο είναι κρυπτογραφημένο και δεν μπορεί να παίξει",
   "persephone.video_player.error.hdr": "Τα βίντεο HDR δεν υποστηρίζονται ακόμα",
   "persephone.video_player.error.loading_failed": "Δεν ήταν δυνατή η φόρτωση του βίντεο",

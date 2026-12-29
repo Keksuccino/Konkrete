@@ -8,7 +8,6 @@ import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.Demuxer;
-import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import org.jetbrains.annotations.NotNull;
@@ -70,13 +69,15 @@ final class ContainerMedia implements Media {
     public PacketReader openVideoReader() throws IOException {
         Demuxer demuxer = this.firstDemuxer;
         this.firstDemuxer = null;
-        return new DemuxerPacketReader((demuxer != null) ? demuxer : Demuxers.open(this.opener.open()), TrackType.VIDEO);
+        if (demuxer == null) demuxer = Demuxers.open(this.opener.open());
+        return new DemuxerPacketReader(demuxer, demuxer.getVideoTrack().track());
     }
 
     @Override
     @NotNull
     public PacketReader openAudioReader() throws IOException {
-        return new DemuxerPacketReader(Demuxers.open(this.opener.open()), TrackType.AUDIO);
+        if (this.audioTrack == null) throw new IllegalStateException("The video has no audio");
+        return new DemuxerPacketReader(Demuxers.open(this.opener.open()), this.audioTrack.track());
     }
 
     @Override

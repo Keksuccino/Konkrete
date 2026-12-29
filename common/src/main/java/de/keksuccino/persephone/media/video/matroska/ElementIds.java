@@ -39,6 +39,14 @@ final class ElementIds {
     static final int TRACK_TYPE = 0x83;
     static final int FLAG_ENABLED = 0xB9;
     static final int FLAG_DEFAULT = 0x88;
+    static final int FLAG_FORCED = 0x55AA;
+    static final int FLAG_HEARING_IMPAIRED = 0x55AB;
+    static final int FLAG_VISUAL_IMPAIRED = 0x55AC;
+    static final int FLAG_ORIGINAL = 0x55AE;
+    static final int FLAG_COMMENTARY = 0x55AF;
+    static final int NAME = 0x536E;
+    static final int LANGUAGE = 0x22B59C;
+    static final int LANGUAGE_BCP_47 = 0x22B59D;
     static final int DEFAULT_DURATION = 0x23E383;
     static final int CODEC_ID = 0x86;
     static final int CODEC_PRIVATE = 0x63A2;
@@ -47,6 +55,10 @@ final class ElementIds {
     static final int VIDEO = 0xE0;
     static final int PIXEL_WIDTH = 0xB0;
     static final int PIXEL_HEIGHT = 0xBA;
+    static final int PIXEL_CROP_BOTTOM = 0x54AA;
+    static final int PIXEL_CROP_TOP = 0x54BB;
+    static final int PIXEL_CROP_LEFT = 0x54CC;
+    static final int PIXEL_CROP_RIGHT = 0x54DD;
     static final int DISPLAY_WIDTH = 0x54B0;
     static final int DISPLAY_HEIGHT = 0x54BA;
     static final int DISPLAY_UNIT = 0x54B2;
@@ -73,6 +85,14 @@ final class ElementIds {
     static final int CUE_TRACK_POSITIONS = 0xB7;
     static final int CUE_TRACK = 0xF7;
     static final int CUE_CLUSTER_POSITION = 0xF1;
+    static final int CUE_RELATIVE_POSITION = 0xF0;
+    static final int CUE_DURATION = 0xB2;
+
+    // Attachments
+    static final int ATTACHED_FILE = 0x61A7;
+    static final int FILE_NAME = 0x466E;
+    static final int FILE_MEDIA_TYPE = 0x4660;
+    static final int FILE_DATA = 0x465C;
 
     // Clusters
     static final int TIMESTAMP = 0xE7;

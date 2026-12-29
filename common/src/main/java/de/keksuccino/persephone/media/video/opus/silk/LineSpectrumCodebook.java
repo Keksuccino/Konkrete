@@ -114,7 +114,7 @@ final class LineSpectrumCodebook {
     /**
      * Makes sure that the LSFs keep the minimum distances to each other (section 4.2.7.5.4). The filter could become unstable without that.
      */
-    void stabilize(int @NotNull [] frequencies) {
+    private void stabilize(int @NotNull [] frequencies) {
         int order = this.order;
         int[] minSpacing = this.minSpacing;
         for (int round = 0; round < MAX_STABILIZATION_ROUNDS; round++) {

@@ -20,15 +20,15 @@ final class AntiCollapse {
             int blockSize = Bands.EDGES[band + 1] - Bands.EDGES[band];
             int size = blockSize << frame.sizeShift;
             int start = Bands.EDGES[band] << frame.sizeShift;
-            // In eighths of a bit per bin
+            // In eighths of a bit per bin. Every bit halves the steps between the possible values, and only sounds with less than half a step get lost, so the noise doesn't get louder than that
             int depth = ((allocation.shapeBits[band] + 1) / blockSize) >> frame.sizeShift;
             float limit = 0.5F * (float) Math.pow(2.0D, -0.125D * depth);
             for (int channel = 0; channel < frame.channels; channel++) {
                 int mask = masks[channel][band];
                 if ((mask & allBlocks) == allBlocks) continue;
                 float rise = Math.max(envelope.energies[channel][band] - envelope.getRecentMinimum(frame.channels, channel, band), 0.0F);
-                // Short blocks have less energy than long ones
-                float noise = (float) (((blocks == 8) ? (2.0D * Math.sqrt(2.0D)) : 2.0D) * Math.pow(2.0D, -rise));
+                // Every block with noise gets the energy that the whole band had when it was the quietest in the last two frames
+                float noise = (float) (Math.sqrt(blocks) * Math.pow(2.0D, -rise));
                 noise = Math.min(noise, limit) / (float) Math.sqrt(size);
                 float[] spectrum = spectra[channel];
                 for (int block = 0; block < blocks; block++) {

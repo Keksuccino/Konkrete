@@ -582,7 +582,7 @@
   "persephone.video_player.error.bit_depth": "Los videos de %s bits todavía no son compatibles",
   "persephone.video_player.error.broken_data": "Este video está dañado",
   "persephone.video_player.error.chroma_format": "Los videos con colores %s todavía no son compatibles",
-  "persephone.video_player.error.container": "Esto no es un video WebM ni MKV",
+  "persephone.video_player.error.container": "Esto no es un video WebM, MKV ni MP4",
   "persephone.video_player.error.encrypted": "Este video está cifrado, así que no se puede reproducir",
   "persephone.video_player.error.hdr": "Los videos HDR todavía no son compatibles",
   "persephone.video_player.error.loading_failed": "No se pudo cargar el video",

@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.vorbis;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.audio.InverseMdct;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
@@ -13,6 +14,9 @@ import java.util.Arrays;
  * needed for the next one. After that, every packet gives a quarter of its own block size plus a quarter of the previous block size.
  */
 public final class VorbisDecoder implements AudioDecoder {
+
+    /** For 16-bit samples. */
+    private static final double SCALE = 32768.0D;
 
     private final VorbisHeaders headers;
     private final BitReader reader = new BitReader();
@@ -40,8 +44,8 @@ public final class VorbisDecoder implements AudioDecoder {
      */
     public VorbisDecoder(byte @NotNull [] codecPrivate) throws VideoFormatException {
         this.headers = new VorbisHeaders(codecPrivate);
-        this.shortMdct = new InverseMdct(this.headers.shortBlockSize);
-        this.longMdct = (this.headers.longBlockSize == this.headers.shortBlockSize) ? this.shortMdct : new InverseMdct(this.headers.longBlockSize);
+        this.shortMdct = new InverseMdct(this.headers.shortBlockSize / 2, SCALE);
+        this.longMdct = (this.headers.longBlockSize == this.headers.shortBlockSize) ? this.shortMdct : new InverseMdct(this.headers.longBlockSize / 2, SCALE);
         this.overlapAdd = new OverlapAdd(this.headers.shortBlockSize, this.headers.longBlockSize);
         int channels = this.headers.channels;
         int maxLength = this.headers.longBlockSize / 2;
@@ -89,7 +93,7 @@ public final class VorbisDecoder implements AudioDecoder {
         InverseMdct mdct = (mode.blockSize() == this.headers.longBlockSize) ? this.longMdct : this.shortMdct;
         for (int channel = 0; channel < channels; channel++) {
             // The transform of silence is silence
-            if (!this.silent[channel]) mdct.transform(this.spectrums[channel], this.work);
+            if (!this.silent[channel]) mdct.transform(this.spectrums[channel], 0, 1, this.spectrums[channel], 0, this.work);
         }
 
         int samples = 0;

@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.vorbis;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

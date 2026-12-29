@@ -582,7 +582,7 @@
   "persephone.video_player.error.bit_depth": "%s-бітні відео поки що не підтримуються",
   "persephone.video_player.error.broken_data": "Це відео пошкоджене",
   "persephone.video_player.error.chroma_format": "Відео з кольорами %s поки що не підтримуються",
-  "persephone.video_player.error.container": "Це не відео WebM чи MKV",
+  "persephone.video_player.error.container": "Це не відео WebM, MKV чи MP4",
   "persephone.video_player.error.encrypted": "Це відео зашифроване, тому його не можна відтворити",
   "persephone.video_player.error.hdr": "HDR-відео поки що не підтримуються",
   "persephone.video_player.error.loading_failed": "Не вдалося завантажити відео",

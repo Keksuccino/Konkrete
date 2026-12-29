@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.SourceReader;
 import de.keksuccino.persephone.media.video.matroska.MatroskaDemuxer;
+import de.keksuccino.persephone.media.video.mp4.Mp4Demuxer;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
@@ -30,6 +31,7 @@ public final class Demuxers {
             byte[] start = new byte[SIGNATURE_SIZE];
             boolean complete = new SourceReader(source).read(0L, start, 0, SIGNATURE_SIZE) == SIGNATURE_SIZE;
             if (complete && MatroskaDemuxer.isSupported(start)) return new MatroskaDemuxer(source);
+            if (complete && Mp4Demuxer.isSupported(start)) return new Mp4Demuxer(source);
             throw new VideoFormatException(Problem.CONTAINER);
         } catch (Throwable ex) {
             // The demuxers did that already if they failed, but closing twice doesn't hurt

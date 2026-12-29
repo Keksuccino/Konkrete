@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
+import de.keksuccino.persephone.media.video.audio.InverseMdct;
 import de.keksuccino.persephone.media.video.audio.PcmSamples;
 import org.jetbrains.annotations.NotNull;
 
@@ -16,39 +17,30 @@ final class OverlapAdd {
     private final float[] longSlope;
 
     OverlapAdd(int shortBlockSize, int longBlockSize) {
-        this.shortSlope = createSlope(shortBlockSize / 2);
-        this.longSlope = (longBlockSize == shortBlockSize) ? this.shortSlope : createSlope(longBlockSize / 2);
-    }
-
-    private static float @NotNull [] createSlope(int length) {
-        float[] slope = new float[length];
-        for (int i = 0; i < length; i++) {
-            double sine = Math.sin(((i + 0.5D) / length) * (Math.PI / 2.0D));
-            slope[i] = (float) Math.sin((Math.PI / 2.0D) * sine * sine);
-        }
-        return slope;
+        this.shortSlope = InverseMdct.createSlope(shortBlockSize / 2);
+        this.longSlope = (longBlockSize == shortBlockSize) ? this.shortSlope : InverseMdct.createSlope(longBlockSize / 2);
     }
 
     /**
      * Writes the samples between the center of the previous block and the center of the current one, which are a quarter of both block sizes together.
      *
-     * @param previous The result of {@link InverseMdct#transform(float[], float[])} for the previous block. Only the first half of it is needed.
+     * @param previous The result of the {@link InverseMdct} for the previous block. Only the second half of it is needed.
      * @param previousLength Half of the previous block size.
-     * @param current The result for the current block. Only the second half of it is needed.
+     * @param current The result for the current block. Only the first half of it is needed.
      * @param step Distance between two samples in the output.
      */
     void write(float @NotNull [] previous, int previousLength, float @NotNull [] current, int currentLength, short @NotNull [] output, int outputOffset, int step) {
         float[] slope = (Math.min(previousLength, currentLength) == this.shortSlope.length) ? this.shortSlope : this.longSlope;
-        int overlap = slope.length;
+        int half = slope.length / 2;
         // A block that is longer than the overlap has a flat part with nothing to add
         int position = outputOffset;
-        for (int i = (previousLength / 2) - 1; i >= (overlap / 2); i--) {
+        for (int i = previousLength / 2; i < (previousLength - half); i++) {
             output[position] = PcmSamples.toSample(previous[i]);
             position += step;
         }
-        writeOverlap(previous, current, currentLength - (overlap / 2), slope, output, position, step);
-        position += overlap * step;
-        for (int i = currentLength - (overlap / 2) - 1; i >= (currentLength / 2); i--) {
+        writeOverlap(previous, previousLength - half, current, slope, output, position, step);
+        position += slope.length * step;
+        for (int i = half; i < (currentLength / 2); i++) {
             output[position] = PcmSamples.toSample(current[i]);
             position += step;
         }
@@ -57,14 +49,14 @@ final class OverlapAdd {
     /**
      * Calculates the overlapping samples from both ends to the middle, because two mirrored samples need the same values.
      */
-    private static void writeOverlap(float @NotNull [] previous, float @NotNull [] current, int currentStart, float @NotNull [] slope, short @NotNull [] output, int start, int step) {
+    private static void writeOverlap(float @NotNull [] previous, int previousStart, float @NotNull [] current, float @NotNull [] slope, short @NotNull [] output, int start, int step) {
         int last = slope.length - 1;
         int half = slope.length / 2;
         int left = start;
         int right = start + (last * step);
         for (int i = 0; i < half; i++) {
-            float falling = previous[half - 1 - i];
-            float rising = current[currentStart + i];
+            float falling = previous[previousStart + i];
+            float rising = current[half - 1 - i];
             float low = slope[i];
             float high = slope[last - i];
             output[left] = PcmSamples.toSample((falling * high) - (rising * low));

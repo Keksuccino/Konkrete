@@ -7,8 +7,8 @@ import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.DownloadSource;
 import de.keksuccino.persephone.media.video.container.Packet;
-import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+
+import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,22 +41,22 @@ class MatroskaDemuxerTest {
     private static final int KEY_FRAME_DISTANCE = 25;
 
     @Test
-    void readsTheBlocksOfBothTracks() throws IOException {
+    void readsTheBlocksOfBothTracksFromTheTimeZeroOn() throws IOException {
         byte[] group = element(ElementIds.BLOCK_GROUP, number(ElementIds.BLOCK_DURATION, 7), element(ElementIds.REFERENCE_BLOCK, new byte[]{-40}), element(ElementIds.BLOCK, block(VIDEO, 40, 0, data(300, 2))));
         byte[] lastGroup = element(ElementIds.BLOCK_GROUP, element(ElementIds.BLOCK, block(AUDIO, -20, 0, data(5, 4))), element(ElementIds.DISCARD_PADDING, new byte[]{-1, 0}));
         MatroskaDemuxer demuxer = open(tracks(), cluster(1000, simpleBlock(VIDEO, 0, true, data(200, 1)), simpleBlock(3, 0, true, data(9, 9)), group, simpleBlock(AUDIO, 10, true, data(20, 3))), cluster(1100, lastGroup));
 
-        assertPacket(demuxer.readPacket(), "VIDEO 1000 0 0 key", data(200, 1));
-        assertPacket(demuxer.readPacket(), "VIDEO 1040 7 0 -", data(300, 2));
-        assertPacket(demuxer.readPacket(), "AUDIO 1010 0 0 key", data(20, 3));
-        assertPacket(demuxer.readPacket(), "AUDIO 1080 0 -256 key", data(5, 4));
+        assertPacket(demuxer.readPacket(), "VIDEO 0 0 0 key", data(200, 1));
+        assertPacket(demuxer.readPacket(), "VIDEO 40 7 0 -", data(300, 2));
+        assertPacket(demuxer.readPacket(), "AUDIO 10 0 0 key", data(20, 3));
+        assertPacket(demuxer.readPacket(), "AUDIO 80 0 -256 key", data(5, 4));
         assertNull(demuxer.readPacket());
         assertNull(demuxer.readPacket());
+        assertEquals(1000 * NANOS_PER_MILLI, demuxer.getStartOffsetNanos());
 
-        demuxer.seek(0);
-        demuxer.setTrack(TrackType.AUDIO);
-        assertPacket(demuxer.readPacket(), "AUDIO 1010 0 0 key", data(20, 3));
-        assertPacket(demuxer.readPacket(), "AUDIO 1080 0 -256 key", data(5, 4));
+        demuxer.selectTracks(demuxer.getAudioTrack().track());
+        assertPacket(demuxer.readPacket(), "AUDIO 10 0 0 key", data(20, 3));
+        assertPacket(demuxer.readPacket(), "AUDIO 80 0 -256 key", data(5, 4));
         assertNull(demuxer.readPacket());
     }
 
@@ -68,10 +70,10 @@ class MatroskaDemuxerTest {
         }
         byte[] tracks = element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(AUDIO, 2, "A_VORBIS", number(ElementIds.DEFAULT_DURATION, 3 * NANOS_PER_MILLI)));
         byte[] brokenPayload = Arrays.copyOf(payload, 6);
-        MatroskaDemuxer demuxer = open(tracks, cluster(100, element(ElementIds.SIMPLE_BLOCK, block(AUDIO, 0, 0x80 | lacing, payload)), element(ElementIds.SIMPLE_BLOCK, block(AUDIO, 0, 0x80 | lacing, brokenPayload))));
+        MatroskaDemuxer demuxer = open(tracks, cluster(0, element(ElementIds.SIMPLE_BLOCK, block(AUDIO, 0, 0x80 | lacing, payload)), element(ElementIds.SIMPLE_BLOCK, block(AUDIO, 0, 0x80 | lacing, brokenPayload))));
 
         for (int i = 0; i < sizes.length; i++) {
-            assertPacket(demuxer.readPacket(), "AUDIO " + (100 + i * 3) + " 3 0 key", data(sizes[i], i));
+            assertPacket(demuxer.readPacket(), "AUDIO " + i * 3 + " 3 0 key", data(sizes[i], i));
         }
         assertNull(demuxer.readPacket());
     }
@@ -80,7 +82,7 @@ class MatroskaDemuxerTest {
     void readsTheSettingsOfTheTracks() throws IOException {
         byte[] video = element(ElementIds.VIDEO, number(ElementIds.PIXEL_WIDTH, 1440), number(ElementIds.PIXEL_HEIGHT, 1080), number(ElementIds.DISPLAY_WIDTH, 16), number(ElementIds.DISPLAY_HEIGHT, 9), number(ElementIds.DISPLAY_UNIT, 3),
                 element(ElementIds.COLOUR, number(ElementIds.MATRIX_COEFFICIENTS, 1), number(ElementIds.RANGE, 2), number(ElementIds.PRIMARIES, 9), number(ElementIds.TRANSFER_CHARACTERISTICS, 16)));
-        byte[] audio = element(ElementIds.AUDIO, decimal(ElementIds.SAMPLING_FREQUENCY, 48000), number(ElementIds.CHANNELS, 6));
+        byte[] audio = element(ElementIds.AUDIO, decimal(ElementIds.SAMPLING_FREQUENCY, 48000), number(ElementIds.CHANNELS, 2));
         byte[] tracks = element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1", video, number(ElementIds.DEFAULT_DURATION, 40)),
                 track(AUDIO, 2, "A_VORBIS", number(ElementIds.CODEC_DELAY, 5 * NANOS_PER_MILLI), number(ElementIds.SEEK_PRE_ROLL, 80), element(ElementIds.CODEC_PRIVATE, data(9, 1)), audio));
         MatroskaDemuxer demuxer = open(info(2500), tracks, cluster(0, simpleBlock(AUDIO, 0, true, data(5, 1))));
@@ -91,48 +93,10 @@ class MatroskaDemuxerTest {
         assertEquals(new ColorInfo(9, 16, 1, 2, 0), videoTrack.colorInfo());
         assertTrue(videoTrack.colorInfo().isHdr());
         AudioTrackInfo audioTrack = demuxer.getAudioTrack();
-        assertEquals(List.of(48000.0, 6, 5 * NANOS_PER_MILLI, 80L), List.of(audioTrack.sampleRate(), audioTrack.channels(), audioTrack.codecDelayNanos(), audioTrack.seekPreRollNanos()));
+        assertEquals(List.of(48000.0, 2, 5 * NANOS_PER_MILLI, 80L), List.of(audioTrack.sampleRate(), audioTrack.channels(), audioTrack.codecDelayNanos(), audioTrack.seekPreRollNanos()));
         assertArrayEquals(data(9, 1), audioTrack.codecPrivate());
         assertEquals(2500 * NANOS_PER_MILLI, demuxer.getDurationNanos());
         assertPacket(demuxer.readPacket(), "AUDIO -5 0 0 key", data(5, 1));
-    }
-
-    @Test
-    void addsBytesThatAreStrippedFromEveryFrame() throws IOException {
-        byte[] stripping = element(ElementIds.CONTENT_ENCODINGS, element(ElementIds.CONTENT_ENCODING, element(ElementIds.CONTENT_COMPRESSION, number(ElementIds.CONTENT_COMPRESSION_ALGORITHM, 3), element(ElementIds.CONTENT_COMPRESSION_SETTINGS, data(3, 7)))));
-        MatroskaDemuxer demuxer = open(element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1", stripping)), cluster(0, simpleBlock(VIDEO, 0, true, data(50, 1))));
-
-        assertPacket(demuxer.readPacket(), "VIDEO 0 0 0 key", join(data(3, 7), data(50, 1)));
-    }
-
-    @Test
-    void picksTheBestTrackThatCanGetPlayed() throws IOException {
-        byte[] notDefault = number(ElementIds.FLAG_DEFAULT, 0);
-        byte[] disabled = number(ElementIds.FLAG_ENABLED, 0);
-        MatroskaDemuxer demuxer = open(element(ElementIds.TRACKS, track(1, 1, "V_THEORA"), track(2, 1, "V_AV1", notDefault), track(3, 1, "V_VP8", disabled), track(4, 1, "V_VP9"), track(5, 1, "V_AV1"),
-                track(6, 2, "A_AAC"), track(7, 2, "A_VORBIS", disabled), track(8, 2, "A_VORBIS", notDefault)), cluster(0));
-
-        assertEquals(4, demuxer.getVideoTrack().number());
-        assertEquals(8, demuxer.getAudioTrack().number());
-        assertNull(demuxer.getAudioProblem());
-    }
-
-    @ParameterizedTest
-    @CsvSource({"V_MPEG4/ISO/AVC, H.264", "V_MPEGH/ISO/HEVC, H.265", "V_SOMETHING, SOMETHING"})
-    void namesTheCodecOfVideosThatCannotGetPlayed(String codecId, String name) {
-        assertArrayEquals(new Object[]{name}, assertProblem(Problem.VIDEO_CODEC, element(ElementIds.TRACKS, track(1, 1, codecId))).getDetails());
-    }
-
-    @ParameterizedTest
-    @CsvSource({"A_AAC/MPEG4/LC, AAC", "A_MPEG/L3, MP3"})
-    void playsVideosWithoutTheirSoundIfItsCodecIsNotSupported(String codecId, String name) throws IOException {
-        MatroskaDemuxer demuxer = open(element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(AUDIO, 2, codecId)), cluster(0, simpleBlock(AUDIO, 0, true, data(5, 1)), simpleBlock(VIDEO, 0, true, data(5, 2))));
-
-        assertNull(demuxer.getAudioTrack());
-        assertEquals(Problem.AUDIO_CODEC, demuxer.getAudioProblem().getProblem());
-        assertArrayEquals(new Object[]{name}, demuxer.getAudioProblem().getDetails());
-        assertPacket(demuxer.readPacket(), "VIDEO 0 0 0 key", data(5, 2));
-        assertNull(demuxer.readPacket());
     }
 
     @Test
@@ -154,7 +118,7 @@ class MatroskaDemuxerTest {
         int seekHeadSize = seekHead(ElementIds.TRACKS, 0).length;
         MatroskaDemuxer demuxer = open(seekHead ? seekHead(ElementIds.TRACKS, seekHeadSize + cluster.length) : new byte[0], cluster, tracks());
 
-        assertPacket(demuxer.readPacket(), "VIDEO 5 0 0 key", data(50, 1));
+        assertPacket(demuxer.readPacket(), "VIDEO 0 0 0 key", data(50, 1));
         assertNull(demuxer.readPacket());
     }
 
@@ -168,10 +132,10 @@ class MatroskaDemuxerTest {
         byte[] nextFile = join(header("webm"), element(ElementIds.SEGMENT, tracks(), cluster(5000, simpleBlock(VIDEO, 0, true, data(50, 3)))));
         MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(join(header("webm"), segment, nextFile)));
 
-        assertPacket(demuxer.readPacket(), "VIDEO 5 0 0 key", data(50, 1));
-        assertPacket(demuxer.readPacket(), "VIDEO 9 0 0 -", data(60, 2));
+        assertPacket(demuxer.readPacket(), "VIDEO 0 0 0 key", data(50, 1));
+        assertPacket(demuxer.readPacket(), "VIDEO 4 0 0 -", data(60, 2));
         assertNull(demuxer.readPacket());
-        assertEquals(9 * NANOS_PER_MILLI, demuxer.findDurationNanos());
+        assertEquals(4 * NANOS_PER_MILLI, demuxer.findDurationNanos());
     }
 
     @Test
@@ -181,7 +145,7 @@ class MatroskaDemuxerTest {
         MatroskaDemuxer demuxer = open(tracks(), video, otherTrack);
         assertEquals(-1, demuxer.getDurationNanos());
         // The last frame is as long as the one before
-        assertEquals(170 * NANOS_PER_MILLI, demuxer.findDurationNanos());
+        assertEquals(70 * NANOS_PER_MILLI, demuxer.findDurationNanos());
 
         byte[] negativeTime = cluster(0, simpleBlock(VIDEO, -5, true, data(5, 1)), simpleBlock(AUDIO, 10, true, data(5, 2)));
         assertEquals(10 * NANOS_PER_MILLI, open(tracks(), negativeTime).findDurationNanos());
@@ -417,28 +381,6 @@ class MatroskaDemuxerTest {
         }
     }
 
-    private static void assertPacket(Packet packet, String description, byte[] data) {
-        assertNotNull(packet);
-        assertEquals(description + " " + Arrays.hashCode(data), describe(packet));
-        assertEquals(data.length, packet.size());
-    }
-
-    /**
-     * Track, timestamp and duration in milliseconds, discard padding in nanoseconds, key frame flag and a hash of the data.
-     */
-    private static String describe(Packet packet) {
-        byte[] data = Arrays.copyOfRange(packet.data(), packet.offset(), packet.offset() + packet.size());
-        return packet.track() + " " + packet.timestampNanos() / NANOS_PER_MILLI + " " + packet.durationNanos() / NANOS_PER_MILLI + " " + packet.discardPaddingNanos() + " " + (packet.keyFrame() ? "key" : "-") + " " + Arrays.hashCode(data);
-    }
-
-    private static List<String> readAll(MatroskaDemuxer demuxer) throws IOException {
-        List<String> packets = new ArrayList<>();
-        for (Packet packet = demuxer.readPacket(); packet != null; packet = demuxer.readPacket()) {
-            packets.add(describe(packet));
-        }
-        return packets;
-    }
-
     private static VideoFormatException assertProblem(Problem problem, byte[]... segment) {
         VideoFormatException exception = assertThrows(VideoFormatException.class, () -> open(segment));
         assertEquals(problem, exception.getProblem());
@@ -523,44 +465,6 @@ class MatroskaDemuxerTest {
         FEW_CUES,
         WRONG_CUES,
         UNKNOWN_SIZES
-
-    }
-
-    /**
-     * Contains only the start of a file. Reads behind it fail like a waiting read that another thread aborts.
-     */
-    private static final class DownloadSource implements ByteSource {
-
-        private final byte[] data;
-        private int downloaded;
-        private boolean knownSize = true;
-
-        private DownloadSource(byte[] data) {
-            this.data = data;
-        }
-
-        @Override
-        public int read(long position, byte[] target, int offset, int length) throws IOException {
-            if (position >= this.data.length) return -1;
-            if (position >= this.downloaded) throw new IOException("aborted");
-            int count = (int) Math.min(length, this.downloaded - position);
-            System.arraycopy(this.data, (int) position, target, offset, count);
-            return count;
-        }
-
-        @Override
-        public long size() {
-            return this.knownSize ? this.data.length : -1;
-        }
-
-        @Override
-        public long available(long position) {
-            return Math.max(0, this.downloaded - position);
-        }
-
-        @Override
-        public void close() {
-        }
 
     }
 

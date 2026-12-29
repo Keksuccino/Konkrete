@@ -17,6 +17,7 @@ final class EbmlReader extends SourceReader {
     /** 4 bytes for the ID and 8 bytes for the size. */
     static final int MAX_HEADER_SIZE = 12;
     private static final int MAX_STRING_SIZE = 128;
+    private static final int MAX_TEXT_SIZE = 1024;
 
     private final byte[] scratch = new byte[MAX_HEADER_SIZE];
     private int id;
@@ -114,12 +115,21 @@ final class EbmlReader extends SourceReader {
     }
 
     /**
-     * Reads the value of the element as text, without padding zeros and unprintable characters. Very long texts get cut off.
+     * Reads the value of the element as technical text, without padding zeros and unprintable characters. Very long texts get cut off.
      */
     @NotNull
     String readString() throws IOException {
         byte[] data = this.readBytes(this.dataPosition, (int) Math.min(MAX_STRING_SIZE, this.dataSize));
         return (data == null) ? "" : new String(data, StandardCharsets.US_ASCII).replaceAll("[^ -~]", "").trim();
+    }
+
+    /**
+     * Reads the value of the element as text for people, which can contain all characters except for control characters. Very long texts get cut off.
+     */
+    @NotNull
+    String readText() throws IOException {
+        byte[] data = this.readBytes(this.dataPosition, (int) Math.min(MAX_TEXT_SIZE, this.dataSize));
+        return (data == null) ? "" : new String(data, StandardCharsets.UTF_8).replaceAll("\\p{Cntrl}", " ").trim();
     }
 
     /**

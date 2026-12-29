@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
  */
 final class FrameLacing {
 
+    static final int NONE = 0;
     private static final int XIPH = 0x02;
     private static final int FIXED_SIZE = 0x04;
 
@@ -18,6 +19,7 @@ final class FrameLacing {
      * Returns the start of every frame in the data of the block, and the end of the last one as last value, or NULL if the block is broken.
      */
     static int @Nullable [] split(byte @NotNull [] data, int lacing) {
+        if (lacing == NONE) return new int[]{0, data.length};
         if (data.length == 0) return null;
         int frames = (data[0] & 0xFF) + 1;
         int[] offsets = new int[frames + 1];

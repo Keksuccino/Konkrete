@@ -38,7 +38,7 @@ import java.util.function.BiConsumer;
 import java.util.function.DoubleSupplier;
 
 /**
- * Plays WebM and MKV videos with AV1, VP9 or VP8 pictures and Opus or Vorbis audio, completely in Java and without any other mod or native library:
+ * Plays MP4, WebM and MKV videos with AV1, VP9 or VP8 pictures and Opus or Vorbis audio, completely in Java and without any other mod or native library:
  *
  * <pre>{@code
  * VideoPlayer player = VideoPlayer.ofResource(Identifier.fromNamespaceAndPath("mymod", "videos/intro.webm"));
@@ -62,9 +62,9 @@ import java.util.function.DoubleSupplier;
  *
  * <h2>Supported Videos</h2>
  * <ul>
- *     <li><b>File:</b> WebM and MKV, but not MP4 or others.</li>
- *     <li><b>Video:</b> AV1, VP9 and VP8 with 8-bit 4:2:0 colors and SDR. Not supported are other codecs, 10-bit, 12-bit, 4:2:2, 4:4:4 and HDR. Transparent videos play without their transparency.</li>
- *     <li><b>Audio:</b> Opus and Vorbis with mono or stereo, but not other codecs like AAC, and no surround sound. The video plays without sound then, see {@link #getAudioProblem()}.</li>
+ *     <li><b>File:</b> MP4, WebM and MKV. The content of the file counts, not its name. The codecs inside matter just as much: most MP4 files use H.264 and AAC, which are not supported.</li>
+ *     <li><b>Video:</b> AV1, VP9 and VP8 with 8-bit 4:2:0 colors and SDR. Not supported are other codecs like H.264 and H.265, 10-bit, 12-bit, 4:2:2, 4:4:4 and HDR. Transparent videos play without their transparency.</li>
+ *     <li><b>Audio:</b> Opus and Vorbis with mono or stereo, but not other codecs like AAC and MP3, and no surround sound. The video plays without sound then, see {@link #getAudioProblem()}.</li>
  *     <li><b>Size:</b> up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side.</li>
  * </ul>
  *
@@ -121,7 +121,9 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Plays a video from the internet. It starts as soon as enough of it is downloaded. The whole video gets downloaded as fast as possible, and only once, also if it loops.
+     * Plays a video from the internet. It starts as soon as enough of it is downloaded. The whole video gets downloaded as fast as possible, and only once, also if it loops.<br>
+     * Many MP4 files have their index at the end, so they can only start when everything is downloaded. Programs that make videos often have an option against that, called "fast start" or "web
+     * optimized" (<code>-movflags +faststart</code> in FFmpeg).
      *
      * @param limits The overall timeout is for the whole download, so it has to be long enough for slow connections.
      */

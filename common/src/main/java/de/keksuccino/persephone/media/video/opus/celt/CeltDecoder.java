@@ -1,11 +1,16 @@
 package de.keksuccino.persephone.media.video.opus.celt;
 
+import de.keksuccino.persephone.media.video.audio.InverseMdct;
 import de.keksuccino.persephone.media.video.opus.RangeDecoder;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Decodes the CELT part of Opus frames (RFC 6716, section 4.3), which is made for music.
+ * Decodes the CELT part of Opus frames (RFC 6716, section 4.3), which is made for music.<br><br>
+ *
+ * The spectrum of a frame is split into bands. A frame has the energy of every band ({@link EnergyEnvelope}) and its shape ({@link SpectrumDecoder}), and {@link BitAllocation} finds out how many bits
+ * every band uses for both. The inverse MDCT turns the spectrum into blocks of samples, and {@link ChannelOutput} connects them to a continuous signal. When a frame is missing, {@link PeriodicExtension}
+ * repeats the last tone, or there is noise with the last energies.
  */
 public final class CeltDecoder {
 
@@ -13,6 +18,12 @@ public final class CeltDecoder {
     private static final short[] TAPSET_MODEL = {2, 1, 0};
     /** Missing frames repeat the last period for up to 100 ms. */
     private static final int MAX_REPEATED = 4800;
+    /** One for every size shift. */
+    private static final InverseMdct[] TRANSFORMS = new InverseMdct[Bands.MAX_SIZE_SHIFT + 1];
+
+    static {
+        for (int i = 0; i < TRANSFORMS.length; i++) TRANSFORMS[i] = new InverseMdct(Bands.SHORT_BLOCK << i, 1.0D);
+    }
 
     private final int channels;
     private final FrameSettings frame = new FrameSettings();
@@ -20,8 +31,6 @@ public final class CeltDecoder {
     private final BitAllocation allocation = new BitAllocation();
     private final SpectrumDecoder spectrumDecoder;
     private final float[][] spectra = new float[2][Bands.MAX_FRAME];
-    /** One for every size shift. */
-    private final InverseMdct[] transforms = new InverseMdct[Bands.MAX_SIZE_SHIFT + 1];
     private final float[] work = new float[Bands.MAX_FRAME];
     private final ChannelOutput[] outputs;
     /** The noise of a frame depends on the final range of the frame before it. */
@@ -40,7 +49,6 @@ public final class CeltDecoder {
         this.spectrumDecoder = new SpectrumDecoder(channels == 2);
         this.outputs = new ChannelOutput[channels];
         for (int i = 0; i < channels; i++) this.outputs[i] = new ChannelOutput();
-        for (int i = 0; i < this.transforms.length; i++) this.transforms[i] = new InverseMdct(Bands.SHORT_BLOCK << i);
         this.reset();
     }
 
@@ -135,7 +143,7 @@ public final class CeltDecoder {
         }
         int blocks = frame.getBlocks();
         int blockSize = samples / blocks;
-        InverseMdct transform = this.transforms[(blocks > 1) ? 0 : frame.sizeShift];
+        InverseMdct transform = TRANSFORMS[(blocks > 1) ? 0 : frame.sizeShift];
         for (int channel = 0; channel < this.channels; channel++) {
             ChannelOutput output = this.outputs[channel];
             output.startFrame(samples);

@@ -582,7 +582,7 @@
   "persephone.video_player.error.bit_depth": "%s비트 비디오는 아직 지원하지 않아요",
   "persephone.video_player.error.broken_data": "이 비디오는 손상됐어요",
   "persephone.video_player.error.chroma_format": "%s 색상을 쓰는 비디오는 아직 지원하지 않아요",
-  "persephone.video_player.error.container": "WebM이나 MKV 비디오가 아니에요",
+  "persephone.video_player.error.container": "WebM, MKV, MP4 비디오가 아니에요",
   "persephone.video_player.error.encrypted": "이 비디오는 암호화되어 있어서 재생할 수 없어요",
   "persephone.video_player.error.hdr": "HDR 비디오는 아직 지원하지 않아요",
   "persephone.video_player.error.loading_failed": "비디오를 불러오지 못했어요",

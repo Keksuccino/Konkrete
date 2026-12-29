@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.opus;
 
+import de.keksuccino.persephone.media.video.audio.InverseMdct;
 import de.keksuccino.persephone.media.video.opus.Configuration.Mode;
 import de.keksuccino.persephone.media.video.opus.celt.CeltDecoder;
 import de.keksuccino.persephone.media.video.opus.silk.SilkDecoder;
@@ -64,12 +65,8 @@ final class FrameDecoder {
     }
 
     private static float @NotNull [] createFade() {
-        float[] fade = new float[FADE_SAMPLES];
-        for (int i = 0; i < FADE_SAMPLES; i++) {
-            double sine = Math.sin(((i + 0.5D) / FADE_SAMPLES) * (Math.PI / 2.0D));
-            double window = Math.sin((Math.PI / 2.0D) * sine * sine);
-            fade[i] = (float) (window * window);
-        }
+        float[] fade = InverseMdct.createSlope(FADE_SAMPLES);
+        for (int i = 0; i < FADE_SAMPLES; i++) fade[i] *= fade[i];
         return fade;
     }
 

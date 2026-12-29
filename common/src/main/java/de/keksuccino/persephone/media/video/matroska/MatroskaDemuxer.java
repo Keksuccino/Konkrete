@@ -1,17 +1,19 @@
 package de.keksuccino.persephone.media.video.matroska;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.Attachment;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.Packet;
-import de.keksuccino.persephone.media.video.container.TrackSelection;
-import de.keksuccino.persephone.media.video.container.TrackType;
+import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
+import de.keksuccino.persephone.media.video.container.TrackList;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
-import java.util.ArrayDeque;
+import java.util.List;
 
 /**
  * Reads Matroska files (RFC 9559), which includes WebM and MKV.
@@ -19,22 +21,16 @@ import java.util.ArrayDeque;
 public final class MatroskaDemuxer implements Demuxer {
 
     private final ByteSource source;
+    private final EbmlReader reader;
+    private final ClusterFinder clusters;
     private final Segment segment;
+    private final TrackList tracks;
     private final SegmentSearch search;
-    private final BlockReader blocks;
-    private final VideoTrackInfo videoTrack;
-    @Nullable
-    private final AudioTrackInfo audioTrack;
-    /** The rest of a block with several packets. */
-    private final ArrayDeque<Packet> packets = new ArrayDeque<>();
-    /** If the data of the current block still has to get read. */
-    private boolean blockReady;
-    /** Video frames in front of this position get skipped after a seek, because they belong to the key frame before. */
-    private long firstVideoBlock;
-    /** The only track that gets read, or NULL for both. */
-    @Nullable
-    private TrackType onlyTrack;
+    private TrackReader trackReader;
     private long durationNanos;
+    /** NULL as long as nobody asked for them or the end of the file isn't there yet. */
+    @Nullable
+    private List<Attachment> attachments;
 
     /**
      * @param source Gets closed together with the demuxer, and also if opening fails.
@@ -43,16 +39,13 @@ public final class MatroskaDemuxer implements Demuxer {
     public MatroskaDemuxer(@NotNull ByteSource source) throws IOException {
         this.source = source;
         try {
-            EbmlReader reader = new EbmlReader(source);
-            ClusterFinder clusters = new ClusterFinder(reader);
-            this.segment = new Segment(reader, clusters);
-            this.search = new SegmentSearch(reader, clusters, this.segment);
-            TrackSelection<TrackEntry> tracks = this.segment.getTracks();
-            this.blocks = new BlockReader(reader, clusters, tracks);
-            this.blocks.moveTo(this.segment.getFirstCluster());
-            this.videoTrack = tracks.video().toVideoTrack(reader);
-            this.audioTrack = (tracks.audio() != null) ? tracks.audio().toAudioTrack(reader) : null;
+            this.reader = new EbmlReader(source);
+            this.clusters = new ClusterFinder(this.reader);
+            this.segment = new Segment(this.reader, this.clusters);
+            this.tracks = this.segment.getTracks().getList();
+            this.search = new SegmentSearch(this.reader, this.clusters, this.segment);
             this.durationNanos = this.segment.getDurationNanos();
+            this.trackReader = this.createTrackReader(this.tracks.getDefaultSelection());
         } catch (Throwable ex) {
             try {
                 source.close();
@@ -74,20 +67,38 @@ public final class MatroskaDemuxer implements Demuxer {
 
     @Override
     @NotNull
+    public List<TrackInfo> getTracks() {
+        return this.tracks.getAll();
+    }
+
+    @Override
+    @NotNull
     public VideoTrackInfo getVideoTrack() {
-        return this.videoTrack;
+        return this.tracks.getDefaultVideo();
     }
 
     @Override
     @Nullable
     public AudioTrackInfo getAudioTrack() {
-        return this.audioTrack;
+        return this.tracks.getDefaultAudio();
     }
 
     @Override
     @Nullable
     public VideoFormatException getAudioProblem() {
-        return this.segment.getTracks().audioProblem();
+        return this.tracks.getAudioProblem();
+    }
+
+    @Override
+    @NotNull
+    public List<AudioTrackInfo> getAudioTracks() {
+        return this.tracks.getAudio();
+    }
+
+    @Override
+    @NotNull
+    public List<SubtitleTrackInfo> getSubtitleTracks() {
+        return this.tracks.getSubtitles();
     }
 
     @Override
@@ -102,77 +113,48 @@ public final class MatroskaDemuxer implements Demuxer {
     }
 
     @Override
-    public void setTrack(@Nullable TrackType track) {
-        this.onlyTrack = track;
-        this.packets.removeIf(packet -> !this.isTrackRead(packet.track()));
+    public long getStartOffsetNanos() {
+        return this.segment.getStartOffsetNanos();
     }
 
-    private boolean isTrackRead(TrackType track) {
-        return this.onlyTrack == null || this.onlyTrack == track;
+    @Override
+    public void selectTracks(@NotNull TrackInfo @NotNull ... tracks) {
+        this.tracks.checkSelection(tracks);
+        this.trackReader = this.createTrackReader(tracks);
+    }
+
+    private TrackReader createTrackReader(TrackInfo[] tracks) {
+        return new TrackReader(this.reader, this.clusters, this.segment, this.search, tracks);
     }
 
     @Override
     @Nullable
     public Packet readPacket() throws IOException {
-        while (true) {
-            if (!this.packets.isEmpty()) return this.packets.poll();
-            if (!this.blockReady && !this.blocks.next()) return null;
-            this.blockReady = true;
-            if (this.isTrackRead(this.getBlockTrack()) && (!this.blocks.isVideo() || this.blocks.getBlockPosition() >= this.firstVideoBlock)) {
-                byte[] data = this.blocks.readData();
-                if (data == null) return null;
-                this.addPackets(data);
-            }
-            this.blockReady = false;
-        }
-    }
-
-    private TrackType getBlockTrack() {
-        return this.blocks.isVideo() ? TrackType.VIDEO : TrackType.AUDIO;
-    }
-
-    private void addPackets(byte[] data) {
-        long time = this.segment.toNanos(this.blocks.getTime()) - (this.blocks.isVideo() ? 0 : this.blocks.getTrack().codecDelayNanos);
-        long duration = this.segment.toNanos(this.blocks.getDuration());
-        if (this.blocks.getLacing() == BlockReader.LACING_NONE) {
-            this.addPacket(data, 0, data.length, time, duration, this.blocks.getDiscardPaddingNanos());
-            return;
-        }
-        int[] offsets = FrameLacing.split(data, this.blocks.getLacing());
-        if (offsets == null) return;
-        int frames = offsets.length - 1;
-        long frameDuration = (this.blocks.getTrack().defaultDurationNanos > 0) ? this.blocks.getTrack().defaultDurationNanos : duration / frames;
-        for (int i = 0; i < frames; i++) {
-            long discardPadding = (i == frames - 1) ? this.blocks.getDiscardPaddingNanos() : 0;
-            this.addPacket(data, offsets[i], offsets[i + 1] - offsets[i], time + i * frameDuration, frameDuration, discardPadding);
-        }
-    }
-
-    private void addPacket(byte[] data, int offset, int size, long time, long duration, long discardPadding) {
-        byte[] prefix = this.blocks.getTrack().framePrefix;
-        if (prefix.length > 0) {
-            data = TrackEntry.addPrefix(prefix, data, offset, size);
-            offset = 0;
-            size = data.length;
-        }
-        if (size == 0) return;
-        this.packets.add(new Packet(this.getBlockTrack(), time, duration, discardPadding, this.blocks.isKeyFrame(), data, offset, size));
+        return this.trackReader.read();
     }
 
     @Override
     public long findKeyFrame(long timestampNanos) throws IOException {
-        SegmentSearch.KeyFrame keyFrame = this.search.findKeyFrame(this.segment.toTicks(timestampNanos));
-        return (keyFrame != null) ? this.segment.toNanos(keyFrame.time()) : 0;
+        SegmentSearch.KeyFrame keyFrame = this.search.findKeyFrame(this.segment.toTimestamp(timestampNanos));
+        return (keyFrame != null) ? this.segment.toTime(keyFrame.time()) : 0;
     }
 
     @Override
     public long seek(long timestampNanos) throws IOException {
-        SegmentSearch.KeyFrame keyFrame = this.search.findKeyFrame(this.segment.toTicks(timestampNanos));
-        this.packets.clear();
-        this.blockReady = false;
-        this.blocks.moveTo((keyFrame != null) ? keyFrame.cluster() : this.segment.getFirstCluster());
-        this.firstVideoBlock = (keyFrame != null) ? keyFrame.block() : 0;
-        return (keyFrame != null) ? this.segment.toNanos(keyFrame.time()) : 0;
+        return this.trackReader.seek(timestampNanos);
+    }
+
+    @Override
+    @NotNull
+    public List<Attachment> getAttachments() throws IOException {
+        long position = this.segment.getAttachmentsPosition();
+        if (this.attachments == null && position >= 0) this.attachments = AttachmentReader.readAll(this.reader, position);
+        return (this.attachments != null) ? this.attachments : List.of();
+    }
+
+    @Override
+    public byte @Nullable [] readAttachment(@NotNull Attachment attachment) throws IOException {
+        return (attachment.size() <= Integer.MAX_VALUE - 8) ? this.reader.readBytes(attachment.position(), (int) attachment.size()) : null;
     }
 
     @Override

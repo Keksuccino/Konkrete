@@ -5,7 +5,6 @@ import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.FileByteSource;
 import de.keksuccino.persephone.media.video.container.Packet;
-import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
@@ -50,8 +49,8 @@ public final class VideoReader implements Closeable {
     /** Why a part of the video is broken. Gets thrown after all pictures that the decoder already works on, because the ones in front of the broken part are fine. */
     @Nullable
     private VideoFormatException problem;
-    /** The time of the last seek until its picture got returned. */
-    private long target = NO_TARGET;
+    /** The time of the last seek until its picture got returned. Cut videos can have pictures before their start, so reading them from the start is the same as a seek to 0. */
+    private long target;
     /** If the decoder got all packets. */
     private boolean ended;
     private volatile boolean closed;
@@ -60,7 +59,7 @@ public final class VideoReader implements Closeable {
         this.demuxer = Demuxers.open(source);
         try {
             this.decoder = VideoDecoders.prepare(this.demuxer.getVideoTrack()).create();
-            this.demuxer.setTrack(TrackType.VIDEO);
+            this.demuxer.selectTracks(this.demuxer.getVideoTrack().track());
         } catch (Throwable ex) {
             try {
                 this.demuxer.close();
@@ -120,7 +119,7 @@ public final class VideoReader implements Closeable {
         if (this.nextPicture != null) this.nextPicture.release();
         this.nextPicture = null;
         this.problem = null;
-        this.target = timestampNanos;
+        this.target = Math.max(0L, timestampNanos);
         this.ended = false;
     }
 

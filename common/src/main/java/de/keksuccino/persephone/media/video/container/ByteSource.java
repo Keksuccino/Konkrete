@@ -1,6 +1,5 @@
 package de.keksuccino.persephone.media.video.container;
 
-import de.keksuccino.persephone.media.video.matroska.MatroskaDemuxer;
 import org.jetbrains.annotations.NotNull;
 import java.io.Closeable;
 import java.io.IOException;
@@ -8,7 +7,7 @@ import java.io.IOException;
 /**
  * Random access to the bytes of a video. The video doesn't have to be complete yet: a source that still downloads it lets reads wait until the bytes are there.<br>
  * Only one thread at a time reads from a source, but every thread can close it. That has to end a waiting read with an {@link IOException}. A source can also abort
- * waiting reads with an {@link IOException} without getting closed. {@link MatroskaDemuxer} can go on after that.
+ * waiting reads with an {@link IOException} without getting closed. Every {@link Demuxer} can go on after that.
  */
 public interface ByteSource extends Closeable {
 

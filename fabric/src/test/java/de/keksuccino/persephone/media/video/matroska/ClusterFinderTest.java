@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ClusterFinderTest {

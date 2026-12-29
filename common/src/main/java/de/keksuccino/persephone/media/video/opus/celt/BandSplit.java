@@ -5,7 +5,9 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * The angle between the two parts of a vector that is too large for a single codebook (RFC 6716, section 4.3.4.4), or between the mid and the side channel. Its cosine and sine are the lengths of both
- * parts. The angle also decides how many bits they get, so everything that leads to that uses integers.
+ * parts. The angle also decides how many bits they get, so everything that leads to that uses integers.<br><br>
+ *
+ * The text of the specification only explains the idea of the splits. The number of steps, the probabilities of the angles and the way to split the bits are only in its code, but they are part of the format too.
  */
 final class BandSplit {
 
@@ -139,7 +141,7 @@ final class BandSplit {
     /**
      * The cosine of an angle between 0 and {@link #RIGHT_ANGLE}, multiplied with 32768. It has to be calculated exactly like this.
      */
-    static int getCosine(int angle) {
+    private static int getCosine(int angle) {
         int square = ((angle * angle) + 4096) >> 13;
         return 1 + (32767 - square) + multiply(square, -7651 + multiply(square, 8277 + multiply(-626, square)));
     }
@@ -147,7 +149,7 @@ final class BandSplit {
     /**
      * The logarithm to the base of 2 of a tangent, multiplied with 2048. It has to be calculated exactly like this.
      */
-    static int getTangentLogarithm(int sin, int cos) {
+    private static int getTangentLogarithm(int sin, int cos) {
         int sinBits = 32 - Integer.numberOfLeadingZeros(sin);
         int cosBits = 32 - Integer.numberOfLeadingZeros(cos);
         int sinMantissa = sin << (15 - sinBits);

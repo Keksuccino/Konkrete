@@ -1,34 +1,28 @@
 package de.keksuccino.persephone.media.video.matroska;
 
 import de.keksuccino.persephone.media.video.VideoCodec;
-import de.keksuccino.persephone.media.video.container.TrackSelection;
+import de.keksuccino.persephone.media.video.container.TrackType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 
 /**
- * Goes through the blocks of the played tracks, one after the other in the order of the file, without reading their data. The hierarchy of the elements doesn't matter
+ * Goes through the blocks of some tracks, one after the other in the order of the file, without reading their data. The hierarchy of the elements doesn't matter
  * for that: a cluster just sets the time for all blocks behind it. So clusters with an unknown size need no special care. After broken data it goes on at the next
  * cluster.<br>
  * When a read fails, {@link #next()} can get called again and tries the same block again.
  */
 final class BlockReader {
 
-    static final int LACING_NONE = 0;
-
     private static final int MAX_BLOCK_HEADER_SIZE = 11;
-    /** Several times as much as an uncompressed 1440p picture. */
-    private static final int MAX_FRAME_DATA_SIZE = 32 * 1024 * 1024;
     private static final int LACING_MASK = 0x06;
     private static final int KEY_FRAME_FLAG = 0x80;
     private static final int MAX_UNKNOWN_ELEMENTS = 4;
 
     private final EbmlReader reader;
     private final ClusterFinder clusters;
-    private final TrackEntry video;
-    @Nullable
-    private final TrackEntry audio;
-    /** NULL if the video has no hidden packets. */
+    private final TrackEntry[] tracks;
+    /** NULL if there is no video, or if it has no hidden packets. */
     @Nullable
     private final VideoCodec hidingCodec;
     private final byte[] header = new byte[MAX_BLOCK_HEADER_SIZE];
@@ -38,6 +32,7 @@ final class BlockReader {
     /** End of the current cluster, or {@link Long#MAX_VALUE} if it's unknown or already behind us. */
     private long clusterEnd = Long.MAX_VALUE;
     private long clusterPosition;
+    private long clusterDataPosition;
     private long clusterTime;
 
     // The current block
@@ -51,13 +46,19 @@ final class BlockReader {
     private long dataPosition;
     private int dataSize;
 
-    BlockReader(@NotNull EbmlReader reader, @NotNull ClusterFinder clusters, @NotNull TrackSelection<TrackEntry> tracks) {
+    /**
+     * @param tracks The tracks to read. The blocks of all others get skipped.
+     */
+    BlockReader(@NotNull EbmlReader reader, @NotNull ClusterFinder clusters, @NotNull TrackEntry @NotNull ... tracks) {
         this.reader = reader;
         this.clusters = clusters;
-        this.video = tracks.video();
-        this.audio = tracks.audio();
-        VideoCodec codec = CodecIds.getVideoCodec(this.video.codecId);
-        this.hidingCodec = ((codec != null) && codec.hasHiddenPackets()) ? codec : null;
+        this.tracks = tracks;
+        VideoCodec hidingCodec = null;
+        for (TrackEntry track : tracks) {
+            VideoCodec codec = track.getVideoCodec();
+            if (codec != null && codec.hasHiddenPackets()) hidingCodec = codec;
+        }
+        this.hidingCodec = hidingCodec;
     }
 
     void moveTo(long clusterPosition) {
@@ -66,7 +67,23 @@ final class BlockReader {
     }
 
     /**
-     * Moves on to the next block of the played tracks.
+     * Moves to a block whose place inside of its cluster is known, so {@link #next()} returns it.
+     *
+     * @param relativePosition Relative to the start of the data of the cluster.
+     * @return FALSE if there is no cluster.
+     */
+    boolean moveToBlock(long clusterPosition, long relativePosition) throws IOException {
+        // Several blocks in a row are often in the same cluster
+        if (this.clusterPosition != clusterPosition || this.clusterDataPosition == 0) {
+            if (!this.reader.readElement(clusterPosition, this.reader.getEnd()) || this.reader.getId() != ElementIds.CLUSTER || !this.enterCluster(clusterPosition)) return false;
+        }
+        this.position = this.clusterDataPosition + relativePosition;
+        this.clusterEnd = Long.MAX_VALUE;
+        return this.position > 0;
+    }
+
+    /**
+     * Moves on to the next block of the tracks.
      *
      * @return FALSE at the end of the video.
      */
@@ -110,6 +127,7 @@ final class BlockReader {
         long time = this.clusters.readTime(position);
         if (time == ClusterFinder.NOT_FOUND) return false;
         this.clusterPosition = position;
+        this.clusterDataPosition = data;
         this.clusterTime = time;
         this.clusterEnd = end;
         this.position = data;
@@ -148,7 +166,7 @@ final class BlockReader {
     }
 
     /**
-     * Groups that aren't complete get left out, because nobody knows if their block is a key frame.
+     * Groups that aren't complete get left out, because nobody knows if their block is a key frame. The block nearly always comes first, so groups of other tracks end right after it.
      */
     private boolean readBlockGroup(long position, long end) throws IOException {
         boolean found = false;
@@ -159,7 +177,10 @@ final class BlockReader {
         while (this.reader.readChild(child, end)) {
             child = this.reader.getDataEnd();
             switch (this.reader.getId()) {
-                case ElementIds.BLOCK -> found = this.readBlockHeader(this.reader.getDataPosition(), this.reader.getDataSize());
+                case ElementIds.BLOCK -> {
+                    found = this.readBlockHeader(this.reader.getDataPosition(), this.reader.getDataSize());
+                    if (!found) return false;
+                }
                 case ElementIds.BLOCK_DURATION -> duration = this.reader.readUnsigned(0, 0, Integer.MAX_VALUE);
                 case ElementIds.REFERENCE_BLOCK -> keyFrame = false;
                 case ElementIds.DISCARD_PADDING -> discardPaddingNanos = this.reader.readSigned();
@@ -182,20 +203,23 @@ final class BlockReader {
         if (length == 0) return false;
         int numberLength = EbmlReader.vintLength(this.header[0]);
         int headerSize = numberLength + 3;
-        if (headerSize > length || size - headerSize > MAX_FRAME_DATA_SIZE) return false;
-        long number = EbmlReader.readVint(this.header, 0, numberLength);
-        if (number == this.video.number) {
-            this.track = this.video;
-        } else if (this.audio != null && number == this.audio.number) {
-            this.track = this.audio;
-        } else {
-            return false;
-        }
+        if (headerSize > length || size - headerSize > ContentEncoding.MAX_FRAME_SIZE) return false;
+        TrackEntry track = this.findTrack(EbmlReader.readVint(this.header, 0, numberLength));
+        if (track == null) return false;
+        this.track = track;
         this.time = this.clusterTime + (short) (((this.header[numberLength] & 0xFF) << 8) | (this.header[numberLength + 1] & 0xFF));
         this.lacing = this.header[numberLength + 2] & LACING_MASK;
         this.dataPosition = data + headerSize;
         this.dataSize = (int) size - headerSize;
         return true;
+    }
+
+    @Nullable
+    private TrackEntry findTrack(long number) {
+        for (TrackEntry track : this.tracks) {
+            if (track.getNumber() == number) return track;
+        }
+        return null;
     }
 
     /**
@@ -209,15 +233,25 @@ final class BlockReader {
      * If the current block is a video packet that doesn't show a picture, see {@link VideoCodec#isHidden(byte, byte)}, or one whose end is missing.
      */
     boolean isHidden() throws IOException {
-        if ((this.hidingCodec == null) || !this.isVideo() || (this.lacing != LACING_NONE) || (this.dataSize == 0)) return false;
+        if ((this.hidingCodec == null) || !this.isVideo() || (this.lacing != FrameLacing.NONE) || (this.dataSize == 0)) return false;
+        if (this.track.getEncoding().changesFrames()) return this.isEncodedFrameHidden();
         if (this.reader.read(this.dataPosition + this.dataSize - 1, this.header, 1, 1) < 1) return true;
-        byte[] prefix = this.track.framePrefix;
-        if (prefix.length > 0) {
-            this.header[0] = prefix[0];
-        } else {
-            this.reader.read(this.dataPosition, this.header, 0, 1);
-        }
+        this.reader.read(this.dataPosition, this.header, 0, 1);
         return this.hidingCodec.isHidden(this.header[0], this.header[1]);
+    }
+
+    private boolean isEncodedFrameHidden() throws IOException {
+        byte[] frame = this.readOnlyFrame();
+        return (frame == null) || (frame.length == 0) || this.hidingCodec.isHidden(frame[0], frame[frame.length - 1]);
+    }
+
+    /**
+     * Reads the frame of the current block like it was before the program that made the file compressed it. Returns NULL if it's broken or if the block has several frames.
+     */
+    byte @Nullable [] readOnlyFrame() throws IOException {
+        byte[] data = (this.lacing == FrameLacing.NONE) ? this.readData() : null;
+        ContentEncoding encoding = this.track.getEncoding();
+        return (data != null && encoding.changesFrames()) ? encoding.decode(data, 0, data.length) : data;
     }
 
     @NotNull
@@ -225,8 +259,13 @@ final class BlockReader {
         return this.track;
     }
 
+    @NotNull
+    TrackType getTrackType() {
+        return this.track.getInfo().type();
+    }
+
     boolean isVideo() {
-        return this.track == this.video;
+        return this.getTrackType() == TrackType.VIDEO;
     }
 
     /**

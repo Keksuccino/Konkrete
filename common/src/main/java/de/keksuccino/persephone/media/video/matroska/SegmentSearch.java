@@ -1,11 +1,15 @@
 package de.keksuccino.persephone.media.video.matroska;
 
+import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
+import de.keksuccino.persephone.media.video.container.Packet;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
+import java.util.ArrayDeque;
 
 /**
- * Finds key frames and the end of the video. It has its own {@link BlockReader}, so the playback position doesn't change, also when a search gets aborted by a failed
+ * Finds positions in the file and the end of the video. It has its own {@link BlockReader}, so the playback position doesn't change, also when a search gets aborted by a failed
  * read. Unfinished downloads only get read as far as needed.
  */
 final class SegmentSearch {
@@ -16,12 +20,17 @@ final class SegmentSearch {
     private static final int MAX_CLUSTER_WALK_SIZE = 16 * 1024 * 1024;
     /** Looking at a cluster at the end of an unfinished download would have to wait for the rest of its header. */
     private static final int DOWNLOAD_MARGIN = 1024;
+    /** How much of the searched part a guess goes beyond the place where the time should be, see {@link #guessPosition(long, long, long, long, long)}. */
+    private static final double GUESS_MARGIN = 0.02;
+    /** Every fourth jump goes to the middle, so the search also ends fast if the guesses are bad. */
+    private static final int MIDDLE_INTERVAL = 4;
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
     private static final long MAX_STEP = 1L << 60;
 
     private final EbmlReader reader;
     private final ClusterFinder clusters;
     private final Segment segment;
+    /** Reads only the video. */
     private final BlockReader blocks;
     @Nullable
     private CueTable cues;
@@ -35,7 +44,11 @@ final class SegmentSearch {
         this.reader = reader;
         this.clusters = clusters;
         this.segment = segment;
-        this.blocks = new BlockReader(reader, clusters, segment.getTracks());
+        this.blocks = new BlockReader(reader, clusters, this.getEntry(segment.getTracks().getList().getDefaultVideo().track()));
+    }
+
+    private TrackEntry getEntry(TrackInfo track) {
+        return this.segment.getTracks().getEntry(track);
     }
 
     /**
@@ -46,18 +59,52 @@ final class SegmentSearch {
         this.searchStart();
         if (this.first == null || !this.hasKeyFrames || time <= this.first.time()) return this.first;
         long firstCluster = this.segment.getFirstCluster();
-        long from = firstCluster;
-        long to = Long.MAX_VALUE;
-        CueTable cues = this.getCues();
-        if (cues != null) {
-            int cue = cues.find(time);
-            if (cue >= 0 && this.clusters.readTime(cues.getCluster(cue)) != ClusterFinder.NOT_FOUND) from = Math.max(from, cues.getCluster(cue));
-            if (cue + 1 < cues.size()) to = cues.getCluster(cue + 1);
-        }
-        KeyFrame keyFrame = this.search(from, to, time);
+        long from = this.findCue(time);
+        KeyFrame keyFrame = this.search(from, this.findNextCue(time), time);
         // Wrong cues
         if (keyFrame == null && from != firstCluster) keyFrame = this.search(firstCluster, Long.MAX_VALUE, time);
         return (keyFrame != null && keyFrame.block() != this.first.block()) ? keyFrame : this.first;
+    }
+
+    /**
+     * Returns the cluster that the last cue at or before the time points to, or the first cluster if there is no such cue.
+     */
+    private long findCue(long time) throws IOException {
+        long firstCluster = this.segment.getFirstCluster();
+        CueTable cues = this.getCues();
+        int cue = (cues != null) ? cues.find(time) : -1;
+        if (cue < 0 || this.clusters.readTime(cues.getCluster(cue)) == ClusterFinder.NOT_FOUND) return firstCluster;
+        return Math.max(firstCluster, cues.getCluster(cue));
+    }
+
+    /**
+     * Returns the cluster that the first cue behind the time points to, or {@link Long#MAX_VALUE} if there is no such cue.
+     */
+    private long findNextCue(long time) throws IOException {
+        CueTable cues = this.getCues();
+        int cue = (cues != null) ? cues.find(time) + 1 : 0;
+        return (cues != null && cue < cues.size()) ? cues.getCluster(cue) : Long.MAX_VALUE;
+    }
+
+    /**
+     * Returns a cluster at or before the time that is close to it, or the first one if there is none. If the time isn't downloaded yet, it's normally the last cluster that is.
+     *
+     * @param end The result is in front of this position, or it's the first cluster.
+     */
+    long findCluster(long time, long end) throws IOException {
+        long from = this.findCue(time);
+        // Then the cue is wrong
+        if (from >= end) from = this.segment.getFirstCluster();
+        long to = Math.min(end, this.findNextCue(time));
+        return this.findCluster(from, Math.min(to, this.getSearchEnd(from)), time);
+    }
+
+    /**
+     * Up to where clusters can get searched without waiting for a download.
+     */
+    private long getSearchEnd(long from) throws IOException {
+        long availableEnd = this.reader.getAvailableEnd(from);
+        return (availableEnd < this.reader.getEnd()) ? availableEnd - DOWNLOAD_MARGIN : availableEnd;
     }
 
     private void searchStart() throws IOException {
@@ -65,7 +112,6 @@ final class SegmentSearch {
         KeyFrame firstFrame = null;
         this.blocks.moveTo(this.segment.getFirstCluster());
         while (!this.hasKeyFrames && this.blocks.next()) {
-            if (!this.blocks.isVideo()) continue;
             this.hasKeyFrames = this.blocks.isKeyFrame();
             // Going to the start of the video always means the first cluster, because there can be a cluster with only audio in front of the key frame
             if (firstFrame == null || this.hasKeyFrames) firstFrame = new KeyFrame(this.segment.getFirstCluster(), this.blocks.getBlockPosition(), this.blocks.getTime());
@@ -75,20 +121,37 @@ final class SegmentSearch {
     }
 
     /**
-     * Cues are often at the end of the file, so they can't get used as long as the end isn't downloaded. Seeking works without them too.
+     * Returns NULL if there are no cues or if they aren't downloaded yet.
      */
     @Nullable
     private CueTable getCues() throws IOException {
+        if (this.cues == null && this.areCuesAvailable()) this.cues = CueTable.read(this.reader, this.segment, this.segment.getCuesPosition(), this.segment.getTracks().getList().getDefaultVideo().track().number());
+        return this.cues;
+    }
+
+    /**
+     * Cues are often at the end of the file, so they can't get used as long as the end isn't downloaded. Seeking works without them too.
+     */
+    boolean areCuesAvailable() throws IOException {
         long position = this.segment.getCuesPosition();
-        if (this.cues != null || position < 0) return this.cues;
+        if (position < 0) return false;
         long end = this.reader.getEnd();
         long availableEnd = this.reader.getAvailableEnd(position);
-        if (availableEnd < end) {
-            if (availableEnd - position < EbmlReader.MAX_HEADER_SIZE || !this.reader.readElement(position, end)) return null;
-            if (this.reader.getDataSize() != EbmlReader.UNKNOWN_SIZE && this.reader.getDataEnd() > availableEnd) return null;
-        }
-        this.cues = CueTable.read(this.reader, this.segment, position);
-        return this.cues;
+        if (availableEnd >= end) return true;
+        if (availableEnd - position < EbmlReader.MAX_HEADER_SIZE || !this.reader.readElement(position, end)) return false;
+        return this.reader.getDataSize() == EbmlReader.UNKNOWN_SIZE || this.reader.getDataEnd() <= availableEnd;
+    }
+
+    /**
+     * Only allowed if {@link #areCuesAvailable()}.
+     *
+     * @param defaultDuration See {@link SubtitleIndex#read(EbmlReader, Segment, long, long, long, BlockReader, BlockReader)}, like the blocks.
+     * @return NULL if the cues don't tell where the blocks of the track are.
+     */
+    @Nullable
+    SubtitleIndex readSubtitleIndex(@NotNull TrackInfo track, long defaultDuration, @NotNull BlockReader blocks) throws IOException {
+        BlockReader probe = new BlockReader(this.reader, this.clusters, this.getEntry(track));
+        return SubtitleIndex.read(this.reader, this.segment, this.segment.getCuesPosition(), track.number(), defaultDuration, blocks, probe);
     }
 
     /**
@@ -99,12 +162,10 @@ final class SegmentSearch {
      */
     @Nullable
     private KeyFrame search(long from, long to, long time) throws IOException {
-        long availableEnd = this.reader.getAvailableEnd(from);
-        if (availableEnd < this.reader.getEnd()) availableEnd -= DOWNLOAD_MARGIN;
-        long searchEnd = Math.min(to, availableEnd);
+        long searchEnd = Math.min(to, this.getSearchEnd(from));
         long searchedFrom = Long.MAX_VALUE;
         long clusterTime = time;
-        long step = Math.max(1, this.segment.toTicks(NANOS_PER_SECOND));
+        long step = this.segment.toTicks(NANOS_PER_SECOND);
         while (true) {
             long cluster = this.findCluster(from, Math.min(searchEnd, searchedFrom), clusterTime);
             KeyFrame keyFrame = this.findLastKeyFrame(cluster, searchedFrom, time);
@@ -120,26 +181,46 @@ final class SegmentSearch {
      * Returns a cluster at or before the time that is close to it, or the start of the range if there is none.
      */
     private long findCluster(long from, long to, long time) throws IOException {
+        long fromTime = this.clusters.readTime(from);
         // Without a known end, there is no middle
-        if (to == Long.MAX_VALUE) return from;
+        if (to == Long.MAX_VALUE || fromTime >= time) return from;
+        // Of the first cluster behind the end of the range, as soon as one got found
+        long toTime = ClusterFinder.NOT_FOUND;
+        int jumps = 0;
         while (to - from > MIN_SEARCH_SIZE) {
-            long next = (to - from <= MAX_CLUSTER_WALK_SIZE) ? this.clusters.readEnd(from) : ClusterFinder.NOT_FOUND;
+            long next = this.clusters.readEnd(from);
             if (next >= to) return from;
-            long nextTime = (next != ClusterFinder.NOT_FOUND) ? this.clusters.readTime(next) : ClusterFinder.NOT_FOUND;
+            boolean walk = next != ClusterFinder.NOT_FOUND && to - from <= MAX_CLUSTER_WALK_SIZE;
+            long nextTime = walk ? this.clusters.readTime(next) : ClusterFinder.NOT_FOUND;
             if (nextTime != ClusterFinder.NOT_FOUND) {
                 if (nextTime > time) return from;
                 from = next;
+                fromTime = nextTime;
                 continue;
             }
-            long middle = (from + to) >>> 1;
+            boolean guess = toTime != ClusterFinder.NOT_FOUND && ++jumps % MIDDLE_INTERVAL != 0;
+            long middle = guess ? guessPosition(from, fromTime, to, toTime, time) : (from + to) >>> 1;
             long cluster = this.clusters.findFirst(middle, to);
-            if (cluster == ClusterFinder.NOT_FOUND || this.clusters.readTime(cluster) > time) {
-                to = middle;
-            } else {
+            long clusterTime = (cluster != ClusterFinder.NOT_FOUND) ? this.clusters.readTime(cluster) : ClusterFinder.NOT_FOUND;
+            if (clusterTime != ClusterFinder.NOT_FOUND && clusterTime <= time) {
                 from = cluster;
+                fromTime = clusterTime;
+            } else {
+                to = middle;
+                if (clusterTime != ClusterFinder.NOT_FOUND) toTime = clusterTime;
             }
         }
         return from;
+    }
+
+    /**
+     * Guesses where a time is, because most videos need a similar amount of data for every second. A jump cuts off the part in front of it or behind it. So the guess is a bit too far on the side of the
+     * larger part, which makes it likely that this one gets cut off.
+     */
+    private static long guessPosition(long from, long fromTime, long to, long toTime, long time) {
+        double part = (double) (time - fromTime) / (toTime - fromTime);
+        part += (part < 0.5) ? GUESS_MARGIN : -GUESS_MARGIN;
+        return from + (long) ((to - from) * part);
     }
 
     /**
@@ -154,7 +235,6 @@ final class SegmentSearch {
         KeyFrame hidden = null;
         this.blocks.moveTo(cluster);
         while (this.blocks.next() && ((this.blocks.getBlockPosition() < end) || (hidden != null))) {
-            if (!this.blocks.isVideo()) continue;
             long blockTime = this.blocks.getTime();
             if (blockTime > time) break;
             if (this.blocks.isKeyFrame()) hidden = new KeyFrame(this.blocks.getClusterPosition(), this.blocks.getBlockPosition(), blockTime);
@@ -189,22 +269,32 @@ final class SegmentSearch {
     }
 
     private long findEnd(long cluster, long end) throws IOException {
+        TrackEntry video = this.getEntry(this.segment.getTracks().getList().getDefaultVideo().track());
+        AudioTrackInfo audioTrack = this.segment.getTracks().getList().getDefaultAudio();
+        BlockReader blocks = (audioTrack != null) ? new BlockReader(this.reader, this.clusters, video, this.getEntry(audioTrack.track())) : this.blocks;
+        BlockUnpacker unpacker = new BlockUnpacker(this.segment, blocks, audioTrack);
+        ArrayDeque<Packet> audioPackets = new ArrayDeque<>();
         long result = -1;
         long lastVideoTime = -1;
-        this.blocks.moveTo(cluster);
-        while (this.blocks.next() && this.blocks.getBlockPosition() < end) {
-            long time = this.segment.toNanos(this.blocks.getTime());
-            long duration = this.segment.toNanos(this.blocks.getDuration());
-            if (duration == 0) duration = this.blocks.getTrack().defaultDurationNanos;
-            if (this.blocks.isVideo()) {
-                if (this.blocks.isHidden()) continue;
+        blocks.moveTo(cluster);
+        while (blocks.next() && blocks.getBlockPosition() < end) {
+            if (blocks.isVideo()) {
+                if (blocks.isHidden()) continue;
+                long time = this.segment.toTime(blocks.getTime());
+                long duration = this.segment.toNanos(blocks.getDuration());
+                if (duration == 0) duration = blocks.getTrack().getDefaultDurationNanos();
                 // The last frame should be visible as long as the one before
                 if (duration == 0 && lastVideoTime >= 0) duration = Math.max(0, time - lastVideoTime);
                 lastVideoTime = time;
+                result = Math.max(result, time + duration);
             } else {
-                time -= this.blocks.getTrack().codecDelayNanos;
+                byte[] data = blocks.readData();
+                Packet last = (data != null) ? unpacker.unpack(data, audioPackets) : null;
+                if (last == null) continue;
+                if (!audioPackets.isEmpty()) last = audioPackets.getLast();
+                audioPackets.clear();
+                result = Math.max(result, last.timestampNanos() + last.durationNanos() - Math.max(0, last.discardPaddingNanos()));
             }
-            result = Math.max(result, time + duration);
         }
         return result;
     }

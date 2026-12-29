@@ -1,0 +1,52 @@
+package de.keksuccino.persephone.media.video.container;
+
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Turns the language codes in video files into language tags (BCP 47). Most files have codes with three letters (ISO 639-2), but BCP 47 wants the ones with two letters if there are some.
+ */
+@ApiStatus.Internal
+public final class LanguageTags {
+
+    private static final String UNDETERMINED = "und";
+    /** Some languages have two different codes with three letters. Java only knows one of them, these are the others. */
+    private static final String[] BIBLIOGRAPHIC_CODES = {
+            "alb", "sq", "arm", "hy", "baq", "eu", "bur", "my", "chi", "zh", "cze", "cs", "dut", "nl", "fre", "fr", "geo", "ka", "ger", "de",
+            "gre", "el", "ice", "is", "mac", "mk", "mao", "mi", "may", "ms", "per", "fa", "rum", "ro", "slo", "sk", "tib", "bo", "wel", "cy"
+    };
+    private static final Map<String, String> SHORT_CODES = createShortCodes();
+
+    private LanguageTags() {
+    }
+
+    private static Map<String, String> createShortCodes() {
+        Map<String, String> codes = new HashMap<>();
+        for (String language : Locale.getISOLanguages()) {
+            Locale locale = Locale.forLanguageTag(language);
+            // Java lists a few languages with codes that are outdated, the tag has the right one
+            codes.put(locale.getISO3Language(), locale.toLanguageTag());
+        }
+        for (int i = 0; i < BIBLIOGRAPHIC_CODES.length; i += 2) codes.put(BIBLIOGRAPHIC_CODES[i], BIBLIOGRAPHIC_CODES[i + 1]);
+        return codes;
+    }
+
+    /**
+     * @param code A code with three letters like "ger", or a language tag like "pt-BR".
+     * @return NULL if it doesn't stand for a language.
+     */
+    @Nullable
+    public static String normalize(@NotNull String code) {
+        String tag = Locale.forLanguageTag(code.replace('_', '-')).toLanguageTag();
+        int end = tag.indexOf('-');
+        String language = (end < 0) ? tag : tag.substring(0, end);
+        if (language.equals(UNDETERMINED)) return null;
+        String shortCode = SHORT_CODES.get(language);
+        return (shortCode == null) ? tag : (shortCode + tag.substring(language.length()));
+    }
+
+}

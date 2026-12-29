@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.matroska;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.container.TrackSelection;
+import de.keksuccino.persephone.media.video.container.Demuxer;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
@@ -17,19 +17,25 @@ final class Segment {
     private static final long MAX_TIMESTAMP_SCALE = 1_000_000_000_000L;
     /** About 73 years. Larger times only exist in broken files. The limit makes calculations with times safe from overflows. */
     private static final long MAX_NANOS = Long.MAX_VALUE / 4;
+    /** If the segment starts later than this, it matters if the duration in the header includes the time before the start. */
+    private static final long MAX_IGNORED_START_NANOS = 1_000_000_000;
 
     private final EbmlReader reader;
     private final ClusterFinder clusters;
     /** Positions inside of the file are stored relative to this position. */
     private long start;
     private long firstCluster = NOT_FOUND;
+    /** Timestamp of the first cluster. Recordings of live streams and files that got split don't start at 0, but everybody expects a video to do that. So all times are relative to this one. */
+    private long startTimestamp;
+    private long secondSeekHeadPosition = NOT_FOUND;
+    private long attachmentsPosition = NOT_FOUND;
     private long cuesPosition = NOT_FOUND;
     private long infoPosition = NOT_FOUND;
     private long tracksPosition = NOT_FOUND;
     private long timestampScale = DEFAULT_TIMESTAMP_SCALE;
     private double durationTicks;
     private boolean infoFound;
-    private TrackSelection<TrackEntry> tracks;
+    private SegmentTracks tracks;
 
     /**
      * @throws VideoFormatException If the file isn't a Matroska file or can't get played.
@@ -95,6 +101,7 @@ final class Segment {
                         if (position == NOT_FOUND) return;
                     }
                     this.firstCluster = position;
+                    this.startTimestamp = this.clusters.readTime(position);
                     this.followSeekHead();
                 }
                 if (this.tracks != null) return;
@@ -113,6 +120,7 @@ final class Segment {
                 case ElementIds.INFO -> this.readInfo();
                 case ElementIds.TRACKS -> this.readTracks();
                 case ElementIds.CUES -> this.cuesPosition = position;
+                case ElementIds.ATTACHMENTS -> this.attachmentsPosition = position;
                 default -> {}
             }
             position = next;
@@ -134,21 +142,35 @@ final class Segment {
             if (id == ElementIds.CUES) this.cuesPosition = target;
             if (id == ElementIds.INFO) this.infoPosition = target;
             if (id == ElementIds.TRACKS) this.tracksPosition = target;
+            if (id == ElementIds.ATTACHMENTS) this.attachmentsPosition = target;
+            if (id == ElementIds.SEEK_HEAD) this.secondSeekHeadPosition = target;
         }
     }
 
     /**
-     * Reads the Info and Tracks elements if they are behind the first cluster. There is no way around waiting for the tracks, but the Info element only gets read if it's
-     * already there. The default values are right for nearly all files.
+     * Reads the Info and Tracks elements if they are behind the first cluster, which happens when a program edits a file and there isn't enough space left at its start. There is no way around waiting
+     * for the tracks, but everything else only gets read if it's already there. The default values are right for nearly all files.
      */
     private void followSeekHead() throws IOException {
         long end = this.reader.getEnd();
-        if (!this.infoFound && this.infoPosition != NOT_FOUND && this.reader.getAvailableEnd(this.infoPosition) >= end) {
-            if (this.reader.readChild(this.infoPosition, end) && this.reader.getId() == ElementIds.INFO) this.readInfo();
+        // It normally only contains the clusters, but some programs put everything into it that didn't fit into the first one
+        boolean incomplete = this.cuesPosition == NOT_FOUND || (this.tracks == null && this.tracksPosition == NOT_FOUND);
+        if (incomplete && this.isAvailable(this.secondSeekHeadPosition) && this.reader.readChild(this.secondSeekHeadPosition, end) && this.reader.getId() == ElementIds.SEEK_HEAD) {
+            this.readSeekHead(this.reader.getDataPosition(), this.reader.getDataEnd());
         }
         if (this.tracks == null && this.tracksPosition != NOT_FOUND) {
             if (this.reader.readChild(this.tracksPosition, end) && this.reader.getId() == ElementIds.TRACKS) this.readTracks();
         }
+        if (!this.infoFound && this.isAvailable(this.infoPosition)) {
+            if (this.reader.readChild(this.infoPosition, end) && this.reader.getId() == ElementIds.INFO) this.readInfo();
+        }
+    }
+
+    /**
+     * If there is a position, and everything behind it is downloaded.
+     */
+    private boolean isAvailable(long position) throws IOException {
+        return position != NOT_FOUND && this.reader.getAvailableEnd(position) >= this.reader.getEnd();
     }
 
     private void readInfo() throws IOException {
@@ -162,7 +184,7 @@ final class Segment {
     }
 
     private void readTracks() throws IOException {
-        if (this.tracks == null) this.tracks = TrackSelection.of(TrackEntry.readAll(this.reader));
+        if (this.tracks == null) this.tracks = new SegmentTracks(this.reader);
     }
 
     /**
@@ -172,19 +194,55 @@ final class Segment {
         return (segmentPosition < 0 || segmentPosition > Long.MAX_VALUE - this.start) ? NOT_FOUND : this.start + segmentPosition;
     }
 
+    /**
+     * Converts a duration that is stored in the file.
+     */
     long toNanos(long ticks) {
         if (Math.abs(ticks) > MAX_NANOS / this.timestampScale) return (ticks < 0) ? -MAX_NANOS : MAX_NANOS;
         return ticks * this.timestampScale;
     }
 
-    long toTicks(long nanos) {
-        return Math.floorDiv(nanos, this.timestampScale);
+    /**
+     * Converts a timestamp of the file to a time of the video in nanoseconds.
+     */
+    long toTime(long timestamp) {
+        return this.toNanos(timestamp - this.startTimestamp);
     }
 
     /**
-     * Duration of the video like it's stored in the header, or -1 if it isn't there.
+     * Converts a time of the video to the last timestamp of the file that isn't behind it.
+     */
+    long toTimestamp(long timeNanos) {
+        return Math.floorDiv(Math.max(-MAX_NANOS, Math.min(MAX_NANOS, timeNanos)), this.timestampScale) + this.startTimestamp;
+    }
+
+    /**
+     * Converts a duration to at least one tick.
+     */
+    long toTicks(long nanos) {
+        return Math.max(1, nanos / this.timestampScale);
+    }
+
+    /**
+     * The timestamp that is the time 0 of the video.
+     */
+    long getStartTimestamp() {
+        return this.startTimestamp;
+    }
+
+    /**
+     * See {@link Demuxer#getStartOffsetNanos()}.
+     */
+    long getStartOffsetNanos() {
+        return this.toNanos(this.startTimestamp);
+    }
+
+    /**
+     * Duration of the video like it's stored in the header, or -1 if it isn't there or not clear.
      */
     long getDurationNanos() {
+        // Some programs count from the first timestamp and others from 0
+        if (this.getStartOffsetNanos() > MAX_IGNORED_START_NANOS) return -1;
         double nanos = this.durationTicks * this.timestampScale;
         // Also sorts out NaN
         return (nanos >= 1 && nanos <= MAX_NANOS) ? Math.round(nanos) : -1;
@@ -201,8 +259,15 @@ final class Segment {
         return this.cuesPosition;
     }
 
+    /**
+     * Position of the Attachments element, or -1 if the start of the file doesn't tell where it is.
+     */
+    long getAttachmentsPosition() {
+        return this.attachmentsPosition;
+    }
+
     @NotNull
-    TrackSelection<TrackEntry> getTracks() {
+    SegmentTracks getTracks() {
         return this.tracks;
     }
 

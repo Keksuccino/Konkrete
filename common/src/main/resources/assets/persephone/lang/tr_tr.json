@@ -582,7 +582,7 @@
   "persephone.video_player.error.bit_depth": "%s bit videolar henüz desteklenmiyor",
   "persephone.video_player.error.broken_data": "Bu video bozuk",
   "persephone.video_player.error.chroma_format": "%s renkli videolar henüz desteklenmiyor",
-  "persephone.video_player.error.container": "Bu bir WebM veya MKV videosu değil",
+  "persephone.video_player.error.container": "Bu bir WebM, MKV veya MP4 videosu değil",
   "persephone.video_player.error.encrypted": "Bu video şifreli, bu yüzden oynatılamıyor",
   "persephone.video_player.error.hdr": "HDR videolar henüz desteklenmiyor",
   "persephone.video_player.error.loading_failed": "Video yüklenemedi",

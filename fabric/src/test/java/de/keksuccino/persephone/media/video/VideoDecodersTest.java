@@ -4,6 +4,8 @@ import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.av1.Av1Sample;
 import de.keksuccino.persephone.media.video.av1.Av1WarmUpVideo;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
+import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
@@ -22,6 +24,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -114,7 +117,8 @@ class VideoDecodersTest {
 
     private static VideoTrackInfo track(VideoCodec codec, int height, byte[] codecPrivate, ColorInfo colors) {
         int width = (height * 16) / 9;
-        return new VideoTrackInfo(1L, codec, codecPrivate, width, height, width, height, 0L, colors);
+        TrackInfo info = new TrackInfo(1L, TrackType.VIDEO, codec.getDisplayName(), null, null, Set.of(), null);
+        return new VideoTrackInfo(info, codec, codecPrivate, width, height, width, height, 0L, colors);
     }
 
 }

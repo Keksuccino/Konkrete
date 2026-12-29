@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.opus.celt;
 
+import de.keksuccino.persephone.media.video.audio.InverseMdct;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
@@ -13,7 +14,7 @@ import java.util.Arrays;
 final class ChannelOutput {
 
     /** The rising part of the window. The falling part is the same backwards. */
-    static final float[] WINDOW = new float[Bands.SHORT_BLOCK];
+    static final float[] WINDOW = InverseMdct.createSlope(Bands.SHORT_BLOCK);
     /** The part of a block that gets mirrored. */
     static final int HALF_OVERLAP = Bands.SHORT_BLOCK / 2;
     /** How many of the last samples are always there. The concealment compares two parts of them that are up to {@link PostFilter#MAX_DISTANCE} samples long. */
@@ -24,13 +25,6 @@ final class ChannelOutput {
     private static final float DE_EMPHASIS_4 = DE_EMPHASIS_2 * DE_EMPHASIS_2;
     /** Keeps the filter away from extremely small numbers in silence, which are slow on many CPUs. */
     private static final float MIN_LEVEL = 1.0e-30F;
-
-    static {
-        for (int i = 0; i < WINDOW.length; i++) {
-            double sine = Math.sin((Math.PI / 2.0D) * ((i + 0.5D) / WINDOW.length));
-            WINDOW[i] = (float) Math.sin((Math.PI / 2.0D) * sine * sine);
-        }
-    }
 
     /** The samples before the de-emphasis. */
     final float[] signal = new float[HISTORY + (4 * Bands.MAX_FRAME) + HALF_OVERLAP];

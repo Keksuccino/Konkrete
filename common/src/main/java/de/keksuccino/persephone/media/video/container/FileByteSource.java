@@ -39,21 +39,26 @@ public final class FileByteSource implements ByteSource {
 
     @Override
     public int read(long position, byte @NotNull [] target, int offset, int length) throws IOException {
-        if (length == 0) return 0;
+        // Small reads from the buffer happen several times for every packet. This method has to stay small, so they always get inlined
         long bufferOffset = position - this.bufferPosition;
-        if (bufferOffset < 0 || bufferOffset >= this.bufferedBytes) {
-            if (length >= BUFFER_SIZE) return this.readFile(position, target, offset, Math.min(length, MAX_READ_SIZE));
-            int readSize = (position == this.filePosition) ? BUFFER_SIZE : Math.max(length, JUMP_READ_SIZE);
-            // Stays empty if the read fails
-            this.bufferedBytes = 0;
-            int count = this.readFile(position, this.buffer, 0, readSize);
-            if (count <= 0) return -1;
-            this.bufferPosition = position;
-            this.bufferedBytes = count;
-            bufferOffset = 0;
-        }
+        if (bufferOffset < 0 || bufferOffset >= this.bufferedBytes) return this.readBehindBuffer(position, target, offset, length);
         int count = Math.min(length, this.bufferedBytes - (int) bufferOffset);
         System.arraycopy(this.buffer, (int) bufferOffset, target, offset, count);
+        return count;
+    }
+
+    private int readBehindBuffer(long position, byte[] target, int offset, int length) throws IOException {
+        if (length == 0) return 0;
+        if (length >= BUFFER_SIZE) return this.readFile(position, target, offset, Math.min(length, MAX_READ_SIZE));
+        int readSize = (position == this.filePosition) ? BUFFER_SIZE : Math.max(length, JUMP_READ_SIZE);
+        // Stays empty if the read fails
+        this.bufferedBytes = 0;
+        int count = this.readFile(position, this.buffer, 0, readSize);
+        if (count <= 0) return -1;
+        this.bufferPosition = position;
+        this.bufferedBytes = count;
+        count = Math.min(length, count);
+        System.arraycopy(this.buffer, 0, target, offset, count);
         return count;
     }
 

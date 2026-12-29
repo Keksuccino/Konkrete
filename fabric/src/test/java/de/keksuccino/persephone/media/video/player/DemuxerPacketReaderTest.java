@@ -2,7 +2,6 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
-import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.matroska.MatroskaDemuxer;
 import de.keksuccino.persephone.media.video.matroska.MatroskaWriter;
 import org.jetbrains.annotations.NotNull;
@@ -61,7 +60,8 @@ class DemuxerPacketReaderTest {
     @NotNull
     private static DemuxerPacketReader open(VideoCodec codec, byte[][] packets, int[] times) throws IOException {
         byte[] file = MatroskaWriter.videoFile(codec, Arrays.asList(packets), i -> times[i], 40, i -> i == 0, 2);
-        return new DemuxerPacketReader(new MatroskaDemuxer(new ArrayByteSource(file)), TrackType.VIDEO);
+        MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(file));
+        return new DemuxerPacketReader(demuxer, demuxer.getVideoTrack().track());
     }
 
 }

@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.opus;
 
 import org.junit.jupiter.api.Test;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -40,6 +41,31 @@ class RangeDecoderTest {
             assertEquals(expected[6], range.getUsedBitFractions());
             assertEquals(expected[7], range.getUsedBits());
             assertEquals(expected[8], range.getFinalRange());
+        }
+    }
+
+    /**
+     * Compares the used bits with the procedure in RFC 6716, section 4.1.6.2, for many different ranges.
+     */
+    @Test
+    void bitFractionsMatchSpecification() {
+        byte[] data = new byte[1275];
+        new Random(1L).nextBytes(data);
+        RangeDecoder range = new RangeDecoder();
+        for (int size = 1; size <= data.length; size++) {
+            range.start(data, data.length - size, size);
+            for (int i = 0; i < 100; i++) {
+                range.readUniform(3 + i);
+                int bits = 32 - Integer.numberOfLeadingZeros(range.getFinalRange());
+                long mantissa = range.getFinalRange() >>> (bits - 16);
+                int logarithm = bits;
+                for (int round = 0; round < 3; round++) {
+                    mantissa = (mantissa * mantissa) >> 15;
+                    logarithm = (2 * logarithm) + (int) (mantissa >> 16);
+                    mantissa >>= mantissa >> 16;
+                }
+                assertEquals(((range.getUsedBits() + bits) * 8) - logarithm, range.getUsedBitFractions());
+            }
         }
     }
 

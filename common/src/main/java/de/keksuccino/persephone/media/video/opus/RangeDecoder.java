@@ -14,8 +14,8 @@ public final class RangeDecoder {
     private static final int MIN_RANGE = 1 << 23;
     /** Larger numbers are too much for the range coder, so {@link #readUniform(int)} stores the bits below these ones as raw bits. */
     private static final int MAX_UNIFORM_BITS = 8;
-    /** The highest numbers with 16 bits whose logarithm to the base 2 still has a fraction of 0/8, 1/8 and so on. */
-    private static final int[] FRACTION_LIMITS = createFractionLimits();
+    /** The highest numbers with 16 bits for which the procedure in section 4.1.6.2 gives a logarithm with a fraction of 0/8, 1/8 and so on. */
+    private static final int[] FRACTION_LIMITS = { 35733, 38967, 42495, 46340, 50535, 55109, 60097, 65535 };
 
     private byte[] data;
     private int start;
@@ -190,22 +190,6 @@ public final class RangeDecoder {
         return (this.totalBits << 3) - (bits << 3) - fraction;
     }
 
-    private static int @NotNull [] createFractionLimits() {
-        int[] limits = new int[8];
-        for (int size = 1 << 15; size < (1 << 16); size++) {
-            int fraction = 0;
-            int square = size;
-            for (int i = 0; i < 3; i++) {
-                square = (int) (((long) square * square) >> 15);
-                int bit = square >> 16;
-                fraction = (fraction << 1) | bit;
-                square >>= bit;
-            }
-            limits[fraction] = size;
-        }
-        return limits;
-    }
-
     /**
      * Size of the frame in bytes.
      */
@@ -216,7 +200,7 @@ public final class RangeDecoder {
     /**
      * Cuts bytes off at the end of the frame that belong to something else. Only allowed before the first raw bits get read.
      */
-    public void removeEnd(int bytes) {
+    void removeEnd(int bytes) {
         this.end -= bytes;
         this.rawPosition = this.end;
     }

@@ -115,6 +115,7 @@ final class BitAllocation {
         int intensityBits = (channels == 2) ? Bands.logarithm(frame.endBand - frame.startBand + 1) : 0;
         if (intensityBits > total) intensityBits = 0;
         total -= intensityBits;
+        // The text of the specification asks for more bits than the flag needs, but the format also has it if there are exactly enough
         int dualStereoBits = ((intensityBits > 0) && (total >= BIT)) ? BIT : 0;
         total -= dualStereoBits;
 

@@ -67,6 +67,16 @@ public final class YuvMatrix {
         return (height <= MAX_SD_HEIGHT) ? MATRIX_BT_601 : MATRIX_BT_709;
     }
 
+    /**
+     * If a video uses the colors of BT.709 with limited range, like nearly all HD videos.
+     *
+     * @param height See {@link #create(VideoColors, int)}.
+     */
+    public static boolean isLimitedBt709(@NotNull VideoColors colors, int height) {
+        int matrix = (colors.matrixCoefficients() == VideoColors.UNSPECIFIED) ? guess(height) : colors.matrixCoefficients();
+        return (matrix == MATRIX_BT_709) && !colors.fullRange();
+    }
+
     private static boolean isSd(int matrixCoefficients, int height) {
         if (matrixCoefficients == VideoColors.UNSPECIFIED) matrixCoefficients = guess(height);
         return (matrixCoefficients >= MATRIX_FCC) && (matrixCoefficients <= MATRIX_BT_601);

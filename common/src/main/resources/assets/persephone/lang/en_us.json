@@ -582,7 +582,7 @@
   "persephone.video_player.error.bit_depth": "%s-bit videos are not supported yet",
   "persephone.video_player.error.broken_data": "This video is broken",
   "persephone.video_player.error.chroma_format": "Videos with %s colors are not supported yet",
-  "persephone.video_player.error.container": "This isn't a WebM or MKV video",
+  "persephone.video_player.error.container": "This isn't a WebM, MKV or MP4 video",
   "persephone.video_player.error.encrypted": "This video is encrypted, so it can't be played",
   "persephone.video_player.error.hdr": "HDR videos are not supported yet",
   "persephone.video_player.error.loading_failed": "The video couldn't be loaded",

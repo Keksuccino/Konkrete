@@ -47,6 +47,8 @@ public class VideoFormatException extends IOException {
         AUDIO_CODEC,
         /** Detail: number of channels. */
         AUDIO_CHANNELS,
+        /** Detail: name of the format, like "VobSub". */
+        SUBTITLE_FORMAT,
         /** Detail: bits per color channel, 10 or 12. */
         BIT_DEPTH,
         /** Detail: name of the format, like "4:4:4". */

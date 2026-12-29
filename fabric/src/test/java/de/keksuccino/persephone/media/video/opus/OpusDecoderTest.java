@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,6 +62,21 @@ class OpusDecoderTest {
             assertArrayEquals(expected, this.decodeAll(decoder));
             decoder.reset();
         }
+    }
+
+    /**
+     * All decoders share their tables.
+     */
+    @Test
+    void decodersOnDifferentThreadsDoNotDisturbEachOther() throws VideoFormatException {
+        short[] expected = this.decodeAll(new OpusDecoder(this.codecPrivate));
+        IntStream.range(0, 16).parallel().forEach(i -> {
+            try {
+                assertArrayEquals(expected, this.decodeAll(new OpusDecoder(this.codecPrivate)));
+            } catch (VideoFormatException ex) {
+                throw new AssertionError(ex);
+            }
+        });
     }
 
     @Test

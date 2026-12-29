@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.player;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.Packet;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -28,10 +29,10 @@ final class DemuxerPacketReader implements PacketReader {
     /** Hidden packets that didn't get returned yet, and the one behind them. */
     private final ArrayDeque<Packet> packets = new ArrayDeque<>();
 
-    DemuxerPacketReader(@NotNull Demuxer demuxer, @NotNull TrackType track) {
+    DemuxerPacketReader(@NotNull Demuxer demuxer, @NotNull TrackInfo track) {
         this.demuxer = demuxer;
-        this.videoCodec = (track == TrackType.VIDEO) ? demuxer.getVideoTrack().codec() : null;
-        demuxer.setTrack(track);
+        this.videoCodec = (track.type() == TrackType.VIDEO) ? demuxer.getVideoTrack().codec() : null;
+        demuxer.selectTracks(track);
     }
 
     @Override
