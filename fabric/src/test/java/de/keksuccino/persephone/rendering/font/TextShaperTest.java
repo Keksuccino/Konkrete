@@ -8,6 +8,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import java.awt.Font;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -148,6 +151,26 @@ class TextShaperTest {
         GlyphLayout layout = layout("a§lb§r§oc§r§l§od");
         assertArrayEquals(new byte[]{0, 1, 2, 3}, layout.glyphVariants);
         assertTrue(layout("§lmmmm").width > layout("mmmm").width);
+    }
+
+    /**
+     * AWT tilts every glyph on its own, so the engine has to know how much, to put the marks above the tilted letters.
+     */
+    @Test
+    void marksFollowTiltedLetters() throws Exception {
+        Font plain = Font.createFont(Font.TRUETYPE_FONT, TestFonts.open(TestFonts.BASE)).deriveFont(1000.0F);
+        double plainTop = plain.createGlyphVector(LoadedFace.RENDER_CONTEXT, "l").getOutline().getBounds2D().getMaxX();
+        Rectangle2D tilted = plain.deriveFont(Font.ITALIC).createGlyphVector(LoadedFace.RENDER_CONTEXT, "l").getOutline().getBounds2D();
+        assertEquals(LoadedFace.ITALIC_SLANT, (tilted.getMaxX() - plainTop) / -tilted.getMinY(), 1.0E-3D);
+
+        GlyphLayout normal = layout("N\u0304");
+        GlyphLayout italic = layout("§oN\u0304");
+        assertNotNull(normal.glyphY);
+        assertNotNull(italic.glyphY);
+        assertTrue(normal.glyphY[1] < -0.05F);
+        assertEquals(normal.glyphY[1], italic.glyphY[1], TOLERANCE);
+        assertEquals(normal.glyphX[1] - (normal.glyphY[1] * LoadedFace.ITALIC_SLANT), italic.glyphX[1], TOLERANCE);
+        assertNull(layout("Normal text").glyphY, "nearly all texts don't need the memory for it");
     }
 
     @Test

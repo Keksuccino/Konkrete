@@ -254,7 +254,7 @@ class SmoothFontTest {
     @Test
     void iconsAreTextInTheirOwnFont() {
         Component icon = MaterialIcons.HOME.toComponent().append(" Home");
-        TextContent content = new TextContent(8).reset(LayoutOptions.MULTILINE);
+        TextContent content = new TextContent(8).reset(LayoutOptions.MULTILINE, TextOrder.VISUAL);
         icon.getVisualOrderText().accept(content);
         assertEquals(MaterialIcons.HOME.getCodepoint(), content.codepoint(0));
         assertNotNull(content.font(0));

@@ -10,16 +10,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The text of a component in the order it gets read, with its complete styles. Text in languages like Arabic gets shown in a different order, but it has to get split into lines in this one.
+ * The text of a component in the order it gets read, with its complete styles, to split it into one component per line.
  */
 final class LogicalText implements FormattedCharSink {
 
     private final TextContent content;
     private final List<Style> styles = new ArrayList<>();
-    private boolean shortened;
 
     private LogicalText(@NotNull LayoutOptions options) {
-        this.content = new TextContent(64).reset(options);
+        this.content = new TextContent(64).reset(options, TextOrder.READING);
     }
 
     @NotNull
@@ -32,37 +31,21 @@ final class LogicalText implements FormattedCharSink {
     @Override
     public boolean accept(int index, @NotNull Style style, int codepoint) {
         this.styles.add(style);
-        // The lines get laid out again later, and must not break at these places then
-        boolean hiddenLineBreak = (codepoint == '\n') && !this.content.options().multiline();
-        return this.content.accept(index, style, hiddenLineBreak ? ' ' : codepoint);
+        return this.content.accept(index, style, codepoint);
     }
 
     /**
-     * Wraps the text and returns a component for every line. Empty lines are empty components. If the text has too many lines, the last one ends with an ellipsis.
+     * Wraps the text and returns a component for every line. Empty lines are empty components.
      */
     @NotNull
     List<Component> split(@NotNull SmoothFont font) {
         GlyphLayout layout = TextShaper.shape(font, this.content);
-        this.shortened = layout.shortened;
         List<Component> lines = new ArrayList<>(Math.max(1, layout.lineCount));
         for (int line = 0; line < layout.lineCount; line++) {
             lines.add(this.slice(layout.lineStarts[line], layout.lineEnds[line]));
         }
         if (lines.isEmpty()) lines.add(Component.empty());
-        // The line has no width if there isn't even enough space for the ellipsis
-        if (layout.shortened && (layout.lineWidths[layout.lineCount - 1] > 0.0F)) {
-            int lastCodepoint = Math.max(layout.lineStarts[layout.lineCount - 1], layout.lineEnds[layout.lineCount - 1] - 1);
-            Component ellipsis = Component.literal(Character.toString(TextShaper.ELLIPSIS)).setStyle(this.styles.get(lastCodepoint));
-            lines.set(lines.size() - 1, Component.empty().append(lines.getLast()).append(ellipsis));
-        }
         return lines;
-    }
-
-    /**
-     * Returns if {@link #split} had to hide the end of the text.
-     */
-    boolean isShortened() {
-        return this.shortened;
     }
 
     @NotNull

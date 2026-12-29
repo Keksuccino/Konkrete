@@ -1,14 +1,14 @@
 package de.keksuccino.persephone.rendering.font;
 
-import net.minecraft.client.resources.language.FormattedBidiReorder;
-import net.minecraft.locale.Language;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.util.FormattedCharSequence;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -55,6 +55,36 @@ class TextWrappingTest {
     void japaneseBreaksBetweenCharactersButNotInFrontOfPunctuation() {
         assertEquals(List.of("Hi 日本", "語です"), wrap("Hi 日本語です", "Hi 日本"));
         assertEquals(List.of("日本", "語。"), wrap("日本語。", "日本語"));
+    }
+
+    /**
+     * These languages have no spaces between their words, so only the dictionaries of the game know where they end.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "ต้องการ|เปิด|ใช้|งาน|ผู้|บรรยาย",
+            "ທ່ານ|ຕ້ອງການ|ເປີດ",
+            "ដំណើរការ|អ្នកនិទាន|ដែរ",
+            "ဖန်|သား|ပြင်|ဖတ်"
+    })
+    void languagesWithoutSpacesBreakBetweenWords(String words) {
+        String text = words.replace("|", "");
+        List<Integer> wordStarts = new ArrayList<>();
+        for (int i = words.indexOf('|'); i >= 0; i = words.indexOf('|', i + 1)) wordStarts.add(i - wordStarts.size());
+        int longestWord = Arrays.stream(words.split("\\|")).mapToInt(String::length).max().orElseThrow();
+        for (int characters = longestWord; characters < text.length(); characters++) {
+            SmoothText wrapped = SmoothText.of(font, "ab " + text, TextSettings.builder().size(SIZE).maxWidth((characters * TestFonts.MINECRAFT_ADVANCE * SIZE) + MARGIN).build());
+            assertTrue(wrapped.getLineCount() > 1);
+            for (int line = 1; line < wrapped.getLineCount(); line++) {
+                int start = wrapped.getLineStart(line) - 3;
+                assertTrue((start == 0) || wordStarts.contains(start), text + " breaks at " + start);
+            }
+        }
+    }
+
+    @Test
+    void wordsThatAreTooLongStillBreakAnywhere() {
+        assertEquals(List.of("ต้อ", "งกา", "ร"), wrap("ต้องการ", "ต้อ"));
     }
 
     @Test
@@ -135,20 +165,13 @@ class TextWrappingTest {
         assertFalse(SmoothText.of(font, "אב", settings).isShortened());
     }
 
-    /**
-     * The language of the tests never changes the order of the text, so this uses one that does it like the game.
-     */
     private static SmoothText withRightToLeftLanguage(Supplier<SmoothText> text, int expectedLines) {
-        Language previous = Language.getInstance();
-        Language.inject(new RightToLeftLanguage());
-        try {
+        return TestFonts.withRightToLeftLanguage(() -> {
             SmoothText result = text.get();
             // Also calculates the layout
             assertEquals(expectedLines, result.getLineCount());
             return result;
-        } finally {
-            Language.inject(previous);
-        }
+        });
     }
 
     private static String reverse(String text) {
@@ -170,30 +193,6 @@ class TextWrappingTest {
 
     private static float width(String text) {
         return SmoothTextRenderer.getWidth(font, text, SIZE);
-    }
-
-    private static final class RightToLeftLanguage extends Language {
-
-        @Override
-        public String getOrDefault(String key, String defaultValue) {
-            return defaultValue;
-        }
-
-        @Override
-        public boolean has(String key) {
-            return false;
-        }
-
-        @Override
-        public boolean isDefaultRightToLeft() {
-            return true;
-        }
-
-        @Override
-        public FormattedCharSequence getVisualOrder(FormattedText text) {
-            return FormattedBidiReorder.reorder(text, true);
-        }
-
     }
 
 }

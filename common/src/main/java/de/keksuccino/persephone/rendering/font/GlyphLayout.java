@@ -50,6 +50,9 @@ final class GlyphLayout {
     final byte[] glyphFlags;
     final int[] glyphLines;
     final float[] glyphX;
+    /** How far the glyphs have to move down from the baseline, like the marks above and below letters. NULL if all of them are on it. */
+    @Nullable
+    final float[] glyphY;
     final float[] glyphAdvances;
     final int[] glyphStyles;
     /** NULL if none of the glyphs has a shadow color of its own. */
@@ -92,6 +95,7 @@ final class GlyphLayout {
         this.glyphFlags = Arrays.copyOf(builder.glyphFlags, this.glyphCount);
         this.glyphLines = Arrays.copyOf(builder.glyphLines, this.glyphCount);
         this.glyphX = Arrays.copyOf(builder.glyphX, this.glyphCount);
+        this.glyphY = (builder.glyphY != null) ? Arrays.copyOf(builder.glyphY, this.glyphCount) : null;
         this.glyphAdvances = Arrays.copyOf(builder.glyphAdvances, this.glyphCount);
         this.glyphStyles = Arrays.copyOf(builder.glyphStyles, this.glyphCount);
         this.glyphShadowColors = builder.hasShadowColors ? Arrays.copyOf(builder.glyphShadowColors, this.glyphCount) : null;
@@ -161,6 +165,9 @@ final class GlyphLayout {
         private byte[] glyphFlags = new byte[16];
         private int[] glyphLines = new int[16];
         private float[] glyphX = new float[16];
+        /** Most languages don't need it, so it only exists since the first glyph that isn't on the baseline. */
+        @Nullable
+        private float[] glyphY;
         private float[] glyphAdvances = new float[16];
         private int[] glyphStyles = new int[16];
         private int[] glyphShadowColors = new int[16];
@@ -214,7 +221,7 @@ final class GlyphLayout {
         /**
          * Adds a glyph to the line that comes next.
          */
-        void addGlyph(int glyph, int font, int face, int variant, byte flags, float x, float advance, int codepointIndex, int style, int shadowColor) {
+        void addGlyph(int glyph, int font, int face, int variant, byte flags, float x, float y, float advance, int codepointIndex, int style, int shadowColor) {
             if (this.glyphCount == this.glyphs.length) this.growGlyphs();
             int index = this.glyphCount++;
             this.glyphs[index] = glyph;
@@ -224,6 +231,8 @@ final class GlyphLayout {
             this.glyphFlags[index] = flags;
             this.glyphLines[index] = this.lineCount;
             this.glyphX[index] = x;
+            if ((y != 0.0F) && (this.glyphY == null)) this.glyphY = new float[this.glyphs.length];
+            if (this.glyphY != null) this.glyphY[index] = y;
             this.glyphAdvances[index] = advance;
             this.glyphStyles[index] = style;
             this.glyphShadowColors[index] = shadowColor;
@@ -240,6 +249,7 @@ final class GlyphLayout {
             this.glyphFlags = Arrays.copyOf(this.glyphFlags, capacity);
             this.glyphLines = Arrays.copyOf(this.glyphLines, capacity);
             this.glyphX = Arrays.copyOf(this.glyphX, capacity);
+            if (this.glyphY != null) this.glyphY = Arrays.copyOf(this.glyphY, capacity);
             this.glyphAdvances = Arrays.copyOf(this.glyphAdvances, capacity);
             this.glyphStyles = Arrays.copyOf(this.glyphStyles, capacity);
             this.glyphShadowColors = Arrays.copyOf(this.glyphShadowColors, capacity);
@@ -265,6 +275,7 @@ final class GlyphLayout {
             this.glyphFlags[to] = this.glyphFlags[from];
             this.glyphLines[to] = this.lineCount;
             this.glyphX[to] = this.glyphX[from] + distance;
+            if (this.glyphY != null) this.glyphY[to] = this.glyphY[from];
             this.glyphAdvances[to] = this.glyphAdvances[from];
             this.glyphStyles[to] = this.glyphStyles[from];
             this.glyphShadowColors[to] = this.glyphShadowColors[from];
@@ -296,7 +307,8 @@ final class GlyphLayout {
             }
             for (int i = 0; i < layout.glyphCount; i++) {
                 int shadowColor = (layout.glyphShadowColors != null) ? layout.glyphShadowColors[i] : 0;
-                this.addGlyph(layout.glyphs[i], fontIndexes[layout.glyphFonts[i]], layout.glyphFaces[i], layout.glyphVariants[i], layout.glyphFlags[i], x + layout.glyphX[i], layout.glyphAdvances[i], codepointIndex, layout.glyphStyles[i], shadowColor);
+                float y = (layout.glyphY != null) ? layout.glyphY[i] : 0.0F;
+                this.addGlyph(layout.glyphs[i], fontIndexes[layout.glyphFonts[i]], layout.glyphFaces[i], layout.glyphVariants[i], layout.glyphFlags[i], x + layout.glyphX[i], y, layout.glyphAdvances[i], codepointIndex, layout.glyphStyles[i], shadowColor);
             }
             for (Decoration decoration : layout.decorations) {
                 this.addDecoration(new Decoration(decoration.underline(), this.lineCount, x + decoration.start(), x + decoration.end(), decoration.style(), decoration.shadowColor()));

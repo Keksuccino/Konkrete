@@ -134,6 +134,7 @@ final class TextMesh {
                 x += (layout.glyphAdvances[i] - (replacement.width() * letterScale)) * parameters.size / 2.0F;
             }
             float baseline = this.getBaseline(line) + (layout.fontOffsets[font] * parameters.size) + shadowOffset;
+            float glyphY = (layout.glyphY != null) ? (layout.glyphY[i] * parameters.size) : 0.0F;
             float pixelX = 0.0F;
             int subpixel = 0;
             if (aligned) {
@@ -157,9 +158,11 @@ final class TextMesh {
             }
             if (glyph.page() == null) continue;
             if (aligned) {
-                this.addPixelQuad(glyph, pixelX + glyph.left(), Math.round(this.toPixelY(baseline)) + glyph.top(), color, pass);
+                // The letters stand on the closest pixel to the baseline, so marks need their exact distance to that instead of the one to the baseline. Otherwise, they would jump up and down between lines.
+                int pixelY = Math.round(this.toPixelY(baseline)) + Math.round(glyphY / unitsPerPixel);
+                this.addPixelQuad(glyph, pixelX + glyph.left(), pixelY + glyph.top(), color, pass);
             } else {
-                this.addScaledQuad(glyph, x + (glyph.left() * unitsPerPixel), baseline + (glyph.top() * unitsPerPixel), unitsPerPixel, color, pass);
+                this.addScaledQuad(glyph, x + (glyph.left() * unitsPerPixel), baseline + glyphY + (glyph.top() * unitsPerPixel), unitsPerPixel, color, pass);
             }
         }
     }

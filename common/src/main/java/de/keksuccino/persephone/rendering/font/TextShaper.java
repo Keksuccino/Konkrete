@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.rendering.font;
 
+import com.ibm.icu.lang.UCharacter;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
@@ -14,6 +15,8 @@ import java.util.Arrays;
  *
  * <p>The text gets split into clusters, and every cluster gets a font file that can draw it. Neighbors with the same file and style get shaped together by AWT, which moves letters closer together where the font wants that,
  * and replaces sequences like flags with a single glyph. Afterwards, the result gets split into lines. Characters that no smooth font has are left to Minecraft's font.</p>
+ *
+ * <p>AWT needs words of languages like Arabic in the order they get read in, because their letters look different at the start and at the end of a word. The glyphs of its result always go from left to right.</p>
  */
 final class TextShaper {
 
@@ -27,7 +30,11 @@ final class TextShaper {
     private final FontFamily family;
     private final TextContent content;
     private final LayoutOptions options;
+    /** The real letters of the text, so without the forms of {@link ArabicForms}. */
     private final int[] codepoints;
+    /** What Minecraft's font draws for every codepoint. NULL if that didn't get calculated yet. */
+    @Nullable
+    private int[] minecraftCodepoints;
     private final GlyphLayout.Builder layout;
     private final LineBreaker lineBreaker = new LineBreaker();
 
@@ -38,6 +45,9 @@ final class TextShaper {
     /** NULL if the cluster gets drawn with Minecraft's font. */
     private final SmoothFont[] clusterFonts;
     private final int[] clusterFaces;
+    /** If the cluster gets read from right to left. NULL if all of them go from left to right. */
+    @Nullable
+    private final boolean[] clusterDirections;
 
     /** The characters AWT gets, and the codepoint each of them comes from. */
     private char[] characters = new char[32];
@@ -50,8 +60,11 @@ final class TextShaper {
         this.family = font.family();
         this.content = content;
         this.options = content.options();
-        this.codepoints = content.codepoints();
         int length = content.length();
+        // Text fields show all letters from left to right
+        boolean rightToLeft = content.hasRightToLeft() && (content.order() != TextOrder.TYPED);
+        this.codepoints = rightToLeft ? Arrays.stream(content.codepoints(), 0, length).map(ArabicForms::toLetter).toArray() : content.codepoints();
+        this.clusterDirections = rightToLeft ? new boolean[length] : null;
         this.layout = new GlyphLayout.Builder(length, content.dynamicColors());
         this.clusterStarts = new int[length];
         this.clusterEnds = new int[length];
@@ -60,6 +73,9 @@ final class TextShaper {
         this.clusterFaces = new int[length];
     }
 
+    /**
+     * @param content If it is in {@linkplain TextOrder#READING reading order}, the result only knows the lines and the carets. There are no glyphs, because they would be in the wrong order.
+     */
     @NotNull
     static GlyphLayout shape(@NotNull SmoothFont font, @NotNull TextContent content) {
         return (content.length() == 0) ? GlyphLayout.EMPTY : new TextShaper(font, content).shape();
@@ -94,6 +110,7 @@ final class TextShaper {
         for (int cluster = start; cluster < end; cluster = this.clusterEnds[cluster]) {
             this.findCluster(cluster, end);
         }
+        if (this.clusterDirections != null) this.connectWords(start, end);
         int cluster = start;
         while (cluster < end) {
             cluster = this.shapeRun(cluster, end);
@@ -103,7 +120,7 @@ final class TextShaper {
     }
 
     private void findCluster(int start, int limit) {
-        int end = UnicodeClusters.findEnd(this.codepoints, start, limit);
+        int end = this.isMirrored() ? UnicodeClusters.findVisualEnd(this.codepoints, start, limit) : UnicodeClusters.findEnd(this.codepoints, start, limit);
         this.clusterEnds[start] = end;
         for (int i = start; i < end; i++) {
             this.clusterStarts[i] = start;
@@ -112,16 +129,75 @@ final class TextShaper {
         GlyphLook look = !emoji ? GlyphLook.TEXT : (((end - start) == 1) ? GlyphLook.EMOJI : GlyphLook.EMOJI_SEQUENCE);
         this.clusterEmojis[start] = emoji;
         this.clusterFaces[start] = FontFamily.MISSING;
-        int codepoint = this.visibleCodepoint(start);
-        int variant = TextContent.variant(this.content.style(start));
-        FontDescription description = this.content.font(start);
+        if (this.clusterDirections != null) this.clusterDirections[start] = RightToLeft.isLetter(this.codepoints[this.isMirrored() ? (end - 1) : start]);
+        int base = this.findBase(start);
+        int codepoint = this.findLetter(base);
+        int variant = TextContent.variant(this.content.style(base));
+        FontDescription description = this.content.font(base);
         if (description != null) {
             SmoothFont styleFont = StyleFonts.get(description);
             FontFamily styleFamily = (styleFont != null) ? styleFont.family() : null;
             if ((styleFamily != null) && this.useFont(start, styleFont, styleFamily.findFace(codepoint, variant, look))) return;
-            if (this.minecraftFont(start) != null) return;
+            if (this.minecraftFont(base) != null) return;
         }
         if (this.family != null) this.useFont(start, this.font, this.family.findFace(codepoint, variant, look));
+    }
+
+    /**
+     * Returns if words from right to left are in reverse order here, so the marks of their letters are in front of them.
+     */
+    private boolean isMirrored() {
+        return (this.clusterDirections != null) && (this.content.order() == TextOrder.VISUAL);
+    }
+
+    /**
+     * Returns the character that a smooth font has to draw, or the first one if there are two of them.
+     */
+    private int findLetter(int index) {
+        int codepoint = this.visibleCodepoint(index);
+        return (this.clusterDirections != null) ? ArabicForms.firstLetter(codepoint) : codepoint;
+    }
+
+    private boolean isRightToLeft(int cluster) {
+        return (this.clusterDirections != null) && this.clusterDirections[cluster];
+    }
+
+    /**
+     * Returns the character of a cluster that all others in it only change, which decides about the font of all of them.
+     */
+    private int findBase(int cluster) {
+        return (this.isMirrored() && this.clusterDirections[cluster]) ? (this.clusterEnds[cluster] - 1) : cluster;
+    }
+
+    /**
+     * Gives spaces and punctuation the same direction as the words from right to left next to them, so a whole sentence can get shaped at once. Invisible characters can also change the letters next to them.
+     */
+    private void connectWords(int start, int end) {
+        boolean afterWord = false;
+        // Where the spaces and the punctuation in front of the current cluster start
+        int neutralStart = start;
+        for (int cluster = start; cluster < end; cluster = this.clusterEnds[cluster]) {
+            boolean word = this.clusterDirections[cluster];
+            if (!word && ((this.clusterEnds[cluster] - cluster) == 1) && RightToLeft.isNeutral(this.visibleCodepoint(cluster))) continue;
+            this.connectNeutrals(neutralStart, cluster, (neutralStart == start) ? word : afterWord, word);
+            afterWord = word;
+            neutralStart = this.clusterEnds[cluster];
+        }
+        this.connectNeutrals(neutralStart, end, afterWord, afterWord);
+    }
+
+    /**
+     * If something else than a word is on one of the sides, like a number, the punctuation that touches it stays there.
+     */
+    private void connectNeutrals(int start, int end, boolean afterWord, boolean beforeWord) {
+        if (!afterWord && !beforeWord) return;
+        int first = start;
+        int last = end;
+        while (!afterWord && (first < end) && !Character.isWhitespace(this.visibleCodepoint(first))) first++;
+        while (!beforeWord && (last > start) && !Character.isWhitespace(this.visibleCodepoint(last - 1))) last--;
+        // Without any space, everything belongs to the word
+        boolean spaces = (first < end) && (last > start);
+        Arrays.fill(this.clusterDirections, spaces ? first : start, spaces ? last : end, true);
     }
 
     /**
@@ -156,7 +232,8 @@ final class TextShaper {
             this.skipCluster(start);
             return end;
         }
-        int variant = TextContent.variant(this.content.style(start));
+        int variant = this.findVariant(start);
+        boolean rightToLeft = this.isRightToLeft(start);
         if (this.isColoredEmoji(start, family)) {
             // One at a time, so the others don't change if the font has no picture for one of them
             if (!this.shapeGlyphs(start, end, font, family, face, FontVariant.PLAIN.ordinal(), true)) {
@@ -169,7 +246,7 @@ final class TextShaper {
             }
             return end;
         }
-        while ((end < limit) && (this.clusterFonts[end] == font) && (this.clusterFaces[end] == face) && (TextContent.variant(this.content.style(end)) == variant) && !this.isColoredEmoji(end, family)) {
+        while ((end < limit) && (this.clusterFonts[end] == font) && (this.clusterFaces[end] == face) && (this.findVariant(end) == variant) && (this.isRightToLeft(end) == rightToLeft) && !this.isColoredEmoji(end, family)) {
             end = this.clusterEnds[end];
         }
         if (!this.shapeGlyphs(start, end, font, family, face, variant, false)) {
@@ -178,6 +255,10 @@ final class TextShaper {
             }
         }
         return end;
+    }
+
+    private int findVariant(int cluster) {
+        return TextContent.variant(this.content.style(this.findBase(cluster)));
     }
 
     private boolean isColoredEmoji(int cluster, @NotNull FontFamily family) {
@@ -196,8 +277,22 @@ final class TextShaper {
             return;
         }
         for (int i = cluster; i < this.clusterEnds[cluster]; i++) {
-            this.pen += this.font.environment().minecraftAdvance(this.visibleCodepoint(i), this.content.createStyle(i, this.minecraftFont(i), false));
+            int codepoint = this.minecraftCodepoint(i);
+            if (codepoint != ArabicForms.NOTHING) this.pen += this.font.environment().minecraftAdvance(codepoint, this.content.createStyle(i, this.minecraftFont(i), false));
         }
+    }
+
+    /**
+     * Returns what Minecraft's font has to draw for a character, or {@link ArabicForms#NOTHING}.
+     */
+    private int minecraftCodepoint(int index) {
+        if (this.clusterDirections == null) return this.visibleCodepoint(index);
+        if (this.minecraftCodepoints == null) {
+            // Text that already came in visual order also already has the right forms
+            boolean shaped = this.isMirrored() && !this.content.isReordered();
+            this.minecraftCodepoints = shaped ? this.content.codepoints() : ArabicForms.shapeForMinecraft(this.content.codepoints(), this.content.length(), this.content.order());
+        }
+        return toVisibleCodepoint(this.minecraftCodepoints[index]);
     }
 
     /**
@@ -210,8 +305,12 @@ final class TextShaper {
         LoadedFace loaded = family.face(face);
         if (loaded == null) return false;
         int synthesizedVariant = family.synthesizedVariant(face, variant);
-        int characterCount = this.collectCharacters(start, end);
-        GlyphVector vector = loaded.layoutFont(synthesizedVariant).layoutGlyphVector(LoadedFace.RENDER_CONTEXT, this.characters, 0, characterCount, Font.LAYOUT_LEFT_TO_RIGHT);
+        boolean rightToLeft = this.isRightToLeft(start);
+        boolean reading = this.content.order() == TextOrder.READING;
+        // AWT only tilts every glyph on its own, so the marks above and below a letter have to move together with it
+        float slant = ((synthesizedVariant & FontVariant.ITALIC_FLAG) != 0) ? LoadedFace.ITALIC_SLANT : 0.0F;
+        int characterCount = this.collectCharacters(start, end, rightToLeft && !reading);
+        GlyphVector vector = loaded.layoutFont(synthesizedVariant).layoutGlyphVector(LoadedFace.RENDER_CONTEXT, this.characters, 0, characterCount, rightToLeft ? Font.LAYOUT_RIGHT_TO_LEFT : Font.LAYOUT_LEFT_TO_RIGHT);
         int glyphCount = vector.getNumGlyphs();
         int[] glyphs = vector.getGlyphCodes(0, glyphCount, null);
         int[] glyphCharacters = vector.getGlyphCharIndices(0, glyphCount, null);
@@ -231,9 +330,11 @@ final class TextShaper {
             boolean invisible = glyph >= LoadedFace.FIRST_INVISIBLE_GLYPH;
             boolean colored = !invisible && loaded.isColorGlyph(glyph);
             float x = width;
+            float y = 0.0F;
             float advance;
             if (positions != null) {
                 x = (positions[i * 2] / LoadedFace.LAYOUT_SIZE) * letterScale;
+                y = (positions[(i * 2) + 1] / LoadedFace.LAYOUT_SIZE) * letterScale;
                 advance = ((positions[(i + 1) * 2] - positions[i * 2]) / LoadedFace.LAYOUT_SIZE) * letterScale;
             } else {
                 advance = invisible ? 0.0F : (loaded.tableAdvance(glyph) * (colored ? family.emojiScale() : letterScale));
@@ -241,8 +342,10 @@ final class TextShaper {
             }
             int cluster = this.clusterStarts[codepointIndex];
             float caret = this.layout.carets[cluster];
-            if (Float.isNaN(caret) || ((this.pen + x) < caret)) this.layout.carets[cluster] = this.pen + x;
-            if (invisible) continue;
+            // From right to left, the marks of a letter come first, but they can be anywhere above and below it, so only the letter itself knows where it starts
+            boolean leftmost = rightToLeft ? (codepointIndex == this.findBase(cluster)) : (Float.isNaN(caret) || ((this.pen + x) < caret));
+            if (leftmost) this.layout.carets[cluster] = this.pen + x;
+            if (invisible || reading) continue;
             int style = this.content.style(codepointIndex);
             byte flags = 0;
             if (colored) {
@@ -250,12 +353,25 @@ final class TextShaper {
             } else if (((style & TextContent.OBFUSCATED) != 0) && !Character.isWhitespace(this.codepoints[codepointIndex])) {
                 flags = GlyphLayout.OBFUSCATED;
             }
-            this.layout.addGlyph(glyph, fontIndex, face, colored ? FontVariant.PLAIN.ordinal() : synthesizedVariant, flags, this.pen + x, advance, codepointIndex, style, this.content.shadowColor(codepointIndex));
+            this.layout.addGlyph(glyph, fontIndex, face, colored ? FontVariant.PLAIN.ordinal() : synthesizedVariant, flags, this.pen + x - (y * slant), y, advance, codepointIndex, style, this.content.shadowColor(codepointIndex));
         }
         if (positions != null) width = (positions[glyphCount * 2] / LoadedFace.LAYOUT_SIZE) * letterScale;
+        if (rightToLeft && reading) this.reverseCarets(start, end, this.pen + width);
         this.fillMissingCarets(start, end, this.pen + width);
         this.pen += width;
         return true;
+    }
+
+    /**
+     * Text in reading order has to get longer with every character, so its carets are the distance from the right side of the range instead of the left one.
+     */
+    private void reverseCarets(int start, int end, float endCaret) {
+        float previousCaret = endCaret;
+        for (int cluster = start; cluster < end; cluster = this.clusterEnds[cluster]) {
+            float caret = this.layout.carets[cluster];
+            this.layout.carets[cluster] = this.pen + (endCaret - previousCaret);
+            if (!Float.isNaN(caret)) previousCaret = caret;
+        }
     }
 
     /**
@@ -274,26 +390,42 @@ final class TextShaper {
         }
     }
 
-    private int collectCharacters(int start, int end) {
+    /**
+     * @param reversed If the range is in visual order, but goes from right to left. Things like brackets already look the other way round there, and AWT turns them around too.
+     */
+    private int collectCharacters(int start, int end, boolean reversed) {
         int count = 0;
-        for (int i = start; i < end; i++) {
-            if ((count + 2) > this.characters.length) {
-                this.characters = Arrays.copyOf(this.characters, this.characters.length * 2);
-                this.characterCodepoints = Arrays.copyOf(this.characterCodepoints, this.characters.length);
-            }
-            int written = Character.toChars(this.visibleCodepoint(i), this.characters, count);
-            Arrays.fill(this.characterCodepoints, count, count + written, i);
-            count += written;
+        for (int i = 0; i < (end - start); i++) {
+            int index = reversed ? (end - 1 - i) : (start + i);
+            int letter = this.findLetter(index);
+            count = this.addCharacter(count, reversed ? UCharacter.getMirror(letter) : letter, index);
+            if (letter != this.visibleCodepoint(index)) count = this.addCharacter(count, ArabicForms.alefOf(this.codepoints[index]), index);
         }
+        // AWT also looks at what comes after the text to find out if the last letter is connected with it, but this is only left from other texts
+        this.characters[count] = 0;
         return count;
+    }
+
+    private int addCharacter(int count, int codepoint, int index) {
+        // One character always stays free, see above
+        if ((count + 3) > this.characters.length) {
+            this.characters = Arrays.copyOf(this.characters, this.characters.length * 2);
+            this.characterCodepoints = Arrays.copyOf(this.characterCodepoints, this.characters.length);
+        }
+        int written = Character.toChars(codepoint, this.characters, count);
+        Arrays.fill(this.characterCodepoints, count, count + written, index);
+        return count + written;
     }
 
     /**
      * Line breaks are normal spaces in text that only has one line. Fonts have no glyph for tabs.
      */
-    private int visibleCodepoint(int index) {
-        int codepoint = this.codepoints[index];
+    private static int toVisibleCodepoint(int codepoint) {
         return ((codepoint == '\n') || (codepoint == '\t')) ? ' ' : codepoint;
+    }
+
+    private int visibleCodepoint(int index) {
+        return toVisibleCodepoint(this.codepoints[index]);
     }
 
     /**
@@ -310,11 +442,13 @@ final class TextShaper {
         int glyph = firstGlyph;
         float distance = 0.0F;
         for (int cluster = start; cluster < end; cluster = this.clusterEnds[cluster]) {
+            // The Arabic letters Lam and Alef can share one glyph, so there is no gap between them
+            boolean partOfNext = this.isRightToLeft(cluster) && (this.layout.carets[this.clusterEnds[cluster]] == this.layout.carets[cluster]);
             this.layout.carets[cluster] += distance;
             while ((glyph < this.layout.glyphCount()) && (this.layout.glyphCodepoint(glyph) < this.clusterEnds[cluster])) {
                 this.layout.moveGlyph(glyph++, distance);
             }
-            distance += spacing;
+            if (!partOfNext) distance += spacing;
         }
         this.layout.carets[end] += distance;
     }
@@ -354,8 +488,10 @@ final class TextShaper {
             int nextStart = lastOfParagraph ? (end + 1) : this.lineBreaker.start(line + 1);
             while ((glyph < glyphCount) && (this.layout.glyphCodepoint(glyph) < nextStart)) glyph++;
             this.placeCarets(lineStart, lineEnd, shortened ? (this.content.length() + 1) : nextStart, lineX, width);
-            this.addMinecraftRuns(lineStart, lineEnd);
-            if (this.family != null) this.addDecorations(lineStart, lineEnd, width);
+            if (this.content.order() != TextOrder.READING) {
+                this.addMinecraftRuns(lineStart, lineEnd);
+                if (this.family != null) this.addDecorations(lineStart, lineEnd, width);
+            }
             if (shortened) {
                 this.layout.removeGlyphs(placedGlyphs);
                 this.layout.append(ellipsis, width, lineEnd);
@@ -407,7 +543,8 @@ final class TextShaper {
                 if (this.options.letterSpacing() != 0.0F) break;
             }
             if (cluster > runStart) {
-                this.layout.addMinecraftRun(new GlyphLayout.MinecraftRun(this.layout.lineCount(), this.layout.carets[runStart], this.createSequence(runStart, cluster)));
+                FormattedCharSequence sequence = this.createSequence(runStart, cluster);
+                if (sequence != FormattedCharSequence.EMPTY) this.layout.addMinecraftRun(new GlyphLayout.MinecraftRun(this.layout.lineCount(), this.layout.carets[runStart], sequence));
             } else {
                 cluster = this.clusterEnds[cluster];
             }
@@ -418,13 +555,18 @@ final class TextShaper {
     private FormattedCharSequence createSequence(int start, int end) {
         int[] codepoints = new int[end - start];
         Style[] styles = new Style[codepoints.length];
-        for (int i = 0; i < codepoints.length; i++) {
-            codepoints[i] = this.visibleCodepoint(start + i);
+        int length = 0;
+        for (int i = start; i < end; i++) {
+            int codepoint = this.minecraftCodepoint(i);
+            if (codepoint == ArabicForms.NOTHING) continue;
+            codepoints[length] = codepoint;
             // If a smooth font draws the rest of the text, it also draws the lines for the whole text
-            styles[i] = this.content.createStyle(start + i, this.minecraftFont(start + i), this.family == null);
+            styles[length++] = this.content.createStyle(i, this.minecraftFont(i), this.family == null);
         }
+        if (length == 0) return FormattedCharSequence.EMPTY;
+        int count = length;
         return sink -> {
-            for (int i = 0; i < codepoints.length; i++) {
+            for (int i = 0; i < count; i++) {
                 if (!sink.accept(i, styles[i], codepoints[i])) return false;
             }
             return true;

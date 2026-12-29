@@ -8,10 +8,15 @@ import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.gui.font.glyphs.EffectGlyph;
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.resources.language.FormattedBidiReorder;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.StringDecomposer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.FileNotFoundException;
@@ -22,6 +27,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -137,14 +143,52 @@ public final class TestFonts {
 
     @NotNull
     static TextContent content(@NotNull String text, @NotNull LayoutOptions options) {
-        TextContent content = new TextContent(4).reset(options);
-        LayoutCache.readFormatted(text, content);
+        TextContent content = new TextContent(4).reset(options, TextOrder.VISUAL);
+        StringDecomposer.iterateFormatted(text, Style.EMPTY, content);
         return content;
     }
 
     @NotNull
     static GlyphLayout layout(@NotNull SmoothFont font, @NotNull String text) {
         return font.layouts().get(text, LayoutOptions.MULTILINE, true);
+    }
+
+    /**
+     * The language of the tests goes from left to right, so this uses one that changes the order of text like the game does it for Arabic and Hebrew.
+     */
+    static <T> T withRightToLeftLanguage(@NotNull Supplier<T> action) {
+        Language previous = Language.getInstance();
+        Language.inject(new RightToLeftLanguage());
+        try {
+            return action.get();
+        } finally {
+            Language.inject(previous);
+        }
+    }
+
+    private static final class RightToLeftLanguage extends Language {
+
+        @Override
+        @NotNull
+        public String getOrDefault(String key, String defaultValue) {
+            return defaultValue;
+        }
+
+        @Override
+        public boolean has(String key) {
+            return false;
+        }
+
+        @Override
+        public boolean isDefaultRightToLeft() {
+            return true;
+        }
+
+        @Override
+        public FormattedCharSequence getVisualOrder(FormattedText text) {
+            return FormattedBidiReorder.reorder(text, true);
+        }
+
     }
 
     static final class Environment implements FontEnvironment {

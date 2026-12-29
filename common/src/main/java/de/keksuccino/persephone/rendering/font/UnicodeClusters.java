@@ -46,6 +46,21 @@ final class UnicodeClusters {
     }
 
     /**
+     * Does the same as {@link #findEnd} for text in {@linkplain TextOrder#VISUAL visual order}, where the marks of languages like Hebrew are in front of their letter.
+     */
+    static int findVisualEnd(@NotNull int[] codepoints, int start, int end) {
+        int letter = start;
+        while ((letter < end) && isExtender(codepoints[letter])) letter++;
+        if ((letter < end) && RightToLeft.isLetter(codepoints[letter])) return letter + 1;
+        int clusterEnd = findEnd(codepoints, start, end);
+        // The marks at the end can already belong to the next letter
+        if ((clusterEnd < end) && RightToLeft.isLetter(codepoints[clusterEnd])) {
+            while ((clusterEnd > (start + 1)) && RightToLeft.isMark(codepoints[clusterEnd - 1])) clusterEnd--;
+        }
+        return clusterEnd;
+    }
+
+    /**
      * Returns if the cluster should look like a colored emoji, as long as a font has one for it.
      */
     static boolean isEmoji(@NotNull int[] codepoints, int start, int end) {

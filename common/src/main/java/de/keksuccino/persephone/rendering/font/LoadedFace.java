@@ -25,6 +25,8 @@ final class LoadedFace {
 
     /** The size text gets shaped at. Everything grows linearly from there, because the layout uses exact metrics without hinting. */
     static final float LAYOUT_SIZE = 64.0F;
+    /** How far AWT moves the parts of italic glyphs to the right for every unit they are above the baseline, if the file isn't italic itself. */
+    static final float ITALIC_SLANT = 0.2126F;
     private static final float RASTER_SIZE_STEPS = 16.0F;
     static final FontRenderContext RENDER_CONTEXT = new FontRenderContext(null, true, true);
     /** AWT returns glyphs from this ID on for invisible characters, like zero-width joiners. */

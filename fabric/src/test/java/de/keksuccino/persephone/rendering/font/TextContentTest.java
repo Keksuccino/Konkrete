@@ -85,7 +85,7 @@ class TextContentTest {
     }
 
     private static TextContent read(Component text, TextContent output) {
-        text.getVisualOrderText().accept(output.reset(LayoutOptions.MULTILINE));
+        text.getVisualOrderText().accept(output.reset(LayoutOptions.MULTILINE, TextOrder.VISUAL));
         return output;
     }
 

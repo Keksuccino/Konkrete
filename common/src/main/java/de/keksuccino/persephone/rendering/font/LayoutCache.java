@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.rendering.font;
 
 import net.minecraft.locale.Language;
-import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.FormattedCharSink;
@@ -34,11 +34,25 @@ final class LayoutCache {
         this.font = font;
     }
 
+    /**
+     * @param text in the order it gets drawn in
+     */
     @NotNull
     GlyphLayout get(@NotNull FormattedCharSequence text, @NotNull LayoutOptions options) {
         this.removeOutdated();
-        this.reusedContent.reset(options);
-        text.accept(this.reusedContent);
+        text.accept(this.reusedContent.reset(options, TextOrder.VISUAL));
+        return this.get(this.reusedContent);
+    }
+
+    @NotNull
+    GlyphLayout get(@NotNull Component text, @NotNull LayoutOptions options) {
+        this.removeOutdated();
+        if (!Language.getInstance().isDefaultRightToLeft()) {
+            // Components remember this text, so it's the fastest way to read them, and the right one for nearly all languages
+            text.getVisualOrderText().accept(this.reusedContent.reset(options, TextOrder.VISUAL));
+            if (!this.reusedContent.hasRightToLeft()) return this.get(this.reusedContent);
+        }
+        readFormatted(text, this.reusedContent.reset(options, TextOrder.READING));
         return this.get(this.reusedContent);
     }
 
@@ -52,11 +66,10 @@ final class LayoutCache {
         Cache<String> cache = !formattingCodes ? null : (options.equals(LayoutOptions.MULTILINE) ? this.multilineStrings : (options.equals(LayoutOptions.SINGLE_LINE) ? this.singleLineStrings : null));
         GlyphLayout layout = (cache != null) ? cache.get(text) : null;
         if (layout != null) return layout;
-        this.reusedContent.reset(options);
         if (formattingCodes) {
-            readFormatted(text, this.reusedContent);
+            StringDecomposer.iterateFormatted(text, Style.EMPTY, this.reusedContent.reset(options, isReordered(text) ? TextOrder.READING : TextOrder.VISUAL));
         } else {
-            readUnformatted(text, this.reusedContent);
+            readUnformatted(text, this.reusedContent.reset(options, TextOrder.TYPED));
         }
         layout = this.get(this.reusedContent);
         // Code that stacks multiple texts below each other expects that everything that isn't empty has a height
@@ -66,10 +79,10 @@ final class LayoutCache {
     }
 
     /**
-     * Reads text with formatting codes in the order it gets shown.
+     * Reads a component in the order people read it, with its formatting codes.
      */
-    static boolean readFormatted(@NotNull String text, @NotNull FormattedCharSink output) {
-        return isReordered(text) ? Language.getInstance().getVisualOrder(FormattedText.of(text)).accept(output) : StringDecomposer.iterateFormatted(text, Style.EMPTY, output);
+    static boolean readFormatted(@NotNull Component text, @NotNull FormattedCharSink output) {
+        return StringDecomposer.iterateFormatted(text, Style.EMPTY, output);
     }
 
     /**
@@ -90,7 +103,7 @@ final class LayoutCache {
     private GlyphLayout get(@NotNull TextContent content) {
         GlyphLayout layout = this.layouts.get(content);
         if (layout == null) {
-            layout = TextShaper.shape(this.font, content);
+            layout = TextShaper.shape(this.font, (content.order() == TextOrder.READING) ? VisualText.of(this.font, content).content() : content);
             this.layouts.put(content.copy(), layout);
         }
         return layout;

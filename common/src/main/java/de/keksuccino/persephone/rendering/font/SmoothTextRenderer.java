@@ -16,8 +16,10 @@ import java.util.List;
  * float width = SmoothTextRenderer.getWidth(SmoothFonts.NOTO_SANS, "Hello!", 10.0F);
  * }</pre>
  *
- * <p>Fonts remember the layouts of recently used texts, so calling this for the same text in every frame is fast. Use {@link SmoothText} for text that people can click on or edit, for long texts, and for text with a maximum width or line count,
- * because only that one wraps and shortens languages like Arabic correctly.</p>
+ * <p>Fonts remember the layouts of recently used texts, so calling this for the same text in every frame is fast. Use {@link SmoothText} for text that people can click on or edit, and for long texts.</p>
+ *
+ * <p>Languages like Arabic get put into the right order here, so strings and components always work. A {@link FormattedCharSequence} already has to be in the order it gets drawn in, like the ones from {@link Component#getVisualOrderText()}.
+ * Wrapping and shortening one with such a language would cut off the wrong end, because nobody knows anymore how it gets read.</p>
  *
  * <p>{@link SmoothFonts#NOTO_SANS} comes with Persephone and has nearly all languages and emojis. Own fonts can use it for the characters they don't have, see {@link SmoothFont.Builder#fallbackToNotoSans()}.</p>
  *
@@ -36,7 +38,7 @@ public final class SmoothTextRenderer {
     }
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull Component text, float x, float y, int color, float size, boolean shadow) {
-        render(graphics, font, text.getVisualOrderText(), x, y, color, size, shadow);
+        render(graphics, font, font.layouts().get(text, LayoutOptions.MULTILINE), x, y, color, size, shadow);
     }
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull FormattedCharSequence text, float x, float y, int color, float size, boolean shadow) {
@@ -52,7 +54,7 @@ public final class SmoothTextRenderer {
     }
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull Component text, float x, float y, int color, @NotNull TextSettings settings) {
-        render(graphics, font, text.getVisualOrderText(), x, y, color, settings);
+        render(graphics, font, font.layouts().get(text, settings.layoutOptions()), x, y, color, settings);
     }
 
     public static void render(@NotNull GuiGraphicsExtractor graphics, @NotNull SmoothFont font, @NotNull FormattedCharSequence text, float x, float y, int color, @NotNull TextSettings settings) {
@@ -81,7 +83,7 @@ public final class SmoothTextRenderer {
 
     /** The width of the widest line. */
     public static float getWidth(@NotNull SmoothFont font, @NotNull Component text, float size) {
-        return getWidth(font, text.getVisualOrderText(), size);
+        return font.layouts().get(text, LayoutOptions.MULTILINE).width * size;
     }
 
     /** The width of the widest line. */
@@ -96,7 +98,7 @@ public final class SmoothTextRenderer {
 
     /** The width of the widest line. */
     public static float getWidth(@NotNull SmoothFont font, @NotNull Component text, @NotNull TextSettings settings) {
-        return getWidth(font, text.getVisualOrderText(), settings);
+        return font.layouts().get(text, settings.layoutOptions()).width * settings.getSize();
     }
 
     /** The width of the widest line. */
@@ -111,7 +113,7 @@ public final class SmoothTextRenderer {
 
     /** 0 if the text is empty. Use {@link SmoothFont#getLineHeight(float)} for the height of a single line. */
     public static float getHeight(@NotNull SmoothFont font, @NotNull Component text, float size) {
-        return font.layouts().get(text.getVisualOrderText(), LayoutOptions.MULTILINE).lineCount * font.getLineHeight(size);
+        return font.layouts().get(text, LayoutOptions.MULTILINE).lineCount * font.getLineHeight(size);
     }
 
     // ---------------------------------------- Wrapping ----------------------------------------

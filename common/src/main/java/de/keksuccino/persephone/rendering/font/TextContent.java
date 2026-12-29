@@ -43,6 +43,11 @@ final class TextContent implements FormattedCharSink {
     private TextColor[] dynamicColors = new TextColor[0];
     private int length;
     private LayoutOptions options = LayoutOptions.MULTILINE;
+    private TextOrder order = TextOrder.VISUAL;
+    private boolean rightToLeft;
+    /** Where the characters were before their order changed. NULL if that never happened. */
+    @Nullable
+    private int[] sourceIndexes;
     private int hash;
     /** Most characters have the same style as the one before them, so it doesn't have to get converted again. */
     @Nullable
@@ -56,11 +61,16 @@ final class TextContent implements FormattedCharSink {
 
     /**
      * Removes the text, so the instance can get filled again.
+     *
+     * @param order the order the text will get added in
      */
     @NotNull
-    TextContent reset(@NotNull LayoutOptions options) {
+    TextContent reset(@NotNull LayoutOptions options, @NotNull TextOrder order) {
         this.length = 0;
         this.options = options;
+        this.order = order;
+        this.rightToLeft = false;
+        this.sourceIndexes = null;
         this.hash = options.hashCode();
         this.hasShadowColors = false;
         this.hasFonts = false;
@@ -82,11 +92,49 @@ final class TextContent implements FormattedCharSink {
         boolean otherFont = (font != FontDescription.DEFAULT) && !font.equals(FontDescription.DEFAULT);
         if (otherFont) this.enableFonts();
         if (this.hasFonts) this.fonts[this.length] = otherFont ? font : null;
+        this.add(codepoint, packedStyle);
+        return true;
+    }
+
+    private void add(int codepoint, int packedStyle) {
         this.codepoints[this.length] = codepoint;
         this.styles[this.length] = packedStyle;
         this.length++;
         this.hash = (((this.hash * 31) + codepoint) * 31) + packedStyle;
-        return true;
+        if (!this.rightToLeft && RightToLeft.isLetter(codepoint)) this.rightToLeft = true;
+    }
+
+    /**
+     * Creates an empty text for the characters of this one in {@linkplain TextOrder#VISUAL visual order}.
+     *
+     * @param capacity how many characters it will probably have
+     */
+    @NotNull
+    TextContent createReordered(@NotNull LayoutOptions options, int capacity) {
+        TextContent content = new TextContent(capacity).reset(options, TextOrder.VISUAL);
+        // The styles contain indexes of this array
+        content.dynamicColors = this.dynamicColors;
+        content.sourceIndexes = new int[content.codepoints.length];
+        return content;
+    }
+
+    /**
+     * Adds a character that looks like another one. Only for text from {@link #createReordered}.
+     *
+     * @param index the index of the other character in the source
+     */
+    void append(@NotNull TextContent source, int index, int codepoint) {
+        if (this.length == this.codepoints.length) this.grow();
+        this.sourceIndexes[this.length] = index;
+        if (source.hasShadowColors) {
+            this.enableShadowColors();
+            this.shadowColors[this.length] = source.shadowColors[index];
+        }
+        if (source.hasFonts) {
+            this.enableFonts();
+            this.fonts[this.length] = source.fonts[index];
+        }
+        this.add(codepoint, source.styles[index]);
     }
 
     private void grow() {
@@ -95,6 +143,7 @@ final class TextContent implements FormattedCharSink {
         this.styles = Arrays.copyOf(this.styles, capacity);
         if (this.shadowColors != null) this.shadowColors = Arrays.copyOf(this.shadowColors, capacity);
         if (this.fonts != null) this.fonts = Arrays.copyOf(this.fonts, capacity);
+        if (this.sourceIndexes != null) this.sourceIndexes = Arrays.copyOf(this.sourceIndexes, capacity);
     }
 
     private void enableShadowColors() {
@@ -141,6 +190,33 @@ final class TextContent implements FormattedCharSink {
     @NotNull
     LayoutOptions options() {
         return this.options;
+    }
+
+    @NotNull
+    TextOrder order() {
+        // Without letters from right to left, it's the same as the visual order, so both can share their layouts
+        return ((this.order == TextOrder.TYPED) && !this.rightToLeft) ? TextOrder.VISUAL : this.order;
+    }
+
+    /**
+     * Returns if the text contains letters that get read from right to left.
+     */
+    boolean hasRightToLeft() {
+        return this.rightToLeft;
+    }
+
+    /**
+     * Returns if the order of the text got changed by {@link VisualText}, so it still has its real letters.
+     */
+    boolean isReordered() {
+        return this.sourceIndexes != null;
+    }
+
+    /**
+     * Returns where the character is in the text this one got created from.
+     */
+    int sourceIndex(int index) {
+        return (this.sourceIndexes != null) ? this.sourceIndexes[index] : index;
     }
 
     int codepoint(int index) {
@@ -234,7 +310,7 @@ final class TextContent implements FormattedCharSink {
      */
     @NotNull
     TextContent createSingleCharacter(int codepoint, int styleIndex) {
-        TextContent character = new TextContent(1).reset(LayoutOptions.SINGLE_LINE);
+        TextContent character = new TextContent(1).reset(LayoutOptions.SINGLE_LINE, TextOrder.VISUAL);
         // The styles can contain indexes of this array
         character.dynamicColors = this.dynamicColors;
         character.codepoints[0] = codepoint;
@@ -262,6 +338,9 @@ final class TextContent implements FormattedCharSink {
         copy.dynamicColors = this.dynamicColors;
         copy.length = this.length;
         copy.options = this.options;
+        copy.order = this.order;
+        copy.rightToLeft = this.rightToLeft;
+        copy.sourceIndexes = (this.sourceIndexes != null) ? Arrays.copyOf(this.sourceIndexes, this.length) : null;
         copy.hash = this.hash;
         return copy;
     }
@@ -270,7 +349,7 @@ final class TextContent implements FormattedCharSink {
     public boolean equals(@Nullable Object other) {
         if (this == other) return true;
         if (!(other instanceof TextContent content)) return false;
-        if ((this.hash != content.hash) || (this.length != content.length) || !this.options.equals(content.options)) return false;
+        if ((this.hash != content.hash) || (this.length != content.length) || (this.order() != content.order()) || !this.options.equals(content.options)) return false;
         if (!Arrays.equals(this.codepoints, 0, this.length, content.codepoints, 0, this.length) || !Arrays.equals(this.styles, 0, this.length, content.styles, 0, this.length)) return false;
         if ((this.hasShadowColors != content.hasShadowColors) || (this.hasFonts != content.hasFonts) || !Arrays.equals(this.dynamicColors, content.dynamicColors)) return false;
         if (this.hasShadowColors && !Arrays.equals(this.shadowColors, 0, this.length, content.shadowColors, 0, this.length)) return false;

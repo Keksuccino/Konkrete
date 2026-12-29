@@ -83,6 +83,23 @@ class TextMeshTest {
         assertEquals(50.0F - 3.5F, new SmoothFont(null, this.environment).getCenteredLineY(50.0F, 10.0F));
     }
 
+    /**
+     * The line above the N is a glyph of its own, which has to be higher than above small letters.
+     */
+    @Test
+    void marksAreAsHighAsTheirLetter() {
+        for (float angle : new float[]{0.0F, 0.5F}) {
+            this.pose.rotate(angle);
+            float[] low = this.build("n\u0304", 4.0F, false, 0.0F).copyQuads();
+            float[] high = this.build("N\u0304", 4.0F, false, 0.0F).copyQuads();
+            assertEquals(2 * TextMesh.FLOATS_PER_QUAD, high.length);
+            int mark = TextMesh.FLOATS_PER_QUAD;
+            assertEquals(low[mark + 3] - low[mark + 1], high[mark + 3] - high[mark + 1], 0.3F, "both have the same line");
+            assertTrue(high[mark + 1] < (low[mark + 1] - 1.0F), "but not at the same height");
+            assertTrue(high[mark + 3] < (high[1] + 1.0F), "above the letter");
+        }
+    }
+
     @Test
     void rotatedTextKeepsItsSize() {
         TextMesh.Batch straight = this.build("Hello", 2.0F, false, 0.0F);

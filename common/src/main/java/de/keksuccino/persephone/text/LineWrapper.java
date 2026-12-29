@@ -72,7 +72,7 @@ public final class LineWrapper {
     }
 
     /**
-     * Wraps lines for a smooth font. Also breaks them between Chinese and Japanese characters. Wrap them again when {@link SmoothFont#getRevision()} changes.
+     * Wraps lines for a smooth font. Also breaks them between Chinese and Japanese characters, and between the words of languages without spaces, like Thai. Wrap them again when {@link SmoothFont#getRevision()} changes.
      *
      * @param maxWidth How wide the lines can be. Every line has at least one character, even if that is wider.
      * @param size The size of the text.

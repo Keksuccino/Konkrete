@@ -1566,11 +1566,12 @@ Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, th
 
 - `§x§R§R§G§G§B§B` colors in strings don't work anymore. `UIBase` already turns strings into components, where they never worked.
 - Blank lines are empty components instead of `" "`, so `SmoothTextRenderer.getHeight` returns 0 for them. The line height of the font is always right.
-- `wrap` also breaks between Chinese and Japanese characters, but never in front of punctuation like `。`.
+- `wrap` also breaks between Chinese and Japanese characters, but never in front of punctuation like `。`. Thai, Lao, Khmer and Burmese have no spaces between their words, so it finds the words with the dictionaries of the game.
 - Shadow colors in the style of a component are visible, also if the text itself has no shadow.
 - Tabs are as wide as a space.
 - Chinese, Japanese and Korean text has the same weight as Latin text. Before, it always looked bolder, because these files of Noto Sans were SemiBold. Its size and position are the same.
 - Unknown characters, like Thai or Arabic ones, get drawn with Minecraft's font instead of `?`.
+- Fonts that have Arabic and Hebrew letters connect them correctly and put vowel points where they belong. `SmoothText.getText()` returns the real letters, in the order they are visible in.
 
 ### Stays in FancyMenu
 

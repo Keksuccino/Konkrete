@@ -31,20 +31,19 @@ public final class SmoothText {
 
     private final SmoothFont font;
     private final TextSettings settings;
-    /** The text in the order it gets shown, without any wrapping. */
-    private final FormattedCharSequence source;
-    /** The same text in the order it gets read. NULL if nobody knows that order. */
+    /** NULL if the text is no component, so nothing can change its order anymore. */
     @Nullable
-    private final Component logicalText;
+    private final Component component;
+    private final FormattedCharSequence source;
+    /** The order of the source. */
+    private final TextOrder order;
     /** If the text has a height, even if nothing of it is visible. */
     private final boolean neverEmpty;
-    /** What the current layout shows. */
-    private FormattedCharSequence shownText;
     private TextContent content = new TextContent(0);
     @Nullable
     private GlyphLayout layout;
     /** If the text already got shortened before it got laid out. */
-    private boolean shortenedLogically;
+    private boolean shortenedBefore;
     private int revision;
     @Nullable
     private String text;
@@ -52,33 +51,38 @@ public final class SmoothText {
     @Nullable
     private int[] characterIndexes;
 
-    private SmoothText(@NotNull SmoothFont font, @NotNull TextSettings settings, @NotNull FormattedCharSequence source, @Nullable Component logicalText, boolean neverEmpty) {
+    private SmoothText(@NotNull SmoothFont font, @NotNull TextSettings settings, @Nullable Component component, @NotNull FormattedCharSequence source, @NotNull TextOrder order, boolean neverEmpty) {
         this.font = Objects.requireNonNull(font);
         this.settings = Objects.requireNonNull(settings);
+        this.component = component;
         this.source = Objects.requireNonNull(source);
-        this.logicalText = logicalText;
+        this.order = order;
         this.neverEmpty = neverEmpty;
-        this.shownText = source;
+    }
+
+    @NotNull
+    private static SmoothText of(@NotNull SmoothFont font, @NotNull Component text, @NotNull TextSettings settings, boolean neverEmpty) {
+        // Reads the component again every time, because translations change together with the language
+        return new SmoothText(font, settings, text, sink -> LayoutCache.readFormatted(text, sink), TextOrder.READING, neverEmpty);
     }
 
     @NotNull
     public static SmoothText of(@NotNull SmoothFont font, @NotNull String text, @NotNull TextSettings settings) {
-        if (!settings.hasFormattingCodes()) return new SmoothText(font, settings, sink -> LayoutCache.readUnformatted(text, sink), null, !text.isEmpty());
-        return new SmoothText(font, settings, sink -> LayoutCache.readFormatted(text, sink), Component.literal(text), !text.isEmpty());
+        if (settings.hasFormattingCodes()) return of(font, Component.literal(text), settings, !text.isEmpty());
+        return new SmoothText(font, settings, null, sink -> LayoutCache.readUnformatted(text, sink), TextOrder.TYPED, !text.isEmpty());
     }
 
     @NotNull
     public static SmoothText of(@NotNull SmoothFont font, @NotNull Component text, @NotNull TextSettings settings) {
-        // Asks for the visible text again every time, because translations change together with the language
-        return new SmoothText(font, settings, sink -> text.getVisualOrderText().accept(sink), text, false);
+        return of(font, Objects.requireNonNull(text), settings, false);
     }
 
     /**
-     * @param text for example from {@link Component#getVisualOrderText()}
+     * @param text In the order it gets drawn in, for example from {@link Component#getVisualOrderText()}. Use the component itself if you have it, because only that one can get wrapped and shortened if the language gets read from right to left.
      */
     @NotNull
     public static SmoothText of(@NotNull SmoothFont font, @NotNull FormattedCharSequence text, @NotNull TextSettings settings) {
-        return new SmoothText(font, settings, text, null, false);
+        return new SmoothText(font, settings, null, text, TextOrder.VISUAL, false);
     }
 
     @NotNull
@@ -86,43 +90,23 @@ public final class SmoothText {
         int currentRevision = SmoothFont.getRevision();
         if ((this.layout != null) && (this.revision == currentRevision)) return this.layout;
         this.revision = currentRevision;
-        this.shownText = this.source;
-        this.shortenedLogically = false;
-        LayoutOptions options = this.settings.layoutOptions();
-        boolean limited = (options.maxWidth() > 0.0F) || (options.maxLines() > 0);
-        if (limited && (this.logicalText != null) && LayoutCache.isReordered(this.logicalText.getString())) {
-            // Text in languages like Arabic gets shown in reverse order, so wrapping the visible text would put the end of a sentence into the first line, and shortening it would hide its start
-            LogicalText logicalText = LogicalText.of(this.logicalText, options);
-            this.shownText = joinLines(logicalText.split(this.font));
-            this.shortenedLogically = logicalText.isShortened();
-            // All limits are already applied, so the only thing left to do is starting a new line at every line break
-            options = new LayoutOptions(true, options.letterSpacing(), 0.0F, 0);
+        this.shortenedBefore = false;
+        TextOrder order = this.order;
+        // Nearly all languages already are in the right order
+        if ((this.component != null) && !LayoutCache.isReordered(this.component.getString())) order = TextOrder.VISUAL;
+        TextContent content = new TextContent(32).reset(this.settings.layoutOptions(), order);
+        this.source.accept(content);
+        if (order == TextOrder.READING) {
+            VisualText visualText = VisualText.of(this.font, content);
+            content = visualText.content();
+            this.shortenedBefore = visualText.isShortened();
         }
-        TextContent content = new TextContent(32).reset(options);
-        this.shownText.accept(content);
         this.content = content.copy();
         this.text = null;
         this.characterIndexes = null;
         this.layout = TextShaper.shape(this.font, this.content);
         if ((this.layout.lineCount == 0) && this.neverEmpty) this.layout = GlyphLayout.EMPTY_LINE;
         return this.layout;
-    }
-
-    /**
-     * Changes the order of the text inside of every line to the one it gets shown in, and puts all of them back into one text.
-     */
-    @NotNull
-    private static FormattedCharSequence joinLines(@NotNull List<Component> logicalLines) {
-        List<FormattedCharSequence> lines = new ArrayList<>(logicalLines.size() * 2);
-        for (Component line : logicalLines) {
-            if (!lines.isEmpty()) lines.add(FormattedCharSequence.codepoint('\n', Style.EMPTY));
-            lines.add(line.getVisualOrderText());
-        }
-        return sink -> {
-            // The result doesn't tell if the sink wants to stop, because some languages always return false
-            lines.forEach(line -> line.accept(sink));
-            return true;
-        };
     }
 
     /**
@@ -148,7 +132,7 @@ public final class SmoothText {
 
     /**
      * The visible text without formatting codes. Also contains the parts that are hidden because the text got shortened, but not the "…". For languages like Arabic it's the other way around,
-     * and there is a line break at the end of every line, because the order of the characters depends on where the lines break.
+     * and there is a line break at the end of every line, because the order of the characters depends on where the lines break. If a word had to break, it can have an invisible character there that keeps its letters connected.
      */
     @NotNull
     public String getText() {
@@ -182,7 +166,7 @@ public final class SmoothText {
 
     /** If the end of the text is hidden, because it needs more lines than allowed. */
     public boolean isShortened() {
-        return this.layout().shortened || this.shortenedLogically;
+        return this.layout().shortened || this.shortenedBefore;
     }
 
     /** The index of the first character of the line. */
@@ -294,8 +278,8 @@ public final class SmoothText {
     public Style getStyleAt(float x, float y) {
         int codepoint = this.findCodepointAt(x, y);
         if (codepoint < 0) return null;
-        StyleFinder finder = new StyleFinder(codepoint);
-        this.shownText.accept(finder);
+        StyleFinder finder = new StyleFinder(this.content.sourceIndex(codepoint));
+        this.source.accept(finder);
         return finder.style;
     }
 
