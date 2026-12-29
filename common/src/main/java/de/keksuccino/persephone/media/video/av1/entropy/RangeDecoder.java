@@ -1,9 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.entropy;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import org.jetbrains.annotations.NotNull;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 
 /**
  * The symbol decoder of AV1 (section 8.2 of the specification). It reads one tile and adapts the CDFs while it reads.<br><br>
@@ -17,7 +15,6 @@ import java.nio.ByteOrder;
  */
 public final class RangeDecoder {
 
-    static final VarHandle INTS = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.BIG_ENDIAN);
     /** Position of SymbolValue in {@link #window}, and of SymbolRange in {@link #range}. */
     static final int VALUE_SHIFT = 47;
     /** Shift to get SymbolRange &gt;&gt; 8. */
@@ -82,7 +79,7 @@ public final class RangeDecoder {
     public void start(byte @NotNull [] data, int offset, int size, @NotNull CdfContext cdfs, boolean adapt) {
         if (this.data.length < (size + PADDING)) this.data = new byte[size + (size >> 2) + PADDING];
         System.arraycopy(data, offset, this.data, 0, size);
-        INTS.set(this.data, size, 0);
+        ByteAccess.BIG_ENDIAN_INTS.set(this.data, size, 0);
         this.cdfs = cdfs.values;
         this.adapt = adapt;
         this.position = 0;
@@ -224,7 +221,7 @@ public final class RangeDecoder {
         if ((int) window == 0) {
             // Replaces the marker by new data with a new marker behind it
             int marker = Long.numberOfTrailingZeros(window);
-            window = (window & (window - 1L)) | ((((long) ~(int) INTS.get(this.data, this.position) << 32) | MARKER) >>> (63 - marker));
+            window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(this.data, this.position) << 32) | MARKER) >>> (63 - marker));
             this.position = Math.min(this.position + 4, this.end);
         }
         this.window = window;

@@ -1,22 +1,16 @@
 package de.keksuccino.persephone.media.video.mp4;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.SourceReader;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 
 /**
  * Reads boxes (ISO/IEC 14496-12, section 4.2) at any position of a {@link ByteSource}. {@link #readBox(long, long)} reads the type and the size of a box. {@link #load(long, int)} reads the start of its
  * content, and the other methods then get the single fields out of it.
  */
 final class BoxReader extends SourceReader {
-
-    private static final VarHandle SHORTS = MethodHandles.byteArrayViewVarHandle(short[].class, ByteOrder.BIG_ENDIAN);
-    private static final VarHandle INTS = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.BIG_ENDIAN);
-    private static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.BIG_ENDIAN);
 
     static final int HEADER_SIZE = 8;
     /** The size field has this value if the real size follows with 64 bits. */
@@ -124,19 +118,19 @@ final class BoxReader extends SourceReader {
     }
 
     static int getShort(byte @NotNull [] data, int offset) {
-        return (short) SHORTS.get(data, offset) & 0xFFFF;
+        return (short) ByteAccess.BIG_ENDIAN_SHORTS.get(data, offset) & 0xFFFF;
     }
 
     static int getInt(byte @NotNull [] data, int offset) {
-        return (int) INTS.get(data, offset);
+        return (int) ByteAccess.BIG_ENDIAN_INTS.get(data, offset);
     }
 
     static long getUnsignedInt(byte @NotNull [] data, int offset) {
-        return (int) INTS.get(data, offset) & 0xFFFFFFFFL;
+        return (int) ByteAccess.BIG_ENDIAN_INTS.get(data, offset) & 0xFFFFFFFFL;
     }
 
     static long getLong(byte @NotNull [] data, int offset) {
-        return (long) LONGS.get(data, offset);
+        return (long) ByteAccess.BIG_ENDIAN_LONGS.get(data, offset);
     }
 
 }

@@ -3,8 +3,8 @@ package de.keksuccino.persephone.media.video.av1.recon;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.av1.Av1Tables;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The fixed blending masks of inter prediction (sections 7.11.3.9, 7.11.3.11 and 7.11.3.13 of the specification). A mask has one byte per pixel with a weight from 0 to 64,

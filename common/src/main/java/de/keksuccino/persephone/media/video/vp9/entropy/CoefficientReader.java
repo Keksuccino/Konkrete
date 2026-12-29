@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.vp9.entropy;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
 import de.keksuccino.persephone.media.video.vpx.BoolDecoder;
 import org.jetbrains.annotations.NotNull;
@@ -119,7 +120,7 @@ public final class CoefficientReader {
                 window <<= shift;
                 if ((int) window == 0) {
                     int marker = Long.numberOfTrailingZeros(window);
-                    window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                    window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                     decoder.position += 4;
                 }
                 break;
@@ -139,7 +140,7 @@ public final class CoefficientReader {
                 window <<= shift;
                 if ((int) window == 0) {
                     int marker = Long.numberOfTrailingZeros(window);
-                    window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                    window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                     decoder.position += 4;
                 }
                 energies[(int) entry & ScanTables.POSITION_MASK] = 0;
@@ -174,7 +175,7 @@ public final class CoefficientReader {
                     window <<= shift;
                     if ((int) window == 0) {
                         int marker = Long.numberOfTrailingZeros(window);
-                        window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                        window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                         decoder.position += 4;
                     }
                     // There are two entries per node in the tree, and 8 bits here
@@ -201,7 +202,7 @@ public final class CoefficientReader {
                         window <<= shift;
                         if ((int) window == 0) {
                             int marker = Long.numberOfTrailingZeros(window);
-                            window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                            window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                             decoder.position += 4;
                         }
                         split = ((((range - BoolDecoder.ONE) >>> 8) * probability) & BoolDecoder.VALUE_MASK) + BoolDecoder.ONE;
@@ -233,7 +234,7 @@ public final class CoefficientReader {
             window <<= shift;
             if ((int) window == 0) {
                 int marker = Long.numberOfTrailingZeros(window);
-                window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(decoder.data, Math.min(decoder.position, decoder.end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                 decoder.position += 4;
             }
             int coefficient = (int) entry & ScanTables.POSITION_MASK;

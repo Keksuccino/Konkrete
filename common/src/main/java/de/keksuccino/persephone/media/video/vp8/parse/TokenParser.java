@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.vp8.parse;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import de.keksuccino.persephone.media.video.vp8.Vp8Constants;
 import de.keksuccino.persephone.media.video.vp8.Vp8Tables;
 import de.keksuccino.persephone.media.video.vp8.frame.DecodingFrame;
@@ -164,7 +165,7 @@ final class TokenParser {
                 // Enough for DCT_EOB, DCT_0, DCT_1 and the sign
                 if ((int) window == 0) {
                     int marker = Long.numberOfTrailingZeros(window);
-                    window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                    window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                     position += 4;
                 }
                 long nodes = probabilities[entry];
@@ -197,7 +198,7 @@ final class TokenParser {
                     range <<= shift;
                     if ((int) window == 0) {
                         int marker = Long.numberOfTrailingZeros(window);
-                        window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                        window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                         position += 4;
                     }
                     if (++i == COEFFICIENTS) break tokenLoop;
@@ -229,7 +230,7 @@ final class TokenParser {
                     range <<= shift;
                     if ((int) window == 0) {
                         int marker = Long.numberOfTrailingZeros(window);
-                        window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                        window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                         position += 4;
                     }
                     nextContext = 2;
@@ -251,7 +252,7 @@ final class TokenParser {
                         range <<= shift;
                         if ((int) window == 0) {
                             int marker = Long.numberOfTrailingZeros(window);
-                            window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                            window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                             position += 4;
                         }
                         node = Vp8Tables.TOKEN_TREE[node];
@@ -276,7 +277,7 @@ final class TokenParser {
                             range <<= shift;
                             if ((int) window == 0) {
                                 int marker = Long.numberOfTrailingZeros(window);
-                                window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+                                window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
                                 position += 4;
                             }
                         }
@@ -314,7 +315,7 @@ final class TokenParser {
         if ((int) window == 0) {
             // The next plane starts with a new check, but everything else that reads bits expects that there are enough
             int marker = Long.numberOfTrailingZeros(window);
-            window = (window & (window - 1L)) | ((((long) (int) BoolDecoder.INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
+            window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(data, Math.min(position, end)) << 32) | BoolDecoder.MARKER) >>> (63 - marker));
             position += 4;
         }
         decoder.position = position;

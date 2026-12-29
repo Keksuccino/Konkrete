@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.av1.filter;
 
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The CDEF direction process (section 7.15.2 of the specification). One object per thread, because it has scratch memory.<br><br>

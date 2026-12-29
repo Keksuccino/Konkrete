@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.video.vpx;
 
 import org.jetbrains.annotations.NotNull;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Predicts blocks from reference frames with another size than the current frame (section 8.5.2.3 of the VP9 specification, VP8 doesn't have that). Every column and every row has its own

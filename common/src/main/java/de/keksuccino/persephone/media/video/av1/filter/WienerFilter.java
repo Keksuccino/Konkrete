@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.av1.filter;
 
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The Wiener filter of loop restoration (section 7.17.4 of the specification): a symmetric filter with 7 taps, first horizontally and then vertically.<br><br>

@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.video.decoder.pixel;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Adds the same value to several pixels and clips the results to 0..255. That's all that's left of an inverse transform with a single coefficient.

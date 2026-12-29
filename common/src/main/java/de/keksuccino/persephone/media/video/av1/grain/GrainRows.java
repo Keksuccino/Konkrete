@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.grain;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Cuts blocks out of the grain templates and blends their borders, which makes the noise stripes and the noise image of the specification (section 7.18.3.5), one row at a

@@ -3,7 +3,7 @@ package de.keksuccino.persephone.media.video.av1.filter;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Gives the loop restoration filters the unfiltered pixels of a unit, including the ones around it (get_source_sample, section 7.17.6 of the specification).<br><br>

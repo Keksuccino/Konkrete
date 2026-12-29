@@ -7,8 +7,8 @@ import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
 import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.SHORTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.SHORTS;
 
 /**
  * Predicts inter blocks (section 7.11.3 of the specification). One object per thread, because it has scratch memory.<br><br>

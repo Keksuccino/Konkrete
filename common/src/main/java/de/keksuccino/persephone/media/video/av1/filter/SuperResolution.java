@@ -6,7 +6,7 @@ import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Super resolution (section 7.16 of the specification): stretches the rows of a frame to their final width. One object per thread, because it has scratch memory.

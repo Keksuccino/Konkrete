@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.subtitle.raster;
 
-import de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess;
+import de.keksuccino.persephone.media.util.ByteAccess;
+
 
 /**
  * The steps of a gaussian blur for single rows. Besides the masks with their 8 bits per pixel, all pixels have 16 bits, where 16320 (255 * 64) is completely covered. All positions are indexes of bytes, also for these pixels.<br><br>

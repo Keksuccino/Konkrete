@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.decoder.pixel;
 
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The deblocking filters of all codecs for horizontal edges. Loads and stores the pixels around the edges, {@link DeblockPiece} filters them. One object per thread.

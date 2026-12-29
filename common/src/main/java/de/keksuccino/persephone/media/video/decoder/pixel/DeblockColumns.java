@@ -2,8 +2,8 @@ package de.keksuccino.persephone.media.video.decoder.pixel;
 
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Does the same as {@link DeblockRows} for vertical edges: transposes the pixels, so the columns next to the edge become rows. One object per thread.<br><br>

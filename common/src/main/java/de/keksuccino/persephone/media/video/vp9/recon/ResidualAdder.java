@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.vp9.recon;
 
 import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import de.keksuccino.persephone.media.video.decoder.pixel.ResidualLanes;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Adds the output of the column transforms to the prediction (the last step of section 8.7.2 of the specification), 8 columns at once. {@link ResidualLanes} explains the math.<br><br>

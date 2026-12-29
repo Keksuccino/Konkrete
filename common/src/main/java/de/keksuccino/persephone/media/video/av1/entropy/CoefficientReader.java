@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.entropy;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.av1.Av1Tables;
 import org.jetbrains.annotations.NotNull;
@@ -216,7 +217,7 @@ public final class CoefficientReader {
                 range <<= shift;
                 if ((int) window == 0) {
                     int marker = Long.numberOfTrailingZeros(window);
-                    window = (window & (window - 1L)) | ((((long) ~(int) RangeDecoder.INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
+                    window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
                     position = Math.min(position + 4, end);
                 }
                 continue;
@@ -246,7 +247,7 @@ public final class CoefficientReader {
             range <<= shift;
             if ((int) window == 0) {
                 int marker = Long.numberOfTrailingZeros(window);
-                window = (window & (window - 1L)) | ((((long) ~(int) RangeDecoder.INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
+                window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
                 position = Math.min(position + 4, end);
             }
             if (level == 3) {
@@ -289,7 +290,7 @@ public final class CoefficientReader {
                     range <<= shift;
                     if ((int) window == 0) {
                         int marker = Long.numberOfTrailingZeros(window);
-                        window = (window & (window - 1L)) | ((((long) ~(int) RangeDecoder.INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
+                        window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
                         position = Math.min(position + 4, end);
                     }
                     level += symbol;
@@ -360,7 +361,7 @@ public final class CoefficientReader {
             window <<= shift;
             if ((int) window == 0) {
                 int marker = Long.numberOfTrailingZeros(window);
-                window = (window & (window - 1L)) | ((((long) ~(int) RangeDecoder.INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
+                window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
                 position = Math.min(position + 4, end);
             }
             if (level == MAX_LEVEL) {
@@ -379,7 +380,7 @@ public final class CoefficientReader {
                     window <<= shift;
                     if ((int) window == 0) {
                         int marker = Long.numberOfTrailingZeros(window);
-                        window = (window & (window - 1L)) | ((((long) ~(int) RangeDecoder.INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
+                        window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
                         position = Math.min(position + 4, end);
                     }
                     if (x != 0) {

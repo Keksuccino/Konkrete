@@ -3,7 +3,7 @@ package de.keksuccino.persephone.media.video.av1.grain;
 import de.keksuccino.persephone.media.video.av1.header.FilmGrainParams;
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The film grain of the luma plane.

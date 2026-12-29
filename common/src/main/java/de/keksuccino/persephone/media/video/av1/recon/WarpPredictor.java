@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
 import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The block warp process (section 7.11.3.5 of the specification): predicts areas of 8x8 pixels with an affine motion model. Every pixel has its own filters. One object per

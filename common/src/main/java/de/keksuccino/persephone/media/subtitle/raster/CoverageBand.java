@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.subtitle.raster;
 
-import de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess;
+import de.keksuccino.persephone.media.util.ByteAccess;
 import java.util.Arrays;
 
 /**

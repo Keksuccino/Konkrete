@@ -1,13 +1,11 @@
 package de.keksuccino.persephone.media.image.gif;
 
 import de.keksuccino.persephone.media.image.animated.AnimatedFrameDecoder;
+import de.keksuccino.persephone.media.util.ByteAccess;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 
 /**
  * Decodes the LZW data of GIF frames row by row: reads it from the source of the image, decodes the color indices, walks the four passes of interlaced frames
@@ -32,7 +30,6 @@ final class GifFrameDecoder implements AnimatedFrameDecoder {
     private static final int STORE_OVERRUN = 8;
     private static final int[] PASS_START = {0, 4, 2, 1};
     private static final int[] PASS_STEP = {8, 8, 4, 2};
-    private static final VarHandle LONG_LITTLE_ENDIAN = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
 
     private final GifImage image;
     private final GifFrameDataInput input;
@@ -140,7 +137,7 @@ final class GifFrameDecoder implements AnimatedFrameDecoder {
         while (true) {
             if (bitCount < codeSize) {
                 if ((limit - position) >= 8) {
-                    bits |= ((long) LONG_LITTLE_ENDIAN.get(data, position)) << bitCount;
+                    bits |= ((long) ByteAccess.LONGS.get(data, position)) << bitCount;
                     int taken = (63 - bitCount) >>> 3;
                     position += taken;
                     bitCount += taken << 3;
@@ -191,7 +188,7 @@ final class GifFrameDecoder implements AnimatedFrameDecoder {
             int chunkPosition = start + ((length - 1) & ~7);
             long lastChunk = suffixes[code];
             long chunk = lastChunk;
-            LONG_LITTLE_ENDIAN.set(indices, chunkPosition, chunk);
+            ByteAccess.LONGS.set(indices, chunkPosition, chunk);
             // Only strings longer than 8 bytes have a prefix, the value stays unused for all others
             int codePrefix = 0;
             if (chunkPosition > start) {
@@ -200,7 +197,7 @@ final class GifFrameDecoder implements AnimatedFrameDecoder {
                 do {
                     chunkPosition -= 8;
                     chunk = suffixes[prefix];
-                    LONG_LITTLE_ENDIAN.set(indices, chunkPosition, chunk);
+                    ByteAccess.LONGS.set(indices, chunkPosition, chunk);
                     prefix = prefixes[prefix];
                 } while (chunkPosition > start);
             }

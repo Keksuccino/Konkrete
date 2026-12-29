@@ -1,12 +1,10 @@
 package de.keksuccino.persephone.media.subtitle.ass.script;
 
 import de.keksuccino.persephone.media.subtitle.font.FontSource;
+import de.keksuccino.persephone.media.util.ByteAccess;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.ByteArrayOutputStream;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +16,6 @@ import java.util.List;
 final class ScriptReader {
 
     /** Reads 8 bytes of an array at once. The first one is the lowest one. */
-    static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
     private static final long LOW_BITS = 0x0101010101010101L;
     private static final long HIGH_BITS = 0x8080808080808080L;
 
@@ -105,7 +102,7 @@ final class ScriptReader {
         byte[] data = this.data;
         for (int last = this.end - Long.BYTES; position <= last; ) {
             // The highest bit of every byte that is less than 14, up to the first one of them. The ones after it can be wrong.
-            long bytes = (long) LONGS.get(data, position);
+            long bytes = (long) ByteAccess.LONGS.get(data, position);
             long found = (bytes - (LOW_BITS * 14L)) & ~bytes & HIGH_BITS;
             if (found == 0L) {
                 position += Long.BYTES;

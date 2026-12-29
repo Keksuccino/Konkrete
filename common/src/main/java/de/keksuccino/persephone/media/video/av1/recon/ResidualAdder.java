@@ -3,8 +3,8 @@ package de.keksuccino.persephone.media.video.av1.recon;
 import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import de.keksuccino.persephone.media.video.decoder.pixel.ResidualLanes;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Adds the output of the column transforms to the prediction (step 3 of section 7.12.3 of the specification), 8 pixels at once. {@link ResidualLanes} explains the math.

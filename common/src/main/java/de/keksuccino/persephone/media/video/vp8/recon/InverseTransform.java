@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.vp8.recon;
 
 import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import de.keksuccino.persephone.media.video.decoder.pixel.ResidualLanes;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
 
 /**
  * The inverse DCT of 4x4 blocks (section 14.4 of RFC 6386). It calculates two columns or two rows at once, with two 32-bit values per long, see {@link Lanes}.

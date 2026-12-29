@@ -1,9 +1,7 @@
 package de.keksuccino.persephone.media.video.vpx;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import org.jetbrains.annotations.NotNull;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 
 /**
  * The arithmetic decoder of VP8 (section 7 of RFC 6386) and VP9 (section 9.2 of the specification). It reads bits that each have their own probability.<br><br>
@@ -15,7 +13,6 @@ import java.nio.ByteOrder;
  */
 public final class BoolDecoder {
 
-    public static final VarHandle INTS = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.BIG_ENDIAN);
     /** Position of BoolValue in {@link #window}, and of BoolRange in {@link #range}. */
     public static final int VALUE_SHIFT = 55;
     /** The lowest bit of BoolValue and BoolRange. */
@@ -42,9 +39,9 @@ public final class BoolDecoder {
     public void start(byte @NotNull [] data, int offset, int size) {
         if (this.data.length < (size + PADDING)) this.data = new byte[size + (size >> 2) + PADDING];
         System.arraycopy(data, offset, this.data, 0, size);
-        INTS.set(this.data, size, 0);
+        ByteAccess.BIG_ENDIAN_INTS.set(this.data, size, 0);
         this.end = size;
-        this.window = (((long) (int) INTS.get(this.data, 0) << 32) | MARKER) >>> 1;
+        this.window = (((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(this.data, 0) << 32) | MARKER) >>> 1;
         this.position = 4;
         this.range = 255L << VALUE_SHIFT;
     }
@@ -74,7 +71,7 @@ public final class BoolDecoder {
         if ((int) window == 0) {
             // Replaces the marker by new data with a new marker behind it
             int marker = Long.numberOfTrailingZeros(window);
-            window = (window & (window - 1L)) | ((((long) (int) INTS.get(this.data, Math.min(this.position, this.end)) << 32) | MARKER) >>> (63 - marker));
+            window = (window & (window - 1L)) | ((((long) (int) ByteAccess.BIG_ENDIAN_INTS.get(this.data, Math.min(this.position, this.end)) << 32) | MARKER) >>> (63 - marker));
             this.position += 4;
         }
         this.window = window;

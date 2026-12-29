@@ -2,8 +2,8 @@ package de.keksuccino.persephone.media.video.vpx;
 
 import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 import org.jetbrains.annotations.NotNull;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Predicts blocks from reference frames that have the same size as the current frame. One object per thread, because it has scratch memory.<br><br>

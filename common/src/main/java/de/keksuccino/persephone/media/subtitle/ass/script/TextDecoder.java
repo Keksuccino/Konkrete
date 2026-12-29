@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.subtitle.ass.script;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.ByteArrayOutputStream;
@@ -84,7 +85,7 @@ public final class TextDecoder {
         for (int i = 0; i < data.length; ) {
             if (data[i] >= 0) {
                 // Most of the text is ASCII, so it's worth it to skip 8 bytes at once
-                while ((i <= (data.length - Long.BYTES)) && (((long) ScriptReader.LONGS.get(data, i) & HIGH_BITS) == 0L)) i += Long.BYTES;
+                while ((i <= (data.length - Long.BYTES)) && (((long) ByteAccess.LONGS.get(data, i) & HIGH_BITS) == 0L)) i += Long.BYTES;
                 while ((i < data.length) && (data[i] >= 0)) i++;
                 continue;
             }

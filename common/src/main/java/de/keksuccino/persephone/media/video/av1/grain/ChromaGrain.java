@@ -4,7 +4,7 @@ import de.keksuccino.persephone.media.video.av1.header.FilmGrainParams;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The film grain of a chroma plane. How strong the noise of a pixel is depends on the luma pixels at the same place, and sometimes also on the chroma pixel itself.

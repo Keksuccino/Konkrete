@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.vpx;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Horizontal filters, the first step of {@link SubpelPredictor}. They process a strip, which is a column of 8 pixels from the top to the bottom of a block, or two strips next to each other if

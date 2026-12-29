@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Vertical filters for one strip of a block that has no horizontal filter (section 7.11.3.4 of the specification). See {@link PixelLanes} for the formats.<br><br>

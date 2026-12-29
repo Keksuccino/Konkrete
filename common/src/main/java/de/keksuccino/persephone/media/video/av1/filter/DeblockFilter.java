@@ -9,7 +9,7 @@ import de.keksuccino.persephone.media.video.decoder.pixel.DeblockRows;
 import de.keksuccino.persephone.media.video.decoder.pixel.DeblockType;
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * The deblocking filter (section 7.14 of the specification). One object per thread.<br><br>

@@ -1,10 +1,8 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
+import de.keksuccino.persephone.media.util.ByteAccess;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import org.jetbrains.annotations.NotNull;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 
 /**
  * Reads the bits of a packet, the lowest bit of every byte first (section 2 of the specification).<br><br>
@@ -13,8 +11,6 @@ import java.nio.ByteOrder;
  * {@link #start(byte[], int, int)}, like the specification wants it.
  */
 final class BitReader {
-
-    private static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
 
     private byte[] data;
     private int position;
@@ -38,7 +34,7 @@ final class BitReader {
     void refill() {
         if (this.position <= (this.end - 8)) {
             // The bits that don't fit completely get read again by the next refill, which puts the same values to the same place
-            this.bits |= (long) LONGS.get(this.data, this.position) << this.count;
+            this.bits |= (long) ByteAccess.LONGS.get(this.data, this.position) << this.count;
             this.position += (63 - this.count) >>> 3;
             this.count |= 56;
         } else {

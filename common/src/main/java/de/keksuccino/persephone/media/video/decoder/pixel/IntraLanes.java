@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.video.decoder.pixel;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Helpers that work on several pixels at once, packed into one {@code long}. Most of them are for intra prediction.<br>

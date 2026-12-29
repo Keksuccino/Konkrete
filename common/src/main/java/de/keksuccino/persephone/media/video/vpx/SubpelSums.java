@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.video.vpx;
 
 import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Turns the sums of filtered pixels into finished pixels, for {@link SubpelRowFilter} and {@link SubpelLaneFilter}.<br><br>

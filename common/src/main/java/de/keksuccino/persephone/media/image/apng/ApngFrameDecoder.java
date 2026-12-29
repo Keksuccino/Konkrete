@@ -2,12 +2,10 @@ package de.keksuccino.persephone.media.image.apng;
 
 import de.keksuccino.persephone.media.image.ImageSourceChangedException;
 import de.keksuccino.persephone.media.image.animated.AnimatedFrameDecoder;
+import de.keksuccino.persephone.media.util.ByteAccess;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
@@ -27,7 +25,6 @@ final class ApngFrameDecoder implements AnimatedFrameDecoder {
     private static final int[] ADAM7_X_STEP = {8, 8, 4, 4, 2, 2, 1};
     private static final int[] ADAM7_Y_STEP = {8, 8, 8, 4, 4, 2, 2};
     /** Reads 4 bytes R, G, B, A as one little-endian int, which is exactly the ABGR pixel. */
-    private static final VarHandle INT_LITTLE_ENDIAN = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN);
 
     private static final int FORMAT_LOOKUP_PACKED = 0;
     private static final int FORMAT_LOOKUP_BYTE = 1;
@@ -354,7 +351,7 @@ final class ApngFrameDecoder implements AnimatedFrameDecoder {
             }
             case FORMAT_RGBA_8 -> {
                 for (int i = 0, source = 1; i < count; i++, source += 4) {
-                    out[i] = (int) INT_LITTLE_ENDIAN.get(row, source);
+                    out[i] = (int) ByteAccess.INTS.get(row, source);
                 }
             }
             case FORMAT_RGBA_16 -> {

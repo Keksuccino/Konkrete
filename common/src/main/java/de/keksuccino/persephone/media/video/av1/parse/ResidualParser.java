@@ -12,9 +12,9 @@ import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.SHORTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.SHORTS;
 
 /**
  * Reads the coefficients of blocks (sections 5.11.34 to 5.11.47 of the specification), dequantizes them and writes the transform blocks of the command stream.

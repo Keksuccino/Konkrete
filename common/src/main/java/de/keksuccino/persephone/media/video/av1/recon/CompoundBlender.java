@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
 import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
-import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Turns two predictions of a block into its pixels (the end of section 7.11.3.1 and the sections 7.11.3.12 and 7.11.3.14 of the specification). See {@link PixelLanes} for the
