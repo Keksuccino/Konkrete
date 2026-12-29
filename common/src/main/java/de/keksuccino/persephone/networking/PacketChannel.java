@@ -4,7 +4,6 @@ import de.keksuccino.persephone.networking.wire.PayloadFormat;
 import de.keksuccino.persephone.networking.wire.WireLimits;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.ApiStatus;
@@ -57,7 +56,6 @@ public final class PacketChannel {
     private final PacketNetwork network;
     private final String modId;
     private final PayloadFormat payloadFormat;
-    private final String handshakeName;
     private final List<CustomPacketPayload> handshakeToServer;
     private final List<CustomPacketPayload> handshakeToClient;
     private final int maxBytesFromClients;
@@ -69,14 +67,13 @@ public final class PacketChannel {
     private PacketChannel(@NotNull PacketNetwork network, @NotNull Builder options) {
         this.network = network;
         this.modId = options.modId;
-        this.payloadFormat = new PayloadFormat(options.messagePayloadId, options.chunkPayloadId, options.neoForgeVersion);
-        this.handshakeName = options.handshakeName;
-        String handshake = this.handshakeName + NAME_SEPARATOR + Handshake.encode(options.protocolVersion, options.features);
+        this.payloadFormat = new PayloadFormat(options.modId);
+        String handshake = Handshake.NAME + NAME_SEPARATOR + Handshake.encode(options.protocolVersion, options.features);
         this.handshakeToServer = this.splitHandshake(WireLimits.TO_SERVER, handshake);
         this.handshakeToClient = this.splitHandshake(WireLimits.TO_CLIENT, handshake);
         this.maxBytesFromClients = options.maxBytesFromClients;
-        this.clientReceiver = new MessageReceiver<>(this.modId, this.handshakeName, this.clientbound, options.serverReadyListeners);
-        this.serverReceiver = new MessageReceiver<>(this.modId, this.handshakeName, this.serverbound, options.playerReadyListeners);
+        this.clientReceiver = new MessageReceiver<>(this.modId, this.clientbound, options.serverReadyListeners);
+        this.serverReceiver = new MessageReceiver<>(this.modId, this.serverbound, options.playerReadyListeners);
     }
 
     @NotNull
@@ -147,7 +144,7 @@ public final class PacketChannel {
 
     void checkRegistration(@NotNull String name) {
         this.network.checkNotFrozen("the packet '" + name + "' of the mod '" + this.modId + "'");
-        if (name.equals(this.handshakeName)) throw new IllegalArgumentException("The name '" + name + "' is already used for the handshake");
+        if (name.equals(Handshake.NAME)) throw new IllegalArgumentException("The name '" + name + "' is already used for the handshake");
     }
 
     /**
@@ -300,17 +297,11 @@ public final class PacketChannel {
         private final Set<String> features = new LinkedHashSet<>();
         private final List<BiConsumer<ServerPlayer, PacketPeer>> playerReadyListeners = new ArrayList<>();
         private final List<BiConsumer<Connection, PacketPeer>> serverReadyListeners = new ArrayList<>();
-        private Identifier messagePayloadId;
-        private Identifier chunkPayloadId;
-        private String neoForgeVersion = "1";
-        private String handshakeName = "handshake";
         private int protocolVersion;
         private int maxBytesFromClients = WireLimits.MAX_MESSAGE_BYTES;
 
         private Builder(@NotNull String modId) {
             this.modId = Objects.requireNonNull(modId);
-            this.messagePayloadId = Identifier.fromNamespaceAndPath(modId, "packet");
-            this.chunkPayloadId = Identifier.fromNamespaceAndPath(modId, "packet_chunk");
         }
 
         /**
@@ -361,43 +352,6 @@ public final class PacketChannel {
         public Builder maxBytesFromClients(int maxBytes) {
             if ((maxBytes < WireLimits.MAX_SINGLE_MESSAGE_BYTES) || (maxBytes > WireLimits.MAX_MESSAGE_BYTES)) throw new IllegalArgumentException("The limit has to be between " + WireLimits.MAX_SINGLE_MESSAGE_BYTES + " and " + WireLimits.MAX_MESSAGE_BYTES + " bytes: " + maxBytes);
             this.maxBytesFromClients = maxBytes;
-            return this;
-        }
-
-        /**
-         * The IDs the packets have in the network protocol of Minecraft. Only needed to stay compatible to a mod version that already used other ones than {@code modid:packet} and
-         * {@code modid:packet_chunk}.
-         *
-         * @param messageId For everything up to 30 KiB.
-         * @param chunkId For the parts of larger packets.
-         */
-        @NotNull
-        public Builder payloadIds(@NotNull Identifier messageId, @NotNull Identifier chunkId) {
-            if (messageId.equals(chunkId)) throw new IllegalArgumentException("Both payloads need their own ID: " + messageId);
-            this.messagePayloadId = messageId;
-            this.chunkPayloadId = chunkId;
-            return this;
-        }
-
-        /**
-         * The name of the packet that tells the other side that the mod is there, {@code handshake} by default. Only needed to stay compatible to a mod version that already used another one.
-         */
-        @NotNull
-        public Builder handshakeName(@NotNull String name) {
-            if (name.isEmpty() || (name.indexOf(NAME_SEPARATOR) >= 0)) throw new IllegalArgumentException("Packet names can't be empty or contain colons: '" + name + "'");
-            this.handshakeName = name;
-            return this;
-        }
-
-        /**
-         * The version NeoForge knows the payloads by, {@code 1} by default. Only needed to stay compatible to a mod version that already used another one.
-         *
-         * <p><b>Never change this for a new version of your mod.</b> If both sides have the mod with different values here, NeoForge refuses to connect them. Use {@link #protocolVersion(int)} instead.</p>
-         */
-        @NotNull
-        public Builder neoForgeVersion(@NotNull String version) {
-            if (version.isBlank()) throw new IllegalArgumentException("NeoForge needs a version that isn't blank");
-            this.neoForgeVersion = version;
             return this;
         }
 

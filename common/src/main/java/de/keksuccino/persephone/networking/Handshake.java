@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import de.keksuccino.persephone.networking.wire.WireLimits;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.math.BigDecimal;
@@ -13,27 +12,27 @@ import java.util.Set;
 
 /**
  * The first packet both sides send, to tell the other side that they have the mod.
- *
- * @param chunkVersion The newest version of the format for large packets that the other side supports, or 0 if it doesn't support them.
  */
-record Handshake(int chunkVersion, @NotNull PacketPeer peer) {
+final class Handshake {
 
+    /** The name of the packet. Part of the network format, so it can never change. */
+    static final String NAME = "handshake";
     static final int MAX_FEATURES = 64;
     static final int MAX_FEATURE_LENGTH = 64;
 
     // These names are part of the network format, so they can never change
-    private static final String CHUNK_VERSION_KEY = "bridgeProtocolVersion";
     private static final String PROTOCOL_VERSION_KEY = "protocolVersion";
     private static final String FEATURES_KEY = "features";
 
+    private Handshake() {
+    }
+
     /**
-     * Values that a channel doesn't use are left out, so channels without a version and features have a handshake that only contains the chunk version. Mods rely on that to stay compatible to versions
-     * that had their own networking code.
+     * Values that a channel doesn't use are left out.
      */
     @NotNull
     static String encode(int protocolVersion, @NotNull Set<String> features) {
         JsonObject json = new JsonObject();
-        json.addProperty(CHUNK_VERSION_KEY, WireLimits.CHUNK_VERSION);
         if (protocolVersion > 0) json.addProperty(PROTOCOL_VERSION_KEY, protocolVersion);
         if (!features.isEmpty()) {
             JsonArray array = new JsonArray();
@@ -49,10 +48,10 @@ record Handshake(int chunkVersion, @NotNull PacketPeer peer) {
      * @throws JsonParseException If this isn't a JSON object.
      */
     @NotNull
-    static Handshake parse(@NotNull String data) {
+    static PacketPeer parse(@NotNull String data) {
         JsonObject json = JsonPacketCodec.DEFAULT_GSON.fromJson(data, JsonObject.class);
         if (json == null) throw new JsonParseException("The handshake is empty");
-        return new Handshake(parseVersion(json.get(CHUNK_VERSION_KEY)), new PacketPeer(parseVersion(json.get(PROTOCOL_VERSION_KEY)), parseFeatures(json.get(FEATURES_KEY))));
+        return new PacketPeer(parseVersion(json.get(PROTOCOL_VERSION_KEY)), parseFeatures(json.get(FEATURES_KEY)));
     }
 
     private static int parseVersion(@Nullable JsonElement element) {
@@ -78,10 +77,6 @@ record Handshake(int chunkVersion, @NotNull PacketPeer peer) {
             if (!name.isEmpty() && (name.length() <= MAX_FEATURE_LENGTH)) features.add(name);
         }
         return features;
-    }
-
-    boolean supportsChunks() {
-        return this.chunkVersion >= WireLimits.CHUNK_VERSION;
     }
 
 }

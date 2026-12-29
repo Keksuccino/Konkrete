@@ -11,7 +11,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import de.keksuccino.persephone.rendering.GuiRenderAction;
 import de.keksuccino.persephone.rendering.GuiRenderActionQueue;
-import de.keksuccino.persephone.rendering.compat.FancyMenuRenderHooks;
 import de.keksuccino.persephone.rendering.scissor.ScissorShape;
 import de.keksuccino.persephone.rendering.scissor.ScissorShapes;
 import de.keksuccino.persephone.window.GuiScale;
@@ -88,7 +87,7 @@ public class MixinGuiRenderer {
     /** @reason Runs actions between the draws, which needs a new render pass for the draws after each action. Without actions, vanilla's own method runs once with everything. */
     @WrapMethod(method = "executeDrawRange")
     private void wrap_executeDrawRange_Persephone(Supplier<String> label, RenderTarget mainRenderTarget, GpuBufferSlice dynamicTransforms, int startIndex, int endIndex, Operation<Void> original) {
-        this.actions_Persephone.execute(startIndex, endIndex, FancyMenuRenderHooks.NEED_EMPTY_DRAW_RANGES, (start, end) -> original.call(label, mainRenderTarget, dynamicTransforms, start, end));
+        this.actions_Persephone.execute(startIndex, endIndex, (start, end) -> original.call(label, mainRenderTarget, dynamicTransforms, start, end));
     }
 
     // ---------------------------------------- Custom GUI Scale ----------------------------------------

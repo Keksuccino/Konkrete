@@ -21,6 +21,9 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class NeoForgeNetworking {
 
+    /** Never change this. NeoForge refuses to connect two sides with different versions, even if everything else fits. Mods tell their version with {@link PacketChannel.Builder#protocolVersion(int)}. */
+    private static final String PAYLOAD_VERSION = "1";
+
     private NeoForgeNetworking() {
     }
 
@@ -48,7 +51,7 @@ public final class NeoForgeNetworking {
         for (PacketChannel channel : PacketNetwork.INSTANCE.freeze()) {
             PayloadFormat format = channel.getPayloadFormat();
             // Without optional(), NeoForge kicks everyone who doesn't have the mod
-            PayloadRegistrar registrar = event.registrar(format.neoForgeVersion()).optional();
+            PayloadRegistrar registrar = event.registrar(PAYLOAD_VERSION).optional();
             registrar.playBidirectional(format.messageType(), format.messageCodec(), (payload, context) -> receiveOnServer(channel, payload, context), (payload, context) -> receiveOnClient(channel, payload, context));
             registrar.playBidirectional(format.chunkType(), format.chunkCodec(), (payload, context) -> receiveOnServer(channel, payload, context), (payload, context) -> receiveOnClient(channel, payload, context));
         }

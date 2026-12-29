@@ -4,7 +4,6 @@ import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 public final class WireTestSupport {
 
-    static final PayloadFormat FORMAT = new PayloadFormat(Identifier.parse("test:packet"), Identifier.parse("test:packet_chunk"), "1");
+    static final PayloadFormat FORMAT = new PayloadFormat("test");
 
     private WireTestSupport() {
     }

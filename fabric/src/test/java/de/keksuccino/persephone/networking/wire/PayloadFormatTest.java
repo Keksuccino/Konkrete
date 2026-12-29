@@ -2,7 +2,6 @@ package de.keksuccino.persephone.networking.wire;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +25,12 @@ class PayloadFormatTest {
     void messagesHaveFixedBytes() throws Exception {
         assertEquals("067365727665720b7365743a7b2261223a317d", HexFormat.of().formatHex(encodeSingle(WireLimits.TO_SERVER, "set:{\"a\":1}")));
         assertEquals("06636c69656e7408783af09f9880c3bc", HexFormat.of().formatHex(encodeSingle(WireLimits.TO_CLIENT, "x:😀ü")));
+    }
+
+    @Test
+    void idsOnlyDependOnTheMod() {
+        assertEquals("test:packet", WireTestSupport.FORMAT.messageType().id().toString());
+        assertEquals("test:packet_chunk", WireTestSupport.FORMAT.chunkType().id().toString());
     }
 
     @Test

@@ -35,22 +35,21 @@ public final class GuiRenderActionQueue {
     }
 
     /**
-     * Executes the draws of a range and all actions in between. Without actions, this executes the whole range at once.
+     * Executes the draws of a range and all actions in between. Without actions, this executes the whole range at once. Ranges without draws get skipped, because each of them costs a render pass.
      *
      * @param startIndex the first draw
      * @param endIndex the first draw that isn't part of the range anymore
-     * @param executeEmptyRanges if ranges without draws should get executed too. Each of them costs a render pass.
      */
-    public void execute(int startIndex, int endIndex, boolean executeEmptyRanges, @NotNull DrawRangeExecutor executor) {
+    public void execute(int startIndex, int endIndex, @NotNull DrawRangeExecutor executor) {
         int nextIndex = startIndex;
         for (int i = 0; i < this.actions.size(); i++) {
             int actionIndex = this.drawIndices.getInt(i);
             if ((actionIndex < startIndex) || (actionIndex >= endIndex)) continue;
-            if ((nextIndex < actionIndex) || executeEmptyRanges) executor.execute(nextIndex, actionIndex);
+            if (nextIndex < actionIndex) executor.execute(nextIndex, actionIndex);
             this.actions.get(i).execute();
             nextIndex = actionIndex + 1;
         }
-        if ((nextIndex == startIndex) || (nextIndex < endIndex) || executeEmptyRanges) executor.execute(nextIndex, endIndex);
+        if ((nextIndex == startIndex) || (nextIndex < endIndex)) executor.execute(nextIndex, endIndex);
     }
 
     @FunctionalInterface

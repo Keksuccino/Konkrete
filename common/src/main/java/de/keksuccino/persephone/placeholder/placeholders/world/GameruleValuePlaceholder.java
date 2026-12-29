@@ -7,7 +7,6 @@ import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.placeholders.remote.GameruleQuery;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueCache;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueRequests;
-import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueSource;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -26,13 +25,6 @@ public final class GameruleValuePlaceholder extends WorldPlaceholder {
 
     public GameruleValuePlaceholder() {
         super("gamerule_value", Category.WORLD, "", NAME);
-    }
-
-    /**
-     * Adds another way to get the values, see {@link ServerValueCache#addFallbackSource(ServerValueSource)}.
-     */
-    public static void addFallbackSource(@NotNull ServerValueSource<GameruleQuery> source) {
-        SERVER_VALUES.addFallbackSource(source);
     }
 
     @Override

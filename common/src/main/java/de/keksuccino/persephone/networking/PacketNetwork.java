@@ -56,7 +56,8 @@ public final class PacketNetwork {
     synchronized void addChannel(@NotNull PacketChannel channel) {
         this.checkNotFrozen("the packet channel of the mod '" + channel.getModId() + "'");
         for (PacketChannel other : this.channels) {
-            if (channel.getPayloadFormat().sharesIdWith(other.getPayloadFormat())) throw new IllegalArgumentException("The packet channel of the mod '" + channel.getModId() + "' uses the same payload ID as the one of the mod '" + other.getModId() + "'. Create only one channel and share it.");
+            // The loaders only know one codec and handler for each payload ID, which come from the ID of the mod
+            if (channel.getModId().equals(other.getModId())) throw new IllegalArgumentException("The mod '" + channel.getModId() + "' already has a packet channel. Create only one and share it.");
         }
         this.channels.add(channel);
     }

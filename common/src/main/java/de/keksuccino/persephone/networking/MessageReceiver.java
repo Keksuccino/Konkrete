@@ -21,13 +21,11 @@ final class MessageReceiver<S> {
     private static final int MAX_LOGGED_NAME_LENGTH = 64;
 
     private final String modId;
-    private final String handshakeName;
     private final MessageRegistry<S> registry;
     private final List<BiConsumer<S, PacketPeer>> readyListeners;
 
-    MessageReceiver(@NotNull String modId, @NotNull String handshakeName, @NotNull MessageRegistry<S> registry, @NotNull List<BiConsumer<S, PacketPeer>> readyListeners) {
+    MessageReceiver(@NotNull String modId, @NotNull MessageRegistry<S> registry, @NotNull List<BiConsumer<S, PacketPeer>> readyListeners) {
         this.modId = modId;
-        this.handshakeName = handshakeName;
         this.registry = registry;
         this.readyListeners = List.copyOf(readyListeners);
     }
@@ -45,7 +43,7 @@ final class MessageReceiver<S> {
         int separator = message.indexOf(PacketChannel.NAME_SEPARATOR);
         if (separator < 0) return;
         String name = message.substring(0, separator);
-        if (name.equals(this.handshakeName)) {
+        if (name.equals(Handshake.NAME)) {
             this.receiveHandshake(message.substring(separator + 1), source, session);
             return;
         }
@@ -66,8 +64,8 @@ final class MessageReceiver<S> {
     }
 
     private void receiveHandshake(@NotNull String data, @NotNull S source, @NotNull ChannelSession session) {
-        Handshake handshake = session.allowsHandshake() ? this.parseHandshake(data) : null;
-        if ((handshake == null) || !session.accept(handshake)) {
+        PacketPeer peer = session.allowsHandshake() ? this.parseHandshake(data) : null;
+        if ((peer == null) || !session.accept(peer)) {
             if (session.allowsLog()) LOGGER.warn("[PERSEPHONE] Ignoring an invalid or repeated handshake of the mod '{}' from {}!", this.modId, session.getRemoteName());
             return;
         }
@@ -75,7 +73,7 @@ final class MessageReceiver<S> {
         session.sendHandshake();
         for (BiConsumer<S, PacketPeer> listener : this.readyListeners) {
             try {
-                listener.accept(source, handshake.peer());
+                listener.accept(source, peer);
             } catch (Exception | LinkageError ex) {
                 LOGGER.error("[PERSEPHONE] A listener of the packet channel of the mod '{}' failed!", this.modId, ex);
             }
@@ -83,7 +81,7 @@ final class MessageReceiver<S> {
     }
 
     @Nullable
-    private Handshake parseHandshake(@NotNull String data) {
+    private PacketPeer parseHandshake(@NotNull String data) {
         try {
             return Handshake.parse(data);
         } catch (RuntimeException ex) {

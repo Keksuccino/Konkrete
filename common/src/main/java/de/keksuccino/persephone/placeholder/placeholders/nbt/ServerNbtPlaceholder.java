@@ -3,7 +3,6 @@ package de.keksuccino.persephone.placeholder.placeholders.nbt;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueCache;
 import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueRequests;
-import de.keksuccino.persephone.placeholder.placeholders.remote.ServerValueSource;
 import de.keksuccino.persephone.placeholder.placeholders.world.WorldPlaceholder;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -19,13 +18,6 @@ public final class ServerNbtPlaceholder extends WorldPlaceholder {
 
     public ServerNbtPlaceholder() {
         super("nbt_data_get_server", Category.ADVANCED, "", NbtParameters.SERVER_SOURCE, NbtParameters.ENTITY_SELECTOR, NbtParameters.BLOCK_POSITION, NbtParameters.STORAGE_ID, NbtParameters.SERVER_PATH, NbtParameters.SERVER_SCALE, NbtParameters.RETURN_TYPE);
-    }
-
-    /**
-     * Adds another way to get the values, see {@link ServerValueCache#addFallbackSource(ServerValueSource)}.
-     */
-    public static void addFallbackSource(@NotNull ServerValueSource<NbtQuery> source) {
-        SERVER_VALUES.addFallbackSource(source);
     }
 
     @Override

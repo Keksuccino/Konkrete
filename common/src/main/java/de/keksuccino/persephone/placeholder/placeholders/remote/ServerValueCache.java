@@ -4,14 +4,11 @@ import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -32,7 +29,7 @@ public final class ServerValueCache<Q> {
 
     private static final String NO_VALUE = "";
 
-    private final List<ServerValueSource<Q>> sources = new CopyOnWriteArrayList<>();
+    private final ServerValueSource<Q> source;
     private final LongSupplier clockMillis;
     private final Supplier<Object> connection;
     /** The values that nobody asked for the longest time come first. */
@@ -51,16 +48,9 @@ public final class ServerValueCache<Q> {
     }
 
     ServerValueCache(@NotNull ServerValueSource<Q> source, @NotNull LongSupplier clockMillis, @NotNull Supplier<Object> connection) {
-        this.sources.add(Objects.requireNonNull(source));
+        this.source = Objects.requireNonNull(source);
         this.clockMillis = clockMillis;
         this.connection = connection;
-    }
-
-    /**
-     * Adds a source that gets used on servers where no source before it is available, for example for servers that have an old version of a mod, but not Persephone. Best to call while the game starts.
-     */
-    public void addFallbackSource(@NotNull ServerValueSource<Q> source) {
-        this.sources.add(Objects.requireNonNull(source));
     }
 
     /**
@@ -93,11 +83,10 @@ public final class ServerValueCache<Q> {
     }
 
     private void request(@NotNull CachedValue value, @NotNull Supplier<Q> query, long now) {
-        ServerValueSource<Q> source = this.findSource();
-        if (source == null) return;
+        if (!this.source.isAvailable()) return;
         value.requestedAt = now;
         value.waiting = true;
-        source.request(query.get()).whenComplete((answer, failure) -> {
+        this.source.request(query.get()).whenComplete((answer, failure) -> {
             // Failures keep waiting until it is time to ask again, otherwise the client would ask in every frame
             if (failure != null) return;
             value.text = (answer != null) ? answer : NO_VALUE;
@@ -105,14 +94,6 @@ public final class ServerValueCache<Q> {
             value.answered = true;
             value.waiting = false;
         });
-    }
-
-    @Nullable
-    private ServerValueSource<Q> findSource() {
-        for (ServerValueSource<Q> source : this.sources) {
-            if (source.isAvailable()) return source;
-        }
-        return null;
     }
 
     private static final class CachedValue {

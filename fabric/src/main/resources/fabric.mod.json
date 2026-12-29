@@ -30,10 +30,6 @@
     "minecraft": ">=${minecraft_version}",
     "java": ">=${java_version}"
   },
-  "breaks": {
-    "drippyloadingscreen": "<3.0.1",
-    "fancymenu": "<3.1.0"
-  },
   "custom": {
     "modmenu": {
       "badges": [ "library" ]

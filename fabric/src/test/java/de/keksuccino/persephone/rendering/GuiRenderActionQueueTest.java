@@ -37,14 +37,6 @@ class GuiRenderActionQueueTest {
     }
 
     @Test
-    void otherModsCanStillSeeEmptyRanges() {
-        this.add("a", 0);
-        this.add("b", 1);
-        this.queue.execute(0, 2, true, (start, end) -> this.log.add(start + "-" + end));
-        assertEquals(List.of("0-0", "a", "1-1", "b", "2-2"), this.log);
-    }
-
-    @Test
     void actionsOnlyRunOnTheirSideOfTheMenuBlur() {
         // Both sides only have actions, so nothing but their empty draws makes Minecraft execute the sides
         this.add("before", 0);
@@ -68,7 +60,7 @@ class GuiRenderActionQueueTest {
     }
 
     private void execute(int startIndex, int endIndex) {
-        this.queue.execute(startIndex, endIndex, false, (start, end) -> this.log.add(start + "-" + end));
+        this.queue.execute(startIndex, endIndex, (start, end) -> this.log.add(start + "-" + end));
     }
 
     private record LoggingAction(String name, List<String> log, ScreenRectangle bounds) implements GuiRenderAction {

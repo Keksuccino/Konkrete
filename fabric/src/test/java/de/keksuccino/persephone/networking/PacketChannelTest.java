@@ -1,12 +1,9 @@
 package de.keksuccino.persephone.networking;
 
 import de.keksuccino.persephone.networking.wire.WireLimits;
-import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,29 +37,6 @@ class PacketChannelTest {
         connection.deliver();
         assertEquals(List.of("ü😀"), this.onServer);
         assertEquals(List.of("b"), this.onClient);
-    }
-
-    /**
-     * The expected bytes come from the last FancyMenu version with its own networking code. Clients and servers with it have to be able to talk to newer ones.
-     */
-    @Test
-    void channelsCanStayCompatibleToOldNetworkingCode() {
-        PacketChannel channel = PacketChannel.builder("fancymenu").payloadIds(Identifier.parse("fancymenu:fancymenu_bridge_packet"), Identifier.parse("fancymenu:fancymenu_bridge_chunk")).handshakeName("fancymenu_handshake").neoForgeVersion("fancymenu").build(new PacketNetwork(() -> 0L, Runnable::run));
-        assertEquals("fancymenu:fancymenu_bridge_packet", channel.getPayloadFormat().messageType().id().toString());
-        assertEquals("fancymenu:fancymenu_bridge_chunk", channel.getPayloadFormat().chunkType().id().toString());
-        assertEquals("fancymenu", channel.getPayloadFormat().neoForgeVersion());
-
-        TestConnection connection = this.connect(PacketChannel.builder("test").handshakeName("fancymenu_handshake"), PacketChannel.builder("test").handshakeName("fancymenu_handshake")).join();
-        String handshake = "2f66616e63796d656e755f68616e647368616b653a7b2262726964676550726f746f636f6c56657273696f6e223a317d";
-        assertEquals("06736572766572" + handshake, HexFormat.of().formatHex(connection.toServer.sent.getFirst()));
-        assertEquals("06636c69656e74" + handshake, HexFormat.of().formatHex(connection.toClient.sent.getFirst()));
-
-        connection.deliver();
-        connection.client.sendToServer(new Text("<b>&'ü"));
-        connection.client.sendToServer(new Text(null));
-        byte[] packet = connection.toServer.sent.get(1);
-        assertEquals("text:{\"value\":\"\\u003cb\\u003e\\u0026\\u0027ü\"}", new String(packet, 8, packet.length - 8, StandardCharsets.UTF_8));
-        assertEquals("06736572766572" + "07" + "746578743a7b7d", HexFormat.of().formatHex(connection.toServer.sent.get(2)));
     }
 
     @Test
@@ -122,20 +96,6 @@ class PacketChannelTest {
         connection.deliver();
         assertEquals(List.of("x".repeat(39_000)), this.onServer);
         assertEquals(1, this.onClient.size());
-    }
-
-    @Test
-    void oldVersionsOnlyGetSmallPackets() {
-        TestConnection connection = this.connect();
-        connection.toClient.receiverKnowsPayloads = false;
-        connection.join();
-        connection.sendRawToClient("handshake:{}");
-        connection.deliver();
-        connection.toServer.sent.clear();
-
-        assertEquals(PacketSendResult.TOO_LARGE, connection.client.sendToServer(new Text("x".repeat(WireLimits.MAX_SINGLE_MESSAGE_BYTES))));
-        assertTrue(connection.toServer.sent.isEmpty());
-        assertEquals(PacketSendResult.SENT, connection.client.sendToServer(new Text("small")));
     }
 
     @Test
@@ -344,7 +304,6 @@ class PacketChannelTest {
             }));
         }
         assertThrows(IllegalArgumentException.class, () -> PacketChannel.builder("test").build(network));
-        assertThrows(IllegalArgumentException.class, () -> PacketChannel.builder("other").payloadIds(Identifier.parse("other:a"), Identifier.parse("test:packet")).build(network));
         assertThrows(IllegalArgumentException.class, () -> channel.sendToServer("not a packet"));
     }
 

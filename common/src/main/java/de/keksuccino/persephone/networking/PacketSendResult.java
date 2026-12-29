@@ -11,7 +11,7 @@ public enum PacketSendResult {
     NOT_CONNECTED,
     /** The other side doesn't have the mod, or it didn't tell yet that it has it, which takes a moment after joining. */
     NOT_INSTALLED,
-    /** The packet is larger than 8 MiB, or larger than what the other side accepts. */
+    /** The packet is larger than 8 MiB, or larger than what {@link PacketChannel.Builder#maxBytesFromClients(int)} allows. */
     TOO_LARGE,
     /** The packet couldn't get turned into text. The reason is in the log. */
     FAILED;

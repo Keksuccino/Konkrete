@@ -449,7 +449,7 @@ Remove these mixin hooks, Persephone has them now:
 
 **Can break things:**
 
-- **Who sends what:** Raids and structures now come through the packets of Persephone. Old FancyMenu clients on a server with the new version don't get them anymore, and the other way around.
+- **Who sends what:** Raids and structures now come through the packets of Persephone.
 - **Only while needed:** The server only does the work for clients that ask for it, which every registered listener of `ActiveRaid.EVENTS` and `PlayerStructures` does. Only register them while a FancyMenu listener
   has instances, and call `remove` after the last one is gone. A new listener first gets told about the raid and the structures the player already is in, as `ENTERED`.
 - **Last world after updating:** `LastLevelTracker` doesn't know `last_world.fmdata`. Read the old file one last time, call `LastLevelTracker.set` and delete it. Also call `LastLevelTracker.get` once at every start,
@@ -858,14 +858,10 @@ Delete `NbtNumericValueFormatterTest` together with its class.
 
 ## `networking`
 
-FancyMenu gets its own `PacketChannel`. With exactly these settings, it stays compatible to clients and servers with the old networking code. All of it was compared with the compiled classes of
-FancyMenu: same bytes for the handshake, small and chunked messages, and both sides can read what the other one sends.
+FancyMenu gets its own `PacketChannel`:
 
 ```java
 PacketChannel.builder("fancymenu")
-        .payloadIds(Identifier.parse("fancymenu:fancymenu_bridge_packet"), Identifier.parse("fancymenu:fancymenu_bridge_chunk"))
-        .handshakeName("fancymenu_handshake")
-        .neoForgeVersion("fancymenu")
         .onPlayerReady((player, info) -> FmDataWelcomeDataHandler.onFancyMenuClientJoined(player))
         .build();
 ```
@@ -890,13 +886,10 @@ tests of `networking/bridge`.
 
 **Can break things:**
 
-- **Compatibility:** The names of the packets, and the names of the fields and enum constants in the packet classes, are part of the network format. Don't rename them. A different `neoForgeVersion` makes
-  NeoForge refuse the connection between old and new versions.
-- **Persephone's own packets:** They need Persephone on both sides. As long as FancyMenu should work with older versions on the other side, it has to keep its own packets for structures, raids, NBT and
-  gamerules, or lose these features there.
+- **Own format:** `PacketChannel` has its own format and payload IDs. A side with FancyMenu's old networking code counts as a side without FancyMenu.
+- **Packets that Persephone has:** The packets for structures, raids, NBT and gamerules are part of Persephone now, see `level` and `placeholder.placeholders`. Don't move them to the new channel.
 - **When to register:** The channel and all packets have to exist when the game finished loading. Do it where `PacketsFabric.init` and `PacketsNeoForge.init` get called now, not in `FancyMenu.init`,
   which runs from `MixinMinecraft` on NeoForge.
-- **Packets for both directions:** `StructuresPacket` and `PlayerPosStructuresPacket` have to get registered twice, as `clientbound` and as `serverbound`, with the same name and class.
 - **Dedicated servers:** Handlers of clientbound packets have to be lambdas and not method references if they use client classes.
 - **Timing:** Handlers of clientbound packets run while the client handles its packets, in the same order as the packets of Minecraft. Before, they ran after the tick.
 - **Not registered packets:** Sending one throws an `IllegalArgumentException` instead of only logging it.
@@ -1170,7 +1163,7 @@ All 87 placeholders have the same value names and results as in FancyMenu, excep
 | `client/WorldLoadProgressPlaceholder`, `client/LastWorldOrServerPlaceholder` | Same names in `placeholders.client` |
 | `advanced/ClientSideNbtDataGetPlaceholder`, `advanced/ServerSideNbtDataGetPlaceholder` | `ClientNbtPlaceholder`, `ServerNbtPlaceholder` |
 | `GameruleValueResolver` | `GameruleValues` |
-| `networking/packets/placeholders/nbt` and `gamerule` | `ServerValueRequests` (client) with `ServerNbtReader` and `ServerGameruleReader` (server). Keep the old packets for older versions, see below. |
+| `networking/packets/placeholders/nbt` and `gamerule` | `ServerValueRequests` (client) with `ServerNbtReader` and `ServerGameruleReader` (server) |
 
 Delete all of these classes with their fields and `register` calls in `Placeholders`, and `ActiveEffectPlaceholderTest`, `ActiveRaidPlaceholdersTest`, `GameruleValueResolverTest`,
 `SlotItemDisplayNameFmPlaceholderTest`, `ClientSideNbtDataGetPlaceholderTest` and `LastWorldOrServerPlaceholderTest`. `IMixinLevelLoadingScreen` and `IMixinProgressScreen` can go if nothing else uses them.
@@ -1192,13 +1185,6 @@ The names in lists don't have the "(FM)" at the end anymore, and the identifiers
 - **Gamerules need a permission on servers (`gamerule_value`), the user has to know this:** Players without permission only get `immediate_respawn`, `limited_crafting` and `reduced_debug_info`, which are the only ones
   Minecraft sends to every client. All others are empty for them now, also the example `advance_time`. Local worlds are not affected.
   `ServerGameruleReader.addAccessRule((player, rule) -> true)` brings back the old behavior, but the server has to run a mod that does this.
-- **Mixed versions:** Both placeholders now ask through the channel of Persephone, so they are empty if the server only has an old FancyMenu, and old clients get nothing from Persephone. To stay compatible, FancyMenu has
-  to keep `nbt_placeholder_request`, `nbt_placeholder_response`, `gamerule_placeholder_request` and `gamerule_placeholder_response` on its own channel:
-  - New server, old client: The old handlers only convert the packet to a `NbtQuery` or `GameruleQuery` and answer with `ServerNbtReader.read` or `ServerGameruleReader.read`, so the same rules count for old clients.
-    Limit both packets with `maxPerSecond` and don't answer if `ServerNbtReader.read` returns NULL. The response has to repeat the `placeholder` of the request, so ignore requests where it
-    is longer than a few thousand characters.
-  - New client, old server: `ServerNbtPlaceholder.addFallbackSource` and `GameruleValuePlaceholder.addFallbackSource` with a `ServerValueSource` that sends the old packets. They have no ID, so put a counter into `placeholder`
-    and keep the futures in a map. `isAvailable` has to be true only if the FancyMenu channel is ready, and the futures have to fail if the player leaves.
 
 **Smaller differences:**
 
@@ -2222,8 +2208,7 @@ Remove these mixin hooks, Persephone has them now:
 **Can break things:**
 
 - **GUI scale:** Replace all uses of the old scale in one go, also the ones in `MixinGuiRenderer`. Both mods store the precise scale on their own, and everything that renders through Persephone only
-  knows the one of `GuiScale`. With a mix of both, fractional scales would be wrong in some places. For the same reason, `GuiScale.set` of other mods only works with whole numbers while an older
-  version of FancyMenu is installed, because its `MixinGuiRenderer` always draws the GUI with its own scale.
+  knows the one of `GuiScale`. With a mix of both, fractional scales would be wrong in some places.
 - **Title supplier:** It has to return NULL if the option is empty, or if the title contains placeholders and `ScreenCustomization#isInitialized` is still FALSE. Otherwise, the window shows raw
   placeholders while the game starts. It gets asked in every tick, so only replace placeholders if there are some.
 - **Missing icon files:** `WindowIcon.setFromFiles` throws an exception if one of the files doesn't exist, and changes nothing then. Only give it the files that exist. On Windows and Linux, at least

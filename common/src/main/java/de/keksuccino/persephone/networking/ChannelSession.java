@@ -3,7 +3,6 @@ package de.keksuccino.persephone.networking;
 import de.keksuccino.persephone.networking.wire.ByteBudget;
 import de.keksuccino.persephone.networking.wire.ChunkAssembler;
 import de.keksuccino.persephone.networking.wire.ChunkPayload;
-import de.keksuccino.persephone.networking.wire.WireLimits;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -46,7 +45,7 @@ final class ChannelSession {
     private final Map<String, RateLimit> packetLimits = new HashMap<>();
     /** NULL until the other side told that it has the mod. */
     @Nullable
-    private volatile Handshake handshake;
+    private volatile PacketPeer peer;
     private volatile boolean closed;
     private volatile boolean handshakeSent;
 
@@ -92,15 +91,15 @@ final class ChannelSession {
      * Has to get called before reading a handshake, so invalid ones can't cause much work.
      */
     boolean allowsHandshake() {
-        return (this.handshake == null) && this.handshakeLimit.tryTake(1.0D, this.now());
+        return (this.peer == null) && this.handshakeLimit.tryTake(1.0D, this.now());
     }
 
     /**
      * @return False if the connection is already closed, or if there already was a handshake.
      */
-    synchronized boolean accept(@NotNull Handshake handshake) {
-        if (this.closed || (this.handshake != null)) return false;
-        this.handshake = handshake;
+    synchronized boolean accept(@NotNull PacketPeer peer) {
+        if (this.closed || (this.peer != null)) return false;
+        this.peer = peer;
         return true;
     }
 
@@ -108,30 +107,26 @@ final class ChannelSession {
      * @return If the other side has the mod, so it can get packets.
      */
     boolean isReady() {
-        return this.handshake != null;
+        return this.peer != null;
     }
 
     @Nullable
     PacketPeer getPeer() {
-        Handshake current = this.handshake;
-        return ((current != null) && !this.closed) ? current.peer() : null;
+        return this.closed ? null : this.peer;
     }
 
     /**
+     * Large messages only get accepted after the handshake.
+     *
      * @return The complete message if this was its last missing part, otherwise NULL.
      */
     @Nullable
     String assemble(@NotNull ChunkPayload chunk) {
-        return this.supportsChunks() ? this.assembler.accept(chunk) : null;
+        return this.isReady() ? this.assembler.accept(chunk) : null;
     }
 
     void removeStaleMessages() {
         this.assembler.removeStaleMessages();
-    }
-
-    private boolean supportsChunks() {
-        Handshake current = this.handshake;
-        return (current != null) && current.supportsChunks();
     }
 
     /**
@@ -169,10 +164,6 @@ final class ChannelSession {
     private PacketSendResult transmit(@NotNull List<CustomPacketPayload> payloads) {
         if (this.closed) return PacketSendResult.NOT_CONNECTED;
         try {
-            if ((payloads.size() > 1) && !this.supportsChunks()) {
-                LOGGER.warn("[PERSEPHONE] A packet of the mod '{}' is too large to get sent, because the other side has an old version of the mod that only supports packets up to {} bytes!", this.channel.getModId(), WireLimits.MAX_SINGLE_MESSAGE_BYTES);
-                return PacketSendResult.TOO_LARGE;
-            }
             for (CustomPacketPayload payload : payloads) {
                 if (!this.transport.canSend(payload.type())) return PacketSendResult.NOT_INSTALLED;
                 this.transport.send(payload);

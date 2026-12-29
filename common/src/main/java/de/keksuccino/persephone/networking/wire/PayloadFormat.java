@@ -12,12 +12,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * The two payload types of a channel. The bodies always have the same format, only the IDs are different for each channel.
+ * The two payload types of a channel. The bodies always have the same format, only the IDs are different for each mod. These are part of the network format, so they can never change.
  */
 @ApiStatus.Internal
 public final class PayloadFormat {
@@ -26,18 +25,16 @@ public final class PayloadFormat {
     private final CustomPacketPayload.Type<ChunkPayload> chunkType;
     private final StreamCodec<FriendlyByteBuf, MessagePayload> messageCodec;
     private final StreamCodec<FriendlyByteBuf, ChunkPayload> chunkCodec;
-    private final String neoForgeVersion;
 
-    public PayloadFormat(@NotNull Identifier messageId, @NotNull Identifier chunkId, @NotNull String neoForgeVersion) {
-        this.messageType = new CustomPacketPayload.Type<>(messageId);
-        this.chunkType = new CustomPacketPayload.Type<>(chunkId);
+    public PayloadFormat(@NotNull String modId) {
+        this.messageType = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(modId, "packet"));
+        this.chunkType = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(modId, "packet_chunk"));
         this.messageCodec = CustomPacketPayload.codec(MessagePayload::write, buffer -> MessagePayload.read(this.messageType, buffer));
         this.chunkCodec = CustomPacketPayload.codec(ChunkPayload::write, buffer -> ChunkPayload.read(this.chunkType, buffer));
-        this.neoForgeVersion = neoForgeVersion;
     }
 
     /**
-     * Messages up to 30 KiB always get sent as one payload that every version understands, larger ones as chunks.
+     * Messages up to 30 KiB get sent as one payload, larger ones as chunks.
      *
      * @param direction {@link WireLimits#TO_SERVER} or {@link WireLimits#TO_CLIENT}.
      * @return NULL if the message is larger than {@code maxBytes}.
@@ -65,14 +62,6 @@ public final class PayloadFormat {
         return chunks;
     }
 
-    /**
-     * Payload IDs can only belong to one channel, because the loaders only know one codec and handler for each ID.
-     */
-    public boolean sharesIdWith(@NotNull PayloadFormat other) {
-        Set<Identifier> otherIds = Set.of(other.messageType.id(), other.chunkType.id());
-        return otherIds.contains(this.messageType.id()) || otherIds.contains(this.chunkType.id());
-    }
-
     @NotNull
     public CustomPacketPayload.Type<MessagePayload> messageType() {
         return this.messageType;
@@ -91,14 +80,6 @@ public final class PayloadFormat {
     @NotNull
     public StreamCodec<FriendlyByteBuf, ChunkPayload> chunkCodec() {
         return this.chunkCodec;
-    }
-
-    /**
-     * Has to be the same on both sides, or NeoForge refuses to connect them.
-     */
-    @NotNull
-    public String neoForgeVersion() {
-        return this.neoForgeVersion;
     }
 
 }

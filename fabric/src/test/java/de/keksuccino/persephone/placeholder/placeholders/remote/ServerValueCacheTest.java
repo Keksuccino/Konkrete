@@ -117,22 +117,6 @@ class ServerValueCacheTest {
     }
 
     @Test
-    void fallbackSourcesOnlyGetUsedIfTheFirstOneIsNotAvailable() {
-        FakeServer fallback = new FakeServer();
-        this.cache.addFallbackSource(fallback);
-        this.server.available = false;
-        this.get("query");
-        fallback.answer("5");
-        assertEquals("5", this.get("query"));
-
-        this.server.available = true;
-        this.nowMillis += ServerValueCache.REFRESH_MILLIS + 1L;
-        this.get("query");
-        assertEquals(1, fallback.queries.size());
-        assertEquals(1, this.server.queries.size());
-    }
-
-    @Test
     void everyPlaceholderHasItsOwnValue() {
         DeserializedPlaceholderString first = DeserializedPlaceholderString.of("test", "name", "first");
         DeserializedPlaceholderString second = DeserializedPlaceholderString.of("test", "name", "second");

@@ -16,40 +16,36 @@ class HandshakeTest {
      */
     @Test
     void textIsFixed() {
-        assertEquals("{\"bridgeProtocolVersion\":1}", Handshake.encode(0, Set.of()));
-        assertEquals("{\"bridgeProtocolVersion\":1,\"protocolVersion\":3,\"features\":[\"b\",\"a\"]}", Handshake.encode(3, new LinkedHashSet<>(List.of("b", "a"))));
+        assertEquals("{}", Handshake.encode(0, Set.of()));
+        assertEquals("{\"protocolVersion\":3,\"features\":[\"b\",\"a\"]}", Handshake.encode(3, new LinkedHashSet<>(List.of("b", "a"))));
     }
 
     @Test
     void everythingArrives() {
-        Handshake handshake = Handshake.parse(Handshake.encode(3, Set.of("a", "b")));
-        assertTrue(handshake.supportsChunks());
-        assertEquals(new PacketPeer(3, Set.of("a", "b")), handshake.peer());
-        assertTrue(handshake.peer().hasFeature("a"));
-        assertFalse(handshake.peer().hasFeature("c"));
+        PacketPeer peer = Handshake.parse(Handshake.encode(3, Set.of("a", "b")));
+        assertEquals(new PacketPeer(3, Set.of("a", "b")), peer);
+        assertTrue(peer.hasFeature("a"));
+        assertFalse(peer.hasFeature("c"));
     }
 
     @Test
-    void newerVersionsStillSupportChunks() {
-        assertTrue(Handshake.parse("{\"bridgeProtocolVersion\":2,\"somethingNew\":{}}").supportsChunks());
-        assertTrue(Handshake.parse("{\"bridgeProtocolVersion\":1.0}").supportsChunks());
+    void newerVersionsCanAddValues() {
+        assertEquals(new PacketPeer(2, Set.of()), Handshake.parse("{\"protocolVersion\":2.0,\"somethingNew\":{}}"));
     }
 
     @Test
     void missingAndInvalidValuesGetIgnored() {
         for (String value : List.of("null", "\"1\"", "true", "1.5", "-1", "2147483648", "1E+9999", "[1]", "{}")) {
-            Handshake handshake = Handshake.parse("{\"bridgeProtocolVersion\":" + value + ",\"protocolVersion\":" + value + ",\"features\":" + value + "}");
-            assertEquals(0, handshake.chunkVersion(), value);
-            assertEquals(new PacketPeer(0, Set.of()), handshake.peer(), value);
+            assertEquals(new PacketPeer(0, Set.of()), Handshake.parse("{\"protocolVersion\":" + value + ",\"features\":" + value + "}"), value);
         }
-        assertEquals(0, Handshake.parse("{}").chunkVersion());
-        assertEquals(Set.of("a"), Handshake.parse("{\"features\":[1,null,[],\"\",\"a\",\"" + "x".repeat(65) + "\"]}").peer().features());
+        assertEquals(new PacketPeer(0, Set.of()), Handshake.parse("{}"));
+        assertEquals(Set.of("a"), Handshake.parse("{\"features\":[1,null,[],\"\",\"a\",\"" + "x".repeat(65) + "\"]}").features());
     }
 
     @Test
     void countOfFeaturesIsLimited() {
         String features = IntStream.range(0, 1000).mapToObj(i -> "\"f" + i + "\"").collect(Collectors.joining(","));
-        assertEquals(Handshake.MAX_FEATURES, Handshake.parse("{\"features\":[" + features + "]}").peer().features().size());
+        assertEquals(Handshake.MAX_FEATURES, Handshake.parse("{\"features\":[" + features + "]}").features().size());
     }
 
     @Test
