@@ -26,7 +26,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -235,8 +234,9 @@ public final class ZipUtils {
      * @param maxBytes How many bytes all unpacked files can have together. Every file and directory counts as 1 KB more than its size, so countless empty files can't get around the limit. Small ZIP
      *                 files can have gigantic content, so always set a limit for files from untrusted sources.
      * @param progress Counts the unpacked bytes. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException}.
-     * @throws ZipException If the file is damaged or no ZIP file, has entries that lead out of the target directory, has files whose names only differ in upper and lower case and the drive can't keep
-     *                      them apart, or its content is bigger than allowed or doesn't fit on the drive.
+     * @throws ZipException If the file is damaged or no ZIP file, has entries that lead out of the target directory, or its content is bigger than allowed or doesn't fit on the drive. Also if multiple
+     *                      files would end up at the same path, for example because their names only differ in upper and lower case and the drive can't keep them apart. Only
+     *                      {@link FileConflictStrategy#RENAME} accepts that, because it gives them different names.
      * @throws FileAlreadyExistsException If a file exists already and the conflict strategy is {@link FileConflictStrategy#FAIL}, if a file is in the way of a directory, or if a directory is in the way
      *                                    of a file and the strategy is neither {@link FileConflictStrategy#SKIP} nor {@link FileConflictStrategy#RENAME}.
      */
@@ -247,8 +247,8 @@ public final class ZipUtils {
             ConfinedPathResolver.ResolvedPath root = resolver.resolve(resolver.rootPath());
             List<UnpackedFile> files = new ArrayList<>();
             Set<Path> checkedDirectories = new HashSet<>();
-            Set<String> lowerCasePaths = new HashSet<>();
-            boolean sameNames = false;
+            // RENAME gives files different names if they would end up at the same path
+            SamePathCheck samePathCheck = (conflicts != FileConflictStrategy.RENAME) ? new SamePathCheck(zipFile, root.path()) : null;
             long totalSize = 0L;
             // A ZIP file can have multiple files with the same name, for example after updating a file in it. Only the last one counts, and it is the only one Java can read.
             for (String name : zip.stream().map(ZipEntry::getName).collect(Collectors.toCollection(LinkedHashSet::new))) {
@@ -263,20 +263,24 @@ public final class ZipUtils {
                 if (!directory) {
                     if (FilePrimitives.resolveConflict(target.path(), false, false, conflicts) == null) continue;
                     totalSize = LongMath.saturatedAdd(totalSize, Math.max(0L, entry.getSize()));
-                    if (!lowerCasePaths.add(target.path().toString().toLowerCase(Locale.ROOT))) sameNames = true;
                 }
+                if (samePathCheck != null) samePathCheck.add(target.path(), directory);
                 files.add(new UnpackedFile(entry, directory, target));
             }
-            // One of the files would silently replace the other one. RENAME gives them different names.
-            if (sameNames && (conflicts != FileConflictStrategy.RENAME) && !FilePrimitives.isCaseSensitive(targetDirectory)) throw new ZipException("The ZIP file has files whose names only differ in upper and lower case, which isn't possible in " + targetDirectory + ": " + zipFile);
             if (progress != null) progress.addTotalBytes(totalSize);
             long overhead = files.size() * ENTRY_OVERHEAD_BYTES;
             totalSize = LongMath.saturatedAdd(totalSize, overhead);
             long usableSpace = FileUtils.getUsableSpace(targetDirectory);
             if (totalSize > maxBytes) throw new ZipException("The content of the ZIP file is bigger than the allowed " + FileUtils.formatSize(maxBytes) + ": " + zipFile);
             if (totalSize > usableSpace) throw new ZipException("The content of the ZIP file needs " + FileUtils.formatSize(totalSize) + ", but only " + FileUtils.formatSize(usableSpace) + " are free: " + zipFile);
+            // Not earlier, because this can create temporary files on the drive
+            if (samePathCheck != null) samePathCheck.run(progress);
             // The sizes in a ZIP file can be wrong on purpose, so the real sizes have to get checked as well
             SizeLimit sizeLimit = new SizeLimit(Math.min(maxBytes, usableSpace) - overhead);
+            // If a file has the same name as a directory, only the file can get another name, so the directory has to be there first
+            if (conflicts == FileConflictStrategy.RENAME) {
+                for (UnpackedFile file : files) FileUtils.createDirectory(file.directory() ? file.target().revalidate() : file.target().revalidate().getParent());
+            }
             for (UnpackedFile file : files) {
                 if (progress != null) progress.throwIfCancelled();
                 unpack(zip, file, conflicts, sizeLimit, progress);

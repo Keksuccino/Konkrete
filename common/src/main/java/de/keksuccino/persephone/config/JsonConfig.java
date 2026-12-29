@@ -147,11 +147,12 @@ public class JsonConfig {
     /**
      * Defines a value with a default, outside of all sections. Good for numbers, booleans, texts, enums and own classes. Call this only once for every key and keep the returned object.
      *
-     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value can't get read anymore, or its
-     * entries have the wrong type. Use {@link #option(String, Type, Object)} for them.</p>
+     * <p><b>Lists, maps and other types with parameters don't work here</b>, because the default value alone doesn't tell the type of their entries. Use {@link #option(String, Type, Object)} for
+     * them, and also for values that can be of another class than the default, like an {@code InetAddress}.</p>
      *
      * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link #save()} or when any value changes.
-     * @throws IllegalArgumentException If the key is blank or already defined, or if the default can't get stored as JSON.
+     * @throws IllegalArgumentException If the key is blank or already defined, if the default is a list, a map or something else with type parameters, or if it can't get stored as JSON
+     *         and read again.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull T defaultValue) {
@@ -169,8 +170,10 @@ public class JsonConfig {
      *
      * <p>Call this only once for every key and keep the returned object.</p>
      *
+     * @param type Never use only the class of lists and maps, like {@code List.class}, because then whole numbers become decimal numbers after a restart. For own classes with parameters, the class
+     *             is right if the Gson of this config has a type adapter for exactly that class.
      * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link #save()} or when any value changes.
-     * @throws IllegalArgumentException If the key is blank or already defined, or if the default can't get stored as JSON.
+     * @throws IllegalArgumentException If the key is blank or already defined, or if the default can't get stored as JSON and read again.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull Type type, @NotNull T defaultValue) {
@@ -203,8 +206,7 @@ public class JsonConfig {
 
     @NotNull
     <T> ConfigValue<T> option(@Nullable String section, @NotNull String key, @NotNull T defaultValue) {
-        Objects.requireNonNull(defaultValue);
-        return this.option(section, key, defaultValue.getClass(), defaultValue);
+        return this.option(section, key, getTypeOfDefault(ValuePath.of(section, key), defaultValue), defaultValue);
     }
 
     @NotNull
@@ -375,7 +377,8 @@ public class JsonConfig {
      * limits. To use an own class for {@link #option(String, Object)} and {@link #optional(String, Class)}, overriding {@code createValue} is enough.
      *
      * @return The same object.
-     * @throws IllegalArgumentException If the value belongs to another config, if its key is already defined, or if its default can't get stored as JSON.
+     * @throws IllegalArgumentException If the value belongs to another config, if its key is already defined, or if its default can't get stored as JSON and read
+     *         again.
      */
     @NotNull
     protected final synchronized <T, V extends ConfigValue<T>> V addValue(@NotNull V value) {
@@ -383,7 +386,7 @@ public class JsonConfig {
         if (value.getConfig() != this) throw new IllegalArgumentException("Config value '" + path + "' belongs to another config.");
         if (this.registeredValues.containsKey(path)) throw new IllegalArgumentException("Config value '" + path + "' is already defined.");
         // Fails right away if the default can't be stored
-        if (value.hasDefaultValue()) this.serialize(value.getDefaultValue(), value.getType(), path);
+        if (value.hasDefaultValue()) this.requireReadable(this.serialize(value.getDefaultValue(), value.getType(), path), value.getType(), path);
         this.registeredValues.put(path, value);
         this.loadValue(value);
         return value;
@@ -570,14 +573,31 @@ public class JsonConfig {
     @Nullable
     private <T> T deserialize(@NotNull JsonElement element, @NotNull Type type, @NotNull ValuePath path) {
         try {
-            if (!this.isCompatibleJsonType(element, type)) throw new JsonParseException("Unexpected JSON value type");
-            T value = this.gson.fromJson(element, type);
-            if (value instanceof Float && !Float.isFinite((Float) value)) throw new JsonParseException("Non-finite float");
-            if (value instanceof Double && !Double.isFinite((Double) value)) throw new JsonParseException("Non-finite double");
-            return value;
+            return this.deserialize(element, type);
         } catch (RuntimeException ex) {
             LOGGER.warn("[PERSEPHONE] Ignoring invalid value '{}' in config {}.", path, this.file, ex);
             return null;
+        }
+    }
+
+    @Nullable
+    private <T> T deserialize(@NotNull JsonElement element, @NotNull Type type) {
+        if (!this.isCompatibleJsonType(element, type)) throw new JsonParseException("Unexpected JSON value type");
+        T value = this.gson.fromJson(element, type);
+        if (value instanceof Float && !Float.isFinite((Float) value)) throw new JsonParseException("Non-finite float");
+        if (value instanceof Double && !Double.isFinite((Double) value)) throw new JsonParseException("Non-finite double");
+        return value;
+    }
+
+    /**
+     * Gson can write some objects that it can't read again, for example of interfaces and of lists without an empty constructor. Without this check, nobody would notice that before a restart, when the
+     * saved value is already lost. A default that gets read as {@code null} is fine, because the value falls back to the default then.
+     */
+    private void requireReadable(@NotNull JsonElement serializedValue, @NotNull Type type, @NotNull ValuePath path) {
+        try {
+            this.deserialize(serializedValue, type);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Config value '" + path + "' can get stored as JSON, but not read again. Its type may need a type adapter, or isCompatibleJsonType() has to know what the adapter writes: " + type.getTypeName(), ex);
         }
     }
 
@@ -658,7 +678,8 @@ public class JsonConfig {
     }
 
     /**
-     * Checks if stored JSON fits to the type of a value before it gets deserialized. Everything that doesn't fit gets ignored, so the value goes back to its default.
+     * Checks if stored JSON fits to the type of a value before it gets deserialized. Everything that doesn't fit gets ignored, so the value goes back to its default. The default itself has to fit too,
+     * otherwise the value can't get defined.
      * Without this check, Gson would silently convert wrong types, for example the string {@code "5"} to a number.
      */
     protected boolean isCompatibleJsonType(@NotNull JsonElement element, @NotNull Type type) {
@@ -669,6 +690,23 @@ public class JsonConfig {
         if (Number.class.isAssignableFrom(valueClass) || valueClass.isPrimitive()) return element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber();
         if (JsonObject.class.isAssignableFrom(valueClass)) return element.isJsonObject();
         return true;
+    }
+
+    /**
+     * Gets the type of a value that only has a default to tell it. That's its class, or the class of the whole enum if it's an enum value.
+     *
+     * @throws IllegalArgumentException If the class of the default has type parameters, like all lists and maps. Java doesn't know at runtime what is in a {@code List<Integer>}, so Gson would read
+     *         its numbers as doubles. And the classes behind {@code List.of()} and similar methods can only get written, but not read again. Both would only show up after a restart, when the saved
+     *         value is already lost.
+     */
+    @NotNull
+    protected static Type getTypeOfDefault(@NotNull ValuePath path, @NotNull Object defaultValue) {
+        // Enum values with own methods have a class of their own, and Gson couldn't read the other values with it
+        Class<?> type = (defaultValue instanceof Enum<?> enumValue) ? enumValue.getDeclaringClass() : defaultValue.getClass();
+        Class<?> elementType = type;
+        while (elementType.isArray()) elementType = elementType.getComponentType();
+        if (elementType.getTypeParameters().length == 0) return type;
+        throw new IllegalArgumentException("The default of config value '" + path + "' has the class " + elementType.getName() + ", which doesn't tell the type of its content. Use the method with a type instead, for example with 'new TypeToken<List<String>>() {}.getType()', or with the class itself if it has its own type adapter.");
     }
 
     @NotNull

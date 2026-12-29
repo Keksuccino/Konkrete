@@ -1,8 +1,15 @@
 package de.keksuccino.persephone.config.gui;
 
 import de.keksuccino.persephone.config.gui.ConfigSlider.SliderRange;
+import de.keksuccino.persephone.config.options.ModOptions;
 import de.keksuccino.persephone.config.options.NumberRange;
+import de.keksuccino.persephone.config.options.Option;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -64,6 +71,18 @@ class ConfigSliderTest {
     void rangeOfAnOptionNeedsSteps() {
         assertEquals(0.3D, SliderRange.of(new NumberRange<>(0.1D, 1.0D, 0.1D)).fromSliderValue(2.0D / 9.0D, 0.3D));
         assertThrows(IllegalArgumentException.class, () -> SliderRange.of(new NumberRange<>(0, 10)));
+    }
+
+    @Test
+    void theSliderOnlyShowsAndTellsWhatTheOptionHas(@TempDir Path directory) {
+        Option<Integer> option = new ModOptions(directory.resolve("config.json")) { }.define("value", 50).range(10, 100).create();
+        List<Integer> calls = new ArrayList<>();
+        ConfigSlider<Integer> slider = new ConfigSlider<>(option, SliderRange.integers(0, 100, 1), value -> Component.empty(), (changedSlider, value) -> calls.add(value), () -> { }, 100);
+
+        for (double handle : new double[]{0.8D, 0.8D, 0.0D, 0.0D}) slider.setValue(handle);
+
+        assertEquals(List.of(80, 10), calls);
+        assertEquals(10, slider.getSelectedValue());
     }
 
     private static <T> double snap(SliderRange<T> range, double sliderValue, T fallback) {

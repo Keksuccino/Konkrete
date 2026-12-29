@@ -21,12 +21,13 @@ public class ConfigSection {
     /**
      * Defines a value with a default in this section. Good for numbers, booleans, texts, enums and own classes. Call this only once for every key and keep the returned object.
      *
-     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value can't get read anymore, or its
-     * entries have the wrong type. Use {@link #option(String, Type, Object)} for them.</p>
+     * <p><b>Lists, maps and other types with parameters don't work here</b>, because the default value alone doesn't tell the type of their entries. Use {@link #option(String, Type, Object)} for
+     * them, and also for values that can be of another class than the default, like an {@code InetAddress}.</p>
      *
      * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link JsonConfig#save()} or when any
      *                     value changes.
-     * @throws IllegalArgumentException If the key is blank or already defined in this section, or if the default can't get stored as JSON.
+     * @throws IllegalArgumentException If the key is blank or already defined in this section, if the default is a list, a map or something else with type parameters, or if it can't get stored as
+     *         JSON and read again.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull T defaultValue) {
@@ -43,9 +44,10 @@ public class ConfigSection {
      *
      * <p>Call this only once for every key and keep the returned object.</p>
      *
+     * @param type See {@link JsonConfig#option(String, Type, Object)}.
      * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link JsonConfig#save()} or when any
      *                     value changes.
-     * @throws IllegalArgumentException If the key is blank or already defined in this section, or if the default can't get stored as JSON.
+     * @throws IllegalArgumentException If the key is blank or already defined in this section, or if the default can't get stored as JSON and read again.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull Type type, @NotNull T defaultValue) {

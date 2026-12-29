@@ -262,7 +262,7 @@ public final class GlslShader implements AutoCloseable {
         ScreenRectangle scissor = GuiElements.getScissor(graphics);
         ScreenRectangle bounds = GlslArea.getBounds(pose, x, y, width, height, scissor);
         if (bounds == null) return;
-        GuiElements.add(graphics, new GlslRenderAction(this, this.closeCount.get(), pose, x, y, width, height, MathUtils.clamp01(opacity), cornerRadii, graphics.partialTicks(), scissor, bounds));
+        GuiElements.add(graphics, new GlslRenderAction(this, this.closeCount.get(), pose, x, y, width, height, MathUtils.clamp01(opacity), cornerRadii, scissor, bounds));
     }
 
     /**
@@ -301,7 +301,7 @@ public final class GlslShader implements AutoCloseable {
         this.date.update(System.currentTimeMillis(), ZoneId::systemDefault);
         this.updateInput(area);
         this.textures.update();
-        GlslFrame frame = new GlslFrame(area, this.clock, this.date, this.input, this.mouseOnlyWhileHeld, action.opacity(), cornerRadii, action.partialTick());
+        GlslFrame frame = new GlslFrame(area, this.clock, this.date, this.input, this.mouseOnlyWhileHeld, action.opacity(), cornerRadii);
         this.renderer.render(this.code, frame, this.textures, this.uniforms, output);
         return List.of();
     }

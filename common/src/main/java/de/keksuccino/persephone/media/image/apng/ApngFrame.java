@@ -13,14 +13,15 @@ import org.jetbrains.annotations.NotNull;
 public record ApngFrame(int x, int y, int width, int height, long delayNanos, @NotNull Disposal disposal, @NotNull Blending blending, @NotNull DataChunks dataChunks) implements AnimatedImageFrame {
 
     /**
-     * Where the zlib stream of a frame lies in the source: the IDAT or fdAT chunks it got split into, in file order. The CRC of all fdAT chunks was correct when the image got parsed. IDAT chunks can
-     * have a wrong one, because {@link ApngReader} only logs that. Decoding them fails then.
+     * Where the zlib stream of a frame lies in the source: the IDAT or fdAT chunks it got split into, in file order.
      *
      * @param type The chunk type of all chunks, IDAT or fdAT, as 4-byte big-endian value. The data of fdAT chunks starts with a 4-byte sequence number.
      * @param positions The source position of every chunk, where its length field starts.
      * @param lengths The value of the length field of every chunk, so the sequence numbers of fdAT chunks are included.
+     * @param crcs The CRC32 of the type and the data of every chunk, so decoding notices when the source changed. They get calculated while parsing and never come from the file, because the ones of
+     * IDAT chunks can be wrong there, see {@link ApngReader}.
      */
-    public record DataChunks(int type, long @NotNull [] positions, int @NotNull [] lengths) {
+    public record DataChunks(int type, long @NotNull [] positions, int @NotNull [] lengths, int @NotNull [] crcs) {
 
         /** Bytes of a chunk around its data: the length, the type and the CRC. */
         static final int CHUNK_OVERHEAD = 12;

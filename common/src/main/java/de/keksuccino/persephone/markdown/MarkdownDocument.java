@@ -1,17 +1,26 @@
 package de.keksuccino.persephone.markdown;
 
+import com.mojang.serialization.JavaOps;
 import de.keksuccino.persephone.web.LinkOpener;
+import de.keksuccino.persephone.web.WebUrls;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.util.StringUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * What a Markdown text says, without anything about how it looks. {@link MarkdownParser#parse(String, MarkdownExtensions)} creates it.
@@ -22,10 +31,19 @@ import java.util.List;
  */
 public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
 
+    /** Minecraft can't send a component if one of its texts needs more than 65535 bytes. A character needs up to 3 of them. */
+    private static final int MAX_TEXT_LENGTH = 65535 / 3;
+
     /**
      * Converts the text to a component for everything that only shows normal text, like chat messages and tooltips. Bold, italic, struck through and underlined text, colors, fonts and web links work like in
      * a {@link MarkdownRenderer}. Headlines are bold, list items and quotes get a character in front of them, code is gray, the cells of tables are separated by lines, and images show their alternative text.
      * Texts with click and hover events are normal text in here.
+     *
+     * <p>Mail links are also normal text, because Minecraft only accepts web links in components. If the text of such a link isn't the mail address itself, the address stands behind it, like in
+     * {@code Write me (me@example.com)}. Extremely long web links also become normal text.</p>
+     *
+     * <p>Clients can always read the component, no matter what is in the text. Only the size can still be a problem: Minecraft limits how big whole components can be, and the limits for items, signs
+     * and books are a lot smaller than the one for chat messages. So limit the length of texts that come from players.</p>
      */
     @NotNull
     public Component toComponent() {
@@ -62,7 +80,7 @@ public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
             if (this.quote != null) component.append(Component.literal("▎ ").withStyle(ChatFormatting.DARK_GRAY));
             switch (this.type) {
                 case HEADLINE -> component.append(toComponent(this.spans).withStyle(ChatFormatting.BOLD));
-                case LIST_ITEM -> component.append("  ".repeat(this.level - 1) + ((this.number != null) ? this.number : "•") + " ").append(toComponent(this.spans));
+                case LIST_ITEM -> component.append(literal("  ".repeat(this.level - 1) + ((this.number != null) ? this.number : "•") + " ")).append(toComponent(this.spans));
                 case CALLOUT -> {
                     if ((this.quote != null) && (this.quote.callout() != null)) component.append(Component.translatable(this.quote.callout().getLabelKey()).withStyle(ChatFormatting.BOLD));
                 }
@@ -152,7 +170,7 @@ public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
 
         @NotNull
         private MutableComponent toComponent() {
-            return withLink(Component.literal(this.altText), this.link);
+            return MarkdownDocument.toComponent(List.of(new Span(this.altText, Style.EMPTY, false, this.link)));
         }
 
     }
@@ -185,23 +203,114 @@ public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
     @NotNull
     private static MutableComponent toComponent(@NotNull List<Span> spans) {
         MutableComponent component = Component.empty();
-        for (Span span : spans) {
-            MutableComponent text = Component.literal(span.text()).setStyle(span.style());
-            if (span.code() && (span.style().getColor() == null)) text.withStyle(ChatFormatting.GRAY);
-            component.append(withLink(text, span.link()));
+        int start = 0;
+        while (start < spans.size()) {
+            Link link = spans.get(start).link();
+            int end = findLinkEnd(spans, start);
+            appendSpans(component, spans.subList(start, end), link);
+            start = end;
         }
         return component;
+    }
+
+    /**
+     * Finds all spans that belong to the same link, because parts of its text can have different formats.
+     *
+     * @return The index behind the last span with the same link as the first one. If that has no link, all following ones without a link count.
+     */
+    private static int findLinkEnd(@NotNull List<Span> spans, int start) {
+        Link link = spans.get(start).link();
+        int end = start + 1;
+        while (end < spans.size()) {
+            // The space between two parts of a link can be a span of its own, which has no link
+            boolean space = (link != null) && (spans.get(end).link() == null) && spans.get(end).text().isBlank() && ((end + 1) < spans.size());
+            int next = space ? (end + 1) : end;
+            if (!Objects.equals(link, spans.get(next).link())) break;
+            end = next + 1;
+        }
+        return end;
+    }
+
+    /**
+     * @param link The link of these spans, or NULL if they have none.
+     */
+    private static void appendSpans(@NotNull MutableComponent component, @NotNull List<Span> spans, @Nullable Link link) {
+        URI uri = ((link != null) && (link.type() == LinkType.URL)) ? LinkOpener.parse(link.target()) : null;
+        boolean clickable = (uri != null) && isAllowedInComponents(uri);
+        for (Span span : spans) {
+            MutableComponent text = literal(span.text()).setStyle(hasUsableFont(span.style()) ? span.style() : span.style().withFont(null));
+            if (span.code() && (span.style().getColor() == null)) text.withStyle(ChatFormatting.GRAY);
+            component.append((clickable && (span.link() != null)) ? withLink(text, uri) : text);
+        }
+        if ((uri != null) && "mailto".equals(uri.getScheme())) appendMailAddress(component, spans, uri);
+    }
+
+    /**
+     * Clients can't read components with other links than web links, and lose their connection if they get one. Minecraft doesn't check that when it sends or saves a component, so this uses the check
+     * for reading them. It can't send very long links either, see {@link #MAX_TEXT_LENGTH}.
+     */
+    private static boolean isAllowedInComponents(@NotNull URI uri) {
+        String link = uri.toString();
+        return (link.length() <= MAX_TEXT_LENGTH) && ExtraCodecs.UNTRUSTED_URI.parse(JavaOps.INSTANCE, link).isSuccess();
     }
 
     /**
      * Minecraft asks the player before it opens a link.
      */
     @NotNull
-    private static MutableComponent withLink(@NotNull MutableComponent text, @Nullable Link link) {
-        if ((link == null) || (link.type() != LinkType.URL)) return text;
-        URI uri = LinkOpener.parse(link.target());
-        if (uri == null) return text;
+    private static MutableComponent withLink(@NotNull MutableComponent text, @NotNull URI uri) {
         return text.withStyle(style -> style.withUnderlined(true).withColor((style.getColor() != null) ? style.getColor() : TextColor.fromLegacyFormat(ChatFormatting.BLUE)).withClickEvent(new ClickEvent.OpenUrl(uri)));
+    }
+
+    /**
+     * Nobody can click mail links in components, so players have to see the address. Does nothing if it's the text of the link already.
+     */
+    private static void appendMailAddress(@NotNull MutableComponent component, @NotNull List<Span> linkSpans, @NotNull URI uri) {
+        String address = getMailAddress(uri);
+        String text = linkSpans.stream().map(Span::text).collect(Collectors.joining());
+        if (address.isBlank() || address.equalsIgnoreCase(text.strip())) return;
+        component.append(literal(text.isBlank() ? address : (" (" + address + ")")));
+    }
+
+    /**
+     * @return The address without escaped characters, or an empty text if the link has none.
+     */
+    @NotNull
+    private static String getMailAddress(@NotNull URI uri) {
+        // Escaped separators belong to the text of a field, so the parts must not get decoded earlier
+        String[] addressAndFields = uri.getRawSchemeSpecificPart().split("\\?", 2);
+        String address = addressAndFields[0];
+        if (address.isEmpty() && (addressAndFields.length > 1)) {
+            // It can also be in a field, like in "mailto:?to=me@example.com"
+            address = Arrays.stream(addressAndFields[1].split("&")).filter(field -> field.regionMatches(true, 0, "to=", 0, 3)).findFirst().map(field -> field.substring(3)).orElse("");
+        }
+        // Escaped line breaks and formatting codes must not come back, or a chat message could contain a line that looks like it's from another player
+        return StringUtil.filterText(WebUrls.decode(address)).strip();
+    }
+
+    /**
+     * Minecraft can only send normal fonts. A very long ID can't belong to a real font, but Minecraft couldn't send the component because of it, see {@link #MAX_TEXT_LENGTH}.
+     */
+    private static boolean hasUsableFont(@NotNull Style style) {
+        return (style.getFont() instanceof FontDescription.Resource(Identifier id)) && ((id.getNamespace().length() + id.getPath().length()) < MAX_TEXT_LENGTH);
+    }
+
+    /**
+     * Splits texts that are too long for Minecraft, see {@link #MAX_TEXT_LENGTH}.
+     */
+    @NotNull
+    private static MutableComponent literal(@NotNull String text) {
+        if (text.length() <= MAX_TEXT_LENGTH) return Component.literal(text);
+        MutableComponent component = Component.empty();
+        int start = 0;
+        while (start < text.length()) {
+            int end = Math.min(start + MAX_TEXT_LENGTH, text.length());
+            // Emojis and some other characters consist of two chars, which have to stay together
+            if ((end < text.length()) && Character.isHighSurrogate(text.charAt(end - 1))) end--;
+            component.append(Component.literal(text.substring(start, end)));
+            start = end;
+        }
+        return component;
     }
 
 }

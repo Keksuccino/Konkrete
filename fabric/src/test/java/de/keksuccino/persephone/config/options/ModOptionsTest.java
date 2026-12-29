@@ -122,6 +122,8 @@ class ModOptionsTest {
         assertThrows(IllegalArgumentException.class, () -> options.define("b", "text").range("a", "z"));
         assertThrows(IllegalArgumentException.class, () -> options.define("c", 5).allowedValues());
         assertThrows(IllegalArgumentException.class, () -> options.define("d", new Object() { }).create());
+        assertThrows(IllegalArgumentException.class, () -> options.option("list", List.of("a")));
+        assertThrows(IllegalArgumentException.class, () -> options.section("hud").option("list", List.of("a")));
         options.option("e", 1);
         assertThrows(IllegalArgumentException.class, () -> options.option("e", 2));
         assertEquals(1, options.getOptions().size());

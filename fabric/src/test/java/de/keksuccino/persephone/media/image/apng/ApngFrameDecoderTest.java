@@ -156,8 +156,10 @@ class ApngFrameDecoderTest {
     void invalidFilterTypeFails() throws IOException {
         byte[] file = ApngTestFiles.png(2, 1, 8, ApngImage.COLOR_TYPE_GRAYSCALE).header().chunk("IDAT", ApngTestFiles.deflate(new byte[] {5, 1, 2})).end();
 
-        IOException ex = assertThrows(IOException.class, () -> ApngTestFiles.decodeFirstFrame(file));
-        assertFalse(ex instanceof ImageSourceChangedException);
+        for (byte[] broken : new byte[][] {file, ApngTestFiles.wrongImageDataCrcs(file)}) {
+            IOException ex = assertThrows(IOException.class, () -> ApngTestFiles.decodeFirstFrame(broken));
+            assertFalse(ex instanceof ImageSourceChangedException);
+        }
     }
 
     private static int expectedPixel(int colorType, int bitDepth, int[] samples, int pixel, int[] palette) {

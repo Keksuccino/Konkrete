@@ -4,6 +4,8 @@ import de.keksuccino.persephone.media.image.animated.AnimatedImage;
 import de.keksuccino.persephone.media.image.animated.AnimatedImageFrame;
 import de.keksuccino.persephone.media.image.animated.AnimatedImageTestSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -269,15 +271,18 @@ class ApngReaderTest {
         assertThrows(IOException.class, () -> read(file));
     }
 
-    @Test
-    void wrongChecksumOfTheImageDataGetsIgnored() throws IOException {
-        byte[] file = rgba(4, 4).header().imageData(RED).truncated();
-        // The last bytes are the CRC of the image data
-        file[file.length - 1] ^= 0x01;
-        byte[] complete = Arrays.copyOf(file, file.length + 12);
-        System.arraycopy(rgba(4, 4).end(), rgba(4, 4).end().length - 12, complete, file.length, 12);
+    @ParameterizedTest
+    @ValueSource(ints = {Integer.MAX_VALUE, 40})
+    void wrongChecksumsOfTheImageDataGetIgnored(int maxChunkSize) throws IOException {
+        int[] samples = ApngTestFiles.randomSamples(9, 9, 8, ApngImage.COLOR_TYPE_RGBA, new Random(5));
+        byte[] png = rgba(9, 9).splitDataChunks(maxChunkSize).header().imageData(samples).end();
+        byte[] animation = rgba(9, 9).splitDataChunks(maxChunkSize).header().animationControl(2, 0)
+                .frameControl(9, 9, 0, 0, 1, 10, 0, 0).imageData(samples)
+                .frame(2, 2, 0, 0, 1, 10, 0, 0, GREEN_2X2)
+                .end();
 
-        assertEquals(1, read(complete).getFrameCount());
+        assertArrayEquals(ApngTestFiles.composeAll(png), ApngTestFiles.composeAll(ApngTestFiles.wrongImageDataCrcs(png)));
+        assertArrayEquals(ApngTestFiles.composeAll(animation), ApngTestFiles.composeAll(ApngTestFiles.wrongImageDataCrcs(animation)));
     }
 
     @Test

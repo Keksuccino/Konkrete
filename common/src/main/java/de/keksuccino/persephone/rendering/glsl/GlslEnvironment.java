@@ -31,8 +31,9 @@ import java.util.regex.Pattern;
  * <li>{@code ivec4 mcDateParts} (year, month from 1 to 12, day, day of the week from 1 for Monday to 7 for Sunday), {@code ivec4 mcTimeParts} (hour, minute, second, millisecond),
  * {@code int mcDayOfYear}, {@code int mcWeekOfYear} (the ISO week, which starts on Monday), {@code int mcUnixTimeSeconds}, {@code int mcUnixTimeMilliseconds} (only the milliseconds of the current
  * second, the same as in {@code mcTimeParts})</li>
- * <li>{@code float mcGameDeltaTicks}: how many ticks passed since the last frame. {@code float mcPartialTick} is the same number, and not the progress between two ticks.
- * {@code float mcRealtimeDeltaTicks}: the same for 20 ticks per second, even if the game runs with another tick rate</li>
+ * <li>{@code float mcPartialTick}: the progress from the last tick to the next one, from 0 to 1. It stands still while the game is paused.</li>
+ * <li>{@code float mcGameDeltaTicks}: how many ticks passed since the last frame. {@code float mcRealtimeDeltaTicks}: the same for 20 ticks per second, even if the game runs with another tick
+ * rate</li>
  * <li>{@code int mcInWorld}, {@code int mcIsPaused}: 1 if the player is in a world and if the game is paused, otherwise 0</li>
  * <li>{@code float mcOpacity}: Shaders with a {@code main} have to multiply their alpha with it, for shaders with a {@code mainImage} this happens on its own.</li>
  * </ul>

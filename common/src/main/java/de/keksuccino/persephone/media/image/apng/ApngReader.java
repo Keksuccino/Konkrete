@@ -20,16 +20,16 @@ import java.util.zip.CRC32;
  * Reads APNG and plain PNG images chunk by chunk from a source, as specified by the PNG and APNG specifications. Normally, use
  * {@link de.keksuccino.persephone.media.image.ImageFormat#readImage}, which works for all formats. This class is only for code that needs the details of an {@link ApngImage}.<br><br>
  *
- * The source gets read once, from start to end. Frames only remember which chunks of the source hold their compressed image data, so parsing keeps no image data in memory, no matter how
- * big the file is. Frames read their data from the source again whenever they get decoded.<br><br>
+ * The source gets read once, from start to end. Frames only remember which chunks of the source hold their compressed image data and the CRC32 of these chunks, so parsing keeps no image data in
+ * memory, no matter how big the file is. Frames read their data from the source again whenever they get decoded.<br><br>
  *
  * Every chunk ends with a CRC, a checksum of its type and its data. What happens if it's wrong depends on the chunk:
  * <ul>
  *     <li>Header (IHDR) and palette (PLTE): reading the image fails.</li>
  *     <li>Transparency (tRNS): the chunk gets ignored.</li>
  *     <li>Animation (acTL, fcTL and fdAT): the animation ends there, see below.</li>
- *     <li>Data of the default image (IDAT): reading the image only logs it. But decoding checks the CRC again and fails with an
- *     {@link de.keksuccino.persephone.media.image.ImageSourceChangedException}, so the image can't get shown.</li>
+ *     <li>Data of the default image (IDAT): it only gets logged, because Minecraft and most other programs ignore it, and some tools write wrong ones. The image still gets shown. If the data really
+ *     is broken, decoding it usually fails.</li>
  *     <li>Chunks that don't affect the pixels (text, color profiles, etc.) get skipped without checking them.</li>
  * </ul>
  * Problems in the animation chunks don't fail the whole image: the animation ends with the last intact frame before the problem. If there is no intact frame, the image only shows its default
@@ -92,6 +92,7 @@ public final class ApngReader {
     private boolean pendingFrameUsesDefaultImage;
     private boolean defaultImageStarted;
     private boolean defaultImageFinished;
+    private boolean wrongDefaultImageCrcLogged;
     @Nullable
     private ApngFrame.DataChunks defaultImageChunks;
     private int previousChunkType;
@@ -293,9 +294,13 @@ public final class ApngReader {
         this.crc.reset();
         this.crc.update(this.scratch, 4, 4);
         this.readDataIntoCrc(length);
-        // Minecraft and most other programs ignore this, and some tools write wrong ones. If the data really is broken, decoding it fails later.
-        if (!this.readAndCheckCrc()) LOGGER.warn("[PERSEPHONE] The CRC of the image data of a PNG image does not match: {}", this.sourceName);
-        this.frameChunks.add(chunkPosition, length, length);
+        // Minecraft and most other programs ignore this, and some tools write wrong ones. If the data really is broken, decoding it usually fails later.
+        if (!this.readAndCheckCrc() && !this.wrongDefaultImageCrcLogged) {
+            // Big images can have hundreds of these chunks
+            this.wrongDefaultImageCrcLogged = true;
+            LOGGER.warn("[PERSEPHONE] The CRC of the image data of a PNG image does not match: {}", this.sourceName);
+        }
+        this.frameChunks.add(chunkPosition, length, length, (int) this.crc.getValue());
     }
 
     private void readFrameData(long chunkPosition, int length) throws IOException {
@@ -316,7 +321,7 @@ public final class ApngReader {
             return;
         }
         this.checkSequenceNumber(sequenceNumber);
-        this.frameChunks.add(chunkPosition, length, length - 4);
+        this.frameChunks.add(chunkPosition, length, length - 4, (int) this.crc.getValue());
     }
 
     private void finishDefaultImage() {
@@ -558,7 +563,7 @@ public final class ApngReader {
     }
 
     /**
-     * Collects where the data chunks of the frame that gets read right now lie. Gets reused for all frames, and every frame gets exactly sized copies.
+     * Collects where the data chunks of the frame that gets read right now lie, and their CRCs. Gets reused for all frames, and every frame gets exactly sized copies.
      */
     private static final class ChunkIndex {
 
@@ -566,20 +571,24 @@ public final class ApngReader {
 
         private long[] positions = new long[INITIAL_CAPACITY];
         private int[] lengths = new int[INITIAL_CAPACITY];
+        private int[] crcs = new int[INITIAL_CAPACITY];
         private int count;
         private long dataSize;
 
         /**
          * @param length The value of the length field of the chunk.
          * @param dataLength How many bytes of zlib data the chunk holds.
+         * @param crc The calculated one, not the one in the file.
          */
-        private void add(long position, int length, int dataLength) {
+        private void add(long position, int length, int dataLength, int crc) {
             if (this.count == this.positions.length) {
                 this.positions = Arrays.copyOf(this.positions, this.count * 2);
                 this.lengths = Arrays.copyOf(this.lengths, this.count * 2);
+                this.crcs = Arrays.copyOf(this.crcs, this.count * 2);
             }
             this.positions[this.count] = position;
             this.lengths[this.count] = length;
+            this.crcs[this.count] = crc;
             this.count++;
             this.dataSize += dataLength;
         }
@@ -598,7 +607,7 @@ public final class ApngReader {
 
         @NotNull
         private ApngFrame.DataChunks build(int type) {
-            return new ApngFrame.DataChunks(type, Arrays.copyOf(this.positions, this.count), Arrays.copyOf(this.lengths, this.count));
+            return new ApngFrame.DataChunks(type, Arrays.copyOf(this.positions, this.count), Arrays.copyOf(this.lengths, this.count), Arrays.copyOf(this.crcs, this.count));
         }
 
     }

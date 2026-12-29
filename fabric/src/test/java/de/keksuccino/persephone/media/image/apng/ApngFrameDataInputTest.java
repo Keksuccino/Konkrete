@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Random;
+import java.util.zip.CRC32;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -97,14 +98,23 @@ class ApngFrameDataInputTest {
     @ParameterizedTest
     @EnumSource(Change.class)
     void changedSourceThrowsTheSourceChangedException(Change change) throws IOException {
-        byte[] file = animation(4);
+        assertChangeGetsNoticed(animation(4), 1, change);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    void changedSourceWithWrongChecksumsFromTheStartGetsNoticed(Change change) throws IOException {
+        assertChangeGetsNoticed(ApngTestFiles.wrongImageDataCrcs(animation(2)), 0, change);
+    }
+
+    private static void assertChangeGetsNoticed(byte[] file, int frameIndex, Change change) throws IOException {
         AnimatedImageTestSupport.MemorySource source = new AnimatedImageTestSupport.MemorySource(file);
         ApngImage image = ApngReader.read(source, "test.png");
-        ApngFrame.DataChunks chunks = image.getFrame(1).dataChunks();
+        decode(image, frameIndex);
 
-        source.data = change.apply(file.clone(), chunks);
+        source.data = change.apply(file.clone(), image.getFrame(frameIndex).dataChunks());
 
-        assertThrows(ImageSourceChangedException.class, () -> decode(image, 1));
+        assertThrows(ImageSourceChangedException.class, () -> decode(image, frameIndex));
     }
 
     @Test
@@ -120,6 +130,8 @@ class ApngFrameDataInputTest {
         source.data = file.clone();
         source.data[textStart + 8 + 20] ^= 0x01;
         source.data[source.data.length - 1] ^= 0x01;
+        // The CRC in the file doesn't change the pixels either
+        source.data[(int) image.getFrame(1).dataChunks().end(0) - 1] ^= 0x01;
 
         assertArrayEquals(expected, AnimatedImageTestSupport.composeAll(image));
     }
@@ -173,11 +185,22 @@ class ApngFrameDataInputTest {
                 return file;
             }
         },
+        /** Like another intact image whose chunks have the same sizes. */
+        DATA_BYTE_AND_MATCHING_CRC {
+            @Override
+            byte[] apply(byte[] file, ApngFrame.DataChunks chunks) {
+                DATA_BYTE.apply(file, chunks);
+                CRC32 crc = new CRC32();
+                crc.update(file, (int) chunks.positions()[1] + 4, 4 + chunks.lengths()[1]);
+                ApngTestFiles.putInt(file, (int) chunks.end(1) - 4, (int) crc.getValue());
+                return file;
+            }
+        },
         /** Breaks the zlib stream right away, before the CRC of the chunk can get checked. */
         ZLIB_HEADER {
             @Override
             byte[] apply(byte[] file, ApngFrame.DataChunks chunks) {
-                file[(int) chunks.positions()[0] + 12] = 0;
+                file[(int) chunks.positions()[0] + chunks.headerLength()] = 0;
                 return file;
             }
         },
@@ -199,13 +222,6 @@ class ApngFrameDataInputTest {
             @Override
             byte[] apply(byte[] file, ApngFrame.DataChunks chunks) {
                 file[(int) chunks.positions()[1] + 11] ^= 0x01;
-                return file;
-            }
-        },
-        CRC {
-            @Override
-            byte[] apply(byte[] file, ApngFrame.DataChunks chunks) {
-                file[(int) chunks.end(1) - 1] ^= 0x01;
                 return file;
             }
         },

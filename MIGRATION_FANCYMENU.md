@@ -1636,6 +1636,8 @@ released keys, `head_charTyped_FancyMenu`). The rest of these hooks does other t
   `GlslGpuPipelineCache.LEGACY_IMAGE_BLEND` and the test `preservesLegacySeparateColorAndAlphaBlendFactors` go together with their classes.
 - The area follows the pose of the GUI, which got ignored before. The element, the background and the overlay all use normal positions of the screen, so nothing changes for them without a pose.
 - `fmMouseDelta` contains all movement since the last frame, not only the last event.
+- `fmPartialTick` is the progress between two ticks, from 0 to 1. FancyMenu gives it the ticks since the last frame, so the same value as `fmGameDeltaTicks`, because that's what
+  `GuiGraphicsExtractor#partialTicks` returns, despite its name.
 - Uniforms like `fmVarFloat_` can have any type now, the value gets converted. Before, a wrong type was an error.
 - Only the errors of the best way to compile a shader show up, one `GlslError` per problem and with the line in the code of the user. `GlslError#toString` contains the pass and the line.
 - An empty shader is no error, and `getErrors` stays empty.

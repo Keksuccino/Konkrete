@@ -103,7 +103,8 @@ public final class OptionBuilder<T> {
     /**
      * Creates the option, loads its value, and adds it to the file if it's missing there.
      *
-     * @throws IllegalArgumentException If the limits don't allow the default value, if the section already has an option with this key, or if the default can't get stored as JSON.
+     * @throws IllegalArgumentException If the limits don't allow the default value, if the section already has an option with this key, or if the default can't get stored as JSON and
+     *         read again.
      */
     @NotNull
     public Option<T> create() {

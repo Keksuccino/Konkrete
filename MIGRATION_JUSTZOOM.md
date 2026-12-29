@@ -54,6 +54,7 @@ public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double
 - **Texts:** The buttons and tooltips use Persephone's own texts, so `justzoom.options.toggle.enabled`, `justzoom.options.toggle.disabled` and `justzoom.options.keybind.duplicate_desc` can go in all
   languages. Some of them look a bit different: "Enabled" and "Disabled" in Japanese and Chinese, the hint about keys that are used twice in Japanese, Korean and Turkish, and percentages have a space
   in German and French and the sign in front in Turkish.
+- **Reset buttons** also call the callbacks of sliders and input fields, so resetting one of the zoom factors shows the zoom preview for a moment, like moving the slider does.
 - **Damaged config files** get a backup next to them before Persephone replaces them.
 - **Options file:** `Options` and `ServerOptions` still share `config.json`. That works, because every `JsonConfig` only writes its own changes and keeps everything else in the file.
 - Keep `JsonConfig` as base class. `ModOptions` would write limited values back into the file, while Just Zoom only limits them when it uses them (`Options#normalizeZoomFactorPercentage` and the methods

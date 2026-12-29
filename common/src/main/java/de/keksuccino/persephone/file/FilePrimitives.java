@@ -18,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Locale;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.DosFileAttributeView;
@@ -334,7 +333,7 @@ final class FilePrimitives {
     }
 
     /**
-     * @return If the path is one of the temporary paths that only exist while the target next to them gets created.
+     * @return If the path is one of the temporary paths that only exist for a moment, for example while the target next to them gets created.
      */
     static boolean isTempPath(@NotNull Path path) {
         String name = PathUtils.getFileName(path);
@@ -444,20 +443,6 @@ final class FilePrimitives {
             Files.setLastModifiedTime(file, lastModified);
         } catch (IOException ex) {
             LOGGER.debug("[PERSEPHONE] Failed to set modification time of file: {}", file, ex);
-        }
-    }
-
-    /**
-     * Finds out if the file system of a directory keeps names apart that only differ in upper and lower case. Creates a file in the directory for a moment, because that also depends on the drive and
-     * not only on the system. So the directory has to exist and be writable.
-     */
-    static boolean isCaseSensitive(@NotNull Path directory) throws IOException {
-        Path upperCase = createTempPath(directory.resolve("PERSEPHONE"));
-        Files.createFile(upperCase);
-        try {
-            return !Files.exists(upperCase.resolveSibling(PathUtils.getFileName(upperCase).toLowerCase(Locale.ROOT)));
-        } finally {
-            discardQuietly(upperCase);
         }
     }
 

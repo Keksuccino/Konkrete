@@ -4,18 +4,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -186,19 +190,61 @@ class ZipUtilsTest {
         assertEquals("file2.txt", Files.readString(this.target.resolve("file1.txt")));
     }
 
-    @Test
-    void filesThatOnlyDifferInCaseNeverGetLost() throws Exception {
-        createZip(StandardCharsets.UTF_8, "first.txt", "Readme.txt", "readme.txt");
-        Files.createDirectories(this.target);
-        if (FilePrimitives.isCaseSensitive(this.target)) {
-            ZipUtils.unzip(this.zipFile, this.target);
-            assertEquals(3, tree(this.target).size());
-        } else {
-            assertThrows(ZipException.class, () -> ZipUtils.unzip(this.zipFile, this.target));
-            assertEquals(List.of(), tree(this.target));
-            ZipUtils.unzip(this.zipFile, this.target, FileConflictStrategy.RENAME, null, Long.MAX_VALUE, null);
-            assertEquals(3, tree(this.target).size());
+    /**
+     * Either all files are there afterwards, or nothing gets written. Which of both depends on the drive, but a ZIP file system keeps all different names apart.
+     *
+     * @param same If the names are the same on every drive.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "Readme.txt, readme.txt, false", "Sub/file.txt, sub/file.txt, false", "docs/file.txt, Docs, false", "Maße.txt, MASSE.txt, false", "ΟΔΟΣ.txt, οδος.txt, false", "\u00E9.txt, e\u0301.txt, false", "file.txt, file.txt., false", "file.txt, fi\u200Dle.txt, false",
+            "file.txt, /file.txt, true", "docs, docs/file.txt, true", "docs/, docs, true", "real/file.txt, link/file.txt, true"
+    })
+    void filesWithSimilarNamesNeverGetLost(String first, String second, boolean same) throws Exception {
+        boolean links = second.startsWith("link");
+        try (FileSystem caseSensitive = createCaseSensitiveDrive(this.directory.resolve("drive.zip"))) {
+            for (Path drive : List.of(this.target, caseSensitive.getPath("/"))) {
+                if (links && (drive != this.target)) continue;
+                for (String[] names : new String[][]{{first, second}, {second, first}}) {
+                    for (FileConflictStrategy conflicts : List.of(FileConflictStrategy.OVERWRITE, FileConflictStrategy.SKIP, FileConflictStrategy.FAIL)) {
+                        createZip(StandardCharsets.UTF_8, names);
+                        Path target = Files.createDirectories(drive.resolve(conflicts + "_" + names[0].equals(first)));
+                        if (links) createLinkOrSkip(target.resolve("link"), Files.createDirectory(target.resolve("real")));
+                        List<String> before = tree(target);
+                        try {
+                            ZipUtils.unzip(this.zipFile, target, conflicts, null, Long.MAX_VALUE, null);
+                            assertFalse(same);
+                            for (String name : names) assertEquals(name, Files.readString(target.resolve(name)));
+                            assertEquals(names.length, tree(target).stream().filter(path -> !path.endsWith("/")).count());
+                        } catch (ZipException ex) {
+                            assertTrue(same || (drive == this.target), ex.toString());
+                            assertEquals(before, tree(target));
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    @Test
+    void differentFilesInTheSameDirectoriesNeverCountAsTheSame() throws Exception {
+        createZip(StandardCharsets.UTF_8, "Docs/a.txt", "docs/b.txt", "Docs/", "docs/", "docs/sub/a.txt");
+        ZipUtils.unzip(this.zipFile, this.target);
+        assertEquals("docs/b.txt", Files.readString(this.target.resolve("docs/b.txt")));
+        assertEquals("docs/sub/a.txt", Files.readString(this.target.resolve("docs/sub/a.txt")));
+        assertEquals("Docs/a.txt", Files.readString(this.target.resolve("Docs/a.txt")));
+    }
+
+    @Test
+    void renamingKeepsFilesWithTheSamePath() throws Exception {
+        // The file gets the other name, no matter if it comes before or after the directory
+        createZip(StandardCharsets.UTF_8, "Readme.txt", "readme.txt", "/readme.txt", "a", "a/file.txt", "b/file.txt", "b", "c", "c/");
+        ZipUtils.unzip(this.zipFile, this.target, FileConflictStrategy.RENAME, null, Long.MAX_VALUE, null);
+        Set<String> contents = new HashSet<>();
+        for (String name : tree(this.target)) {
+            if (!name.endsWith("/")) contents.add(Files.readString(this.target.resolve(name)));
+        }
+        assertEquals(Set.of("Readme.txt", "readme.txt", "/readme.txt", "a", "a/file.txt", "b/file.txt", "b", "c"), contents);
     }
 
     @Test

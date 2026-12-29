@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.rendering.glsl;
 
+import net.minecraft.client.DeltaTracker;
 import org.junit.jupiter.api.Test;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -45,6 +46,24 @@ class GlslTimeTest {
         clock.update(62L * SECOND, 1.0F, false);
         assertEquals(11.0D, clock.getSeconds());
         assertEquals(0.0F, clock.getFrameSeconds());
+    }
+
+    @Test
+    void thePartialTickIsTheProgressBetweenTwoTicks() {
+        DeltaTracker.Timer timer = new DeltaTracker.Timer(20.0F, 0L, millisPerTick -> millisPerTick);
+        ByteBuffer uniforms = ByteBuffer.allocate(GlslBuiltIn.getEnd()).order(ByteOrder.nativeOrder());
+        int offset = GlslBuiltIn.PARTIAL_TICK.createUniform("mc", "Test").getOffset();
+        timer.updateFrozenState(true);
+
+        timer.advanceGameTime(75L);
+        GlslFrame.writeTicks(uniforms, timer);
+        assertEquals(0.5F, uniforms.getFloat(offset));
+        assertEquals(1.5F, uniforms.getFloat(offset + 4));
+
+        timer.advanceGameTime(85L);
+        GlslFrame.writeTicks(uniforms, timer);
+        assertEquals(0.7F, uniforms.getFloat(offset), 0.0001F);
+        assertEquals(0.2F, uniforms.getFloat(offset + 4), 0.0001F);
     }
 
     @Test

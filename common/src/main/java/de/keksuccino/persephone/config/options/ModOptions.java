@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *     public final Option<Boolean> showWelcomeMessage = this.general.option("show_welcome_message", true);
  *     public final Option<String> welcomeMessage = this.general.define("welcome_message", "Hello!").limits(text -> text.isBlank() ? null : text).create();
  *     public final Option<Integer> maxMessages = this.general.define("max_messages", 100).range(1, 10_000).create();
- *     // Lists and maps need their type, otherwise the saved value can't get read again
+ *     // Lists and maps need their type
  *     public final Option<List<String>> hiddenPlayers = this.general.option("hidden_players", new TypeToken<List<String>>() {}.getType(), List.of());
  *
  *     public final Option<Corner> corner = this.hud.option("corner", Corner.TOP_LEFT);
@@ -114,10 +114,11 @@ public abstract class ModOptions extends JsonConfig {
     /**
      * Declares an option without limits, outside of all sections. Good for booleans, numbers, texts, enums and own classes. To add limits, use {@link #define(String, Object)}.
      *
-     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value of the player can't get read anymore,
-     * or its entries have the wrong type. Use {@link #option(String, Type, Object)} for them.</p>
+     * <p><b>Lists, maps and other types with parameters don't work here</b>, because the default value alone doesn't tell the type of their entries. Use {@link #option(String, Type, Object)} for
+     * them, and also for values that can be of another class than the default, like an {@code InetAddress}.</p>
      *
-     * @throws IllegalArgumentException If the key is blank or already declared, or if the default can't get stored as JSON.
+     * @throws IllegalArgumentException If the key is blank or already declared, if the default is a list, a map or something else with type parameters, or if it can't get stored as JSON
+     *         and read again.
      */
     @NotNull
     @Override
@@ -130,7 +131,7 @@ public abstract class ModOptions extends JsonConfig {
      * {@link #define(String, Type, Object)}.
      *
      * @param type Comes from a Gson {@link com.google.gson.reflect.TypeToken}, like {@code new TypeToken<List<String>>() {}.getType()}.
-     * @throws IllegalArgumentException If the key is blank or already declared, or if the default can't get stored as JSON.
+     * @throws IllegalArgumentException If the key is blank or already declared, or if the default can't get stored as JSON and read again.
      */
     @NotNull
     @Override
@@ -141,14 +142,15 @@ public abstract class ModOptions extends JsonConfig {
     /**
      * For options outside of all sections that need limits or had another name in older versions of the mod. All other ones are easier with {@link #option(String, Object)}.
      *
-     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value of the player can't get read anymore,
-     * or its entries have the wrong type. Use {@link #define(String, Type, Object)} for them.</p>
+     * <p><b>Lists, maps and other types with parameters don't work here</b>, because the default value alone doesn't tell the type of their entries. Use {@link #define(String, Type, Object)} for
+     * them, and also for values that can be of another class than the default, like an {@code InetAddress}.</p>
      *
      * @return A builder. The option doesn't exist before {@link OptionBuilder#create()} gets called on it.
+     * @throws IllegalArgumentException If the key is blank, or if the default is a list, a map or something else with type parameters.
      */
     @NotNull
     public <T> OptionBuilder<T> define(@NotNull String key, @NotNull T defaultValue) {
-        return this.define(key, defaultValue.getClass(), defaultValue);
+        return this.define(key, getOptionType(null, key, defaultValue), defaultValue);
     }
 
     /**
@@ -193,6 +195,12 @@ public abstract class ModOptions extends JsonConfig {
     @Override
     protected boolean revertsFailedChanges() {
         return false;
+    }
+
+    // OptionSection can't use the inherited method itself
+    @NotNull
+    static Type getOptionType(@Nullable String section, @NotNull String key, @NotNull Object defaultValue) {
+        return getTypeOfDefault(ValuePath.of(section, key), defaultValue);
     }
 
     @NotNull

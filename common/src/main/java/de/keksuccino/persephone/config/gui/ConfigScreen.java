@@ -304,7 +304,13 @@ public abstract class ConfigScreen extends Screen {
      * @param settings Changes the layout of the whole row, for example with {@code settings -> settings.paddingTop(10)}.
      */
     public void addWidgetOption(@NotNull OptionsTab tab, @NotNull ConfigValue<?> option, @NotNull AbstractWidget widget, @NotNull Runnable refreshControl, @NotNull Consumer<LayoutSettings> settings) {
-        Button resetButton = this.buildResetButton(option, widget::getMessage, refreshControl);
+        this.addWidgetOption(tab, option, widget, this.buildResetButton(option, widget::getMessage, refreshControl), settings);
+    }
+
+    /**
+     * Adds a widget as an option with a certain reset button. All options of this screen end up here, except for input fields and keybinds.
+     */
+    protected void addWidgetOption(@NotNull OptionsTab tab, @NotNull ConfigValue<?> option, @NotNull AbstractWidget widget, @NotNull Button resetButton, @NotNull Consumer<LayoutSettings> settings) {
         this.primaryControls.add(widget);
         this.optionControls.add(new OptionControl(() -> isOptionDefault(option), resetButton));
         tab.addChild(this.buildControlRowLayout(widget, resetButton), settings);
@@ -327,8 +333,8 @@ public abstract class ConfigScreen extends Screen {
      *
      * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
      * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
-     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
-     *                     to every change.
+     * @param valueChanged Gets called after the player changed the value with the slider or the reset button and it got saved. To also react to changes that don't come from this screen, use
+     *                     {@link Option#onChange(Consumer)}.
      */
     @NotNull
     public ConfigSlider<Integer> addIntegerSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Integer> option, int minimum, int maximum, int step, @NotNull Function<Integer, Component> messageFactory, @NotNull String descriptionKey, @NotNull BiConsumer<ConfigSlider<Integer>, Integer> valueChanged) {
@@ -350,8 +356,8 @@ public abstract class ConfigScreen extends Screen {
      * Adds a slider for whole percentages and calls something after every change of the player. It shows the value with a percent sign.
      *
      * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value. The tooltip uses the same key with {@code .desc} at the end.
-     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
-     *                     to every change.
+     * @param valueChanged Gets called after the player changed the value with the slider or the reset button and it got saved. To also react to changes that don't come from this screen, use
+     *                     {@link Option#onChange(Consumer)}.
      */
     @NotNull
     public ConfigSlider<Integer> addPercentageSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Integer> option, @NotNull String labelBaseKey, int minimumPercentage, int maximumPercentage, @NotNull BiConsumer<ConfigSlider<Integer>, Integer> valueChanged) {
@@ -375,8 +381,8 @@ public abstract class ConfigScreen extends Screen {
      *
      * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
      * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
-     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
-     *                     to every change.
+     * @param valueChanged Gets called after the player changed the value with the slider or the reset button and it got saved. To also react to changes that don't come from this screen, use
+     *                     {@link Option#onChange(Consumer)}.
      */
     @NotNull
     public ConfigSlider<Float> addFloatSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Float> option, float minimum, float maximum, float step, @NotNull Function<Float, Component> messageFactory, @NotNull String descriptionKey, @NotNull BiConsumer<ConfigSlider<Float>, Float> valueChanged) {
@@ -388,14 +394,15 @@ public abstract class ConfigScreen extends Screen {
      *
      * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
      * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
-     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
-     *                     to every change.
+     * @param valueChanged Gets called after the player changed the value with the slider or the reset button and it got saved. To also react to changes that don't come from this screen, use
+     *                     {@link Option#onChange(Consumer)}.
      */
     @NotNull
     public <T> ConfigSlider<T> addSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<T> option, @NotNull ConfigSlider.SliderRange<T> range, @NotNull Function<T, Component> messageFactory, @NotNull String descriptionKey, @NotNull BiConsumer<ConfigSlider<T>, T> valueChanged) {
         ConfigSlider<T> slider = new ConfigSlider<>(option, range, messageFactory, valueChanged, this::updateOptionResetButtons, this.getButtonWidth());
         slider.setTooltip(Tooltip.create(Component.translatable(descriptionKey)));
-        this.addWidgetOption(tab, option, slider, slider::refreshFromOption);
+        Button resetButton = this.buildResetButton(option, slider::getMessage, slider::refreshFromOption, value -> valueChanged.accept(slider, value));
+        this.addWidgetOption(tab, option, slider, resetButton, NO_LAYOUT_ADJUSTMENTS);
         return slider;
     }
 
@@ -436,8 +443,8 @@ public abstract class ConfigScreen extends Screen {
      * @param parser Turns the text of the field into a value every time it changes. {@link Optional#empty()} means that the text isn't valid. That also has to be the result for values the option
      *               doesn't allow, like numbers outside of its range. Otherwise, the field replaces them with the closest allowed one while the player still types, so nobody could type 25 with a
      *               minimum of 10.
-     * @param valueChanged Gets called after the player changed the value in the field and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react to
-     *                     every change.
+     * @param valueChanged Gets called after the player changed the value with the field or the reset button and it got saved. To also react to changes that don't come from this screen, use
+     *                     {@link Option#onChange(Consumer)}.
      */
     @NotNull
     public <T> EditBox addInputOption(@NotNull OptionsTab tab, @NotNull ConfigValue<T> option, @NotNull Component label, @NotNull Tooltip tooltip, @NotNull Function<T, String> formatter, @NotNull Function<String, Optional<T>> parser, @NotNull Consumer<T> valueChanged) {
@@ -453,34 +460,15 @@ public abstract class ConfigScreen extends Screen {
         labelWidget.setTooltip(tooltip);
 
         EditBox input = new EditBox(this.font, INPUT_MIN_WIDTH, BUTTON_HEIGHT, label);
-        String initialText = Objects.requireNonNull(formatter.apply(option.getValue()));
-        // Vanilla cuts off everything after 32 characters by default, and the first edit would then store the shortened text
-        input.setMaxLength(Math.max(INPUT_MAX_LENGTH, initialText.length()));
-        input.setValue(initialText);
         input.setTooltip(tooltip);
-        input.setResponder(text -> {
-            Optional<T> parsedValue = Objects.requireNonNull(parser.apply(text));
-            input.setTextColor(parsedValue.isPresent() ? EditBox.DEFAULT_TEXT_COLOR : INVALID_INPUT_COLOR);
-            parsedValue.ifPresent(value -> {
-                if (!Objects.equals(option.getValue(), value)) {
-                    option.setValue(value);
-                    if (Objects.equals(option.getValue(), value)) {
-                        valueChanged.accept(value);
-                    } else {
-                        // ConfigValue rolls back failed writes. Mirror that rollback so the field never claims an unsaved value.
-                        input.setValue(Objects.requireNonNull(formatter.apply(option.getValue())));
-                    }
-                }
-            });
-            this.updateOptionResetButtons();
-        });
+        OptionInput<T> optionInput = new OptionInput<>(input, option, formatter, parser, valueChanged, this::updateOptionResetButtons);
 
         LinearLayout inputLayout = LinearLayout.horizontal().spacing(INPUT_GAP);
         inputLayout.addChild(labelWidget, settings -> settings.alignVerticallyMiddle());
         inputLayout.addChild(input);
-        Button resetButton = this.buildResetButton(option, () -> label, () -> input.setValue(Objects.requireNonNull(formatter.apply(option.getValue()))));
+        Button resetButton = this.buildResetButton(option, () -> label, optionInput::refreshFromOption, valueChanged);
         this.inputControls.add(new InputControl(labelWidget, input, labelWidget.getWidth()));
-        this.optionControls.add(new OptionControl(() -> isInputDefault(option, input.getValue(), parser), resetButton));
+        this.optionControls.add(new OptionControl(optionInput::isDefault, resetButton));
         tab.addChild(this.buildControlRowLayout(inputLayout, resetButton));
         return input;
     }
@@ -543,9 +531,22 @@ public abstract class ConfigScreen extends Screen {
      */
     @NotNull
     public Button buildResetButton(@NotNull ConfigValue<?> option, @NotNull Supplier<Component> optionName, @NotNull Runnable refreshControl) {
+        return this.buildResetButton(option, optionName, refreshControl, value -> {
+        });
+    }
+
+    /**
+     * Creates a button that changes an option back to its default, like {@link #buildResetButton(ConfigValue, Supplier, Runnable)}, and calls something after that. The reset buttons of all options in
+     * this screen come from here.
+     *
+     * @param optionName The name of the option for the narrator.
+     * @param refreshControl Makes the control show the current value of the option. Gets called after the reset.
+     * @param valueChanged Gets called with the new value after that. Doesn't get called if the option had its default value already, or if the config couldn't save the change and took it back.
+     */
+    @NotNull
+    public <T> Button buildResetButton(@NotNull ConfigValue<T> option, @NotNull Supplier<Component> optionName, @NotNull Runnable refreshControl, @NotNull Consumer<? super T> valueChanged) {
         return Button.builder(Component.translatable("controls.reset"), ignored -> {
-            option.resetToDefault();
-            refreshControl.run();
+            resetOption(option, refreshControl, valueChanged);
             this.updateOptionResetButtons();
         }).size(RESET_BUTTON_WIDTH, BUTTON_HEIGHT).createNarration(defaultNarrationSupplier -> Component.translatable("narrator.controls.reset", optionName.get())).build();
     }
@@ -746,6 +747,17 @@ public abstract class ConfigScreen extends Screen {
      */
     public static int calculatePrimaryControlWidth(int rowWidth) {
         return rowWidth - RESET_BUTTON_WIDTH - CONTROL_GAP;
+    }
+
+    /**
+     * What a reset button does, see {@link #buildResetButton(ConfigValue, Supplier, Runnable, Consumer)}.
+     */
+    static <T> void resetOption(@NotNull ConfigValue<T> option, @NotNull Runnable refreshControl, @NotNull Consumer<? super T> valueChanged) {
+        T previousValue = option.getValue();
+        option.resetToDefault();
+        refreshControl.run();
+        T value = option.getValue();
+        if (!Objects.equals(previousValue, value)) valueChanged.accept(value);
     }
 
     public static boolean isOptionDefault(@NotNull ConfigValue<?> option) {

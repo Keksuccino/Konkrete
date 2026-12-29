@@ -9,12 +9,17 @@ import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 class ConfigScreenTest {
 
@@ -72,6 +77,32 @@ class ConfigScreenTest {
 
         option.resetToDefault();
         assertTrue(ConfigScreen.isOptionDefault(option));
+    }
+
+    @Test
+    void resettingTellsTheNewValueAfterTheControlShowsIt() {
+        ConfigValue<Integer> option = this.option("reset", 75);
+        option.setValue(50);
+        List<Object> calls = new ArrayList<>();
+
+        // The second click changes nothing
+        for (int click = 0; click < 2; click++) ConfigScreen.resetOption(option, () -> calls.add("control shows " + option.getValue()), calls::add);
+
+        assertEquals(List.of("control shows 75", 75, "control shows 75"), calls);
+    }
+
+    @Test
+    void resettingTellsNothingIfTheConfigTookTheChangeBack() throws IOException {
+        ConfigValue<Integer> option = this.option("reset", 75);
+        option.setValue(50);
+        // A directory with content can't get replaced with the file
+        Path file = option.getConfig().getFile();
+        Files.delete(file);
+        Files.createDirectories(file.resolve("child"));
+
+        ConfigScreen.resetOption(option, () -> { }, value -> fail());
+
+        assertEquals(50, option.getValue());
     }
 
     @Test

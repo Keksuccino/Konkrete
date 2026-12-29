@@ -1,9 +1,12 @@
 package de.keksuccino.persephone.file;
 
 import java.io.IOException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -39,6 +42,14 @@ final class FileTestSupport {
         } catch (IOException | UnsupportedOperationException ex) {
             assumeTrue(false, "Symbolic links are not available: " + ex.getMessage());
         }
+    }
+
+    /**
+     * Creates a ZIP file that works like a drive. It keeps names apart that only differ in case on every system, unlike most real drives of Windows and macOS. Java can't replace files in it with an
+     * atomic move, so tests that overwrite files need a real drive.
+     */
+    static FileSystem createCaseSensitiveDrive(Path zipFile) throws IOException {
+        return FileSystems.newFileSystem(zipFile, Map.of("create", "true"));
     }
 
     static void assumePosix(Path path) {

@@ -13,7 +13,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -426,6 +429,48 @@ class JsonConfigTest {
     }
 
     @Test
+    void rejectsDefaultsThatDoNotTellTheirWholeType() {
+        JsonConfig config = new JsonConfig(this.getConfigFile());
+
+        for (Object defaultValue : new Object[]{List.of(), List.of("a", "b"), new ArrayList<>(List.of(1)), Map.of("a", 1), Optional.of(1), new List<?>[0][0]}) {
+            assertThrows(IllegalArgumentException.class, () -> config.option("value", defaultValue));
+            assertThrows(IllegalArgumentException.class, () -> config.section("section").option("value", defaultValue));
+        }
+
+        assertEquals(List.of(), config.getRegisteredValues());
+    }
+
+    @Test
+    void rejectsDefaultsThatCanOnlyGetWritten() {
+        JsonConfig config = new JsonConfig(this.getConfigFile());
+
+        assertThrows(IllegalArgumentException.class, () -> config.option("value", new WriteOnlyNumbers(1)));
+        assertThrows(IllegalArgumentException.class, () -> config.option("value", CharSequence.class, "text"));
+
+        assertEquals(List.of(), config.getRegisteredValues());
+    }
+
+    @Test
+    void savesAllValuesOfEnumsWithOwnMethods() {
+        new JsonConfig(this.getConfigFile()).option("animal", Animal.CAT).setValue(Animal.DOG);
+
+        assertEquals(Animal.DOG, new JsonConfig(this.getConfigFile()).option("animal", Animal.CAT).getValue());
+    }
+
+    @Test
+    void savesArraysAndListsWithAFixedType() {
+        JsonConfig config = new JsonConfig(this.getConfigFile());
+        config.option("array", new String[0]).setValue(new String[]{"a", "b"});
+        Numbers numbers = new Numbers();
+        numbers.addAll(List.of(1, 2));
+        config.option("numbers", new Numbers()).setValue(numbers);
+
+        JsonConfig reloadedConfig = new JsonConfig(this.getConfigFile());
+        assertArrayEquals(new String[]{"a", "b"}, reloadedConfig.option("array", new String[0]).getValue());
+        assertEquals(numbers, reloadedConfig.option("numbers", new Numbers()).getValue());
+    }
+
+    @Test
     void reloadDiscardsChangesThatCouldNotBeSaved() throws IOException {
         Path blockedParent = this.temporaryDirectory.resolve("blocked_parent");
         Files.writeString(blockedParent, "not a directory", StandardCharsets.UTF_8);
@@ -462,6 +507,36 @@ class JsonConfigTest {
 
     private JsonObject readJson(Path file) throws IOException {
         return JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+    }
+
+    private enum Animal {
+
+        CAT {
+            @Override
+            String getSound() {
+                return "meow";
+            }
+        },
+        DOG {
+            @Override
+            String getSound() {
+                return "woof";
+            }
+        };
+
+        abstract String getSound();
+
+    }
+
+    private static final class Numbers extends ArrayList<Integer> {
+    }
+
+    private static final class WriteOnlyNumbers extends ArrayList<Integer> {
+
+        private WriteOnlyNumbers(int number) {
+            this.add(number);
+        }
+
     }
 
     private static final class TestConfig extends JsonConfig {

@@ -58,14 +58,13 @@ public class ConfigSlider<T> extends AbstractSliderButton {
     @Override
     protected void applyValue() {
         T selectedValue = this.getSelectedValue();
-        if (!Objects.equals(this.option.getValue(), selectedValue)) {
+        T previousValue = this.option.getValue();
+        if (!Objects.equals(previousValue, selectedValue)) {
             this.option.setValue(selectedValue);
-            if (Objects.equals(this.option.getValue(), selectedValue)) {
-                this.valueChanged.accept(this, selectedValue);
-            } else {
-                // ConfigValue rolls back failed writes. Keep the slider handle aligned with the restored value.
-                this.refreshFromOption();
-            }
+            T newValue = this.option.getValue();
+            // The config takes back changes that it can't write into the file, and options can have limits. The handle must never claim a value that the option doesn't have.
+            if (!Objects.equals(newValue, selectedValue)) this.refreshFromOption();
+            if (!Objects.equals(newValue, previousValue)) this.valueChanged.accept(this, newValue);
         }
         this.controlsChanged.run();
     }

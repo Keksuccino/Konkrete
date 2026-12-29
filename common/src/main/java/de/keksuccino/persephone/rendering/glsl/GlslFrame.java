@@ -11,7 +11,7 @@ import java.nio.ByteBuffer;
  *
  * @param cornerRadii In pixels.
  */
-record GlslFrame(@NotNull GlslArea area, @NotNull GlslClock clock, @NotNull GlslDate date, @NotNull GlslInputUniforms input, boolean mouseOnlyWhileHeld, float opacity, @NotNull CornerRadii cornerRadii, float partialTick) {
+record GlslFrame(@NotNull GlslArea area, @NotNull GlslClock clock, @NotNull GlslDate date, @NotNull GlslInputUniforms input, boolean mouseOnlyWhileHeld, float opacity, @NotNull CornerRadii cornerRadii) {
 
     /** Only shaders that render sound need it, but some copy it into their code. It's the value that Shadertoy uses. */
     private static final float SAMPLE_RATE = 44100.0F;
@@ -72,12 +72,17 @@ record GlslFrame(@NotNull GlslArea area, @NotNull GlslClock clock, @NotNull Glsl
         // The game needs a second to count its frames
         int fps = minecraft.getFps();
         GlslBuiltIn.FRAME_RATE.put(target, (fps > 0) ? fps : this.clock.getFrameRate());
-        DeltaTracker deltaTracker = minecraft.getDeltaTracker();
-        GlslBuiltIn.PARTIAL_TICK.put(target, this.partialTick);
-        GlslBuiltIn.GAME_DELTA_TICKS.put(target, deltaTracker.getGameTimeDeltaTicks());
-        GlslBuiltIn.REALTIME_DELTA_TICKS.put(target, deltaTracker.getRealtimeDeltaTicks());
+        writeTicks(target, minecraft.getDeltaTracker());
         GlslBuiltIn.IN_WORLD.putInt(target, (minecraft.level != null) ? 1 : 0);
         GlslBuiltIn.IS_PAUSED.putInt(target, minecraft.isPaused() ? 1 : 0);
+    }
+
+    static void writeTicks(@NotNull ByteBuffer target, @NotNull DeltaTracker deltaTracker) {
+        // Not GuiGraphicsExtractor.partialTicks(), because despite its name, that's the time since the last frame. With false, the value would always be 1 while "/tick freeze" is active, although
+        // players and the GUI still tick then.
+        GlslBuiltIn.PARTIAL_TICK.put(target, deltaTracker.getGameTimeDeltaPartialTick(true));
+        GlslBuiltIn.GAME_DELTA_TICKS.put(target, deltaTracker.getGameTimeDeltaTicks());
+        GlslBuiltIn.REALTIME_DELTA_TICKS.put(target, deltaTracker.getRealtimeDeltaTicks());
     }
 
     void writeCornerRadii(@NotNull ByteBuffer target, int position) {

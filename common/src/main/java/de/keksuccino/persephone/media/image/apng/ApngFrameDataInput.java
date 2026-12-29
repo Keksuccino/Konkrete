@@ -12,7 +12,8 @@ import java.util.zip.Inflater;
  * Reads the compressed data of APNG frames from the source of their image and hands it to an {@link Inflater}, piece by piece, whenever the inflater needs more input.<br>
  * Chunks that lie right after each other in the source get read together, with as few reads as the reusable buffer allows. Bytes outside the chunks of a frame never get read.<br><br>
  *
- * Every chunk gets checked again while it gets read: its length field and type must match what got parsed, and its CRC must still match its bytes.
+ * Every chunk gets checked again while it gets read: its length field and type must match what got parsed, and its bytes must still have the CRC that got calculated while parsing.
+ * The CRC in the file doesn't get compared. It can be wrong from the start, and if the file became another intact image, it would match the new bytes.<br>
  * The buffer is smaller than big chunks, so the inflater gets the data of a chunk before its CRC can get checked at the end of the chunk.
  * That's why {@link #finishChunk()} must get called once decoding a frame stopped, also when its data turned out corrupted, so changed bytes never go unnoticed
  * and never get mistaken for corrupted data. A mismatch, or a source that ends too early, throws an {@link ImageSourceChangedException}.<br>
@@ -26,8 +27,7 @@ final class ApngFrameDataInput {
     private static final int MIN_BUFFER_SIZE = 64;
     private static final int STATE_HEADER = 0;
     private static final int STATE_DATA = 1;
-    private static final int STATE_CRC = 2;
-    private static final ApngFrame.DataChunks NO_CHUNKS = new ApngFrame.DataChunks(ApngReader.CHUNK_IDAT, new long[0], new int[0]);
+    private static final ApngFrame.DataChunks NO_CHUNKS = new ApngFrame.DataChunks(ApngReader.CHUNK_IDAT, new long[0], new int[0], new int[0]);
 
     private final ImageSource source;
     private final byte[] buffer;
@@ -85,7 +85,7 @@ final class ApngFrameDataInput {
     }
 
     /**
-     * Checks the chunk the inflater got data from last: reads the rest of its data that the inflater didn't need and compares its CRC.
+     * Checks the chunk the inflater got data from last: reads the rest of its data that the inflater didn't need and compares the CRC of all its bytes.
      * Must get called once decoding the frame stopped, no matter why.
      */
     void finishChunk() throws IOException {
@@ -130,10 +130,10 @@ final class ApngFrameDataInput {
     }
 
     private void checkCrc() throws IOException {
+        if ((int) this.crc.getValue() != this.chunks.crcs()[this.chunkIndex]) throw new ImageSourceChangedException("The bytes of a data chunk of the APNG image do not match the ones that got parsed anymore");
+        // Skips the CRC in the file, so the next chunk starts at the buffer position
         this.ensureBuffered(4);
-        int storedCrc = ApngReader.readInt(this.buffer, this.bufferPosition);
         this.bufferPosition += 4;
-        if (storedCrc != (int) this.crc.getValue()) throw new ImageSourceChangedException("The CRC of a data chunk of the APNG image does not match its bytes anymore");
         this.chunkIndex++;
         this.state = STATE_HEADER;
     }

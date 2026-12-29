@@ -113,6 +113,19 @@ public final class ApngTestFiles {
         return changed;
     }
 
+    /**
+     * A copy of the file with a wrong CRC in every IDAT chunk, like some tools write it.
+     */
+    public static byte[] wrongImageDataCrcs(byte[] file) {
+        byte[] changed = file.clone();
+        int end;
+        for (int position = 8; position < file.length; position = end) {
+            end = position + ApngFrame.DataChunks.CHUNK_OVERHEAD + ApngReader.readInt(file, position);
+            if (ApngReader.readInt(file, position + 4) == ApngReader.CHUNK_IDAT) changed[end - 1] ^= 0x01;
+        }
+        return changed;
+    }
+
     public static int channels(int colorType) {
         return switch (colorType) {
             case ApngImage.COLOR_TYPE_RGB -> 3;
