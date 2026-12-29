@@ -21,6 +21,12 @@
  * Transparent videos get decoded without their transparency. Files can have several audio and subtitle tracks, but only one video track.<br><br>
  *
  * The CPU does all of the decoding, so 4K can be too much for slow computers. 1080p is the safest choice, 1440p is the highest recommended size. Lower frame rates and bitrates help
- * too.
+ * too.<br><br>
+ *
+ * Web videos start to play while the rest of them still gets downloaded. <b>Many MP4 files can't do that:</b> they have their index (the moov box) at the end, so they only start when everything
+ * is downloaded. People who make videos for the web should know about this, because it looks like a very slow start to them. The index has to be at the start of the file, which is an option called
+ * "fast start" or "web optimized" in many programs. FFmpeg can also fix finished videos, without changing their quality:
+ * <pre>{@code ffmpeg -i input.mp4 -map 0 -c copy -movflags +faststart output.mp4}</pre>
+ * WebM and MKV files normally start right away, and it doesn't matter for files on the drive.
  */
 package de.keksuccino.persephone.media.video;
