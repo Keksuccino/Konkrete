@@ -130,6 +130,9 @@ public final class SmoothTextRenderer {
      * Wraps components into lines that fit into a width, for everything that needs a separate component for every line. {@link TextSettings.Builder#maxWidth(float)} is faster if the text only gets drawn.
      * Lines break at spaces if possible, which are gone then, and never inside of emojis. Everything in the styles stays, like click events.
      *
+     * <p>Every line is a text of its own then, like the ones Minecraft wraps. In languages like Arabic, a line that starts with a word of another language can have another order than in the whole text, and letters aren't connected
+     * anymore where a word had to break. {@link TextSettings.Builder#maxWidth(float)} knows the whole text, so it doesn't have these limits.</p>
+     *
      * @param maxWidth 0 for no limit
      * @return at least one line for every component. Empty lines are empty components, so they have a height of 0.
      */

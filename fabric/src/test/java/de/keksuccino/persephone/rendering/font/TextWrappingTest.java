@@ -82,6 +82,16 @@ class TextWrappingTest {
         }
     }
 
+    /**
+     * Some texts mark the places where they can break with invisible spaces, which the dictionaries can't know better.
+     */
+    @Test
+    void invisibleSpacesAreGoodPlacesToBreak() {
+        for (String word : List.of("ต้องการ", "ដំណើរការ", "abcdefg")) {
+            assertEquals(List.of(word + "\u200B", word), wrap(word + "\u200B" + word, word + "a"));
+        }
+    }
+
     @Test
     void wordsThatAreTooLongStillBreakAnywhere() {
         assertEquals(List.of("ต้อ", "งกา", "ร"), wrap("ต้องการ", "ต้อ"));

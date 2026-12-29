@@ -23,6 +23,8 @@ final class TextShaper {
     static final int ELLIPSIS = '…';
     /** The space for characters whose file still loads. Nearly all characters in big fonts are exactly this wide, because they are Chinese, Japanese or Korean. */
     private static final float PENDING_ADVANCE = 1.0F;
+    /** How many characters in front of and behind a text AWT checks to find out if the first and the last letter are connected with something. */
+    private static final int CONTEXT_LENGTH = 5;
 
     private final SmoothFont font;
     /** NULL if everything gets drawn with Minecraft's font. */
@@ -52,6 +54,8 @@ final class TextShaper {
     /** The characters AWT gets, and the codepoint each of them comes from. */
     private char[] characters = new char[32];
     private int[] characterCodepoints = new int[32];
+    /** Where the text starts in {@link #characters}. The ones in front of it don't get drawn. */
+    private int firstCharacter;
     /** The end of everything that already got shaped in the current paragraph. */
     private float pen;
 
@@ -309,8 +313,8 @@ final class TextShaper {
         boolean reading = this.content.order() == TextOrder.READING;
         // AWT only tilts every glyph on its own, so the marks above and below a letter have to move together with it
         float slant = ((synthesizedVariant & FontVariant.ITALIC_FLAG) != 0) ? LoadedFace.ITALIC_SLANT : 0.0F;
-        int characterCount = this.collectCharacters(start, end, rightToLeft && !reading);
-        GlyphVector vector = loaded.layoutFont(synthesizedVariant).layoutGlyphVector(LoadedFace.RENDER_CONTEXT, this.characters, 0, characterCount, rightToLeft ? Font.LAYOUT_RIGHT_TO_LEFT : Font.LAYOUT_LEFT_TO_RIGHT);
+        int charactersEnd = this.collectCharacters(start, end, rightToLeft, rightToLeft && !reading);
+        GlyphVector vector = loaded.layoutFont(synthesizedVariant).layoutGlyphVector(LoadedFace.RENDER_CONTEXT, this.characters, this.firstCharacter, charactersEnd, rightToLeft ? Font.LAYOUT_RIGHT_TO_LEFT : Font.LAYOUT_LEFT_TO_RIGHT);
         int glyphCount = vector.getNumGlyphs();
         int[] glyphs = vector.getGlyphCodes(0, glyphCount, null);
         int[] glyphCharacters = vector.getGlyphCharIndices(0, glyphCount, null);
@@ -326,7 +330,7 @@ final class TextShaper {
         float width = 0.0F;
         for (int i = 0; i < glyphCount; i++) {
             int glyph = glyphs[i];
-            int codepointIndex = this.characterCodepoints[glyphCharacters[i]];
+            int codepointIndex = this.characterCodepoints[this.firstCharacter + glyphCharacters[i]];
             boolean invisible = glyph >= LoadedFace.FIRST_INVISIBLE_GLYPH;
             boolean colored = !invisible && loaded.isColorGlyph(glyph);
             float x = width;
@@ -356,6 +360,8 @@ final class TextShaper {
             this.layout.addGlyph(glyph, fontIndex, face, colored ? FontVariant.PLAIN.ordinal() : synthesizedVariant, flags, this.pen + x - (y * slant), y, advance, codepointIndex, style, this.content.shadowColor(codepointIndex));
         }
         if (positions != null) width = (positions[glyphCount * 2] / LoadedFace.LAYOUT_SIZE) * letterScale;
+        // Marks can have a width of their own, so the letter doesn't always start where the text does
+        if (rightToLeft) this.layout.carets[reading ? this.clusterStarts[end - 1] : start] = this.pen;
         if (rightToLeft && reading) this.reverseCarets(start, end, this.pen + width);
         this.fillMissingCarets(start, end, this.pen + width);
         this.pen += width;
@@ -391,23 +397,37 @@ final class TextShaper {
     }
 
     /**
+     * Fills {@link #characters} with a range and the text around it. A word can consist of multiple ranges, for example if some of its letters are bold, but all of its letters still have to be connected.
+     *
      * @param reversed If the range is in visual order, but goes from right to left. Things like brackets already look the other way round there, and AWT turns them around too.
+     * @return where the range ends in {@link #characters}
      */
-    private int collectCharacters(int start, int end, boolean reversed) {
-        int count = 0;
+    private int collectCharacters(int start, int end, boolean rightToLeft, boolean reversed) {
+        // Only these languages have letters that get connected
+        int contextLength = rightToLeft ? CONTEXT_LENGTH : 0;
+        int contextStart = Math.max(0, start - contextLength);
+        int contextEnd = Math.min(this.content.length(), end + contextLength);
+        int count = reversed ? this.addCharacters(0, end, contextEnd, true) : this.addCharacters(0, contextStart, start, false);
+        this.firstCharacter = count;
+        int charactersEnd = this.addCharacters(count, start, end, reversed);
+        count = reversed ? this.addCharacters(charactersEnd, contextStart, start, true) : this.addCharacters(charactersEnd, end, contextEnd, false);
+        // Everything behind it is only left from other texts
+        this.characters[count] = 0;
+        return charactersEnd;
+    }
+
+    private int addCharacters(int count, int start, int end, boolean reversed) {
         for (int i = 0; i < (end - start); i++) {
             int index = reversed ? (end - 1 - i) : (start + i);
             int letter = this.findLetter(index);
             count = this.addCharacter(count, reversed ? UCharacter.getMirror(letter) : letter, index);
             if (letter != this.visibleCodepoint(index)) count = this.addCharacter(count, ArabicForms.alefOf(this.codepoints[index]), index);
         }
-        // AWT also looks at what comes after the text to find out if the last letter is connected with it, but this is only left from other texts
-        this.characters[count] = 0;
         return count;
     }
 
     private int addCharacter(int count, int codepoint, int index) {
-        // One character always stays free, see above
+        // One character always stays free for the end of the text
         if ((count + 3) > this.characters.length) {
             this.characters = Arrays.copyOf(this.characters, this.characters.length * 2);
             this.characterCodepoints = Arrays.copyOf(this.characterCodepoints, this.characters.length);

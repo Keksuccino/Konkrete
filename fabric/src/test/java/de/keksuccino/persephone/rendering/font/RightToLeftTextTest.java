@@ -35,6 +35,8 @@ class RightToLeftTextTest {
     private static final List<String> GLYPHS = List.of("?", "_", "a", "b", "1", "2", "(", ")", ".", "alef", "bet", "gimel", "'", "B", "Y", "D", "L", "A", "^", "Bi", "Yi", "Li", "Bm", "Ym", "Lm", "Bf", "Yf", "Df", "Lf", "Af", "LA", "LAf");
 
     private static SmoothFont font;
+    /** Has the same letters, but only in its second file. */
+    private static SmoothFont secondFile;
     /** Has none of these letters, so Minecraft's font has to draw them. */
     private static SmoothFont notoSans;
 
@@ -48,13 +50,18 @@ class RightToLeftTextTest {
         byte[] ends = lookup(1, 0, shorts(2, 16, 5, glyph("Bf"), glyph("Yf"), glyph("Df"), glyph("Lf"), glyph("Af")), coverage(glyph("B"), glyph("Y"), glyph("D"), glyph("L"), glyph("A")));
         // The flag lets it ignore marks between the two letters
         byte[] ligatures = lookup(4, 8, shorts(1, 30, 2, 10, 20), shorts(1, 4, glyph("LA"), 2, glyph("Af")), shorts(1, 4, glyph("LAf"), 2, glyph("Af")), coverage(glyph("Li"), glyph("Lm")));
+        FontFile tiny = file(tinyFont.layout("GSUB", "arab", new String[]{"init 0", "medi 1", "fina 2", "rlig 3"}, starts, middles, ends, ligatures));
+        TestFonts.Environment environment = new TestFonts.Environment();
+        font = SmoothFont.builder(tiny).emojis(environment.file(TestFonts.COLOR_EMOJI)).backgroundLoading(false).build(environment);
+        secondFile = SmoothFont.builder(environment.file(TestFonts.BASE), tiny).backgroundLoading(false).build(environment);
+        notoSans = TestFonts.font(TestFonts.BASE);
+    }
+
+    private static FontFile file(TinyFont tinyFont) {
         // AWT doesn't read fonts without a name
         byte[] name = "Tiny".getBytes(StandardCharsets.UTF_16BE);
-        tinyFont.table("name", concat(shorts(0, 3, 42, 3, 1, 0x409, 1, name.length, 0, 3, 1, 0x409, 4, name.length, 0, 3, 1, 0x409, 6, name.length, 0), name));
-        byte[] file = tinyFont.layout("GSUB", "arab", new String[]{"init 0", "medi 1", "fina 2", "rlig 3"}, starts, middles, ends, ligatures).build();
-        TestFonts.Environment environment = new TestFonts.Environment();
-        font = SmoothFont.builder(FontFile.of("tiny", () -> new ByteArrayInputStream(file))).emojis(environment.file(TestFonts.COLOR_EMOJI)).backgroundLoading(false).build(environment);
-        notoSans = TestFonts.font(TestFonts.BASE);
+        byte[] file = tinyFont.table("name", concat(shorts(0, 3, 42, 3, 1, 0x409, 1, name.length, 0, 3, 1, 0x409, 4, name.length, 0, 3, 1, 0x409, 6, name.length, 0), name)).build();
+        return FontFile.of("tiny", () -> new ByteArrayInputStream(file));
     }
 
     /**
@@ -114,6 +121,22 @@ class RightToLeftTextTest {
         assertEquals(text.getWidth(), text.getCaretX(text.getText().length()), TOLERANCE);
     }
 
+    /**
+     * Some fonts give marks a width of their own, and the ones of the last letter are on the left side of the text then.
+     */
+    @Test
+    void marksWithAWidthAreInsideOfTheText() {
+        // AWT removes the width of marks. These tables say that both glyphs are letters, and that the font has a place for its marks (which changes nothing here).
+        TinyFont tinyFont = new TinyFont("א\u05B8", 0).advance(2, 300).table("GDEF", shorts(1, 0, 12, 0, 0, 0, 2, 1, 1, 2, 1));
+        tinyFont.layout("GPOS", "hebr", new String[]{"mark 0"}, lookup(1, 0, shorts(1, 8, 4, 0), coverage(2)));
+        SmoothFont wideMarks = SmoothFont.builder(file(tinyFont)).backgroundLoading(false).build(new TestFonts.Environment());
+        GlyphLayout layout = TestFonts.layout(wideMarks, "אא\u05B8");
+        assertEquals(0.0F, layout.glyphX[0], TOLERANCE);
+        assertEquals(1.3F, layout.width, TOLERANCE);
+        // The width without the mark would let both letters into one line
+        assertEquals(2, wideMarks.layouts().get("אא\u05B8", new LayoutOptions(true, 0.0F, 1.2F, 0), true).lineCount);
+    }
+
     @Test
     void theFirstParagraphIsTheFirstLine() {
         for (String text : List.of("אב\nג", "אב\r\nג")) {
@@ -149,6 +172,23 @@ class RightToLeftTextTest {
         assertTrue(shortened.width <= options.maxWidth());
         // These two letters aren't connected
         assertEquals("D", glyphs(font.layouts().get("\u062F\u062F", new LayoutOptions(true, 0.0F, 0.6F, 0), true), 1));
+    }
+
+    /**
+     * Every style and every file gets shaped on its own, but people still see a single word.
+     */
+    @Test
+    void lettersStayConnectedAcrossStylesAndFiles() {
+        assertEquals("Bf Bm ^ Bi", glyphs(TestFonts.layout(font, "\u0628\u064E§l\u0628§r\u0628"), 0));
+        assertEquals("Df Bi D", glyphs(TestFonts.layout(font, "\u062F§o\u0628\u062F"), 0));
+        // AWT says that every file has the invisible character that keeps letters connected, so it comes from the first one
+        assertEquals("Bi", glyphs(TestFonts.layout(secondFile, "\u0628\u200D"), 0));
+        String word = "\u0628".repeat(6);
+        LayoutOptions options = new LayoutOptions(true, 0.0F, TestFonts.layout(secondFile, word).width * 0.6F, 0);
+        GlyphLayout broken = secondFile.layouts().get(word, options, true);
+        assertEquals("Bm Bm Bi", glyphs(broken, 0));
+        assertEquals("Bf Bm Bm", glyphs(broken, 1));
+        assertTrue(broken.width <= options.maxWidth());
     }
 
     /**

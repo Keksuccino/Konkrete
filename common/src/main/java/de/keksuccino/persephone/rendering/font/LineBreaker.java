@@ -13,6 +13,8 @@ import java.util.BitSet;
  */
 final class LineBreaker {
 
+    /** Invisible, and only there to mark a place where a line can break. Mostly used by languages without spaces between their words. */
+    private static final int ZERO_WIDTH_SPACE = 0x200B;
     private static final int FIRST_CJK_CHARACTER = 0x2E80;
     private static final int FIRST_THAI_CHARACTER = 0xE01;
     private static final int LAST_KHMER_CHARACTER = 0x19FF;
@@ -136,6 +138,7 @@ final class LineBreaker {
     }
 
     private static boolean canBreakBetween(int first, int second) {
+        if (first == ZERO_WIDTH_SPACE) return true;
         if ((first < FIRST_CJK_CHARACTER) && (second < FIRST_CJK_CHARACTER)) return false;
         return (isBreakableScript(first) || isBreakableScript(second)) && !Character.isWhitespace(first) && (NOT_AT_START.indexOf(second) < 0) && (NOT_AT_END.indexOf(first) < 0);
     }
