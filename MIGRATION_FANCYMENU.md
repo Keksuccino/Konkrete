@@ -15,6 +15,10 @@ Name classes and methods instead of line numbers, and only add points that were 
 - Konkrete is declared in `gradle.properties`, `build.gradle` (root, `common`, `fabric`, `neoforge`), `fabric.mod.json`, `neoforge.mods.toml` and
   `mod_upload_config.json`. The new mod ID is `persephone`.
 - Changing the import from `de.keksuccino.konkrete` to `de.keksuccino.persephone` is not enough. Most classes were reworked, renamed or moved.
+- **Old setups have to keep working:** Layouts, variables, options and everything else that users made with older versions of FancyMenu must keep working correctly in some way. Most of it does on its own.
+  Where Persephone works differently on purpose, FancyMenu needs its own support for old setups, and the parts below say where. Prefer correcting old files once when they get loaded, so everything new uses
+  Persephone the normal way without converting anything all the time.
+- Persephone has no code that only FancyMenu needs, and knows nothing about layouts, elements or editors. Add such things on FancyMenu's side, never in Persephone.
 - `file.FileOpener`, `file.NativeFileDialog` and `web.LinkOpener` only stay silent in test clients if `PERSEPHONE_TEST_OFFSCREEN` is set. FancyMenu's `offscreen_client.sh` has to set it together with
   `FANCYMENU_TEST_OFFSCREEN`, otherwise tests open files and links on the real screen. Both mods then change the game window with their own mixins, which wasn't tested together yet.
 
@@ -399,7 +403,7 @@ Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest
 ## `json`
 
 FancyMenu only uses Konkrete's `JsonUtils` in `JsonPlaceholder`. The user decided that the text of this placeholder must not change, because layouts depend on
-it. Persephone's `JsonPlaceholder` already returns the old text, so FancyMenu needs none of the two `JsonUtils`. If something else ever uses the one of Persephone, the results are different:
+it. Persephone's `JsonPlaceholder` already returns the old text, so FancyMenu needs neither Konkrete's `JsonUtils` nor the one of Persephone. If something else ever uses the one of Persephone, the results are different:
 
 ### Different behavior
 
@@ -574,7 +578,7 @@ Also delete `textures/markdown/code_font.png` and `pixel_art.png`, the translati
   set it with `getStyle().setTheme(theme)` before `applyLook`. Without that, the look has the colors of FancyMenu's dark theme.
 - **Images:** The default loader knows the same sources as FancyMenu: local files, web links and resource packs. It only can't load FMA and AFMA images, so these need an own
   `MarkdownImageLoader` that returns the textures of `ResourceSupplier.image(source)`. It gets asked in every frame for every image, so it has to keep the suppliers. Local files follow the rules of
-  `PlaceholderFiles`, so call `allowRelocated` like described in `placeholder`, or images in directories that the user replaced with links don't load.
+  `PlaceholderFiles`, so call `allowRelocated` like described in `placeholder.placeholders`, or images in directories that the user replaced with links don't load.
 - **Final class:** `MarkdownRenderer` can't be extended, and `skipRefresh`, `refreshRenderer`, `updateSize`, `tick` and `setParentRenderScale` are gone. Setters are always cheap and sizes are always
   current, so the calls of `refreshRenderer` in both element builders can just go.
 - **Links:** The default handler opens web links with `LinkOpener`. In `ManageProfilesWindowBody`, the filter becomes a handler that checks the link before it opens it.
@@ -873,8 +877,8 @@ same classes later (issue 1849), which is also why nothing in it knows placehold
 
 ## `placeholder`
 
-The core of the placeholder system. Scanning, nesting, escaping, evaluation order, memo, caches, limits and error texts are the same: a random comparison of 300,000 texts between both
-parsers had identical results. All mods share one parser and one registry.
+The core of the placeholder system. Scanning, nesting, escaping, memo, caches, limits and error texts are the same: a random comparison of 300,000 texts between both
+parsers had identical results. Only the parameters of a placeholder get replaced in another order, see below. All mods share one parser and one registry.
 
 Old layouts keep working without changing them: `"values"` still gets read, only new placeholders get written with `"params"`, and every renamed placeholder still knows its old identifier.
 This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 1857 and 1883. What they plan for actions, requirements, listeners and the user interface is still open.
@@ -893,14 +897,14 @@ This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 
 | `PlaceholderCachingController`, `setPlaceholderCachingController` | `PlaceholderParser.setCachingDuration("fancymenu", () -> FancyMenu.getOptions().placeholderCachingDurationMs.getValue())` |
 | `isCachingPlaceholders`, `getPlaceholderCachingDurationMs` | `PlaceholderParser.getCachingDuration() > 0`, `getCachingDuration()` |
 | `ConsumingSupplier<String, String>` of the parsing processors | `UnaryOperator<String>` |
-| `TextEditorWindowBody#getPlaceholdersOrderedByCategories` | `PlaceholderRegistry.getPlaceholdersByCategory(LayoutEditorScreen.getCurrentInstance())` |
+| `TextEditorWindowBody#getPlaceholdersOrderedByCategories` | `PlaceholderRegistry.getPlaceholdersByCategory()` |
 | `Placeholder#getValueNames` | `getParameters()` with a `parameter.Parameter` for every value |
 | `dps.values`, `ParsedPlaceholder#getValues` | `dps.params`, `ParsedPlaceholder#getParameters` |
 | `SerializationHelper#deserializeNumber` and `#deserializeBoolean` with `dps.values.get(name)` | `dps.getInt(PARAMETER)`, `getLong`, `getFloat`, `getDouble`, `getBoolean`, `getChoice`, which use the default value of the parameter. `tryGet...` returns NULL for invalid values, and there also are versions with a name and a fallback. |
-| Hints like `some.element.id` in `Placeholder#getDefaultPlaceholderString` | Real default values, see `Parameter.Builder#defaultValue`. Without one, `getDefaultPlaceholderString(editor)` takes the first entry of the parameter's lookup. |
+| Hints like `some.element.id` in `Placeholder#getDefaultPlaceholderString` | Real default values, see `Parameter.Builder#defaultValue`. Without one, `getInitialPlaceholderString()` takes the first entry of the parameter's lookup. |
 | `Placeholder#getAlternativeIdentifiers` | `getLegacyIdentifiers`. Renamed values have the same with `Parameter.Builder#legacyNames`. |
-| `Placeholder#shouldShowUpInPlaceholderMenu` | `isShownIn` |
-| `Placeholder#getCategory` (text) | `registry.Category`, for example `Category.LAYOUT`. The texts `fancymenu.placeholders.categories` can go. |
+| `Placeholder#shouldShowUpInPlaceholderMenu(editor)` | `isShownInLists()`, see "Current editor" below |
+| `Placeholder#getCategory` (text) | `registry.Category`, for example `Category.GUI`, or an own one from `Category.register`. The texts `fancymenu.placeholders.categories` can go. |
 | `PlaceholderRegistry#register(placeholder)` | `PlaceholderRegistry.register("fancymenu", placeholder)` |
 | Name, description and category methods of most placeholders | `LocalizedPlaceholder`, or `SimplePlaceholder` for placeholders without an own class |
 
@@ -916,7 +920,7 @@ FancyMenu has to register these things once, before the first text gets parsed:
 Other places that have to change:
 
 - `LegacyMarkdownSettings#placeholder` builds its text itself and writes `"values"`. Use `DeserializedPlaceholderString.of(identifier, namesAndValues).toString()`.
-- `TextEditorWindowBody` has to paste `getDefaultPlaceholderString(LayoutEditorScreen.getCurrentInstance())`, otherwise the values don't fit to the layout. For showing what a placeholder returns in an editor, use
+- `TextEditorWindowBody#updatePlaceholderEntries` has to paste `getInitialPlaceholderString()` (2 places), otherwise the values don't fit to the layout. For showing what a placeholder returns in an editor, use
   `PlaceholderParser.preview`, which never replaces placeholders that don't work in the current place.
 - `ActionBridge` (`fancymenu.placeholders` in the browser) has some traps, because websites that already exist have to keep working:
   - It needs `getWithParams()`, with `getWithVars()` as second name for the same function.
@@ -924,7 +928,8 @@ Other places that have to change:
     like `path` of `randomtext` stop working.
   - It demands all value names. Only demand the parameters that aren't `isOptional()`.
   - It answers with `placeholder.getIdentifier()`, which is the new identifier now. Return the one from the request instead, because websites can compare it.
-- `AiExportTypeWriter#writePlaceholder` can write the type, the options and the description of every parameter now. Its example should come from the version without editor.
+- `AiExportTypeWriter#writePlaceholder` can write the type, the options and the description of every parameter now. Its example should stay `getDefaultPlaceholderString()`,
+  because `getInitialPlaceholderString()` depends on what exists right now.
 
 Delete all tests that are directly in `customization/placeholder`, plus `FreshValuesScopeTest`. `ValuePlaceholderHolderTest`, `ScriptValueFreshValuesScopeTest` and the tests of the variables stay.
 
@@ -934,19 +939,24 @@ Delete all tests that are directly in `customization/placeholder`, plus `FreshVa
 
 - **Shared settings:** If another mod also sets a caching duration, the shortest one counts. Processors and variables of FancyMenu also affect the texts of other mods, and the other way around.
   At every `$$`, the longest name of all mods wins.
-- **Signatures:** `shouldShowUpInPlaceholderMenu` gets an `Object`, which is whatever was passed to `getPlaceholdersByCategory`. `DeserializedPlaceholderString` has no empty constructor anymore (32 calls), use
+- **Current editor:** Persephone never gets the layout editor. Lookups, `isShownInLists()` and everything else that depends on the opened layout have to ask `LayoutEditorScreen.getCurrentInstance()` themselves.
+  That is the same object that `getPlaceholdersOrderedByCategories` passes to `shouldShowUpInPlaceholderMenu` today. No placeholder of FancyMenu overrides that method, but addons could.
+- **Signatures:** `DeserializedPlaceholderString` has no empty constructor anymore (32 calls), use
   `DeserializedPlaceholderString.of(id, "name", "value")` or `build(id, map)`. Constructor and `build` copy the map.
 - **Identifiers** can only have `a-z`, `0-9`, `_` and `-`, everything else fails while registering. All placeholders of FancyMenu fit, but addons could have others. These need a new identifier, and the old one as legacy
   identifier, which can have all characters except for quotes.
 - **Parameters:** Two of them with the same name, invalid default values and conditions that can never be true fail right when the game starts, so typos don't stay unnoticed.
 - **`getAvailability` is abstract**, so every placeholder has to say where it works. It doesn't change how texts get replaced, only previews care about it.
 - **Categories** come from one list for all kinds of things, with an icon for each. The placeholders of Persephone moved from Client, GUI, World and Other to better fitting ones like Player, Input, Files and Game & System.
-  `getPlaceholdersByCategory` returns `Category` objects as keys, already sorted by name.
+  `getPlaceholdersByCategory` returns `Category` objects as keys, already sorted by name. There is none for layouts and variables. FancyMenu's placeholders for elements are in "GUI" and the ones for variables in
+  "Advanced" today, so `Category.GUI` and `Category.ADVANCED` keep that. For own ones, use for example `Category.register("fancymenu_layouts", "fancymenu.categories.layouts", "dashboard")`.
 - **Descriptions** are one text with line breaks instead of a list of lines, and have no formatting codes. Every parameter has its own name and description, so the description of the placeholder doesn't explain them anymore.
   A tooltip that only shows `getDescription()` tells the user nothing about the parameters.
 
 **Smaller differences:**
 
+- The parameters of a placeholder get replaced in the order they have in the text. FancyMenu had the random-like order of a `HashMap`. Existing layouts look the same, because no placeholder of FancyMenu changes
+  something that another one reads. Only placeholders of addons with side effects can notice it.
 - `ParsedPlaceholder` can't be extended anymore. Every `getReplacement()` is its own parse with the current processors and has its own memo.
 - Placeholders that return each other in a cycle (`a` returns `b`, `b` returns `a`) freeze the game in FancyMenu. The parser now stops there and logs it, also if the text gets longer in every round.
 - The first skip of a main-thread-only placeholder also gets logged.
@@ -960,7 +970,11 @@ Delete all tests that are directly in `customization/placeholder`, plus `FreshVa
 
 ### Stays in FancyMenu
 
-- `TextEditorWindowBody#compileSingleLineString` with its cache, `VariableStore`, `VariableNameIndex`, `ValuePlaceholderHolder` and the option for the caching duration.
+- `VariableStore`, `VariableNameIndex`, `ValuePlaceholderHolder` and the option for the caching duration.
+- `TextEditorWindowBody#compileSingleLineString` with its cache. If a text has none of its codes, it has to return the exact instance `s` it got. Today, it returns the equal text of an earlier call, and Persephone
+  would then keep both copies of such a value, so compiled texts need up to twice the memory and fill their cache earlier. Codes always make the text shorter, so comparing the length is enough:
+  - Cache hit: `return (compiled.length() == s.length()) ? s : compiled;`
+  - After `putIfAbsent`: `return ((cached == null) || (cached.length() == s.length())) ? compiled : cached;`
 
 ### FancyMenu bugs
 
@@ -991,9 +1005,8 @@ FancyMenu has to register these things once, before the first text gets parsed. 
 - `PlaceholderFiles.allowRelocated(FancyMenu.MOD_DIR_PATH, FancyMenu.INSTANCE_DATA_DIR_PATH)`. Without it, placeholders can't read files in these directories if the user replaced them with links.
 - `PlaceholderFiles.addPathConverter(ResourceSourceType::getWithoutSourcePrefix)`. Without it, paths like `[source:local]/config/file.txt` stop working.
 - `LocalizationPlaceholder.addFallback(CustomLocalsHandler::localize)` for the custom localizations. Has to return NULL or the key itself for unknown keys.
-- `MousePositionPlaceholder.freezeWhile(...)` with a check for `LayoutEditorScreen`. Without it, elements follow the mouse in the editor.
 
-In `Placeholders`, only the 29 placeholders in "Stays in FancyMenu" are left. The texts `fancymenu.placeholders.<name>` of all others can go. Texts about layouts, custom localizations and the security of FancyMenu are not in the
+In `Placeholders`, only the 31 placeholders in "Stays in FancyMenu" are left. The texts `fancymenu.placeholders.<name>` of all others can go. Texts about layouts, custom localizations and the security of FancyMenu are not in the
 new descriptions.
 
 Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceholderTest`, `JsonPlaceholderWebCacheTest`, `TextCasePlaceholdersFormattingCodesTest`, `SplitTextPlaceholderTest`, `TextWidthPlaceholderTest`,
@@ -1008,6 +1021,8 @@ Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceh
 - **Whole numbers in `abs_num` and `neg_num`** stay whole numbers, so `-5` becomes `5` instead of `5.0`. Layouts that compare the result with `5.0` as text don't match anymore.
 - **`snake_case_text`, `kebab_case_text`** and the other cases have the results of `TextCase`, see `text`.
 - **`cpu_info`** is empty until the details are loaded. Scripts wait for them.
+- **`.minecraft/...` in `json`** leads to the default Minecraft directory, like in `file_text`. Before, that was a folder with the name `.minecraft` in the game directory, so only layouts with such a folder have to change
+  their path.
 
 **Smaller differences:**
 
@@ -1016,6 +1031,7 @@ Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceh
 - `random_text` shows normal text right away instead of being empty at first, and notices changed local files after 1 second instead of 30.
 - `file_text` and `random_text` also show files that aren't valid UTF-8, and keep their text while the file or website can't get read.
 - `crop_text` counts missing, invalid and negative numbers as 0 instead of keeping the placeholder.
+- `number_base_convert` still uses base 10 without `to_base`, but `PlaceholderParser.findProblems` reports the missing value.
 - `switch_case` supports results with a colon and empty ones, like `1:https://example.com,2:`.
 - The case placeholders keep `%n%`.
 - `calc` never uses the scientific notation, so `5000000*2` is `10000000` instead of `1.0E7`. All results that didn't use it before are the same, also `5.0`.
@@ -1033,13 +1049,20 @@ Delete `MathCeilAndFloorPlaceholderTest`, `FileTextPlaceholderTest`, `JsonPlaceh
 | Placeholders | Reason |
 | --- | --- |
 | `screenid` | Uses the universal screen identifiers and custom GUIs |
+| `mouseposx`, `mouseposy` | Return `10` in the layout editor, see below |
 | `elementwidth`, `elementheight`, `elementposx`, `elementposy`, `text_input_field_value`, `text_element_content_height`, the 3 for scroll areas | Read elements of the current layout |
 | `vanillabuttonlabel` | Reads widgets through the layout system |
 | `getvariable`, `list_get`, `list_size`, `list_index_of`, `list_join` | Read `VariableHandler` |
 | The 5 in `placeholders/audio` | Read audio elements |
 | The 8 in `placeholders/video` | Read video elements and video menu backgrounds |
 
-They can extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Persephone, because it uses the localization keys of Persephone. `LocalizedPlaceholder` needs the keys `<key>.name`, `<key>.desc` and
+**Mouse position:** Persephone's placeholders always return the real position, so elements would follow the mouse in the layout editor. That's why FancyMenu keeps `MousePosXPlaceholder` and `MousePosYPlaceholder` with their
+identifiers `mouseposx` and `mouseposy`. They return `10` while `ScreenUtils.getScreen()` is a `LayoutEditorScreen`, and otherwise `ClientPlaceholders.MOUSE_POS_X.getReplacementFor(dps)` or the one for `MOUSE_POS_Y`.
+
+- In Persephone, both are only legacy identifiers of `mouse_pos_x` and `mouse_pos_y`. Real identifiers always win over them, no matter which mod registers first, so all old layouts use the ones of FancyMenu.
+- Registering `mouse_pos_x` and `mouse_pos_y` again fails with an exception. Leave these two out of the list and the search of `TextEditorWindowBody`, otherwise users see everything twice.
+
+They can all extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Persephone, because it uses the localization keys of Persephone. `LocalizedPlaceholder` needs the keys `<key>.name`, `<key>.desc` and
 `<key>.params.<name>.name` and `.desc`, so the texts have to move from `fancymenu.placeholders.<name>`.
 
 Their parameters:
@@ -1058,15 +1081,16 @@ The lookups for elements let users pick an element instead of typing its identif
 public static final Identifier AUDIO_ELEMENTS = Identifier.fromNamespaceAndPath("fancymenu", "audio_elements");
 
 // Once, while the game starts
-ParameterLookups.register(AUDIO_ELEMENTS, context -> {
-    if (!(context.editor() instanceof LayoutEditorScreen editor)) return List.of();
+ParameterLookups.register(AUDIO_ELEMENTS, () -> {
+    LayoutEditorScreen editor = LayoutEditorScreen.getCurrentInstance();
+    if (editor == null) return List.of();
     // A ParameterLookup.Entry for every audio element of the layout, with its identifier as value and its name as display name
 });
 
 Parameter.builder("element_identifier", ParameterType.LOOKUP).lookup(AUDIO_ELEMENTS).build();
 ```
 
-- `context.editor()` is what FancyMenu itself gives to `Placeholder#getDefaultPlaceholderString(editor)` and `Parameter#getLookupEntries(editor)`, and NULL if it gives nothing.
+- `LayoutEditorScreen.getCurrentInstance()` is NULL outside of the layout editor, for example if a text editor gets opened from `CustomizationOverlayUI`. The list is empty then, and users type the identifier.
 - The first entry should be the best one, because it becomes the value of new placeholders. That only happens if the parameter has no default value.
 - The lookups run in the main thread, every time a list opens.
 
@@ -1104,6 +1128,8 @@ The names in lists don't have the "(FM)" at the end anymore, and the identifiers
 
 **Can break things:**
 
+- **`nbt_data_get_server` returns the same as `nbt_data_get`:** Lists and compounds as `value` return their SNBT, like `[1,2]`. Before, they were empty, so layouts that check for an empty text have to change. Numbers as
+  `json` get multiplied with `scale`. Before, the scale did nothing there, so removing it from the text brings back the old result.
 - **NBT data needs a permission (`nbt_data_get_server`), the user has to know this:** Players without the permission for `/data get` (`Permissions.COMMANDS_GAMEMASTER`, level 2) got values before and don't get them
   anymore for:
   - other players and entities by name or UUID
@@ -1125,7 +1151,7 @@ The names in lists don't have the "(FM)" at the end anymore, and the identifiers
 - `server_player_count` always is `0/0` for servers that are offline. Before, it was empty or the last known number, depending on why the server is offline.
 - `server_version` is empty for servers that are offline or didn't answer yet. Before, it was the version of the client or the last known one of the server.
 - `server_status` is online for all servers that send their infos, also if they never answer the ping, like very old ones.
-- `world_daytime_minute` is `59` in the last 4 ticks of every hour instead of `00`. All other ticks have the same minute as before.
+- `world_daytime_minute` has the exact minutes of `DayTime`. Most minutes start 1 to 4 ticks later than before, and the last 4 ticks of every hour are `59` instead of `00`.
 - `player_item_use_progress` is the power of the shot for bows, so it reaches `1.0` after one second. Before, it stayed almost 0. All other items have the same value as before.
 - `last_world_server` returns an absolute path, also if the launcher uses a relative game folder.
 - `level_save_names` and `level_save_data` work in every thread.
@@ -1143,7 +1169,7 @@ The names in lists don't have the "(FM)" at the end anymore, and the identifiers
 - `ClientSideNbtDataGetPlaceholder` converts the whole entity for every single placeholder, which takes long for players with many items.
 - `ServerVersionPlaceholder` returns the version of the client for servers that are offline, because every new `ServerData` starts with it.
 - `ServerStatusPlaceholder` returns offline for servers that send their infos, but never answer the ping.
-- `WorldDayTimeMinutePlaceholder` returns `00` in the last 4 ticks of every hour.
+- `WorldDayTimeMinutePlaceholder` returns `00` in the last 4 ticks of every hour. Its minutes also only have 16.6 ticks, so they start too early.
 - `PlayerItemUseProgressFmPlaceholder` divides the time a bow is drawn by the hour that players can hold it, so the value stays almost 0.
 
 ## `platform`, `platform.mod`
@@ -1273,8 +1299,8 @@ Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `O
 
 **Smaller differences:**
 
-- Values that end with `{` get an invisible character (`U+200C`) at the end in files. Persephone removes it when it reads them. Older FancyMenu versions load the whole file, keep the character in the value, and
-  Minecraft's font draws it with a width of 0. Files that older versions already tore apart load the same way as before.
+- Values that end with `{` get an invisible character (`U+200C`) at the end in files. Persephone removes it when it reads them. Only matters if something
+  else reads the files without `PropertiesParser`. Files that older versions already tore apart load the same way as before.
 - Listeners run after the value got stored. All existing listeners were checked, none of them needs the old value in the property. They also get the values of manual inputs as `oldValue` now.
 - `getInteger`, `getFloat` and so on ignore placeholders that return `NaN` or infinite numbers, and use the normal value instead. Saved values can still be `NaN`.
 - Unknown names of enums and sound channels become the current default value, not the one the property got created with. Only matters after `setDefault` (`MarkdownSettings`).
@@ -2066,7 +2092,7 @@ Delete `ListUtilsTest` together with its class.
 | `util/WebUtils#getMimeType` | `RemoteFileInfo.fetch(url).contentType().is(mimeType)`. Also throws, for example if the file doesn't exist. |
 | `util/WebUtils#isInternetAvailable` | `InternetStatus.isAvailable` |
 | `util/WebUtils#openWebLink`, `parseOpenableLink` | `LinkOpener.open`, `parse` |
-| `util/WebUtils#shutdown` | `WebUtils.stopAllRequests` in `ClientShutdownHandler`, nothing on dedicated servers |
+| `util/WebUtils#shutdown` | Nothing. Persephone stops all requests on its own when the game exits, and waiting requests never keep the game open. |
 | `util/BoundedWebResourceClient`, `InternetAvailabilityMonitor`, `InternetAvailabilityProbe`, `HttpInternetAvailabilityProbe`, `DeadlineScheduler`, `FixedDelayScheduler` | Not needed anymore |
 | `DownloadFileAction#downloadFile` | `WebDownload.of(url).intoDirectory(directory)` |
 | `FFMPEGDownloader#resolveRemote`, `downloadText`, `parseSha256`, `downloadFile` | `RemoteFileInfo.fetch` for the final URL and the size, then `WebDownload.of(finalUrl).to(file).checksumFrom(finalUrl + ".sha256")` |
@@ -2114,8 +2140,8 @@ Delete the tests of the deleted classes and `WebUtilsTest`. `SendHttpRequestActi
 
 - `MojangProfiles.getTextures(name)` never blocks, so the four skin and cape suppliers can call it in every `get()` instead of once in a thread. NULL means
   that there is no answer yet, only an empty `Optional` means that there is no such player. The texture URLs use `https` now.
-- `WebUtils.stopAllRequests` stops the requests of all mods, and new ones still work after it. Keep the checks with `ClientShutdownHandler#isShuttingDown`,
-  because `WebUtils.isShutDown` only is TRUE later, when Java itself exits.
+- Requests only stop when Java itself exits, which is after `ClientShutdownHandler#shutdown`. Until then, `WebUtils.isShutDown` is FALSE, so keep the checks with `ClientShutdownHandler#isShuttingDown`.
+  If a cleanup step ever has to wait for a thread that loads something from the web, interrupt that thread first, or cancel the `FileTaskProgress` of its request.
 - `FileTaskProgress` only knows the size of the archives that already started, so the bar of `FFMPEGDownloader` would jump back at the second one. Keep
   adding up the sizes first.
 - `WebUrls.parseWebSocketUrl` needs a scheme if the domain has no dot, except for `localhost`: it accepts `ws://myserver:8080`, but not `myserver:8080`.
