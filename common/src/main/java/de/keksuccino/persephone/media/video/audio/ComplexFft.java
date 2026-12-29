@@ -83,19 +83,21 @@ final class ComplexFft {
     }
 
     void transform(float @NotNull [] work) {
+        int size = this.size;
         int block = this.firstBlock;
-        if (block == 8) {
-            for (int i = 0; i < this.size; i += block) transform4(work, i);
+        boolean pairs = this.pairTwiddles.length > 0;
+        // Both sizes have their own call for the pairs, because the loops in there are faster with a constant length
+        if (block == (2 * 4)) {
+            for (int i = 0; i < size; i += 2 * 4) transform4(work, i);
+            if (pairs) combinePairs(work, size, 2 * 4, this.pairTwiddles);
         } else {
-            for (int i = 0; i < this.size; i += block) transform15(work, i);
+            for (int i = 0; i < size; i += 2 * 15) transform15(work, i);
+            if (pairs) combinePairs(work, size, 2 * 15, this.pairTwiddles);
         }
-        if (this.pairTwiddles.length > 0) {
-            combinePairs(work, this.size, block, this.pairTwiddles);
-            block *= 2;
-        }
+        if (pairs) block *= 2;
         int twiddle = 0;
-        for (; block < this.size; block *= 4) {
-            combineBlocks(work, this.size, block, this.stageTwiddles, twiddle);
+        for (; block < size; block *= 4) {
+            combineBlocks(work, size, block, this.stageTwiddles, twiddle);
             twiddle += 3 * block;
         }
     }

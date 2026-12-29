@@ -103,7 +103,7 @@ final class SampleReader {
             this.ready = true;
             return;
         }
-        if (this.fragments != null) this.fragmentTime = samples.findEnd();
+        if (this.fragments != null) this.fragmentTime = samples.getDecodingTime(samples.getCount());
         this.fragment = (this.fragments != null) ? this.firstFragment : FINISHED;
         this.inHeader = false;
     }

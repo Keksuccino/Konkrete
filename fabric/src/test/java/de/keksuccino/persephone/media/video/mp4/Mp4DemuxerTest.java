@@ -13,9 +13,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
 
@@ -107,6 +109,40 @@ class Mp4DemuxerTest {
     }
 
     /**
+     * Without a list of key frames, every sample is one, but some programs just forget to write it.
+     */
+    @ParameterizedTest
+    @CsvSource({"vp09, 82, 86, HEADER_FIRST", "vp09, 82, 86, FRAGMENTS", "av01, 32021000, 32023000, HEADER_FIRST", "av01, 32021000, 32023000, FRAGMENTS"})
+    void doesNotGoToFramesThatOnlyClaimToBeKeyFrames(String codec, String key, String delta, Layout layout) throws IOException {
+        byte[] keyFrame = HexFormat.of().parseHex(key);
+        byte[] otherFrame = HexFormat.of().parseHex(delta);
+        Mp4Track track = new Mp4Track(VIDEO, "vide", TIME_SCALE, videoEntry(codec)).samplesPerChunk(4);
+        for (int i = 0; i < 30; i++) track.add((i % 10 == 0) ? keyFrame : otherFrame, FRAME_MILLIS);
+        assertFindsRealKeyFrames(open(file(layout, track)), keyFrame, otherFrame);
+    }
+
+    @Test
+    void anEmptyListOfKeyFramesIsLikeNone() throws IOException {
+        byte[] keyFrame = {(byte) 0x82};
+        byte[] otherFrame = {(byte) 0x86};
+        Mp4Track track = new Mp4Track(VIDEO, "vide", TIME_SCALE, videoEntry("vp09"));
+        for (int i = 0; i < 30; i++) track.add((i % 10 == 0) ? keyFrame : otherFrame, FRAME_MILLIS, 0, i == 0);
+        byte[] file = file(Layout.HEADER_FIRST, track);
+        // The number of entries is behind the type and the version
+        ByteBuffer.wrap(file).putInt(new String(file, StandardCharsets.ISO_8859_1).indexOf("stss") + 8, 0);
+        assertFindsRealKeyFrames(open(file), keyFrame, otherFrame);
+    }
+
+    private static void assertFindsRealKeyFrames(Mp4Demuxer demuxer, byte[] keyFrame, byte[] otherFrame) throws IOException {
+        for (int time : new int[]{399, 599, 200, 0}) {
+            int start = time / 200 * 200;
+            assertEquals(start * NANOS_PER_MILLI, demuxer.seek(time * NANOS_PER_MILLI));
+            assertPacket(demuxer.readPacket(), "VIDEO " + start + " 20 0 key", keyFrame);
+            assertPacket(demuxer.readPacket(), "VIDEO " + (start + 20) + " 20 0 -", otherFrame);
+        }
+    }
+
+    /**
      * Files without an edit list start where their first track does, like recordings of live streams.
      */
     @ParameterizedTest
@@ -148,7 +184,13 @@ class Mp4DemuxerTest {
     @CsvSource({"HEADER_FIRST, true", "HEADER_FIRST, false", "HEADER_LAST, true", "FRAGMENTS, true", "FRAGMENTS, false", "OLD_FRAGMENTS, false", "HEADER_AND_FRAGMENTS, false"})
     void continuesWithTheSamePacketAfterAnAbortedRead(Layout layout, boolean knownSize) throws IOException {
         byte[] file = file(layout, small(8), smallAudio(8));
-        List<String> expected = readAll(open(file));
+        assertEquals(readAll(open(file)), readAllWhileDownloading(file, knownSize));
+    }
+
+    /**
+     * Most reads fail at first, and then get repeated once a few more bytes are there.
+     */
+    static List<String> readAllWhileDownloading(byte[] file, boolean knownSize) throws IOException {
         DownloadSource source = new DownloadSource(file);
         source.knownSize = knownSize;
         Mp4Demuxer demuxer = null;
@@ -165,7 +207,7 @@ class Mp4DemuxerTest {
                 source.downloaded += 7;
             }
         }
-        assertEquals(expected, packets);
+        return packets;
     }
 
     /**

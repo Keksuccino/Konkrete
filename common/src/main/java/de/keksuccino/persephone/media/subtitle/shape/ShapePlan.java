@@ -1,0 +1,120 @@
+package de.keksuccino.persephone.media.subtitle.shape;
+
+import de.keksuccino.persephone.media.subtitle.shape.opentype.FeatureMap;
+import de.keksuccino.persephone.media.subtitle.shape.opentype.OpenTypeTags;
+import de.keksuccino.persephone.media.subtitle.shape.script.ScriptShaper;
+import java.util.Objects;
+
+/**
+ * Everything about shaping that only depends on the font, the script, the language and the options, but not on the text. Doesn't change after creating it.
+ */
+final class ShapePlan {
+
+    /** Bits of the options. */
+    static final int RIGHT_TO_LEFT = 1;
+    static final int VERTICAL = 1 << 1;
+    static final int KERNING = 1 << 2;
+    static final int LIGATURES = 1 << 3;
+
+    private final Character.UnicodeScript script;
+    private final String language;
+    private final int options;
+    final ScriptShaper shaper;
+    final FeatureMap features;
+    /** If the text goes in the direction that fonts expect for the script. */
+    final boolean hasNaturalDirection;
+    /** Masks of features that are only on for some glyphs. */
+    final int mirrorMask;
+    final int numeratorMask;
+    final int fractionMask;
+    final int denominatorMask;
+    final int kerningMask;
+    /** If the positions come from <code>GPOS</code>. */
+    final boolean usesPositions;
+    /** If the distances between letters come from the <code>kern</code> table. */
+    final boolean usesKerningTable;
+    /** If the shaper has to place marks itself. */
+    final boolean placesMarks;
+
+    ShapePlan(ShapingFont font, Character.UnicodeScript script, String language, int options) {
+        this.script = script;
+        this.language = language;
+        this.options = options;
+        this.hasNaturalDirection = ScriptProperties.hasBothDirections(script) || ScriptProperties.isRightToLeft(script) == this.has(RIGHT_TO_LEFT);
+        int[] languages = OpenTypeTags.getLanguages((language == null) ? ScriptProperties.getLanguage(script) : language);
+        FeatureMap.Builder builder = new FeatureMap.Builder(font.substitutions, font.positions, OpenTypeTags.getScripts(script), languages);
+        this.shaper = ScriptShaper.create(script, builder.getSubstitutionScript());
+        this.collectFeatures(builder);
+        this.features = builder.build();
+        this.shaper.initialize(this.features, font.font);
+        this.mirrorMask = this.features.getMask("rtlm");
+        this.numeratorMask = this.features.getMask("numr");
+        this.fractionMask = this.features.getMask("frac");
+        this.denominatorMask = this.features.getMask("dnom");
+        this.kerningMask = this.features.getMask("kern");
+        int requiredScript = this.shaper.getRequiredPositionScript();
+        this.usesPositions = font.positions != null && (requiredScript == 0 || requiredScript == this.features.getPositionScript());
+        boolean hasFallback = this.shaper.hasFallbackPositions();
+        this.usesKerningTable = font.kerning != null && hasFallback && (!this.usesPositions || !this.features.hasPositionFeature("kern"));
+        this.placesMarks = !this.usesPositions && hasFallback;
+    }
+
+    private void collectFeatures(FeatureMap.Builder builder) {
+        builder.enable("rvrn", 0);
+        builder.endStage();
+        if (this.has(RIGHT_TO_LEFT)) {
+            builder.enable("rtla", 0);
+            builder.add("rtlm", 0);
+        } else {
+            builder.enable("ltra", 0);
+            builder.enable("ltrm", 0);
+        }
+        builder.add("frac", 0);
+        builder.add("numr", 0);
+        builder.add("dnom", 0);
+        builder.add("rand", FeatureMap.GLOBAL | FeatureMap.RANDOM, FeatureMap.MAX_VALUE);
+        this.shaper.collectFeatures(builder);
+        builder.enable("abvm", 0);
+        builder.enable("blwm", 0);
+        builder.enable("ccmp", 0);
+        builder.enable("locl", 0);
+        builder.enable("mark", FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS);
+        builder.enable("mkmk", FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS);
+        builder.enable("rlig", 0);
+        builder.enable("calt", 0);
+        builder.enable("clig", 0);
+        builder.enable("curs", 0);
+        builder.enable("dist", 0);
+        builder.enable("kern", FeatureMap.HAS_FALLBACK);
+        builder.enable("liga", 0);
+        builder.enable("rclt", 0);
+        if (this.has(VERTICAL)) {
+            builder.enable("vert", 0);
+            builder.enable("vkna", 0);
+        }
+        if (!this.has(KERNING)) {
+            builder.disable("kern");
+        }
+        if (!this.has(LIGATURES)) {
+            builder.disable("liga");
+            builder.disable("clig");
+        }
+        this.shaper.overrideFeatures(builder);
+    }
+
+    boolean has(int option) {
+        return (this.options & option) != 0;
+    }
+
+    boolean matches(Character.UnicodeScript script, String language, int options) {
+        return this.script == script && this.options == options && Objects.equals(this.language, language);
+    }
+
+    /**
+     * If fractions like 1⁄2 get special digits.
+     */
+    boolean hasFractions() {
+        return this.fractionMask != 0 || this.numeratorMask != 0 && this.denominatorMask != 0;
+    }
+
+}

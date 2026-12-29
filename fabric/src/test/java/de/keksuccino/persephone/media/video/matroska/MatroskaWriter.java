@@ -44,6 +44,35 @@ public final class MatroskaWriter {
         return file(segment.toArray(byte[][]::new));
     }
 
+    /**
+     * A video with one picture for every event and two subtitle tracks with the numbers 17 and 18. Both have the same events, but the ones of the second track end with a 2.
+     *
+     * @param codecId The codec of the subtitles.
+     * @param eventMillis The time between two events, and how long each one is visible.
+     * @param attachmentsAtEnd If the attachments come behind the video, where a download gets them last.
+     * @param attachments See {@link #attachment(String, String, byte[])}.
+     */
+    public static byte[] subtitledVideoFile(String codecId, byte[] codecPrivate, List<byte[]> events, int eventMillis, boolean attachmentsAtEnd, byte[]... attachments) {
+        byte[] tracks = element(ElementIds.TRACKS, track(VIDEO, 1, "V_VP8"), track(SUBTITLES, SUBTITLES, codecId, element(ElementIds.CODEC_PRIVATE, codecPrivate)), track(SUBTITLES + 1, SUBTITLES, codecId, element(ElementIds.CODEC_PRIVATE, codecPrivate)));
+        List<byte[]> clusters = new ArrayList<>();
+        for (int i = 0; i < events.size(); i++) {
+            byte[] event = events.get(i);
+            clusters.add(cluster((long) i * eventMillis, simpleBlock(VIDEO, 0, true, data(100, i)), blockGroup(SUBTITLES, 0, eventMillis, event), blockGroup(SUBTITLES + 1, 0, eventMillis, join(event, new byte[]{'2'}))));
+        }
+        byte[] video = join(clusters.toArray(byte[][]::new));
+        byte[] files = element(ElementIds.ATTACHMENTS, attachments);
+        if (!attachmentsAtEnd) return file(tracks, files, video);
+        int seekHeadSize = seekHead(ElementIds.ATTACHMENTS, 0L).length;
+        return file(seekHead(ElementIds.ATTACHMENTS, seekHeadSize + tracks.length + video.length), tracks, video, files);
+    }
+
+    /**
+     * A file inside of the video file.
+     */
+    public static byte[] attachment(String name, String mimeType, byte[] data) {
+        return element(ElementIds.ATTACHED_FILE, element(ElementIds.FILE_NAME, name.getBytes(StandardCharsets.UTF_8)), text(ElementIds.FILE_MEDIA_TYPE, mimeType), element(ElementIds.FILE_DATA, data));
+    }
+
     static byte[] file(byte[]... segment) {
         return join(header("webm"), element(ElementIds.SEGMENT, segment));
     }
@@ -51,6 +80,13 @@ public final class MatroskaWriter {
     static byte[] element(int id, byte[]... children) {
         byte[] data = join(children);
         return join(id(id), size(data.length), data);
+    }
+
+    /**
+     * Only the ID and the size, always with 8 bytes for the size.
+     */
+    static byte[] elementHead(int id, long size) {
+        return join(id(id), ByteBuffer.allocate(8).putLong(size | 1L << 56).array());
     }
 
     static byte[] unknownSizeElement(int id, byte[]... children) {

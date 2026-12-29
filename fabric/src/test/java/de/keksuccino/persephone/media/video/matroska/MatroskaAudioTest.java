@@ -14,7 +14,6 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -95,7 +94,7 @@ class MatroskaAudioTest {
                 int expected = video ? time / KEY_FRAME_MILLIS * KEY_FRAME_MILLIS : time;
                 assertEquals(expected * NANOS_PER_MILLI, demuxer.seek(time * NANOS_PER_MILLI));
                 List<Packet> packets = readAudio(demuxer);
-                long start = packets.getFirst().timestampNanos() / NANOS_PER_MILLI;
+                long start = packets.get(0).timestampNanos() / NANOS_PER_MILLI;
                 assertTrue(start <= Math.max(0, expected - 300), "seek to " + time + " starts at " + start);
                 // Not much more than needed gets read
                 assertTrue(start >= expected - 1100, "seek to " + time + " starts at " + start);
@@ -155,12 +154,12 @@ class MatroskaAudioTest {
             VorbisDecoder decoder = new VorbisDecoder(VorbisSample.codecPrivate());
             short[] samples = new short[decoder.getMaxSamplesPerPacket() * decoder.getChannels()];
             List<Long> starts = new ArrayList<>(List.of(0L));
-            while (starts.getLast() < (long) KEY_FRAMES * KEY_FRAME_MILLIS * VorbisSample.SAMPLE_RATE / 1000) {
+            while (starts.get(starts.size() - 1) < (long) KEY_FRAMES * KEY_FRAME_MILLIS * VorbisSample.SAMPLE_RATE / 1000) {
                 for (byte[] packet : VorbisSample.packets()) {
                     this.packets.add(packet);
                     int count = decoder.decode(packet, 0, packet.length, samples, 0);
                     // The first packet has no samples, but files count it like this too
-                    starts.add(starts.getLast() + ((this.packets.size() == 1) ? 128 : count));
+                    starts.add(starts.get(starts.size() - 1) + ((this.packets.size() == 1) ? 128 : count));
                 }
             }
             this.starts = starts.stream().mapToLong(Long::longValue).toArray();

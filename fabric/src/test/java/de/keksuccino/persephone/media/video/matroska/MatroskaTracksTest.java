@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
+import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackFlag;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
@@ -18,10 +19,10 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.zip.Deflater;
-
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,9 +61,9 @@ class MatroskaTracksTest {
         assertEquals(tracks.subList(1, 3), demuxer.getAudioTracks().stream().map(track -> track.track()).toList());
         List<SubtitleTrackInfo> subtitles = demuxer.getSubtitleTracks();
         assertEquals(1, subtitles.size());
-        assertEquals(tracks.get(4), subtitles.getFirst().track());
-        assertEquals(SubtitleFormat.ASS, subtitles.getFirst().format());
-        assertArrayEquals(data(9, 1), subtitles.getFirst().codecPrivate());
+        assertEquals(tracks.get(4), subtitles.get(0).track());
+        assertEquals(SubtitleFormat.ASS, subtitles.get(0).format());
+        assertArrayEquals(data(9, 1), subtitles.get(0).codecPrivate());
     }
 
     @Test
@@ -77,7 +78,7 @@ class MatroskaTracksTest {
         List<String> audio = readAll(demuxer);
         assertEquals(1, audio.size());
         demuxer.selectTracks(tracks.get(0), tracks.get(2));
-        assertEquals(List.of(video.getFirst(), audio.getFirst()), readAll(demuxer));
+        assertEquals(List.of(video.get(0), audio.get(0)), readAll(demuxer));
         demuxer.selectTracks();
         assertNull(demuxer.readPacket());
 
@@ -193,10 +194,44 @@ class MatroskaTracksTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1, 1", "2, 1", "3, 1200"})
-    void refusesUnknownCompression(int algorithm, int settingsSize) {
-        VideoFormatException exception = assertThrows(VideoFormatException.class, () -> open(track(1, 1, "V_AV1", compression(algorithm, FRAMES, new byte[settingsSize]))));
+    @CsvSource({"1, 1, V_AV1", "2, 1, V_AV1", "3, 1200, V_AV1", "3, 1200, V_MS/VFW/FOURCC"})
+    void refusesUnknownCompression(int algorithm, int settingsSize, String codecId) {
+        byte[] codecPrivate = element(ElementIds.CODEC_PRIVATE, new byte[40]);
+        VideoFormatException exception = assertThrows(VideoFormatException.class, () -> open(track(1, 1, codecId, compression(algorithm, FRAMES | CODEC_PRIVATE, new byte[settingsSize]), codecPrivate)));
         assertEquals(Problem.BROKEN_DATA, exception.getProblem());
+    }
+
+    /**
+     * A few kilobytes can turn into gigabytes, if every single frame of a block is allowed to have the maximum size.
+     */
+    @Test
+    void smallBlocksCannotFillTheMemory() throws IOException {
+        byte[] frame = deflate(new byte[ContentEncoding.MAX_FRAME_SIZE - 100]);
+        byte[] tracks = element(ElementIds.TRACKS, track(1, 1, "V_AV1", compression(ZLIB, FRAMES, new byte[0])));
+        MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(file(tracks, cluster(0, lacedBlock(1, 0, Collections.nCopies(200, frame)), simpleBlock(1, 50, true, deflate(data(9, 1)))))));
+
+        Packet packet = demuxer.readPacket();
+        for (int i = 0; packet.timestampNanos() == 0; i++) {
+            assertTrue(i < 3);
+            packet = demuxer.readPacket();
+        }
+        assertPacket(packet, "VIDEO 50 0 0 key", data(9, 1));
+    }
+
+    /**
+     * Some programs leave the fonts in the header of ASS subtitles, so it can be large.
+     */
+    @Test
+    void readsLargeCodecDataUpToALimitForAllTracks() throws IOException {
+        byte[] large = data(6_000_000, 1);
+        byte[] packed = element(ElementIds.CODEC_PRIVATE, deflate(new byte[ContentEncoding.MAX_FRAME_SIZE - 100]));
+        byte[][] tracks = new byte[12][];
+        Arrays.setAll(tracks, i -> track(i + 3, 17, "S_TEXT/ASS", compression(ZLIB, CODEC_PRIVATE, new byte[0]), packed));
+        List<SubtitleTrackInfo> subtitles = open(track(1, 1, "V_AV1"), track(2, 17, "S_TEXT/ASS", element(ElementIds.CODEC_PRIVATE, large)), join(tracks)).getSubtitleTracks();
+
+        assertArrayEquals(large, subtitles.get(0).codecPrivate());
+        assertEquals(13, subtitles.size());
+        assertTrue(subtitles.stream().mapToLong(track -> track.codecPrivate().length).sum() < 100_000_000);
     }
 
     /**

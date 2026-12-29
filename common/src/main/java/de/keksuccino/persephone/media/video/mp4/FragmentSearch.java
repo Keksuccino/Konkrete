@@ -80,14 +80,14 @@ final class FragmentSearch {
     Result findFirst() throws IOException {
         if (!this.hasFragments()) return null;
         Result first = null;
-        long time = this.track.getSamples().findEnd();
+        long time = this.getStartTime();
         long next = this.first;
         for (int i = 0; i < MAX_FRAGMENTS_BEFORE_KEY_FRAME && next != NOT_FOUND; i++) {
             this.fragment.open(next, time);
             while (this.fragment.next()) {
                 if (!this.isPlayable()) continue;
                 Result sample = new Result(SamplePosition.inFragment(next, time, this.fragment.getIndex()), this.fragment.getTime());
-                if (this.track.isKeyFrame(this.fragment.isKeyFrame(), this.fragment.getPosition())) return sample;
+                if (this.isKeyFrame()) return sample;
                 if (first == null) first = sample;
             }
             time = this.fragment.getNextTime();
@@ -100,7 +100,7 @@ final class FragmentSearch {
         if (!this.firstSearched) {
             long first = this.finder.findNext(this.movie.getFirstFragment());
             this.timed = first != NOT_FOUND && this.finder.readTime(first) != FragmentFinder.NOT_FOUND;
-            if (first != NOT_FOUND) this.knownFragments.add(0, first, this.track.getSamples().findEnd());
+            if (first != NOT_FOUND) this.knownFragments.add(0, first, this.getStartTime());
             long second = (first != NOT_FOUND) ? this.findNextFragment(first, this.reader.getAvailableEnd(first)) : NOT_FOUND;
             if (second != NOT_FOUND) this.fragmentSize = second - first;
             this.first = first;
@@ -110,12 +110,28 @@ final class FragmentSearch {
     }
 
     /**
+     * When the first sample in the movie fragments gets decoded if the fragment doesn't tell it: right behind the ones in the header of the file.
+     */
+    private long getStartTime() throws IOException {
+        SampleTable samples = this.track.getSamples();
+        return samples.getDecodingTime(samples.getCount());
+    }
+
+    /**
      * Skips samples that can't get played.
      */
     private boolean isPlayable() throws IOException {
         if (this.track.isPlayable(this.fragment.getPosition(), this.fragment.getSize(), this.fragment.getDescription())) return true;
         this.fragment.skipConstantRun();
         return false;
+    }
+
+    /**
+     * If decoding can start at the current sample. Audio without a duration can have a wrong time, and only the sample before it tells the right one, see {@link PacketReader}.
+     */
+    private boolean isKeyFrame() throws IOException {
+        if (!this.track.isVideo() && this.fragment.getDuration() == 0) return false;
+        return this.track.isKeyFrame(this.fragment.isKeyFrame(), this.fragment.getPosition(), this.fragment.getSize());
     }
 
     /**
@@ -238,7 +254,7 @@ final class FragmentSearch {
                 long sampleTime = this.fragment.getTime();
                 if (sampleTime > time) return result;
                 if (!this.isPlayable()) continue;
-                if (this.track.isKeyFrame(this.fragment.isKeyFrame(), this.fragment.getPosition())) hidden = SamplePosition.inFragment(position, fragmentTime, this.fragment.getIndex());
+                if (this.isKeyFrame()) hidden = SamplePosition.inFragment(position, fragmentTime, this.fragment.getIndex());
                 if (hidden != null && !this.track.isHidden(this.fragment.getPosition(), this.fragment.getSize())) {
                     result = new Result(hidden, sampleTime);
                     hidden = null;

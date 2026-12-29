@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.opus.celt;
 
 import de.keksuccino.persephone.media.video.audio.InverseMdct;
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
 import de.keksuccino.persephone.media.video.opus.RangeDecoder;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
@@ -14,8 +15,7 @@ import java.util.Arrays;
  */
 public final class CeltDecoder {
 
-    /** The probabilities {2, 1, 1}/4. */
-    private static final short[] TAPSET_MODEL = {2, 1, 0};
+    private static final FrequencyTable TAPSET_MODEL = FrequencyTable.of(2, 1, 1);
     /** Missing frames repeat the last period for up to 100 ms. */
     private static final int MAX_REPEATED = 4800;
     /** One for every size shift. */
@@ -87,7 +87,7 @@ public final class CeltDecoder {
                 int octave = range.readUniform(6);
                 period = (16 << octave) + range.readRawBits(4 + octave) - 1;
                 gain = (range.readRawBits(3) + 1) * (3.0F / 32.0F);
-                if (FrameSettings.getFreeBits(range) >= 2) tapset = range.readSymbol(TAPSET_MODEL, 0, 2);
+                if (FrameSettings.getFreeBits(range) >= 2) tapset = TAPSET_MODEL.read(range);
             }
             this.readSpectrum(range);
         }

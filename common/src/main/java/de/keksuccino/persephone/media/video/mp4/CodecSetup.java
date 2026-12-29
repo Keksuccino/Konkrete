@@ -24,6 +24,8 @@ final class CodecSetup {
     private static final int OPUS_BOX_SIZE = 11;
     private static final int VORBIS_HEADERS = 3;
     private static final int XIPH_LACING = VORBIS_HEADERS - 1;
+    /** In the identification header, behind its type, "vorbis" and the version. */
+    private static final int VORBIS_CHANNELS = 11;
 
     private CodecSetup() {
     }
@@ -96,6 +98,20 @@ final class CodecSetup {
         }
         sizes.writeBytes(content.toByteArray());
         return sizes.toByteArray();
+    }
+
+    /**
+     * Returns the number of channels in the headers of Vorbis (Vorbis I specification, section 4.2.2), or 0 if they are broken.
+     *
+     * @param headers In the format of {@link #toXiphLacing(byte[])}.
+     */
+    static int getVorbisChannels(byte @NotNull [] headers) {
+        int position = 1;
+        for (int i = 0; i < VORBIS_HEADERS - 1; i++) {
+            while (position < headers.length && (headers[position] & 0xFF) == 255) position++;
+            position++;
+        }
+        return (position + VORBIS_CHANNELS < headers.length) ? headers[position + VORBIS_CHANNELS] & 0xFF : 0;
     }
 
 }

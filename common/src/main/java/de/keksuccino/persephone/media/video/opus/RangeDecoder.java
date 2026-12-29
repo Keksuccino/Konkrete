@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.opus;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -8,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
  * Frames may end anywhere. Everything behind their end is zero, like the specification wants it, so broken frames only give strange values and never an exception. The SILK and the CELT part of a frame
  * share one decoder, because the second one starts right where the first one ended.
  */
+@ApiStatus.Internal
 public final class RangeDecoder {
 
     /** The range gets extended with more bytes as soon as it isn't larger than this. */
@@ -111,18 +113,17 @@ public final class RangeDecoder {
     }
 
     /**
-     * Reads a symbol with a table of its probabilities.
+     * Reads a symbol with a table of its probabilities, see {@link FrequencyTable}.
      *
      * @param table For every symbol, the sum of the frequencies of all symbols behind it. The last value is 0. That's the total minus the cumulative frequencies of the tables in the specification.
-     * @param offset Where the table starts.
      * @param totalBits The sum of all frequencies is 2 to the power of this.
      */
-    public int readSymbol(short @NotNull [] table, int offset, int totalBits) {
+    int readSymbol(short @NotNull [] table, int totalBits) {
         int step = this.range >>> totalBits;
         int value = this.value;
         int high;
         int low = this.range;
-        int symbol = offset - 1;
+        int symbol = -1;
         do {
             high = low;
             low = step * table[++symbol];
@@ -130,7 +131,7 @@ public final class RangeDecoder {
         this.value = value - low;
         this.range = high - low;
         this.normalize();
-        return symbol - offset;
+        return symbol;
     }
 
     /**

@@ -280,11 +280,12 @@ public final class Mp4Writer {
     }
 
     /**
-     * Bytes that are different for every seed.
+     * Bytes that are different for every seed. AV1 packets can't start like this, so only the file tells which ones are key frames.
      */
     static byte[] data(int size, int seed) {
         byte[] data = new byte[size];
-        for (int i = 0; i < size; i++) data[i] = (byte) (i * 31 + seed * 7 + (seed >> 8));
+        for (int i = 1; i < size; i++) data[i] = (byte) (i * 31 + seed * 7 + (seed >> 8));
+        data[0] = (byte) 0x80;
         return data;
     }
 

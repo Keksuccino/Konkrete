@@ -18,7 +18,9 @@ final class MediaTrack {
     private final TrackType type;
     private final SampleTable samples;
     private final EditList edits;
-    private final byte[] edges = new byte[2];
+    /** The start of the last sample somebody asked about. */
+    private final byte[] start = new byte[KeyFrames.MAX_START_SIZE];
+    private final byte[] end = new byte[1];
 
     MediaTrack(@NotNull BoxReader reader, @NotNull TrackBox box, @NotNull TrackType type, @NotNull SampleTable samples, @NotNull EditList edits) {
         this.reader = reader;
@@ -78,29 +80,33 @@ final class MediaTrack {
     }
 
     /**
-     * If decoding can start at a sample. Some programs write wrong key frames for VP8, but its packets tell it themselves (RFC 6386, section 9.1).
+     * If decoding can start at a sample.
      *
      * @param marked What the file says.
+     * @param data The whole sample, or at least its start, see {@link KeyFrames}.
      */
-    boolean isKeyFrame(boolean marked, byte firstByte) {
+    boolean isKeyFrame(boolean marked, byte @NotNull [] data, int size) {
         if (!this.isVideo()) return true;
-        return this.hasReadableKeyFrames() ? (firstByte & 1) == 0 : marked;
+        return (marked || this.hasUnusableMarks()) && KeyFrames.isPossible(this.box.getDescription().getVideoCodec(), data, size);
     }
 
     /**
-     * Like {@link #isKeyFrame(boolean, byte)}, but only reads the first byte if it's needed.
+     * Like {@link #isKeyFrame(boolean, byte[], int)}, but only reads the start of the sample if it's needed.
      *
      * @param position Where the data of the sample starts.
+     * @param size Size of the sample.
      */
-    boolean isKeyFrame(boolean marked, long position) throws IOException {
-        if (this.hasReadableKeyFrames() && !this.readEdge(position, 0)) return false;
-        return this.isKeyFrame(marked, this.edges[0]);
+    boolean isKeyFrame(boolean marked, long position, long size) throws IOException {
+        if (!this.isVideo()) return true;
+        if (!marked && !this.hasUnusableMarks()) return false;
+        int startSize = (int) Math.min(size, KeyFrames.getStartSize(this.box.getDescription().getVideoCodec()));
+        return this.read(position, this.start, startSize) && this.isKeyFrame(marked, this.start, startSize);
     }
 
     /**
-     * If the first byte of the samples decides if they are key frames.
+     * If samples can be key frames even if the file says that they aren't. Some programs write wrong ones for VP8.
      */
-    boolean hasReadableKeyFrames() {
+    boolean hasUnusableMarks() {
         return this.box.getDescription().getVideoCodec() == VideoCodec.VP8;
     }
 
@@ -125,20 +131,21 @@ final class MediaTrack {
     boolean isHidden(long position, long size) throws IOException {
         if (!this.hasHiddenSamples()) return false;
         VideoCodec codec = this.box.getDescription().getVideoCodec();
-        if (!this.readEdge(position, 0)) return true;
+        if (!this.read(position, this.start, 1)) return true;
         // Large packets don't fit into the read ahead buffer of the source, so the last byte only gets read if it matters
-        if (!codec.isHidden(this.edges[0], (byte) 0)) return false;
-        return !this.readEdge(position + size - 1, 1) || codec.isHidden(this.edges[0], this.edges[1]);
+        if (!codec.isHidden(this.start[0], (byte) 0)) return false;
+        return !this.read(position + size - 1, this.end, 1) || codec.isHidden(this.start[0], this.end[0]);
     }
 
     /**
-     * Reads the first or the last byte of a sample.
+     * Reads a part of a sample.
      *
-     * @return FALSE if the file ends before it. If nobody knew that yet, everybody does from then on. Broken files can have billions of samples behind their end.
+     * @return FALSE if the file ends before. If nobody knew that yet, everybody does from then on. Broken files can have billions of samples behind their end.
      */
-    private boolean readEdge(long position, int edge) throws IOException {
-        if (this.reader.read(position, this.edges, edge, 1) == 1) return true;
-        if (position < this.reader.getEnd()) this.reader.setLimit(position);
+    private boolean read(long position, byte[] target, int size) throws IOException {
+        int count = this.reader.read(position, target, 0, size);
+        if (count == size) return true;
+        if (position + count < this.reader.getEnd()) this.reader.setLimit(position + count);
         return false;
     }
 

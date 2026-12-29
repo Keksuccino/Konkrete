@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.video.AudioCodec;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import org.jetbrains.annotations.NotNull;
@@ -24,7 +25,6 @@ final class SampleDescription {
     private static final int AUDIO_VERSION_1_SIZE = 16;
     private static final int AUDIO_VERSION_2_SIZE = 36;
     private static final int MAX_CODEC_PRIVATE_SIZE = 1024 * 1024;
-    private static final int MAX_CHANNELS = 2;
 
     private final TrackType type;
     private final int entryType;
@@ -141,6 +141,9 @@ final class SampleDescription {
         if (stream.objectType() == CodecSetup.VORBIS_OBJECT_TYPE && this.type == TrackType.AUDIO) {
             this.audioCodec = AudioCodec.VORBIS;
             this.codecPrivate = CodecSetup.toXiphLacing(stream.setupData());
+            // The sample entry of "mp4a" can always claim to have 2 channels
+            int channels = CodecSetup.getVorbisChannels(this.codecPrivate);
+            if (channels > 0) this.channels = channels;
         } else {
             this.codecName = CodecNames.ofObjectType(stream.objectType());
         }
@@ -172,7 +175,7 @@ final class SampleDescription {
             case VIDEO -> (this.videoCodec != null) ? null : new VideoFormatException(Problem.VIDEO_CODEC, this.codecName);
             case AUDIO -> {
                 if (this.audioCodec == null) yield new VideoFormatException(Problem.AUDIO_CODEC, this.codecName);
-                yield (this.channels <= MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
+                yield (this.channels <= AudioDecoder.MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
             }
             case SUBTITLES -> new VideoFormatException(Problem.SUBTITLE_FORMAT, this.codecName);
         };

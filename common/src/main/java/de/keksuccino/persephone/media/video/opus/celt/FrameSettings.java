@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.opus.celt;
 
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
 import de.keksuccino.persephone.media.video.opus.RangeDecoder;
 import org.jetbrains.annotations.NotNull;
 
@@ -14,8 +15,7 @@ final class FrameSettings {
     static final int NO_SPREAD = 0;
     static final int AGGRESSIVE_SPREAD = 3;
     private static final int DEFAULT_SPREAD = 2;
-    /** The probabilities {7, 2, 21, 2}/32. */
-    private static final short[] SPREAD_MODEL = {25, 23, 2, 0};
+    private static final FrequencyTable SPREAD_MODEL = FrequencyTable.of(7, 2, 21, 2);
     /** Tables 60 to 63: the adjustments for both choices, for every size shift, first without and then with the transient flag, and for both values of tf_select. */
     private static final byte[][] TF_ADJUSTMENTS = {
             {0, -1, 0, -1, 0, -1, 0, -1},
@@ -82,7 +82,7 @@ final class FrameSettings {
         // The flag is only there if it makes a difference
         if (canSelect && (adjustments[table + anyChange] != adjustments[table + 2 + anyChange]) && range.readFlag(1)) table += 2;
         for (int band = this.startBand; band < this.endBand; band++) this.tfChanges[band] = adjustments[table + this.tfChanges[band]];
-        this.spread = (getFreeBits(range) >= 4) ? range.readSymbol(SPREAD_MODEL, 0, 5) : DEFAULT_SPREAD;
+        this.spread = (getFreeBits(range) >= 4) ? SPREAD_MODEL.read(range) : DEFAULT_SPREAD;
     }
 
     /**

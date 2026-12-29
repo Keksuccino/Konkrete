@@ -25,11 +25,15 @@ final class TrackReader {
      * need up to half a second for both.
      */
     private static final long AUDIO_LEAD_NANOS = 1_000_000_000L;
-    /**
-     * How far before a position the subtitles start if there are no cues that tell which ones are visible. Longer ones are missing then, but going back further would take too long for large files.
-     */
+    /** How far before a position the subtitles start at least if there are no cues that tell which ones are visible. That's enough for nearly all texts. */
     private static final long SUBTITLE_LEAD_NANOS = 15_000_000_000L;
+    /**
+     * The subtitles also start at least this many bytes before the position then. Some signs stay for a minute or more, and this finds them in videos with the normal size of web videos. Slow hard drives
+     * need less than 0.2 seconds for it.
+     */
+    private static final int SUBTITLE_LEAD_SIZE = 24 * 1024 * 1024;
 
+    private final ClusterFinder clusters;
     private final Segment segment;
     private final SegmentSearch search;
     private final BlockReader blocks;
@@ -68,6 +72,7 @@ final class TrackReader {
      * @param tracks At most one of every type.
      */
     TrackReader(@NotNull EbmlReader reader, @NotNull ClusterFinder clusters, @NotNull Segment segment, @NotNull SegmentSearch search, @NotNull TrackInfo @NotNull ... tracks) {
+        this.clusters = clusters;
         this.segment = segment;
         this.search = search;
         TrackEntry[] entries = new TrackEntry[tracks.length];
@@ -196,7 +201,7 @@ final class TrackReader {
             indexUsed = this.index != null && this.isSubtitlesOnly();
             if (this.index == null) {
                 if (this.pgs) firstSubtitleEnd = Long.MIN_VALUE;
-                cluster = Math.min(cluster, this.search.findCluster(target - this.segment.toTicks(SUBTITLE_LEAD_NANOS), end));
+                cluster = Math.min(cluster, this.findSubtitleStart(target, end));
             } else {
                 if (this.pgs) firstSubtitleEnd = this.index.findPgsStart(target);
                 if (!indexUsed) cluster = Math.min(cluster, this.index.findCluster(firstSubtitleEnd));
@@ -220,6 +225,18 @@ final class TrackReader {
         this.unpacker.moveTo(firstAudioTime == Long.MIN_VALUE);
         this.audioInexact = this.unpacker.isPreviousAudioMissing();
         return time;
+    }
+
+    /**
+     * Returns the cluster that the subtitles start with if there are no cues for them.
+     *
+     * @param end See {@link SegmentSearch#findCluster(long, long)}.
+     */
+    private long findSubtitleStart(long target, long end) throws IOException {
+        long nearest = this.search.findCluster(target, end);
+        long start = this.search.findCluster(target - this.segment.toTicks(SUBTITLE_LEAD_NANOS), end);
+        long earlier = this.clusters.findFirst(Math.max(this.segment.getFirstCluster(), nearest - SUBTITLE_LEAD_SIZE), start);
+        return (earlier != ClusterFinder.NOT_FOUND) ? earlier : start;
     }
 
     /**

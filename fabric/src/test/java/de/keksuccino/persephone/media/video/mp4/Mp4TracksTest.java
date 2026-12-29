@@ -19,6 +19,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
@@ -41,7 +43,7 @@ class Mp4TracksTest {
                 track(1, "vide", videoEntry("av01")).info(ENABLED, "und", "GPAC ISO Video Handler").trackBoxes(chapters),
                 track(2, "soun", opusEntry(2, 0)).info(ENABLED, "ger", "SoundHandler").trackBoxes(box("udta", box("name", text("Größe ♪")))),
                 track(3, "soun", opusEntry(1, 0)).info(DISABLED, "eng", "Director's commentary").mediaBoxes(fullBox("elng", 0, 0, text("pt-BR\0"))).trackBoxes(box("udta", role("commentary"))),
-                track(4, "soun", opusEntry(6, 0)).trackBoxes(box("udta", role("description"))),
+                track(4, "soun", opusEntry(6, 0)).info(ENABLED, "und", "mp4-muxer-hdlr").trackBoxes(box("udta", role("description"))),
                 track(5, "sbtl", box("tx3g", new byte[30])).info(ENABLED, "fre", "").trackBoxes(box("udta", role("forced-subtitle"), role("caption"))),
                 track(6, "text", box("text", new byte[30])),
                 track(7, "hint", box("rtp ", new byte[30])));
@@ -53,6 +55,8 @@ class Mp4TracksTest {
         assertEquals(new TrackInfo(3, TrackType.AUDIO, "Opus", "pt-BR", "Director's commentary", Set.of(TrackFlag.DISABLED, TrackFlag.COMMENTARY), null), tracks.get(2));
         assertEquals(Problem.AUDIO_CHANNELS, tracks.get(3).problem().getProblem());
         assertEquals(Set.of(TrackFlag.DEFAULT, TrackFlag.VISUAL_IMPAIRED), tracks.get(3).flags());
+        // That's the name of the program
+        assertNull(tracks.get(3).name());
         assertEquals(Problem.SUBTITLE_FORMAT, tracks.get(4).problem().getProblem());
         assertEquals("fr", tracks.get(4).language());
         assertEquals(Set.of(TrackFlag.DEFAULT, TrackFlag.FORCED, TrackFlag.HEARING_IMPAIRED), tracks.get(4).flags());
@@ -63,6 +67,17 @@ class Mp4TracksTest {
 
     private static byte[] role(String role) {
         return fullBox("kind", 0, 0, text("urn:mpeg:dash:role:2011\0" + role + "\0"));
+    }
+
+    @Test
+    void theTypeOfATrackCanComeBehindItsCodec() throws IOException {
+        byte[] file = file(Layout.HEADER_FIRST, track(1, "vide", videoEntry("av01")));
+        String text = new String(file, StandardCharsets.ISO_8859_1);
+        int handler = text.indexOf("hdlr") - 4;
+        int information = text.indexOf("minf") - 4;
+        int end = information + ByteBuffer.wrap(file).getInt(information);
+        byte[] swapped = join(Arrays.copyOf(file, handler), Arrays.copyOfRange(file, information, end), Arrays.copyOfRange(file, handler, information), Arrays.copyOfRange(file, end, file.length));
+        assertPacket(new Mp4Demuxer(new ArrayByteSource(swapped)).readPacket(), "VIDEO 0 20 0 key", packet(1));
     }
 
     @Test
@@ -141,6 +156,20 @@ class Mp4TracksTest {
         assertEquals(0, vp8.codecPrivate().length);
     }
 
+    /**
+     * Some programs write a wrong duration into the header of the track.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, 1, 1_000_000})
+    void theFrameRateOnlyDependsOnTheFrames(int duration) throws IOException {
+        Mp4Track track = track(1, "vide", videoEntry("av01"));
+        for (int i = 0; i < 9; i++) track.add(packet(1), 40);
+        byte[] file = file(Layout.HEADER_FIRST, track);
+        // Behind the type, the version, two dates and the time scale
+        ByteBuffer.wrap(file).putInt(new String(file, StandardCharsets.ISO_8859_1).indexOf("mdhd") + 20, duration);
+        assertEquals(38_000_000, new Mp4Demuxer(new ArrayByteSource(file)).getVideoTrack().frameDurationNanos());
+    }
+
     private static byte[] fullColors(int primaries, int transferCharacteristics, int matrixCoefficients, int range) {
         return box("colr", text("nclx"), shorts(primaries, transferCharacteristics, matrixCoefficients), new byte[]{(byte) range});
     }
@@ -186,6 +215,25 @@ class Mp4TracksTest {
         AudioTrackInfo track = open(track(1, "vide", videoEntry("av01")), track(2, "soun", entry)).getAudioTrack();
         assertEquals(AudioCodec.VORBIS, track.codec());
         assertArrayEquals(expected, track.codecPrivate());
+    }
+
+    /**
+     * The number of channels in the sample entry is allowed to be wrong.
+     */
+    @Test
+    void readsTheChannelsOutOfTheHeadersOfVorbis() throws IOException {
+        byte[] headers = VorbisSample.codecPrivate();
+        AudioTrackInfo track = open(track(1, "vide", videoEntry("av01")), track(2, "soun", vorbisEntry(6, headers))).getAudioTrack();
+        assertEquals(2, track.channels());
+        // Behind the type, "vorbis" and the version
+        headers[new String(headers, StandardCharsets.ISO_8859_1).indexOf("vorbis") + 10] = 6;
+        VideoFormatException problem = open(track(1, "vide", videoEntry("av01")), track(2, "soun", vorbisEntry(2, headers))).getAudioProblem();
+        assertEquals(Problem.AUDIO_CHANNELS, problem.getProblem());
+        assertArrayEquals(new Object[]{6}, problem.getDetails());
+    }
+
+    private static byte[] vorbisEntry(int channels, byte[] headers) {
+        return audioEntry("mp4a", channels, OPUS_RATE, elementaryStream(CodecSetup.VORBIS_OBJECT_TYPE, headers));
     }
 
     /**

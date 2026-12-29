@@ -5,17 +5,18 @@ import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.DownloadSource;
 import de.keksuccino.persephone.media.video.container.Packet;
+import de.keksuccino.persephone.media.video.container.SparseSource;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -58,7 +59,7 @@ class MatroskaSubtitlesTest {
             }
 
         });
-        demuxer.selectTracks(demuxer.getSubtitleTracks().getFirst().track());
+        demuxer.selectTracks(demuxer.getSubtitleTracks().get(0).track());
         List<String> expected = new ArrayList<>();
         for (int i = 0; i < TEXTS.length; i++) expected.add(describe(text(i)));
         bytes.set(0);
@@ -71,13 +72,13 @@ class MatroskaSubtitlesTest {
     @EnumSource
     void seeksToTheTextsThatAreStillVisible(Cues cues) throws IOException {
         MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(video(cues)));
-        demuxer.selectTracks(demuxer.getSubtitleTracks().getFirst().track());
+        demuxer.selectTracks(demuxer.getSubtitleTracks().get(0).track());
         for (int time : new int[]{0, 200, 700, 1699, 1700, 3999, 4000, 10_000, 21_250, 22_600, 35_000, 58_999, 59_000, 100_000}) {
             assertEquals(time * NANOS_PER_MILLI, demuxer.seek(time * NANOS_PER_MILLI));
             List<String> expected = new ArrayList<>();
             for (int i = 0; i < TEXTS.length; i++) {
-                // Without cues, nobody knows about subtitles that started a long time ago
-                boolean known = cues.complete || TEXTS[i][0] > time - 14_000;
+                // If the cues don't tell the durations, nobody knows about subtitles that started a long time ago
+                boolean known = cues != Cues.BLOCKS_WITHOUT_DURATIONS || TEXTS[i][0] > time - 14_000;
                 if (known && TEXTS[i][0] + TEXTS[i][1] > time) expected.add(describe(text(i)));
             }
             assertEquals(expected, readAll(demuxer), "seek to " + time);
@@ -108,10 +109,52 @@ class MatroskaSubtitlesTest {
         }
     }
 
+    /**
+     * The cues are at the end, so they only help once everything is downloaded. Until then, the subtitles have to get searched in front of the time, and how far that goes depends on the size of the video.
+     *
+     * @param secondSize Bytes per second.
+     * @param found If the search finds a sign that started 40 seconds before the time.
+     */
+    @ParameterizedTest
+    @CsvSource({"200000, true", "500000, true", "3000000, false"})
+    void findsSignsThatStayLong(int secondSize, boolean found) throws IOException {
+        byte[] tracks = element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(TEXT_TRACK, SUBTITLES, "S_TEXT/UTF8"));
+        byte[][] cues = new byte[120][];
+        SparseSource source = new SparseSource();
+        long firstCluster = seekHead(ElementIds.CUES, 0).length + tracks.length;
+        long clusterSize = 0;
+        for (int i = 0; i < cues.length; i++) {
+            int duration = (i == 60) ? 50_000 : 1000;
+            byte[] time = element(ElementIds.TIMESTAMP, new byte[]{(byte) (i * 1000 >> 16), (byte) (i * 1000 >> 8), (byte) (i * 1000)});
+            byte[] content = join(time, element(ElementIds.BLOCK_GROUP, element(ElementIds.BLOCK, block(TEXT_TRACK, 0, 0, data(20, i))), element(ElementIds.BLOCK_DURATION, new byte[]{(byte) (duration >> 8), (byte) duration})), elementHead(ElementIds.SIMPLE_BLOCK, secondSize), block(VIDEO, 0, 0x80, new byte[0]));
+            byte[] cluster = join(elementHead(ElementIds.CLUSTER, content.length - 4 + secondSize), content);
+            clusterSize = cluster.length - 4 + secondSize;
+            if (i == 0) source.add(join(header("matroska"), elementHead(ElementIds.SEGMENT, (1L << 56) - 1), seekHead(ElementIds.CUES, firstCluster + cues.length * clusterSize), tracks));
+            source.add(cluster);
+            source.addZeros(secondSize - 4);
+            cues[i] = blockCue(i * 1000L, TEXT_TRACK, firstCluster + i * clusterSize, time.length, duration);
+        }
+        source.downloaded = source.size();
+        source.add(element(ElementIds.CUES, cues));
+        MatroskaDemuxer demuxer = new MatroskaDemuxer(source);
+        demuxer.selectTracks(demuxer.getSubtitleTracks().get(0).track());
+
+        demuxer.seek(100_500 * NANOS_PER_MILLI);
+        assertTrue(source.bytesRead < 40_000_000, source.bytesRead + " bytes");
+        List<Packet> packets = List.of(demuxer.readPacket(), demuxer.readPacket());
+        assertPacket(packets.get(0), found ? "SUBTITLES 60000 50000 0 key" : "SUBTITLES 100000 1000 0 key", data(20, found ? 60 : 100));
+        assertPacket(packets.get(1), found ? "SUBTITLES 100000 1000 0 key" : "SUBTITLES 101000 1000 0 key", data(20, found ? 100 : 101));
+
+        source.downloaded = Long.MAX_VALUE;
+        demuxer.seek(100_500 * NANOS_PER_MILLI);
+        assertPacket(demuxer.readPacket(), "SUBTITLES 60000 50000 0 key", data(20, 60));
+        assertPacket(demuxer.readPacket(), "SUBTITLES 100000 1000 0 key", data(20, 100));
+    }
+
     @Test
     void subtitlesFollowTheKeyFrameIfTheVideoGetsReadToo() throws IOException {
         MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(video(Cues.BLOCKS)));
-        demuxer.selectTracks(demuxer.getVideoTrack().track(), demuxer.getSubtitleTracks().getFirst().track());
+        demuxer.selectTracks(demuxer.getVideoTrack().track(), demuxer.getSubtitleTracks().get(0).track());
         // The key frame is at 21 s, and one text started 17 s before it
         assertEquals(21_000 * NANOS_PER_MILLI, demuxer.seek(21_999 * NANOS_PER_MILLI));
         List<String> packets = readAll(demuxer);
@@ -148,25 +191,6 @@ class MatroskaSubtitlesTest {
             }
             assertEquals(expected, packets);
         }
-    }
-
-    /**
-     * The cues are at the end, so they only help once everything is downloaded.
-     */
-    @Test
-    void usesTheCuesAsSoonAsTheyAreDownloaded() throws IOException {
-        byte[] file = video(Cues.BLOCKS);
-        DownloadSource source = new DownloadSource(file);
-        source.downloaded = file.length * 3 / 4;
-        MatroskaDemuxer demuxer = new MatroskaDemuxer(source);
-        demuxer.selectTracks(demuxer.getSubtitleTracks().getFirst().track());
-        long time = 21_250 * NANOS_PER_MILLI;
-        demuxer.seek(time);
-        assertEquals(describe(text(5)), describe(demuxer.readPacket()));
-        source.downloaded = file.length;
-        demuxer.seek(time);
-        // This one started too long ago to find it without the cues
-        assertEquals(describe(text(3)), describe(demuxer.readPacket()));
     }
 
     private static Packet text(int index) {

@@ -14,6 +14,8 @@ import java.io.IOException;
  *     <li>Video before the start gets negative times. If there is something else in front of it, like a delay, it gets the time of the picture that comes after it, so it's never visible.</li>
  *     <li>Audio before the start also gets negative times, or it gets cut off with the discard padding.</li>
  * </ul>
+ * This also repairs the times of audio in files with a movie fragment for every sample. Some programs already write the sample before they know its duration. Then the duration is 0, and the time of the
+ * sample is the one where it should end.
  */
 final class PacketReader {
 
@@ -21,6 +23,9 @@ final class PacketReader {
     private static final long PRE_ROLL_NANOS = 80_000_000L;
     /** At the start of a cut track, more doesn't cost anything that matters, and it gives the same samples as decoding everything. */
     private static final long START_PRE_ROLL_NANOS = 1_000_000_000L;
+    private static final long NO_TIME = Long.MAX_VALUE;
+    /** Some files have times that are rounded to milliseconds. */
+    private static final long MAX_ROUNDING_ERROR = 1_000_000L;
 
     private final BoxReader reader;
     private final MediaTrack track;
@@ -33,6 +38,8 @@ final class PacketReader {
     /** The first bytes of the last audio packet. The length of the next one can depend on it. */
     private final byte[] previousStart = new byte[2];
     private int previousSize;
+    /** Where the last audio packet ended in the media, or {@link #NO_TIME} after going to another position. */
+    private long previousEnd = NO_TIME;
     /** If the reader still has to go to the target. */
     private boolean moving = true;
     /** In nanoseconds of the video. */
@@ -82,9 +89,7 @@ final class PacketReader {
      * Goes to a sample.
      */
     void moveTo(@NotNull Result sample) {
-        this.samples.moveTo(sample.position());
-        this.previousSize = 0;
-        this.moving = false;
+        this.moveTo(sample.position());
     }
 
     /**
@@ -107,10 +112,15 @@ final class PacketReader {
         if (sample != null) {
             this.moveTo(sample);
         } else {
-            this.samples.moveTo(SamplePosition.inHeader(0));
-            this.previousSize = 0;
-            this.moving = false;
+            this.moveTo(SamplePosition.inHeader(0));
         }
+    }
+
+    private void moveTo(SamplePosition position) {
+        this.samples.moveTo(position);
+        this.previousSize = 0;
+        this.previousEnd = NO_TIME;
+        this.moving = false;
     }
 
     /**
@@ -171,10 +181,13 @@ final class PacketReader {
     private Packet createVideoPacket(byte[] data, long mediaTime, long mediaEnd, int part) {
         long time = this.edits.toPlayTime(mediaTime);
         long end = this.edits.toPlayTime(Math.min(mediaEnd, this.edits.getEnd(part)));
-        return new Packet(this.track.getType(), time, end - time, 0, this.track.isKeyFrame(this.samples.isKeyFrame(), data[0]), data, 0, data.length);
+        return new Packet(this.track.getType(), time, end - time, 0, this.track.isKeyFrame(this.samples.isKeyFrame(), data, data.length), data, 0, data.length);
     }
 
-    private Packet createAudioPacket(byte[] data, long mediaTime, long mediaEnd, int part) throws IOException {
+    private Packet createAudioPacket(byte[] data, long sampleTime, long mediaEnd, int part) throws IOException {
+        // Without a duration, the time can be the one of the end. That's the case if the packet fits exactly into the gap in front of it
+        boolean shifted = sampleTime == mediaEnd && this.previousEnd < sampleTime && Math.abs(sampleTime - this.previousEnd - this.findPacketDuration(data)) <= MAX_ROUNDING_ERROR;
+        long mediaTime = shifted ? this.previousEnd : sampleTime;
         long start = this.edits.getStart(part);
         long playedEnd = Math.min(mediaEnd, this.edits.getEnd(part));
         long duration = mediaEnd - mediaTime;
@@ -186,6 +199,8 @@ final class PacketReader {
         long discardPadding = Math.max(0, mediaTime + duration - playedEnd);
         // Everything before 0 is never audible, so only audio that starts later needs this
         if (mediaTime < start && this.edits.getTime(part) > 0) discardPadding = -Math.min(duration, start - mediaTime);
+        // Only here, nothing can fail anymore
+        this.previousEnd = mediaEnd;
         this.previousSize = Math.min(this.previousStart.length, data.length);
         System.arraycopy(data, 0, this.previousStart, 0, this.previousSize);
         return new Packet(this.track.getType(), this.edits.getTime(part) + mediaTime - start, duration, discardPadding, true, data, 0, data.length);

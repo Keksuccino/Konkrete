@@ -69,7 +69,7 @@ class Mp4EditListTest {
         assertEquals(300 * NANOS_PER_MILLI, demuxer.seek(0));
         assertEquals(700 * NANOS_PER_MILLI, demuxer.seek(899 * NANOS_PER_MILLI));
         // 80 ms earlier, so the sound is right from the key frame on
-        assertPacket(sound(demuxer).getFirst(), "AUDIO 620 20 0 key", opusPacket(30, 26));
+        assertPacket(sound(demuxer).get(0), "AUDIO 620 20 0 key", opusPacket(30, 26));
     }
 
     /**
@@ -93,7 +93,7 @@ class Mp4EditListTest {
         // The first 10 ms of the second part aren't audible
         assertPacket(sound.get(9), "AUDIO 180 20 0 key", opusPacket(30, 9));
         assertPacket(sound.get(10), "AUDIO 190 20 -10000000 key", opusPacket(30, 50));
-        assertPacket(sound.getLast(), "AUDIO 490 20 10000000 key", opusPacket(30, 65));
+        assertPacket(last(sound), "AUDIO 490 20 10000000 key", opusPacket(30, 65));
         assertEquals(26, sound.size());
         assertEquals(390 * NANOS_PER_MILLI, demuxer.seek(450 * NANOS_PER_MILLI));
         // The frame at 200 ms depends on the last key frame before the second part
@@ -117,7 +117,7 @@ class Mp4EditListTest {
     void playsEverythingOnce(int duration1, int start1, int duration2, int start2, int firstPacket, int time, int count, int duration) throws IOException {
         Mp4Demuxer demuxer = open(file(Layout.HEADER_FIRST, video().trackBoxes(edits(duration1, start1, duration2, start2))));
         List<Packet> packets = packets(demuxer);
-        assertPacket(packets.getFirst(), "VIDEO " + time + " 20 0 key", data(50, firstPacket));
+        assertPacket(packets.get(0), "VIDEO " + time + " 20 0 key", data(50, firstPacket));
         for (int i = 1; i < packets.size(); i++) assertEquals(FRAME_MILLIS * NANOS_PER_MILLI, packets.get(i).timestampNanos() - packets.get(i - 1).timestampNanos());
         assertEquals(count, packets.size());
         assertEquals(duration * NANOS_PER_MILLI, demuxer.getDurationNanos());
@@ -135,10 +135,10 @@ class Mp4EditListTest {
         assertEquals(6_500_000, demuxer.getAudioTrack().codecDelayNanos());
         List<Packet> sound = sound(demuxer);
         assertEquals(FRAMES, sound.size());
-        assertEquals(-6_500_000, sound.getFirst().timestampNanos());
-        assertEquals(0, sound.getFirst().discardPaddingNanos());
+        assertEquals(-6_500_000, sound.get(0).timestampNanos());
+        assertEquals(0, sound.get(0).discardPaddingNanos());
         assertEquals(20 * NANOS_PER_MILLI - 6_500_000, sound.get(1).timestampNanos());
-        assertEquals(0, sound.getLast().discardPaddingNanos());
+        assertEquals(0, last(sound).discardPaddingNanos());
     }
 
     /**
@@ -158,7 +158,7 @@ class Mp4EditListTest {
         if (layout == Layout.FRAGMENTS) return;
         Mp4Track cut = audio(0).trackBoxes(edits(1975, 0));
         sound = sound(open(file(layout, video(), cut)));
-        assertPacket(sound.getLast(), "AUDIO 1960 20 5000000 key", opusPacket(30, 98));
+        assertPacket(last(sound), "AUDIO 1960 20 5000000 key", opusPacket(30, 98));
     }
 
     /**
@@ -172,13 +172,17 @@ class Mp4EditListTest {
         for (int i = 0; i < packets.size(); i++) audio.add(packets.get(i), (i < packets.size() - 1) ? 21 : 10);
         List<Packet> sound = sound(open(file(Layout.HEADER_FIRST, video(), audio.trackBoxes(edits((packets.size() - 1) * 21 + 10 - 11, 0)))));
         assertEquals(packets.size(), sound.size());
-        assertEquals(sound.getLast().durationNanos() - 10 * NANOS_PER_MILLI, sound.getLast().discardPaddingNanos());
+        assertEquals(last(sound).durationNanos() - 10 * NANOS_PER_MILLI, last(sound).discardPaddingNanos());
     }
 
     private static List<Packet> packets(Mp4Demuxer demuxer) throws IOException {
         List<Packet> packets = new ArrayList<>();
         for (Packet packet = demuxer.readPacket(); packet != null; packet = demuxer.readPacket()) packets.add(packet);
         return packets;
+    }
+
+    private static Packet last(List<Packet> packets) {
+        return packets.get(packets.size() - 1);
     }
 
     private static List<Packet> sound(Mp4Demuxer demuxer) throws IOException {

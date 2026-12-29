@@ -50,7 +50,7 @@ public final class Mp4Demuxer implements Demuxer {
             this.movie = new Movie(this.reader);
             this.fragments = this.movie.isFragmented() ? new FragmentFinder(this.reader, this.movie) : null;
             this.tracks = new MediaTracks(this.reader, this.movie, this.fragments);
-            this.selection = this.getDefaultTracks();
+            this.selection = this.tracks.getList().getDefaultSelection();
             this.durationNanos = this.readDuration();
         } catch (Throwable ex) {
             try {
@@ -75,12 +75,6 @@ public final class Mp4Demuxer implements Demuxer {
         return type == BoxTypes.MDAT || size == 1 || (size >= BoxReader.HEADER_SIZE && size <= MAX_FIRST_BOX_SIZE);
     }
 
-    private TrackInfo[] getDefaultTracks() {
-        TrackInfo video = this.getVideoTrack().track();
-        AudioTrackInfo audio = this.getAudioTrack();
-        return (audio == null) ? new TrackInfo[]{video} : new TrackInfo[]{video, audio.track()};
-    }
-
     /**
      * Returns what the header of the file tells about the duration, or -1 if that's nothing.
      */
@@ -90,7 +84,7 @@ public final class Mp4Demuxer implements Demuxer {
             // It's not clear if that contains the time before the start
             if (this.tracks.getStartOffset() == 0) duration = this.movie.getFragmentedDurationNanos();
         } else {
-            for (TrackInfo track : this.getDefaultTracks()) duration = Math.max(duration, this.tracks.create(track).getDurationNanos());
+            for (TrackInfo track : this.tracks.getList().getDefaultSelection()) duration = Math.max(duration, this.tracks.create(track).getDurationNanos());
         }
         return (duration > 0) ? duration : -1;
     }
@@ -144,7 +138,7 @@ public final class Mp4Demuxer implements Demuxer {
         long end = this.reader.getEnd();
         if (this.durationNanos >= 0 || end == Long.MAX_VALUE || this.reader.getAvailableEnd(this.movie.getFirstFragment()) < end) return this.durationNanos;
         long duration = 0;
-        for (TrackInfo track : this.getDefaultTracks()) duration = Math.max(duration, this.createReader(track).findEnd());
+        for (TrackInfo track : this.tracks.getList().getDefaultSelection()) duration = Math.max(duration, this.createReader(track).findEnd());
         this.durationNanos = duration;
         return duration;
     }

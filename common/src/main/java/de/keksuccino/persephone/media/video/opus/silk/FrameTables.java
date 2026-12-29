@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.opus.silk;
 
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
+
 /**
  * The tables of RFC 6716 for the parameters of a frame, except for the ones of the line spectrum ({@link LineSpectrumTables}) and the excitation ({@link ExcitationTables}). All of them are read-only.
  */

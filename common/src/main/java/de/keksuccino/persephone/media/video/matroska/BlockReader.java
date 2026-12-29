@@ -235,8 +235,9 @@ final class BlockReader {
     boolean isHidden() throws IOException {
         if ((this.hidingCodec == null) || !this.isVideo() || (this.lacing != FrameLacing.NONE) || (this.dataSize == 0)) return false;
         if (this.track.getEncoding().changesFrames()) return this.isEncodedFrameHidden();
-        if (this.reader.read(this.dataPosition + this.dataSize - 1, this.header, 1, 1) < 1) return true;
+        // In this order, because the first byte is normally in the buffer of the source already, and the last one brings the next block into it
         this.reader.read(this.dataPosition, this.header, 0, 1);
+        if (this.reader.read(this.dataPosition + this.dataSize - 1, this.header, 1, 1) < 1) return true;
         return this.hidingCodec.isHidden(this.header[0], this.header[1]);
     }
 

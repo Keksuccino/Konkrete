@@ -12,7 +12,6 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 class TrackListTest {
@@ -44,7 +43,7 @@ class TrackListTest {
             all.add(track);
             if (track.isPlayable()) playable.add(audio(track));
         }
-        TrackList list = new TrackList(all, List.of(video(all.getFirst())), playable, List.of());
+        TrackList list = new TrackList(all, List.of(video(all.get(0))), playable, List.of());
         if (expected > 0) {
             assertEquals(expected, list.getDefaultAudio().track().number());
             assertNull(list.getAudioProblem());

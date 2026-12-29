@@ -20,8 +20,8 @@ final class SegmentSearch {
     private static final int MAX_CLUSTER_WALK_SIZE = 16 * 1024 * 1024;
     /** Looking at a cluster at the end of an unfinished download would have to wait for the rest of its header. */
     private static final int DOWNLOAD_MARGIN = 1024;
-    /** How much of the searched part a guess goes beyond the place where the time should be, see {@link #guessPosition(long, long, long, long, long)}. */
-    private static final double GUESS_MARGIN = 0.02;
+    /** Guesses are multiples of this part of the searched range, see {@link #guessPosition(long, long, long, long, long)}. */
+    private static final int GUESS_STEPS = 16;
     /** Every fourth jump goes to the middle, so the search also ends fast if the guesses are bad. */
     private static final int MIDDLE_INTERVAL = 4;
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
@@ -214,13 +214,15 @@ final class SegmentSearch {
     }
 
     /**
-     * Guesses where a time is, because most videos need a similar amount of data for every second. A jump cuts off the part in front of it or behind it. So the guess is a bit too far on the side of the
-     * larger part, which makes it likely that this one gets cut off.
+     * Guesses where a time is, because most videos need a similar amount of data for every second. A jump cuts off the part in front of it or behind it. So the guess gets rounded towards the larger
+     * part, which makes it likely that this one gets cut off.<br>
+     * The steps are large on purpose: every track has its own demuxer, and all of them search nearly the same time after a seek. This way, they look at the same places, which the system still has in
+     * its memory then.
      */
     private static long guessPosition(long from, long fromTime, long to, long toTime, long time) {
-        double part = (double) (time - fromTime) / (toTime - fromTime);
-        part += (part < 0.5) ? GUESS_MARGIN : -GUESS_MARGIN;
-        return from + (long) ((to - from) * part);
+        double steps = (double) (time - fromTime) / (toTime - fromTime) * GUESS_STEPS;
+        steps = (steps < GUESS_STEPS / 2) ? Math.floor(steps) + 1 : Math.ceil(steps) - 1;
+        return from + (long) ((to - from) * (steps / GUESS_STEPS));
     }
 
     /**

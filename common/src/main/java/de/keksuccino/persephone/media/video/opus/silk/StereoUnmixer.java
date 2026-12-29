@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.opus.silk;
 
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
 import de.keksuccino.persephone.media.video.opus.RangeDecoder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;

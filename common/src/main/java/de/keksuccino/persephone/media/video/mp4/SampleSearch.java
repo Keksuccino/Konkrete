@@ -14,7 +14,7 @@ final class SampleSearch {
     private static final int MAX_HIDDEN_SAMPLES = 32;
     /** Files without any key frame would have to get read completely to find the first one. */
     private static final int MAX_SAMPLES_BEFORE_KEY_FRAME = 1000;
-    /** How far a search goes back until it gives up and takes the start of the track. Only matters for broken files, and for VP8 with more than half an hour between two key frames. */
+    /** How far a search goes back until it gives up and takes the start of the track. Only matters for broken files, and for videos without a list of key frames that have more than half an hour between two of them. */
     private static final int MAX_SEARCHED_SAMPLES = 1 << 16;
     private static final long NEVER = Long.MAX_VALUE;
 
@@ -73,9 +73,9 @@ final class SampleSearch {
         int sample = Math.min(this.samples.findSample(time), this.findLastStored());
         if (!this.track.isVideo()) return (sample >= 0) ? new Result(SamplePosition.inHeader(sample), this.samples.getTime(sample)) : null;
         for (int i = 0; i < MAX_SEARCHED_SAMPLES && sample >= 0; i++) {
-            int keyFrame = this.track.hasReadableKeyFrames() ? sample : this.samples.findKeyFrame(sample);
+            int keyFrame = this.track.hasUnusableMarks() ? sample : this.samples.findKeyFrame(sample);
             if (keyFrame < 0) return null;
-            if (!this.needsCheck() || this.isKeyFrame(keyFrame)) {
+            if (this.isKeyFrame(keyFrame)) {
                 // A hidden key frame has its own time, but nothing after the picture before it is visible until the next sample that isn't hidden
                 long visibleTime = this.findVisibleTime(keyFrame);
                 if (visibleTime <= time && visibleTime != NEVER) return new Result(SamplePosition.inHeader(keyFrame), visibleTime);
@@ -99,7 +99,7 @@ final class SampleSearch {
 
     private int findFirstKeyFrame() throws IOException {
         int keyFrame = this.samples.getFirstKeyFrame();
-        if (!this.needsCheck()) return keyFrame;
+        if (this.isKeyFrame(keyFrame)) return keyFrame;
         for (int i = 0; i < MAX_SAMPLES_BEFORE_KEY_FRAME; i++) {
             if (this.isKeyFrame(i)) return i;
         }
@@ -107,18 +107,11 @@ final class SampleSearch {
     }
 
     /**
-     * If the list of key frames isn't enough to know where decoding can start.
-     */
-    private boolean needsCheck() {
-        return this.track.hasReadableKeyFrames() || this.track.getBox().hasSeveralDescriptions();
-    }
-
-    /**
      * If the sample is a key frame that can get played.
      */
     private boolean isKeyFrame(int sample) throws IOException {
         if (!this.samples.load(sample) || !this.track.isPlayable(this.samples.getPosition(), this.samples.getSize(), this.samples.getDescription())) return false;
-        return this.track.isKeyFrame(this.samples.isKeyFrame(), this.samples.getPosition());
+        return this.track.isKeyFrame(this.samples.isKeyFrame(), this.samples.getPosition(), this.samples.getSize());
     }
 
     /**

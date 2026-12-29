@@ -29,7 +29,7 @@ class RangeDecoderTest {
         assertEquals(40, range.getSize());
         assertEquals(1, range.getUsedBits());
         for (int[] expected : EXPECTED) {
-            assertEquals(expected[0], range.readSymbol(TABLE, 0, 8));
+            assertEquals(expected[0], range.readSymbol(TABLE, 8));
             assertEquals(expected[1] != 0, range.readFlag(2));
             int symbol = range.readFrequency(1000) / 100;
             range.skip(symbol * 100, (symbol * 100) + 100, 1000);

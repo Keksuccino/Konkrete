@@ -15,28 +15,28 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class FrameDecoderTest {
 
-    /** The final ranges that the reference decoder (libopus) has after 1000 random packets with all modes. */
-    private static final int RANGES_HASH = -674274848;
+    /** The final ranges that the reference decoder (libopus) has after 2000 random packets with all modes. */
+    private static final int RANGES_HASH = 1896913899;
     /** The same for 200 random hybrid packets. */
-    private static final int HYBRID_RANGES_HASH = 401373190;
+    private static final int HYBRID_RANGES_HASH = 1703411029;
     /** The left sample in the middle of every random hybrid packet, from libopus. */
     private static final String HYBRID_REFERENCE = ""
-            + "xdHQFcUWUADCWS3yRjp4AEOHLkDENvPwQQAAAMb4wOvG4heQw4rQfcRDgAC/jHxoRcs2MUEwAABG9KVdxBEAAERH64xDoIAAwf98KMQjQABD7gAAwvoAAESTgABCo5ReQEOVI8Zj6ADGQfwAQ8MAAENsAADBlWoZwgFsfES7yAnFGaAAxg9E"
-            + "AEGASUJC6gAAQhAAAML4AABFa1gVRWd6isZJHABGu74AxM6gAD+AAADAjuNGxTZAAMUTRkfFo5AAQ15iiUNcAABCNQAjQ+MJI8bhTABDGChHQ4+AAMYCXADF9lCnwgj7d0MUAADDyn0pREtSJUXC2YrFiSctQvnrnMXOSABFkLIQwQCZm8NU"
-            + "BPTEW4AAwfMMtkONg/BDAAAAxAGAAEaxAAJCb8PywtQAAMLEAADGaMgARNyPsMM09CpG//4ARlf3SMObydq/0SWAwojn7MPpgABG8h4ARv/+AEWtyAAPBzi0RGnAAEU/ZlHC2eB8QtoAAEM3AABGvBYOROzAAMVdQADGBJwwxCOivMQIwABC"
-            + "RU75vwShgEQXhTdEW4vARRcNvkRDQABByAAAQcAAAMVHrndE0qAARMSgAESP+FRG8OQAwQx8SUHgx1lFRvnyw5eAAMIiBPVEuiAAxOG2YcUzUABEp/3vxiwsx0VMUABF7ai2xX0KlMQrwABEA7mcxN9AAMF4Qs3CrgAAwsIAAEAAAABFoTwS"
-            + "xqDmncNgWeXGECdWxbQf4cUEcx5DMwAAw1kAAMWiYADG//oRRv/8XcMgtHhG564AQeAAAMbELgDDhzmsRAOAAEb2EABFhK1lxk8cAEKa4x1CyeN3wqgAAEJQAADFXZjiw8pSc0KmMzXFMgAAwJX8LMGxdJdCqgAARRMQAMDNmDjCMccWxZhQ"
-            + "AMJJV4hED5qVwe3Do0FwALFBsAAAwagAAEGIAADF0p4vQ8PiAsO1gADCCjjyQxp318QEE8ZB0AAAQzr/w0UhkABCrD29Qt4AAEOn9rFDkQAAw5gAAEIIBQXCUAAARq7XwkG/6QjCrPJ0wpoAAMSIIABG/KAAxngwAEaRoO8=";
+            + "xFq+KUOAgADBwpJtRQ8DsMXPCABEC14fRRrna8K6ZG7Eqd6sxl5hcsQSwABEp5s2xuPBOEVa4ADBGudJRv9oAMb/GRZFlFgAxRzaskTrAABEsiAARgsUAMKFHDW/CFJgwsFRnsPgTWTDKQAAwVAAAELOAADD7lEPwQAAAENArXjEGCiFROai"
+            + "gMEfGR/BZ5nEw3MAAEJ4AABCsAAAwyTUp0EZYE3CbAAAQsoAAEGp1RXCzL2iwywAAMGgAABDDNJSwgQzOsJcAADAoAAAQKPN3kK9ZB0+42sIRTHAScUKYABFGOW0RBnAAETZwABEieAAREzAAMRBQABCBme0Q9VFBkOlNk9CQAAAwigAAEMk"
+            + "AWhAiHYZQaAAAEMHAABFOJAAwAc5ZUMplw1AQAAAQpboEkOUntzDgw6LxKHAAMXM5hFFldgARiOLKEPSTQPD1IAARfCUQETQoADDhwAAQ9v3mkb/z8NBIAAARLL7fUNDQUnB5qc+QUa6c8P8gADB49+NxCpAAMQPQABFYBG0RTSQB0X27V1D"
+            + "XhTqQ7LX9EYxYADCnAAAQ1AAAD+AAABEdUIdRuIGAEKxrVXB3AXNwsb3qUNZAABAq0lUw9Lam0CgAABGguPyRTnfIEO29ZtBuAAAxCjAAMVhUABFWFAAQkTenEWDTO5CnRYwQd0sdsMBLybCa+0PRwAS0kKdi8DDrlIKxBIqssMLAADFST35"
+            + "RLPAAEKmTiBGKmgAxCq/skG3YEdEOoAAQ5mAAESI4ADD/H/5w0VJ3cNuK/ZBIAAARKEAAELQAADD38UGwTd2zEb+wADFto7fRv/kd0H1M/vDnYAARv/9SMQWwABF8hiGRqccAMZqhABBJQmowfpAdEWGOADDQxgFxDNSOsNkAADC8d+exhA8"
+            + "SEI0AABFS9tGxUS5fUWT+ADEHwAARCCescT5t3JDa8J/xtz9y0XlcADFneAARv/8iUYFhW9FGDM4Ri0gY0LuAADGDBgAwfj0/kSLm9hDCwAARDyAAMUtUADFKexzRKlFWsHB5/xD0MeaRVy5a0PjEt1EL0AAQkwAAMUFjCE=";
 
     private final FrameDecoder decoder = new FrameDecoder(2);
 
     /**
-     * Random packets use all values and modes, also the ones that say that something is redundant or broken.
+     * Random packets use all values and modes. Most of them are small, so the limits for everything that is only there if there is enough space matter too.
      */
     @Test
     void randomPacketsHaveTheRightFinalRanges() {
         List<Integer> ranges = new ArrayList<>();
-        for (byte[] packet : randomPackets(1L, 1000, 0, 32)) {
+        for (byte[] packet : randomPackets(151L, 2000, 0, 32, 60)) {
             this.decode(packet);
             ranges.add(this.decoder.getFinalRange());
         }
@@ -47,7 +47,7 @@ class FrameDecoderTest {
     void randomHybridPacketsMatchReferenceDecoder() {
         ByteBuffer reference = ByteBuffer.wrap(Base64.getDecoder().decode(HYBRID_REFERENCE));
         List<Integer> ranges = new ArrayList<>();
-        for (byte[] packet : randomPackets(2L, 200, 12, 4)) {
+        for (byte[] packet : randomPackets(1L, 200, 12, 4, 200)) {
             int samples = this.decode(packet);
             // They are much louder than real ones, and the rounding errors belong to the loudest parts
             float peak = 0.0F;
@@ -56,6 +56,15 @@ class FrameDecoderTest {
             ranges.add(this.decoder.getFinalRange());
         }
         assertEquals(HYBRID_RANGES_HASH, ranges.hashCode());
+    }
+
+    /**
+     * This hybrid packet says that its redundant frame is larger than the whole packet.
+     */
+    @Test
+    void impossibleRedundantFramesEndTheFrame() {
+        this.decode(new byte[] { 0x60, 0x23, 0x15, (byte) 0xDB, 0x4F, 0x26, 0x2E, (byte) 0xA1, 0x02, (byte) 0xD6, 0x6E, (byte) 0xAC });
+        assertEquals(0, this.decoder.getFinalRange());
     }
 
     /**
@@ -87,11 +96,11 @@ class FrameDecoderTest {
         return Arrays.stream(this.decoder.output).map(channel -> Arrays.copyOf(channel, samples)).toArray(float[][]::new);
     }
 
-    private static List<byte[]> randomPackets(long seed, int count, int firstConfiguration, int configurations) {
+    private static List<byte[]> randomPackets(long seed, int count, int firstConfiguration, int configurations, int maxSize) {
         Random random = new Random(seed);
         List<byte[]> packets = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            byte[] packet = new byte[3 + random.nextInt(200)];
+            byte[] packet = new byte[3 + random.nextInt(maxSize)];
             random.nextBytes(packet);
             packet[0] = (byte) (((firstConfiguration + random.nextInt(configurations)) << 3) | (random.nextInt(2) << 2));
             packets.add(packet);

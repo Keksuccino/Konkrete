@@ -2,6 +2,8 @@ package de.keksuccino.persephone.media.video.mp4;
 
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.Packet;
+import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.mp4.Mp4Writer.Layout;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
@@ -26,6 +29,8 @@ class Mp4LayoutTest {
 
     private static final long NANOS_PER_MILLI = 1_000_000;
     private static final int FRAME_MILLIS = 20;
+    /** Makes a track so long that the times of two tracks don't help to find something if one of them is stored behind the other. */
+    private static final int SLOW_FRAME_MILLIS = 100;
 
     @ParameterizedTest
     @ValueSource(ints = {0, 4, 8, 16, 32})
@@ -59,28 +64,142 @@ class Mp4LayoutTest {
         assertEquals(35 * NANOS_PER_MILLI, demuxer.seek(Long.MAX_VALUE));
     }
 
+    /**
+     * Old files don't tell when their movie fragments start, so they go on where the last sample in front of them got decoded.
+     */
+    @Test
+    void fragmentsWithoutATimeGoOnBehindTheHeader() throws IOException {
+        Mp4Track track = videoTrack().samplesPerChunk(2);
+        for (int i = 0; i < 12; i++) track.add(data(30, i), FRAME_MILLIS, 40, i % 4 == 0);
+        byte[] file = file(Layout.HEADER_AND_FRAGMENTS, track);
+        List<String> expected = readAll(open(file));
+        for (int i = indexOf(file, "tfdt", 0); i >= 0; i = indexOf(file, "tfdt", i)) System.arraycopy(text("free"), 0, file, i, 4);
+        assertEquals(expected, readAll(open(file)));
+        assertEquals(160 * NANOS_PER_MILLI, open(file).seek(239 * NANOS_PER_MILLI));
+    }
+
+    private static int indexOf(byte[] file, String type, int from) {
+        return new String(file, StandardCharsets.ISO_8859_1).indexOf(type, from);
+    }
+
+    /**
+     * The one of the video can come after all others, and a fragment can have a single frame.
+     */
+    @Test
+    void everyTrackCanHaveMovieFragmentsOfItsOwn() throws IOException {
+        Mp4Track video = frames(videoTrack().startingAt(499_900), 20);
+        Mp4Track[] tracks = {audioTrack(2), audioTrack(3), audioTrack(4), video};
+        List<byte[]> parts = new ArrayList<>(List.of(fragmentedStart(tracks)));
+        for (int i = 0; i < 20; i++) {
+            for (Mp4Track track : tracks) parts.add(fragment(i, false, track));
+        }
+        Mp4Demuxer demuxer = open(join(parts.toArray(byte[][]::new)));
+
+        assertEquals(499_900 * NANOS_PER_MILLI, demuxer.getStartOffsetNanos());
+        assertEquals(FRAME_MILLIS * NANOS_PER_MILLI, demuxer.getVideoTrack().frameDurationNanos());
+        assertPacket(demuxer.readPacket(), "AUDIO 100 20 0 key", opusPacket(25, 0));
+        assertPacket(demuxer.readPacket(), "VIDEO 0 20 0 key", data(100, 0));
+    }
+
+    /**
+     * Some programs write a sample before they know its duration. They give it no duration and the time of its end.
+     */
+    @Test
+    void repairsTheTimesOfAudioWithoutADuration() throws IOException {
+        Mp4Track video = frames(videoTrack(), 8);
+        byte[] file = fragmentedStart(video, audioTrack(2));
+        for (int i = 0; i < 8; i++) {
+            boolean broken = i % 3 == 2;
+            // The end can also be rounded
+            Mp4Track sample = new Mp4Track(2, "soun", TIME_SCALE, opusEntry(2, 0)).add(opusPacket(25, i), broken ? 0 : 20).startingAt(i * 20 + (broken ? 19 : 0));
+            file = join(file, fragment(i, false, video), fragment(0, false, sample));
+        }
+        assertEquals(readAll(open(file)), Mp4DemuxerTest.readAllWhileDownloading(file, true));
+        Mp4Demuxer demuxer = open(file);
+        TrackInfo audio = demuxer.getAudioTrack().track();
+        for (int time : new int[]{0, 120, 139, 160, 199, 500}) {
+            demuxer.selectTracks(audio);
+            demuxer.seek(time * NANOS_PER_MILLI);
+            Packet packet = demuxer.readPacket();
+            int first = (int) (packet.timestampNanos() / NANOS_PER_MILLI / 20);
+            assertTrue(first * 20 <= Math.max(0, time - 80));
+            for (int i = first; i < 8; i++, packet = demuxer.readPacket()) assertPacket(packet, "AUDIO " + i * 20 + ((i % 3 == 2) ? " 19" : " 20") + " 0 key", opusPacket(25, i));
+            assertNull(packet);
+        }
+    }
+
+    /**
+     * Some programs write an empty sample when nothing changes in the picture.
+     */
+    @ParameterizedTest
+    @CsvSource({"HEADER_FIRST", "FRAGMENTS"})
+    void leavesOutEmptySamples(Layout layout) throws IOException {
+        Mp4Track track = videoTrack().samplesPerChunk(6);
+        for (int i = 0; i < 6; i++) track.add((i % 2 == 0) ? data(30, i) : NOTHING, FRAME_MILLIS, 0, i == 0);
+        Mp4Demuxer demuxer = open(file(layout, track));
+        assertPacket(demuxer.readPacket(), "VIDEO 0 20 0 key", data(30, 0));
+        assertPacket(demuxer.readPacket(), "VIDEO 40 20 0 -", data(30, 2));
+        assertPacket(demuxer.readPacket(), "VIDEO 80 20 0 -", data(30, 4));
+        assertNull(demuxer.readPacket());
+    }
+
+    /**
+     * The header knows far more samples than the file has. Going back from the last one to find a key frame would take too long.
+     */
+    @Test
+    void seeksInLongFilesThatAreCutOff() throws IOException {
+        Mp4Track track = new Mp4Track(VIDEO, "vide", TIME_SCALE, videoEntry("vp08")).samplesPerChunk(100).sizeBits(8);
+        for (int i = 0; i < 70_000; i++) track.add(new byte[]{(byte) ((i % 10 == 0) ? 0x10 : 0x11)}, FRAME_MILLIS);
+        byte[] file = file(Layout.HEADER_FIRST, track);
+        Mp4Demuxer demuxer = open(Arrays.copyOf(file, file.length - 70_000 + 255));
+        assertEquals(250 * FRAME_MILLIS * NANOS_PER_MILLI, demuxer.seek(Long.MAX_VALUE));
+        assertEquals(5, readAll(demuxer).size());
+    }
+
+    /**
+     * Behind garbage, a movie fragment can start at any position.
+     */
+    @Test
+    void findsFragmentsAtAllPositions() throws IOException {
+        byte[] start = fragmentedStart(videoTrack());
+        byte[] fragment = fragment(0, false, frames(videoTrack(), 1));
+        for (int i = 0; i < 2000; i += (i < 10) ? 1 : 331) {
+            BoxReader reader = new BoxReader(new ArrayByteSource(join(start, data(i + 1, 1), fragment)));
+            assertEquals(start.length + i + 1, new FragmentFinder(reader, new Movie(reader)).scan(start.length, Long.MAX_VALUE));
+        }
+    }
+
+    private static Mp4Track audioTrack(int number) {
+        Mp4Track track = new Mp4Track(number, "soun", TIME_SCALE, opusEntry(2, 0)).startingAt(500_000);
+        for (int i = 0; i < 20; i++) track.add(opusPacket(25, i), FRAME_MILLIS);
+        return track;
+    }
+
     @ParameterizedTest
     @CsvSource({"HEADER_FIRST", "FRAGMENTS"})
     void readsTracksThatAreStoredOneBehindTheOther(Layout layout) throws IOException {
-        Mp4Track video = frames(videoTrack().samplesPerChunk((layout == Layout.FRAGMENTS) ? 5 : 1000), 1000);
+        Mp4Track video = videoTrack().samplesPerChunk((layout == Layout.FRAGMENTS) ? 5 : 1000);
         Mp4Track audio = new Mp4Track(AUDIO, "soun", TIME_SCALE, opusEntry(2, 0)).samplesPerChunk((layout == Layout.FRAGMENTS) ? 5 : 1000);
-        for (int i = 0; i < 1000; i++) audio.add(opusPacket(25, i), FRAME_MILLIS);
+        for (int i = 0; i < 1000; i++) {
+            video.add(data(100, i), SLOW_FRAME_MILLIS, 0, i % 10 == 0);
+            audio.add(opusPacket(25, i), SLOW_FRAME_MILLIS);
+        }
         List<byte[]> parts = new ArrayList<>(List.of(fragmentedStart(video, audio)));
         for (int i = 0; i < video.chunkCount(); i++) parts.add(fragment(i, false, video));
         for (int i = 0; i < audio.chunkCount(); i++) parts.add(fragment(i, false, audio));
         Mp4Demuxer demuxer = open((layout == Layout.FRAGMENTS) ? join(parts.toArray(byte[][]::new)) : file(layout, video, audio));
 
         for (int round = 0; round < 2; round++) {
-            for (int i = 0; i < 1000; i++) assertPacket(demuxer.readPacket(), "VIDEO " + i * FRAME_MILLIS + " 20 0 " + ((i % 10 == 0) ? "key" : "-"), data(100, i));
-            for (int i = 0; i < 1000; i++) assertPacket(demuxer.readPacket(), "AUDIO " + i * FRAME_MILLIS + " 20 0 key", opusPacket(25, i));
+            for (int i = 0; i < 1000; i++) assertPacket(demuxer.readPacket(), "VIDEO " + i * SLOW_FRAME_MILLIS + " 100 0 " + ((i % 10 == 0) ? "key" : "-"), data(100, i));
+            for (int i = 0; i < 1000; i++) assertPacket(demuxer.readPacket(), "AUDIO " + i * SLOW_FRAME_MILLIS + " 100 0 key", opusPacket(25, i));
             assertNull(demuxer.readPacket());
             assertEquals(0, demuxer.seek(0));
         }
-        assertEquals(20_000 * NANOS_PER_MILLI, demuxer.findDurationNanos());
-        assertEquals(15_000 * NANOS_PER_MILLI, demuxer.seek(15_190 * NANOS_PER_MILLI));
-        for (int i = 750; i < 1000; i++) assertPacket(demuxer.readPacket(), "VIDEO " + i * FRAME_MILLIS + " 20 0 " + ((i % 10 == 0) ? "key" : "-"), data(100, i));
+        assertEquals(100_000 * NANOS_PER_MILLI, demuxer.findDurationNanos());
+        assertEquals(75_000 * NANOS_PER_MILLI, demuxer.seek(75_990 * NANOS_PER_MILLI));
+        for (int i = 750; i < 1000; i++) assertPacket(demuxer.readPacket(), "VIDEO " + i * SLOW_FRAME_MILLIS + " 100 0 " + ((i % 10 == 0) ? "key" : "-"), data(100, i));
         // The sound has to be right from the key frame on, so it starts earlier
-        assertPacket(demuxer.readPacket(), "AUDIO 14920 20 0 key", opusPacket(25, 746));
+        assertPacket(demuxer.readPacket(), "AUDIO 74900 100 0 key", opusPacket(25, 749));
     }
 
     @Test
@@ -91,8 +210,8 @@ class Mp4LayoutTest {
         byte[] runs = join(fullBox("trun", 0, 0x05, ints(2, 20, 0)), fullBox("trun", 0, 0, ints(1)));
         byte[] first = join(box("mdat", data(20, 9), data(10, 1), data(10, 2), data(10, 3)), box("moof", box("traf", header, runs)));
         // Everything is relative to the box, and the samples have different sizes
-        byte[] relativeRun = fullBox("trun", 0, 0x201, ints(2, 8 + 8 + 20 + 28 + 8, 5, 6));
-        byte[] second = join(box("moof", box("traf", fullBox("tfhd", 0, 0x020008, ints(VIDEO, 30)), relativeRun)), box("mdat", data(5, 4), data(6, 5)));
+        byte[] relativeRun = fullBox("trun", 0, 0x201, ints(2, 8 + 12 + 8 + 20 + 28 + 8, 5, 6));
+        byte[] second = join(box("moof", box("free", new byte[4]), box("traf", fullBox("tfhd", 0, 0x020008, ints(VIDEO, 30)), relativeRun)), box("mdat", data(5, 4), data(6, 5)));
         Mp4Demuxer demuxer = open(join(start, first, box("styp", text("msdh"), ints(0)), box("abcd", data(30, 1)), second));
 
         assertPacket(demuxer.readPacket(), "VIDEO 0 20 0 key", data(10, 1));
@@ -129,8 +248,7 @@ class Mp4LayoutTest {
     @CsvSource({"FRAGMENTS_WITH_SEGMENT_INDEX, sidx, 36", "FRAGMENTS_WITH_KEY_FRAME_INDEX, tfra, 24"})
     void survivesAWrongIndex(Layout layout, String type, int firstEntry) throws IOException {
         byte[] file = file(layout, frames(videoTrack().samplesPerChunk(5), 1000));
-        int index = 0;
-        while (!new String(file, index, 4, StandardCharsets.ISO_8859_1).equals(type)) index++;
+        int index = indexOf(file, type, 0);
         for (int seed = 0; seed < 20; seed++) {
             byte[] broken = file.clone();
             byte[] garbage = data(1500, seed);

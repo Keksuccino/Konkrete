@@ -38,11 +38,12 @@ class SampleTableTest {
     /**
      * @param longestRun How many samples can have the same values. The tables of real files have a few long runs or thousands of short ones.
      * @param samplesPerChunk The largest number of samples in a chunk.
+     * @param offset By how much all samples get shown later than they get decoded.
      */
     @ParameterizedTest
-    @CsvSource({"1, 1, false", "3, 5, false", "3, 5, true", "5000, 300, false", "100000, 100000, true"})
-    void knowsAllSamplesInAnyOrder(int longestRun, int samplesPerChunk, boolean failing) throws IOException {
-        SampleTable table = this.create(longestRun, samplesPerChunk);
+    @CsvSource({"1, 1, 0, false", "3, 5, 0, false", "3, 5, 9000, true", "5000, 300, 9000, false", "100000, 100000, 0, true"})
+    void knowsAllSamplesInAnyOrder(int longestRun, int samplesPerChunk, int offset, boolean failing) throws IOException {
+        SampleTable table = this.create(longestRun, samplesPerChunk, offset);
         this.failing = failing;
 
         for (int i = 0; i < SAMPLES; i++) this.assertSample(table, i);
@@ -95,9 +96,9 @@ class SampleTableTest {
         return (index >= 0) ? index : -index - 2;
     }
 
-    private SampleTable create(int longestRun, int samplesPerChunk) {
+    private SampleTable create(int longestRun, int samplesPerChunk, int offset) {
         int[] durations = this.createRuns(longestRun, 2 * MAX_OFFSET, 100);
-        int[] offsets = this.createRuns(longestRun, -MAX_OFFSET / 2, MAX_OFFSET / 2);
+        int[] offsets = this.createRuns(longestRun, offset - MAX_OFFSET / 2, offset + MAX_OFFSET / 2);
         long time = 0;
         for (int i = 0; i < SAMPLES; i++) {
             this.durations[i] = durations[i];

@@ -84,7 +84,9 @@ final class BlockUnpacker {
         ContentEncoding encoding = this.blocks.getTrack().getEncoding();
         long samples = 0;
         long start = 0;
-        for (int i = 0; i < frames; i++) {
+        // A few kilobytes can get unpacked to the maximum size, 256 times in a single block. So the limit counts for all frames together
+        long totalSize = 0;
+        for (int i = 0; i < frames && totalSize <= ContentEncoding.MAX_FRAME_SIZE; i++) {
             byte[] frame = data;
             int offset = offsets[i];
             int size = offsets[i + 1] - offset;
@@ -95,6 +97,7 @@ final class BlockUnpacker {
                 offset = 0;
                 size = frame.length;
             }
+            totalSize += size;
             // Adding up samples instead of nanoseconds keeps the rounding errors from adding up
             if (sampleRate > 0) samples += this.audioLengths.next(frame, offset, size);
             long end = (sampleRate > 0) ? toNanos(samples, sampleRate) : start + frameDuration;

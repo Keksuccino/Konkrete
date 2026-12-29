@@ -18,11 +18,15 @@ import java.util.List;
  */
 final class MediaTracks {
 
+    /** RFC 7845, section 4.6. */
     private static final long OPUS_PRE_ROLL_NANOS = 80_000_000L;
-    /** Every track can have fragments of its own, so the first one doesn't have to know all tracks. */
-    private static final int MAX_START_FRAGMENTS = 2;
-    /** Enough to find out about the frame rate. */
-    private static final int MAX_MEASURED_SAMPLES = 100;
+    private static final int MIN_START_FRAGMENTS = 2;
+    /** Enough to find out about the frame rate. The list with the durations of that many samples always fits into a single block of its {@link Table}. */
+    private static final int MAX_MEASURED_SAMPLES = 2000;
+    /** The first frames are often a bit longer or shorter than the others, so a few more are needed. */
+    private static final int MIN_MEASURED_SAMPLES = 10;
+    /** Some files have a movie fragment for every single frame, and all tracks take turns. */
+    private static final int MAX_MEASURED_FRAGMENTS = 32;
 
     private final BoxReader reader;
     private final Movie movie;
@@ -77,26 +81,29 @@ final class MediaTracks {
     }
 
     /**
-     * Returns the average duration of the frames in nanoseconds, or 0 if the start of the file doesn't tell anything about it.
+     * Returns the average duration of the first frames in nanoseconds, or 0 if the start of the file doesn't tell anything about it. The duration in the header of the track isn't used, because it's wrong
+     * in some files.
      */
     private long findFrameDuration(TrackBox box) throws IOException {
-        int count = box.createSampleTable(this.reader).getCount();
-        long duration = box.getDuration();
-        if (count == 0 && this.fragments != null) {
-            FragmentReader fragment = this.openFirstFragment(box);
-            duration = 0;
-            while (count < MAX_MEASURED_SAMPLES && fragment.next()) {
-                duration += fragment.getDuration();
-                count++;
+        SampleTable samples = box.createSampleTable(this.reader);
+        int count = Math.min(MAX_MEASURED_SAMPLES, samples.getCount());
+        long duration = samples.getDecodingTime(count);
+        if (this.fragments != null) {
+            FragmentReader fragment = new FragmentReader(this.reader, this.movie, box.getNumber());
+            long position = this.movie.getFirstFragment();
+            for (int i = 0; i < MAX_MEASURED_FRAGMENTS && count < MIN_MEASURED_SAMPLES; i++) {
+                // Nothing can get played before the first frame is downloaded, but it's not worth it to wait for more of them
+                position = this.fragments.findNext(position, (count == 0) ? Long.MAX_VALUE : this.reader.getAvailableEnd(position));
+                if (position == FragmentFinder.NOT_FOUND) break;
+                fragment.open(position, 0);
+                while (count < MAX_MEASURED_SAMPLES && fragment.next()) {
+                    duration += fragment.getDuration();
+                    count++;
+                }
+                position = fragment.getEnd();
             }
         }
         return (count == 0) ? 0 : MediaTime.toNanos(duration, box.getTimeScale()) / count;
-    }
-
-    private FragmentReader openFirstFragment(TrackBox box) throws IOException {
-        FragmentReader reader = new FragmentReader(this.reader, this.movie, box.getNumber());
-        reader.open(Math.max(0, this.fragments.findNext(this.movie.getFirstFragment())), 0);
-        return reader;
     }
 
     /**
@@ -122,12 +129,18 @@ final class MediaTracks {
             time = (edits == null) ? samples.getTime(0) : 0;
         } else {
             if (this.fragments == null) return Long.MAX_VALUE;
-            FragmentReader fragment = this.openFirstFragment(box);
-            for (int i = 1; !fragment.next(); i++) {
-                long next = (i < MAX_START_FRAGMENTS) ? this.fragments.findNext(fragment.getEnd()) : FragmentFinder.NOT_FOUND;
-                if (next == FragmentFinder.NOT_FOUND) return Long.MAX_VALUE;
-                fragment.open(next, 0);
+            FragmentReader fragment = new FragmentReader(this.reader, this.movie, box.getNumber());
+            long position = this.movie.getFirstFragment();
+            boolean found = false;
+            // Every track can have fragments of its own, so the first one doesn't have to know all tracks
+            for (int i = Math.max(MIN_START_FRAGMENTS, this.movie.getTracks().size()); i > 0 && !found; i--) {
+                position = this.fragments.findNext(position);
+                if (position == FragmentFinder.NOT_FOUND) break;
+                fragment.open(position, 0);
+                found = fragment.next();
+                position = fragment.getEnd();
             }
+            if (!found) return Long.MAX_VALUE;
             // An edit list takes care of the difference between decoding and showing
             time = (edits == null) ? fragment.getTime() : fragment.getNextTime() - fragment.getDuration();
         }

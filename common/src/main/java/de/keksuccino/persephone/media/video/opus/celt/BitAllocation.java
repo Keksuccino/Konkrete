@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.opus.celt;
 
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
 import de.keksuccino.persephone.media.video.opus.RangeDecoder;
 import org.jetbrains.annotations.NotNull;
 
@@ -54,8 +55,8 @@ final class BitAllocation {
             {193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 194, 194, 194, 184, 184, 173, 139, 65, 39},
             {204, 204, 204, 204, 204, 204, 204, 204, 201, 201, 201, 201, 198, 198, 198, 187, 187, 175, 140, 66, 40},
     };
-    /** Table 58: the probabilities {2, 2, 5, 10, 22, 46, 22, 10, 5, 2, 2}/128. */
-    private static final short[] TRIM_MODEL = {126, 124, 119, 109, 87, 41, 19, 9, 4, 2, 0};
+    /** Table 58. */
+    private static final FrequencyTable TRIM_MODEL = FrequencyTable.of(2, 2, 5, 10, 22, 46, 22, 10, 5, 2, 2);
     private static final int DEFAULT_TRIM = 5;
     private static final int FIRST_BOOST_COST = 6;
     private static final int MIN_BOOST_COST = 2;
@@ -98,7 +99,7 @@ final class BitAllocation {
         for (int band = frame.startBand; band < frame.endBand; band++) this.limits[band] = ((maxAllocation[band] + 64) * channels * getSize(frame, band)) >> 2;
         int size = range.getSize() * 8 * BIT;
         int boosted = this.readBoosts(range, frame, size);
-        int trim = (range.getUsedBitFractions() + (6 * BIT) <= (size - boosted)) ? range.readSymbol(TRIM_MODEL, 0, 7) : DEFAULT_TRIM;
+        int trim = (range.getUsedBitFractions() + (6 * BIT) <= (size - boosted)) ? TRIM_MODEL.read(range) : DEFAULT_TRIM;
         for (int band = frame.startBand; band < frame.endBand; band++) {
             int bins = getSize(frame, band);
             this.minimums[band] = Math.max(channels * BIT, (bins * 3 * BIT) >> 4);

@@ -78,7 +78,12 @@ final class FragmentFinder {
         long fragmentEnd = this.reader.getDataEnd();
         // Without a known size of the file, only the last byte tells if the fragment is really there
         if (end == Long.MAX_VALUE && this.reader.read(fragmentEnd - 1, new byte[1], 0, 1) < 1) return false;
-        return this.reader.readChild(this.reader.getDataPosition(), fragmentEnd) && (this.reader.getType() == BoxTypes.MFHD || this.reader.getType() == BoxTypes.TRAF);
+        long child = this.reader.getDataPosition();
+        for (int i = 0; i <= MAX_UNKNOWN_BOXES && this.reader.readChild(child, fragmentEnd); i++) {
+            if (this.reader.getType() == BoxTypes.MFHD || this.reader.getType() == BoxTypes.TRAF) return true;
+            child = this.reader.getDataEnd();
+        }
+        return false;
     }
 
     /**

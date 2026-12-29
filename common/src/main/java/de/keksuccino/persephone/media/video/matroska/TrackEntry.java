@@ -35,7 +35,8 @@ final class TrackEntry {
 
     /** Broken files can claim to have millions of tracks, and every one of them needs memory. */
     private static final int MAX_TRACKS = 1000;
-    private static final int MAX_CODEC_PRIVATE_SIZE = 4 * 1024 * 1024;
+    /** For all tracks together. The one of an ASS track is the start of its script, and some programs leave the fonts in there, which can have many megabytes. */
+    private static final int MAX_CODEC_PRIVATE_SIZE = 64 * 1024 * 1024;
     private static final int MAX_SAMPLE_RATE = 1_000_000;
     private static final long MAX_DURATION_NANOS = 1_000_000_000_000L;
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
@@ -50,7 +51,8 @@ final class TrackEntry {
     @NotNull
     private String codecId = "";
     private long codecPrivatePosition;
-    private int codecPrivateSize;
+    private long codecPrivateSize;
+    private byte @NotNull [] codecPrivate = EMPTY;
     @NotNull
     private ContentEncoding encoding = ContentEncoding.NONE;
     private long defaultDurationNanos;
@@ -78,6 +80,7 @@ final class TrackEntry {
     @NotNull
     static List<TrackEntry> readAll(@NotNull EbmlReader reader) throws IOException {
         List<TrackEntry> tracks = new ArrayList<>();
+        int codecPrivateLimit = MAX_CODEC_PRIVATE_SIZE;
         long end = reader.getDataEnd();
         long next;
         for (long child = reader.getDataPosition(); reader.readChild(child, end) && tracks.size() < MAX_TRACKS; child = next) {
@@ -88,6 +91,7 @@ final class TrackEntry {
             TrackType type = track.getType();
             if (type == null) continue;
             track.info = track.createInfo(type);
+            if (track.info.isPlayable()) codecPrivateLimit -= track.loadCodecPrivate(reader, codecPrivateLimit);
             tracks.add(track);
         }
         return tracks;
@@ -114,7 +118,7 @@ final class TrackEntry {
                 case ElementIds.CODEC_ID -> this.codecId = reader.readString();
                 case ElementIds.CODEC_PRIVATE -> {
                     this.codecPrivatePosition = reader.getDataPosition();
-                    this.codecPrivateSize = (reader.getDataSize() <= MAX_CODEC_PRIVATE_SIZE) ? (int) reader.getDataSize() : 0;
+                    this.codecPrivateSize = reader.getDataSize();
                 }
                 case ElementIds.CODEC_DELAY -> this.codecDelayNanos = reader.readUnsigned(0, 0, MAX_DURATION_NANOS);
                 case ElementIds.SEEK_PRE_ROLL -> this.seekPreRollNanos = reader.readUnsigned(0, 0, MAX_DURATION_NANOS);
@@ -124,7 +128,24 @@ final class TrackEntry {
                 default -> {}
             }
         }
-        if (this.codecId.equals(CodecIds.VIDEO_FOR_WINDOWS)) this.codecId = CodecIds.getVideoForWindowsId(this.readCodecPrivate(reader));
+        if (!this.codecId.equals(CodecIds.VIDEO_FOR_WINDOWS) || this.encoding.getProblem() != null) return;
+        // It only tells the real codec. That's not the data that decoders know
+        this.loadCodecPrivate(reader, MAX_CODEC_PRIVATE_SIZE);
+        this.codecId = CodecIds.getVideoForWindowsId(this.codecPrivate);
+        this.codecPrivate = EMPTY;
+        this.codecPrivateSize = 0;
+    }
+
+    /**
+     * Reads the setup data of the codec. It stays empty if it's broken or larger than the limit.
+     *
+     * @return How large it is.
+     */
+    private int loadCodecPrivate(EbmlReader reader, int limit) throws IOException {
+        byte[] data = (this.codecPrivateSize <= limit) ? reader.readBytes(this.codecPrivatePosition, (int) this.codecPrivateSize) : null;
+        if (data != null && this.encoding.changesCodecPrivate()) data = this.encoding.decode(data, 0, data.length);
+        if (data != null && data.length <= limit) this.codecPrivate = data;
+        return this.codecPrivate.length;
     }
 
     private void setFlag(TrackFlag flag, boolean value) {
@@ -240,41 +261,32 @@ final class TrackEntry {
      * Only for video tracks without a problem.
      */
     @NotNull
-    VideoTrackInfo toVideoTrack(@NotNull EbmlReader reader) throws IOException {
-        // With Video for Windows, it's not the data that decoders know
-        byte[] codecPrivate = this.codecId.startsWith(CodecIds.VIDEO_FOR_WINDOWS) ? EMPTY : this.readCodecPrivate(reader);
-        return new VideoTrackInfo(this.info, CodecIds.getVideoCodec(this.codecId), codecPrivate, this.video.width, this.video.height, this.video.getDisplayWidth(), this.video.getDisplayHeight(), this.defaultDurationNanos, this.video.colorInfo);
+    VideoTrackInfo toVideoTrack() {
+        return new VideoTrackInfo(this.info, CodecIds.getVideoCodec(this.codecId), this.codecPrivate, this.video.width, this.video.height, this.video.getDisplayWidth(), this.video.getDisplayHeight(), this.defaultDurationNanos, this.video.colorInfo);
     }
 
     /**
      * Only for audio tracks without a problem.
      */
     @NotNull
-    AudioTrackInfo toAudioTrack(@NotNull EbmlReader reader) throws IOException {
+    AudioTrackInfo toAudioTrack() {
         AudioCodec codec = CodecIds.getAudioCodec(this.codecId);
-        byte[] codecPrivate = this.readCodecPrivate(reader);
         long codecDelayNanos = this.codecDelayNanos;
         long seekPreRollNanos = this.seekPreRollNanos;
         if (codec == AudioCodec.OPUS) {
             // Both have to be in the file, but some programs leave them out. The header of the codec also knows the delay
-            if (codecDelayNanos == 0) codecDelayNanos = OpusPackets.getPreSkip(codecPrivate) * NANOS_PER_SECOND / OpusPackets.SAMPLE_RATE;
+            if (codecDelayNanos == 0) codecDelayNanos = OpusPackets.getPreSkip(this.codecPrivate) * NANOS_PER_SECOND / OpusPackets.SAMPLE_RATE;
             if (seekPreRollNanos == 0) seekPreRollNanos = OPUS_SEEK_PRE_ROLL_NANOS;
         }
-        return new AudioTrackInfo(this.info, codec, codecPrivate, this.sampleRate, this.channels, codecDelayNanos, seekPreRollNanos);
+        return new AudioTrackInfo(this.info, codec, this.codecPrivate, this.sampleRate, this.channels, codecDelayNanos, seekPreRollNanos);
     }
 
     /**
      * Only for subtitle tracks without a problem.
      */
     @NotNull
-    SubtitleTrackInfo toSubtitleTrack(@NotNull EbmlReader reader) throws IOException {
-        return new SubtitleTrackInfo(this.info, CodecIds.getSubtitleFormat(this.codecId), this.readCodecPrivate(reader));
-    }
-
-    private byte[] readCodecPrivate(EbmlReader reader) throws IOException {
-        byte[] data = reader.readBytes(this.codecPrivatePosition, this.codecPrivateSize);
-        if (data != null && this.encoding.changesCodecPrivate()) data = this.encoding.decode(data, 0, data.length);
-        return (data == null) ? EMPTY : data;
+    SubtitleTrackInfo toSubtitleTrack() {
+        return new SubtitleTrackInfo(this.info, CodecIds.getSubtitleFormat(this.codecId), this.codecPrivate);
     }
 
 }

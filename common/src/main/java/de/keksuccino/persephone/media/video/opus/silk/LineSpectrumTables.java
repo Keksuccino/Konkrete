@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.opus.silk;
 
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
+
 /**
  * The tables of RFC 6716 for the normalized line spectral frequencies (sections 4.2.7.5.1 to 4.2.7.5.5). There is one set for narrowband and mediumband, and one for wideband. All of them are read-only.
  */

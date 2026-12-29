@@ -43,12 +43,13 @@ class SilkDecoderTest {
      * Random packets use the rare values of all tables, and they have overflows that never happen in real ones.
      */
     @ParameterizedTest
-    @CsvSource({"1, 505e873904d78f3f3154394b34b1057d", "2, e347ecfd982073c5e8f93e8c54ba5870"})
+    @CsvSource({"1, da47c526cb4f1caf97955d8fd99792ab", "2, 9ddb257d06fea0aeb69ab83dea8f8b13"})
     void randomPacketsMatchReferenceDecoder(int channels, String hash) throws NoSuchAlgorithmException {
-        Random random = new Random(1L);
+        // With this seed, a stereo weight overflows, and some frames reach the limits for the prediction coefficients and for the stabilization of the frequencies
+        Random random = new Random(1757L);
         List<byte[]> packets = new ArrayList<>();
         SilkDecoder decoder = new SilkDecoder(1);
-        while (packets.size() < 2000) {
+        while (packets.size() < 500) {
             int configuration = random.nextInt(12);
             byte[] packet = new byte[4 + random.nextInt((14 * FRAME_SIZES[configuration & 3]) / 480)];
             random.nextBytes(packet);

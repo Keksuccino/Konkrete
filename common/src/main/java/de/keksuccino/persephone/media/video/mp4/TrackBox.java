@@ -30,7 +30,7 @@ final class TrackBox {
     private static final int MAX_TEXT_SIZE = 1024;
     private static final int MAX_VIDEO_SIZE = 65536;
     /** Track names that only are the names of the program that made the file, or of a part of it. */
-    private static final Pattern GENERIC_NAME = Pattern.compile(".*(handler|iso media|core media|bento4|gpac|l-smash).*", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern GENERIC_NAME = Pattern.compile(".*(handle|hdlr|iso media|core media|bento4|gpac|l-smash).*", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     /**
      * The last sample of Vorbis tracks already has the right duration, but some programs also subtract the difference to the length of its packet from the edit list. That's never more than one packet with
      * the usual block sizes.
@@ -64,6 +64,8 @@ final class TrackBox {
 
     // The places of the boxes that get read later
     @Nullable
+    private Place sampleEntries;
+    @Nullable
     private Place editList;
     @Nullable
     private Place decodingTimes;
@@ -89,6 +91,7 @@ final class TrackBox {
     static TrackBox read(@NotNull BoxReader reader) throws IOException {
         TrackBox track = new TrackBox();
         track.readBoxes(reader, reader.getDataPosition(), reader.getDataEnd(), MAX_LEVELS);
+        track.readDescriptions(reader);
         for (int i = track.descriptions.size(); i > 0; i--) {
             if (track.descriptions.get(i - 1).getProblem() == null) track.mainDescription = i;
         }
@@ -116,7 +119,7 @@ final class TrackBox {
                 case BoxTypes.ELNG -> this.language = LanguageTags.normalize(readText(reader, 4).trim());
                 case BoxTypes.NAME -> this.name = readText(reader, 0).trim();
                 case BoxTypes.KIND -> this.readKind(readText(reader, 4));
-                case BoxTypes.STSD -> this.readDescriptions(reader, reader.getDataPosition(), next);
+                case BoxTypes.STSD -> this.sampleEntries = Place.of(reader);
                 case BoxTypes.ELST -> this.editList = Place.of(reader);
                 case BoxTypes.STTS -> this.decodingTimes = Place.of(reader);
                 case BoxTypes.CTTS -> this.timeOffsets = Place.of(reader);
@@ -213,14 +216,16 @@ final class TrackBox {
         }
     }
 
-    private void readDescriptions(BoxReader reader, long position, long end) throws IOException {
+    /**
+     * The sample entries look different for every type of track, and the box that tells the type can be behind them.
+     */
+    private void readDescriptions(BoxReader reader) throws IOException {
         TrackType type = this.getType();
-        if (type == null || !reader.loadData(8)) return;
-        boolean extendedAudio = reader.getByte(0) == 1;
+        if (type == null || this.sampleEntries == null) return;
         long next;
-        for (long child = position + 8; this.descriptions.size() < MAX_DESCRIPTIONS && reader.readChild(child, end); child = next) {
+        for (long child = this.sampleEntries.position(); this.descriptions.size() < MAX_DESCRIPTIONS && reader.readChild(child, this.sampleEntries.end()); child = next) {
             next = reader.getDataEnd();
-            this.descriptions.add(SampleDescription.read(reader, type, extendedAudio));
+            this.descriptions.add(SampleDescription.read(reader, type, this.sampleEntries.large()));
         }
     }
 
@@ -314,13 +319,6 @@ final class TrackBox {
     }
 
     /**
-     * If some samples can be different from the others, so {@link #isPlayable(int)} matters.
-     */
-    boolean hasSeveralDescriptions() {
-        return this.descriptions.size() > 1;
-    }
-
-    /**
      * Width the video should get shown with if it keeps its height, in pixels.
      */
     int getDisplayWidth() {
@@ -343,8 +341,9 @@ final class TrackBox {
         TimeOffsets offsets = new TimeOffsets(createTable(reader, this.timeOffsets, TimeOffsets.ENTRY_SIZE));
         SampleChunks chunks = new SampleChunks(createTable(reader, this.sampleChunks, SampleChunks.ENTRY_SIZE));
         Table positions = createTable(reader, this.chunkPositions, this.largePositions ? 8 : 4);
-        // Audio decoders can start at every packet
-        Table keyFrames = (this.keyFrames != null && this.getType() == TrackType.VIDEO) ? createTable(reader, this.keyFrames, 4) : null;
+        // Audio decoders can start at every packet. An empty list would mean that a video has no key frames at all, which is never true, so it's the same as a missing one.
+        boolean hasKeyFrames = this.getType() == TrackType.VIDEO && this.keyFrames != null && this.keyFrames.count() > 0;
+        Table keyFrames = hasKeyFrames ? createTable(reader, this.keyFrames, 4) : null;
         return new SampleTable(new SampleSizes(reader, this.sampleSizes), times, offsets, chunks, positions, this.largePositions, keyFrames);
     }
 
@@ -374,7 +373,7 @@ final class TrackBox {
      * @param position Where the first entry starts.
      * @param end End of the box.
      * @param count How many entries the file claims to have.
-     * @param large If the box has version 1. For some tables, that means larger entries.
+     * @param large If the box has version 1. Edit lists have larger entries then, and it also changes the meaning of some sample entries.
      */
     private record Place(long position, long end, long count, boolean large) {
 

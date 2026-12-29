@@ -35,9 +35,9 @@ final class SegmentTracks {
             all.add(info);
             if (!info.isPlayable()) continue;
             switch (info.type()) {
-                case VIDEO -> video.add(entry.toVideoTrack(reader));
-                case AUDIO -> audio.add(entry.toAudioTrack(reader));
-                case SUBTITLES -> subtitles.add(entry.toSubtitleTrack(reader));
+                case VIDEO -> video.add(entry.toVideoTrack());
+                case AUDIO -> audio.add(entry.toAudioTrack());
+                case SUBTITLES -> subtitles.add(entry.toSubtitleTrack());
             }
         }
         this.list = new TrackList(all, video, audio, subtitles);

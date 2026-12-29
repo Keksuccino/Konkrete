@@ -107,7 +107,8 @@ public interface Demuxer extends Closeable {
      * key frame counts then, otherwise the given time:
      * <ul>
      *     <li>Audio packets start so far before it that the sound is right from there on, because audio decoders need some data first. How much earlier isn't defined.</li>
-     *     <li>Subtitle packets start with the first one that is still visible at that time. Some that aren't visible anymore can be in front of it.</li>
+     *     <li>Subtitle packets start with the first one that is still visible at that time. Some that aren't visible anymore can be in front of it. If the
+     *     file doesn't tell where its subtitles are, ones that started long before can be missing.</li>
      * </ul>
      * This only waits for a download if the time isn't downloaded yet.
      *

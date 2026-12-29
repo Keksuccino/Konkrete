@@ -2,22 +2,16 @@ package de.keksuccino.persephone.media.video.matroska;
 
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.Attachment;
-import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.DownloadSource;
-import org.jetbrains.annotations.NotNull;
+import de.keksuccino.persephone.media.video.container.Packet;
+import de.keksuccino.persephone.media.video.container.SparseSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class MatroskaLayoutTest {
 
     private static final long NANOS_PER_MILLI = 1_000_000;
+    /** The first byte of an Opus packet. */
+    private static final byte OPUS_20_MS = (byte) 0xF8;
 
     /**
      * The duration of a file that starts late can include the time before its start or not, so only a small difference doesn't matter.
@@ -110,79 +106,47 @@ class MatroskaLayoutTest {
         assertEquals(0, open(tracks(), cluster).getAttachments().size());
     }
 
-    private static byte[] attachment(String name, String mimeType, byte[] data) {
-        return element(ElementIds.ATTACHED_FILE, element(ElementIds.FILE_NAME, name.getBytes(StandardCharsets.UTF_8)), text(ElementIds.FILE_MEDIA_TYPE, mimeType), element(ElementIds.FILE_DATA, data));
-    }
-
     /**
-     * 30 GB, with clusters that contain almost nothing but padding. Only the parts with content exist in memory.
+     * 30 GB, with clusters that contain almost nothing but padding. The cues tell where everything is, so there is no reason to read more than a tiny part of it.
      */
     @Test
     void filesCanBeLargerThanFourGigabytes() throws IOException {
         long clusterSize = 3_000_000_000L;
         int clusters = 10;
-        TreeMap<Long, byte[]> parts = new TreeMap<>();
+        byte[] tracks = element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(AUDIO, 2, "A_OPUS"));
         // The positions in the cues are relative to the start of the segment
-        long firstCluster = tracks().length + 1000;
+        long firstCluster = tracks.length + 1000;
         byte[][] cuePoints = new byte[clusters][];
         for (int i = 0; i < clusters; i++) cuePoints[i] = cue(i * 1000L, VIDEO, firstCluster + i * clusterSize);
         byte[] cues = element(ElementIds.CUES, cuePoints);
-        byte[] start = join(header("matroska"), unknownSizeElement(ElementIds.SEGMENT, tracks(), cues, element(ElementIds.VOID, new byte[1000 - 6 - cues.length])));
-        parts.put(0L, start);
+        SparseSource source = new SparseSource();
+        source.add(join(header("matroska"), unknownSizeElement(ElementIds.SEGMENT, tracks, cues, element(ElementIds.VOID, new byte[1000 - 6 - cues.length]))));
         for (int i = 0; i < clusters; i++) {
-            byte[] block = simpleBlock(VIDEO, 0, true, data(100, i));
+            byte[] blocks = join(simpleBlock(VIDEO, 0, true, data(100, i)), simpleBlock(AUDIO, 0, true, new byte[]{OPUS_20_MS, (byte) i}));
             byte[] time = number(ElementIds.TIMESTAMP, i * 1000L);
-            byte[] padding = largeElement(ElementIds.VOID, clusterSize - 12 - time.length - 9 - block.length);
-            long position = start.length + i * clusterSize;
-            parts.put(position, join(largeElement(ElementIds.CLUSTER, clusterSize - 12), time, padding));
-            parts.put(position + clusterSize - block.length, block);
+            long padding = clusterSize - 12 - time.length - 9 - blocks.length;
+            source.add(join(elementHead(ElementIds.CLUSTER, clusterSize - 12), time, elementHead(ElementIds.VOID, padding)));
+            source.addZeros(padding);
+            source.add(blocks);
         }
-        MatroskaDemuxer demuxer = new MatroskaDemuxer(new SparseSource(parts, start.length + clusters * clusterSize));
+        MatroskaDemuxer demuxer = new MatroskaDemuxer(source);
 
         for (int i : new int[]{0, 9, 4, 7}) {
             assertEquals(i * 1000L * NANOS_PER_MILLI, demuxer.seek((i * 1000L + 500) * NANOS_PER_MILLI));
-            assertPacket(demuxer.readPacket(), "VIDEO " + i * 1000 + " 0 0 key", data(100, i));
+            Packet packet = demuxer.readPacket();
+            while (!packet.isVideo()) packet = demuxer.readPacket();
+            assertPacket(packet, "VIDEO " + i * 1000 + " 0 0 key", data(100, i));
         }
-        demuxer.seek(0);
-        assertEquals(clusters, readAll(demuxer).size());
-    }
-
-    /**
-     * Only the ID and the size.
-     */
-    private static byte[] largeElement(int id, long size) {
-        byte[] empty = element(id);
-        return join(Arrays.copyOf(empty, empty.length - 1), ByteBuffer.allocate(8).putLong(size | 1L << 56).array());
+        demuxer.selectTracks(demuxer.getAudioTrack().track());
+        for (int i : new int[]{6, 2, 8}) {
+            demuxer.seek((i * 1000L + 500) * NANOS_PER_MILLI);
+            assertPacket(demuxer.readPacket(), "AUDIO " + i * 1000 + " 20 0 key", new byte[]{OPUS_20_MS, (byte) i});
+        }
+        assertTrue(source.bytesRead < 100_000, source.bytesRead + " bytes");
     }
 
     private static MatroskaDemuxer open(byte[]... segment) throws IOException {
         return new MatroskaDemuxer(new ArrayByteSource(file(segment)));
-    }
-
-    /**
-     * Zeros with some other parts in between.
-     */
-    private record SparseSource(TreeMap<Long, byte[]> parts, long size) implements ByteSource {
-
-        @Override
-        public int read(long position, byte @NotNull [] target, int offset, int length) {
-            if (position >= this.size) return -1;
-            int count = (int) Math.min(length, this.size - position);
-            Arrays.fill(target, offset, offset + count, (byte) 0);
-            for (Map.Entry<Long, byte[]> part : this.parts.headMap(position + count, false).descendingMap().entrySet()) {
-                byte[] data = part.getValue();
-                long start = Math.max(position, part.getKey());
-                long end = Math.min(position + count, part.getKey() + data.length);
-                if (start < end) System.arraycopy(data, (int) (start - part.getKey()), target, offset + (int) (start - position), (int) (end - start));
-                if (part.getKey() + data.length <= position) break;
-            }
-            return count;
-        }
-
-        @Override
-        public void close() {
-        }
-
     }
 
 }

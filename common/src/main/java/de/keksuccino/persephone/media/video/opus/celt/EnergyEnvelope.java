@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.opus.celt;
 
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
 import de.keksuccino.persephone.media.video.opus.RangeDecoder;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
@@ -48,8 +49,8 @@ final class EnergyEnvelope {
     private static final int POWER_STEPS = 32;
     private static final double[] POWERS = new double[POWER_STEPS];
     private static final double REST_SCALE = Math.log(2.0D) / POWER_STEPS;
-    /** The probabilities {2, 1, 1}/4 of the values 0, -1 and 1, for frames that are nearly full. */
-    private static final short[] SMALL_MODEL = {2, 1, 0};
+    /** The probabilities of the values 0, -1 and 1, for frames that are nearly full. */
+    private static final FrequencyTable SMALL_MODEL = FrequencyTable.of(2, 1, 1);
 
     static {
         for (int i = 0; i < POWER_STEPS; i++) POWERS[i] = Math.pow(2.0D, i / (double) POWER_STEPS);
@@ -118,7 +119,7 @@ final class EnergyEnvelope {
         int free = FrameSettings.getFreeBits(range);
         if (free >= COARSE_MODEL_BITS) return readLaplace(range, model[2 * band] << 7, model[(2 * band) + 1] << 6);
         if (free >= 2) {
-            int symbol = range.readSymbol(SMALL_MODEL, 0, 2);
+            int symbol = SMALL_MODEL.read(range);
             return (symbol >> 1) ^ -(symbol & 1);
         }
         return ((free < 1) || range.readFlag(1)) ? -1 : 0;

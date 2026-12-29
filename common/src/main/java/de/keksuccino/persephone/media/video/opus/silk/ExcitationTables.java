@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.opus.silk;
 
+import de.keksuccino.persephone.media.video.opus.FrequencyTable;
+
 /**
  * The tables of RFC 6716 for the excitation (section 4.2.7.8). All of them are read-only.
  */

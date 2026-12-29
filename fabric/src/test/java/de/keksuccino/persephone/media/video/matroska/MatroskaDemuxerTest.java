@@ -9,6 +9,7 @@ import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.container.DownloadSource;
 import de.keksuccino.persephone.media.video.container.Packet;
+import de.keksuccino.persephone.media.video.container.SparseSource;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,6 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
-
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -122,20 +122,24 @@ class MatroskaDemuxerTest {
         assertNull(demuxer.readPacket());
     }
 
-    @Test
-    void skipsUnknownElementsAndStopsAtTheNextFile() throws IOException {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void skipsUnknownElementsAndStopsAtTheNextFile(boolean knownSize) throws IOException {
         byte[] unknown = element(0x4F4F, data(40, 1));
         byte[] checksum = element(ElementIds.CRC_32, data(4, 1));
         byte[] empty = element(ElementIds.VOID, data(500, 1));
         byte[] cluster = element(ElementIds.CLUSTER, checksum, empty, number(ElementIds.TIMESTAMP, 5), unknown, simpleBlock(VIDEO, 0, true, data(50, 1)), unknown, unknown);
-        byte[] segment = element(ElementIds.SEGMENT, checksum, unknown, tracks(), empty, cluster, unknown, cluster(9, simpleBlock(VIDEO, 0, false, data(60, 2))));
-        byte[] nextFile = join(header("webm"), element(ElementIds.SEGMENT, tracks(), cluster(5000, simpleBlock(VIDEO, 0, true, data(50, 3)))));
+        byte[] content = join(checksum, unknown, tracks(), empty, cluster, unknown, cluster(9, simpleBlock(VIDEO, 0, false, data(60, 2))));
+        byte[] nextContent = join(tracks(), cluster(5000, simpleBlock(VIDEO, 0, true, data(50, 3))));
+        byte[] segment = knownSize ? element(ElementIds.SEGMENT, content) : unknownSizeElement(ElementIds.SEGMENT, content);
+        byte[] nextFile = join(header("webm"), knownSize ? element(ElementIds.SEGMENT, nextContent) : unknownSizeElement(ElementIds.SEGMENT, nextContent));
         MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(join(header("webm"), segment, nextFile)));
 
         assertPacket(demuxer.readPacket(), "VIDEO 0 0 0 key", data(50, 1));
         assertPacket(demuxer.readPacket(), "VIDEO 4 0 0 -", data(60, 2));
         assertNull(demuxer.readPacket());
-        assertEquals(4 * NANOS_PER_MILLI, demuxer.findDurationNanos());
+        // Only the size tells where the last cluster of the first file has to be
+        if (knownSize) assertEquals(4 * NANOS_PER_MILLI, demuxer.findDurationNanos());
     }
 
     @Test
@@ -230,6 +234,27 @@ class MatroskaDemuxerTest {
         assertPacket(demuxer.readPacket(), "AUDIO 5 0 0 key", data(30, 0));
         source.downloaded = file.length;
         assertSeek(demuxer, 500 * FRAME_MILLIS * NANOS_PER_MILLI);
+    }
+
+    /**
+     * There can be only a part of a cluster at the end of the download, down to the first byte of its header. A seek to a time in front of it must not wait for the rest.
+     */
+    @Test
+    void searchesOnlyInTheDownloadedPart() throws IOException {
+        int padding = 3_000_000;
+        for (int extra = -2; extra < 30; extra++) {
+            SparseSource source = new SparseSource();
+            source.add(join(header("webm"), elementHead(ElementIds.SEGMENT, (1L << 56) - 1), tracks()));
+            for (int i = 0; i < 6; i++) {
+                if (i == 5) source.downloaded = source.size() + extra;
+                byte[] content = join(number(ElementIds.TIMESTAMP, i * 1000), simpleBlock(VIDEO, 0, true, data(9, i)), simpleBlock(VIDEO, 100, false, data(9, 9)), elementHead(ElementIds.VOID, padding));
+                source.add(join(elementHead(ElementIds.CLUSTER, content.length + padding), content));
+                source.addZeros(padding);
+            }
+            MatroskaDemuxer demuxer = new MatroskaDemuxer(source);
+            assertEquals(4000 * NANOS_PER_MILLI, demuxer.seek(4050 * NANOS_PER_MILLI));
+            assertPacket(next(demuxer, Packet::isVideo), "VIDEO 4000 0 0 key", data(9, 4));
+        }
     }
 
     @Test

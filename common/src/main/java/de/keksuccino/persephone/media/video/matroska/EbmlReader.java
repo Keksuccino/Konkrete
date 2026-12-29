@@ -31,9 +31,11 @@ final class EbmlReader extends SourceReader {
     /**
      * Reads the ID and the size of the element at the position. The element itself can be larger than the space up to the end.
      *
-     * @return FALSE if there is no valid element header.
+     * @return FALSE if there is no valid element header, or if the position isn't in front of the end.
      */
     boolean readElement(long position, long end) throws IOException {
+        // Files that are cut off have positions that are far behind their end
+        if (position >= end) return false;
         int length = this.read(position, this.scratch, 0, (int) Math.min(MAX_HEADER_SIZE, end - position));
         if (length < 2) return false;
         int idLength = vintLength(this.scratch[0]);
@@ -55,7 +57,7 @@ final class EbmlReader extends SourceReader {
      * Like {@link #readElement(long, long)}, but the element also has to have a known size and to fit completely in front of the end.
      */
     boolean readChild(long position, long end) throws IOException {
-        return position < end && this.readElement(position, end) && this.dataSize != UNKNOWN_SIZE && this.dataSize <= end - this.dataPosition;
+        return this.readElement(position, end) && this.dataSize != UNKNOWN_SIZE && this.dataSize <= end - this.dataPosition;
     }
 
     int getId() {

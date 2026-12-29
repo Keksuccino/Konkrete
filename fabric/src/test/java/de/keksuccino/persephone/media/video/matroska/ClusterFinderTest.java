@@ -4,7 +4,6 @@ import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.Random;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ClusterFinderTest {
@@ -16,8 +15,8 @@ class ClusterFinderTest {
         byte[] cluster = MatroskaWriter.cluster(7);
         Random random = new Random(1);
         for (int i = 0; i < 4000; i++) {
-            // The bytes around the clusters are parts of the ID in a random order. Some positions are around the end of the first scanned part of the file, or in larger parts later.
-            byte[] garbage = new byte[random.nextInt(12) + ((i % 100 == 0) ? 64 * 1024 - 6 : (i % 4 == 0) ? 1024 - 6 : (i % 4 == 1) ? random.nextInt(9000) : 0)];
+            // The bytes around the clusters are parts of the ID in a random order. Some positions are around the ends of the parts that get scanned at once.
+            byte[] garbage = new byte[random.nextInt(12) + ((i % 100 == 0) ? 64 * 1024 - 6 - cluster.length : (i % 4 == 0) ? 1024 - 6 : (i % 4 == 1) ? random.nextInt(9000) : 0)];
             // A complete ID in a lot of garbage could be an intact cluster by chance
             int idBytes = (garbage.length < 12) ? 4 : 3;
             for (int k = 0; k < garbage.length; k++) {

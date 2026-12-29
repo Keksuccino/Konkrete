@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.matroska;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 
 /**
@@ -24,7 +25,8 @@ final class ClusterFinder {
     private static final int MAX_ELEMENTS_BEFORE_TIME = 16;
 
     private final EbmlReader reader;
-    private byte[] buffer;
+    /** NULL as long as nobody searched anything, because most videos never need it. */
+    private byte @Nullable [] buffer;
 
     ClusterFinder(@NotNull EbmlReader reader) {
         this.reader = reader;
@@ -64,7 +66,8 @@ final class ClusterFinder {
      * Returns the position of the first intact cluster that starts in the given range, or {@link #NOT_FOUND}.
      */
     long findFirst(long from, long to) throws IOException {
-        byte[] buffer = this.getBuffer();
+        if (this.buffer == null) this.buffer = new byte[SCAN_SIZE + ID_OVERLAP];
+        byte[] buffer = this.buffer;
         // File position of the start of the buffer, and how many bytes there are left over from the part before
         long position = from;
         int length = 0;
@@ -116,11 +119,6 @@ final class ClusterFinder {
             step *= 2;
         }
         return NOT_FOUND;
-    }
-
-    private byte[] getBuffer() {
-        if (this.buffer == null) this.buffer = new byte[SCAN_SIZE + ID_OVERLAP];
-        return this.buffer;
     }
 
 }

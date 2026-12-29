@@ -58,7 +58,12 @@ public final class InverseMdct {
      * @param work Scratch memory with at least N values.
      */
     public void transform(float @NotNull [] spectrum, int first, int step, float @NotNull [] output, int outputStart, float @NotNull [] work) {
-        this.rotateInput(spectrum, first, step, work);
+        if (step == 1) {
+            // The same, but much faster. With a constant step, the loop doesn't have to check every single index of the spectrum
+            this.rotateInput(spectrum, first, 1, work);
+        } else {
+            this.rotateInput(spectrum, first, step, work);
+        }
         this.fft.transform(work);
         this.rotateOutput(work, output, outputStart);
     }

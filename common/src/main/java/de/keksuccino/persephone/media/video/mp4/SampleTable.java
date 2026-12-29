@@ -247,6 +247,15 @@ final class SampleTable {
     }
 
     /**
+     * Returns how long the first samples take together, in ticks of the track. That's also when the one behind them gets decoded.
+     */
+    long getDecodingTime(int count) throws IOException {
+        if (count == 0) return 0;
+        this.times.moveToSample(count - 1);
+        return this.times.getTime(count - 1) + this.times.getDuration();
+    }
+
+    /**
      * Returns when the last sample ends, in ticks of the track.
      */
     long findEnd() throws IOException {
