@@ -24,9 +24,9 @@ import java.util.regex.Pattern;
  * <li>{@code ivec4 mcMouseButtons}, {@code ivec4 mcMouseClickCount}, {@code ivec4 mcMouseReleaseCount}: for the left, right, middle and 4th button, 1 if it's pressed right now</li>
  * <li>{@code ivec4 mcKeyEvent}: the last key, its keycode (see {@link de.keksuccino.persephone.input.KeyInput} for the difference), its modifiers and what happened (0 = released, 1 = pressed,
  * 2 = repeated). Key and keycode are -1 before the first event. {@code int mcKeyEventCount}</li>
- * <li>{@code ivec4 mcCharEvent}: the last typed character in x, -1 before the first one. {@code int mcCharEventCount}</li>
- * <li>{@code ivec4 mcDateParts} (year, month, day, day of the week), {@code ivec4 mcTimeParts} (hour, minute, second, millisecond), {@code int mcDayOfYear}, {@code int mcWeekOfYear},
- * {@code int mcUnixTimeSeconds}, {@code int mcUnixTimeMilliseconds} (only the milliseconds of the current second)</li>
+ * <li>{@code ivec4 mcCharEvent}: the last typed character in x, -1 before the first one. The other numbers are always 0. {@code int mcCharEventCount}</li>
+ * <li>{@code ivec4 mcDateParts} (year, month from 1 to 12, day, day of the week), {@code ivec4 mcTimeParts} (hour, minute, second, millisecond), {@code int mcDayOfYear}, {@code int mcWeekOfYear},
+ * {@code int mcUnixTimeSeconds}, {@code int mcUnixTimeMilliseconds} (only the milliseconds of the current second, the same as in {@code mcTimeParts})</li>
  * <li>{@code float mcPartialTick}, {@code float mcGameDeltaTicks}, {@code float mcRealtimeDeltaTicks}, {@code int mcInWorld}, {@code int mcIsPaused}</li>
  * <li>{@code float mcOpacity}: Shaders with a {@code main} have to multiply their alpha with it, for shaders with a {@code mainImage} this happens on its own.</li>
  * </ul>

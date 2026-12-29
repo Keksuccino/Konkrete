@@ -13,7 +13,7 @@ import java.util.Objects;
  * The code of a {@link GlslShader} and how its passes belong together. Never changes, so it can get shared by multiple shaders.
  *
  * <pre>{@code
- * // The second pass remembers its last image, and the image shows it
+ * // Buffer A remembers its last image, and the image shows it
  * GlslCode code = GlslCode.builder()
  *         .pass(GlslPass.BUFFER_A, bufferCode, GlslInput.BUFFER_A, GlslInput.TEXTURE_0)
  *         .pass(GlslPass.IMAGE, imageCode, GlslInput.BUFFER_A)

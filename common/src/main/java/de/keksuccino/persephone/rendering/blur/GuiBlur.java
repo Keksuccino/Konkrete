@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
  * Blurs parts of the screen, like frosted glass, for example behind a window or a widget. Works in all screens, widgets and in the HUD.
  *
  * <pre>{@code
- * private static final BlurStyle BACKGROUND = BlurStyle.of(4.0F).withCorners(6.0F).withTint(0x26000000);
+ * private static final BlurStyle BACKGROUND = BlurStyle.of(2.6F).withCorners(6.0F).withTint(0x26000000);
  *
  * GuiBlur.render(graphics, x, y, width, height, BACKGROUND);
  * // Render the content of the window after that

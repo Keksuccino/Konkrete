@@ -2,12 +2,12 @@ package de.keksuccino.persephone.rendering.glsl;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -78,14 +78,18 @@ class GlslCodeTest {
     }
 
     @Test
-    void pipelinesReplaceTheAlphaOfTheScreen() throws GlslSyntaxException {
-        BlendFunction blending = createPipeline(new GlslTarget(true, true, true, false)).getColorTargetStates().getFirst().blendFunction().orElseThrow();
-        assertEquals(BlendFactor.SRC_ALPHA, blending.color().sourceFactor());
-        assertEquals(BlendFactor.ONE_MINUS_SRC_ALPHA, blending.color().destFactor());
-        assertEquals(BlendFactor.ONE, blending.alpha().sourceFactor());
-        assertEquals(BlendFactor.ZERO, blending.alpha().destFactor());
-        assertTrue(createPipeline(new GlslTarget(true, true, false, false)).getColorTargetStates().getFirst().blendFunction().isEmpty());
-        assertTrue(createPipeline(new GlslTarget(true, true, false, true)).getColorTargetStates().getFirst().blendFunction().isPresent());
+    void onlyImagesGetBlended() throws GlslSyntaxException {
+        assertEquals(Optional.of(BlendFunction.TRANSLUCENT), getBlending(new GlslTarget(true, true, true, false)));
+        assertEquals(Optional.empty(), getBlending(new GlslTarget(true, true, false, false)));
+        // Round corners don't work without blending
+        assertEquals(Optional.of(BlendFunction.TRANSLUCENT), getBlending(new GlslTarget(true, true, false, true)));
+        // The alpha of a buffer can be any number the shader wants to remember
+        assertEquals(Optional.empty(), getBlending(new GlslTarget(true, false, false, false)));
+    }
+
+    @NotNull
+    private static Optional<BlendFunction> getBlending(@NotNull GlslTarget target) throws GlslSyntaxException {
+        return createPipeline(target).getColorTargetStates().getFirst().blendFunction();
     }
 
     @Test

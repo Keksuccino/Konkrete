@@ -14,9 +14,6 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class VanillaMenuBlur {
 
-    /** One of these pixels blurs the same as 1.5 pixels of {@link GuiBlur}, because vanilla blurs three times in a row with the same radius. */
-    private static final float RADIUS_FACTOR = 1.5F;
-
     private static int blockDepth;
 
     private VanillaMenuBlur() {
@@ -24,9 +21,11 @@ public final class VanillaMenuBlur {
 
     /**
      * The radius for {@link BlurStyle} that looks like the blur of vanilla, with the strength the player chose in the accessibility settings. 0 if the player turned it off.
+     *
+     * <p>Vanilla counts in pixels of the window, so the radius in GUI units changes with the GUI scale.</p>
      */
     public static float getRadius() {
-        return (float)(Minecraft.getInstance().options.getMenuBackgroundBlurriness() * RADIUS_FACTOR / GuiScale.get());
+        return (float)(Minecraft.getInstance().options.getMenuBackgroundBlurriness() / GuiScale.get());
     }
 
     /**

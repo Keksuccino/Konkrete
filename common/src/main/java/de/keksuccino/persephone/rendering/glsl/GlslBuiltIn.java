@@ -7,7 +7,11 @@ import java.nio.ByteBuffer;
  * The uniforms that every shader has without declaring them. Their Javadoc for authors of shaders is in {@link GlslEnvironment}.
  *
  * <p>They are always at the start of the uniform buffer and in this order, so every one of them has the same position in all shaders. The positions get calculated once from the types.
- * Changing the order or a type changes nothing for shaders, but the write methods have to match the types, because nothing checks that.</p>
+ * Changing the order changes nothing for shaders. The write methods have to match the types, because nothing checks that.</p>
+ *
+ * <p><b>Never change or remove a name, a type or the format of a value.</b> They are part of every shader that people write, so that would break their shaders. This also goes for everything that looks
+ * strange or useless: {@link #AREA_OFFSET} and {@link #AREA_POSITION} are the same, {@link #UNIX_TIME_MILLISECONDS} is also the last number of {@link #TIME_PARTS}, {@link #CHAR_EVENT} only uses the first
+ * of its four numbers, and the month in {@link #DATE} goes from 1 to 12, although it starts with 0 on Shadertoy. It's the same for {@code mcUv_Persephone}, which comes from {@link GlslTranslator}.</p>
  */
 enum GlslBuiltIn {
 

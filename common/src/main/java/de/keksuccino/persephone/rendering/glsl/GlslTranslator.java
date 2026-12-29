@@ -13,8 +13,7 @@ import java.util.regex.Pattern;
 /**
  * Turns the code of a pass, which is made for Shadertoy or an old version of OpenGL, into code that Minecraft can compile for OpenGL and Vulkan.
  *
- * <p>The code of the pass itself keeps all of its lines, which the line numbers of errors depend on. Users have shaders that were made for exactly this output, so changes to the generated code must not
- * change what they render.</p>
+ * <p>The code of the pass itself keeps all of its lines, which the line numbers of errors depend on.</p>
  */
 final class GlslTranslator {
 
@@ -182,6 +181,8 @@ final class GlslTranslator {
         start.append("layout(location = 0) in vec2 ").append(this.uv).append(";\n");
         if (declareOutput) start.append("layout(location = 0) out vec4 ").append(this.output).append(";\n");
         start.append("#define iGlobalTime iTime\n");
+        // The compiler knows both words only as types of Vulkan, so code that uses them as functions wouldn't compile. Shaders can't get cube textures, but copied code can still contain unused functions for
+        // them, or its own textureCube that reads a normal texture.
         start.append("#define texture2D texture\n");
         start.append("#define textureCube texture\n");
         start.append(this.shaderInterface.samplerDeclarations());

@@ -19,7 +19,7 @@ record BlurKernel(int level, float sigma, int taps, float strength) {
     static final BlurKernel NONE = new BlurKernel(1, 0.0F, 0, 0.0F);
 
     /** Limits the work of the GPU, in pixels of the framebuffer. Bigger radii look the same as this one. */
-    static final float MAX_FRAMEBUFFER_RADIUS = 256.0F;
+    static final float MAX_FRAMEBUFFER_RADIUS = 170.0F;
     /** The biggest radius needs level 7. */
     static final int MAX_LEVELS = 8;
     /** The shader never does more than this, no matter what the uniforms say. */
@@ -54,10 +54,11 @@ record BlurKernel(int level, float sigma, int taps, float strength) {
     }
 
     /**
-     * Defines how strong the blur of a radius looks, as variance in framebuffer pixels² per axis. It's the one of three box blurs in a row with the radii R, R/2 and R/4, which each have r(r+1)/3.
+     * Defines how strong the blur of a radius looks, as variance in framebuffer pixels² per axis. It's the one of Minecraft's menu blur, so the same radius looks the same in both: {@code box_blur.fsh}
+     * averages 2r+1 pixels, which has a variance of r(r+1)/3, and {@code post_effect/blur.json} does that three times in a row.
      */
     static double targetVariance(double framebufferRadius) {
-        return ((1.3125D * framebufferRadius * framebufferRadius) + (1.75D * framebufferRadius)) / 3.0D;
+        return framebufferRadius * (framebufferRadius + 1.0D);
     }
 
     /**

@@ -18,8 +18,9 @@ Name classes and methods instead of line numbers, and only add points that were 
 - **Old setups have to keep working:** Layouts, variables, options and everything else that users made with older versions of FancyMenu must keep working correctly in some way. Most of it does on its own.
   Where Persephone works differently on purpose, FancyMenu needs its own support for old setups, and the parts below say where. Prefer correcting old files once when they get loaded, so everything new uses
   Persephone the normal way without converting anything all the time.
-- **Recognizing old layouts:** Layouts don't store which version saved them, only their `last_edited_time`. So `Layout#serialize` needs a new value in the `meta` section, and `Layout#deserialize` counts every layout
-  without it as old. Otherwise, corrections would happen twice. `math` (`calc`) and `rendering.blur` (radius) need this.
+- **Recognizing old layouts:** Layouts don't store which version saved them. Their `layout-meta` section only has `last_edited_time` and `widget_identifier_revision`, which is just for widgets. So `Layout#serialize` has
+  to write a new value next to them, for example `persephone_revision` = 1, and `Layout#deserialize` corrects every layout without it once. `Layout#copy` also saves and loads the layout, so without this value, every
+  copy would get corrected again. `math` (`calc`) and `rendering.blur` (radius) need this.
 - Persephone has no code that only FancyMenu needs, and knows nothing about layouts, elements or editors. Add such things on FancyMenu's side, never in Persephone.
 - `file.FileOpener`, `file.NativeFileDialog` and `web.LinkOpener` only stay silent in test clients if `PERSEPHONE_TEST_OFFSCREEN` is set. FancyMenu's `offscreen_client.sh` has to set it together with
   `FANCYMENU_TEST_OFFSCREEN`, otherwise tests open files and links on the real screen. Both mods then change the game window with their own mixins, which wasn't tested together yet.
@@ -1449,12 +1450,12 @@ Remove these mixins and hooks, Persephone has them now:
 | FancyMenu / Konkrete | Persephone |
 | --- | --- |
 | All `renderBlurArea...` methods of `GuiBlurRenderer` | `GuiBlur.render(graphics, x, y, width, height, style)`, see "Pose" below |
-| The parameters for radius, corners, tint and opacity | `BlurStyle.of(radius).withCorners(corners).withTint(argb).withOpacity(opacity)`. The partial tick is gone, it was never used. |
+| The parameters for radius, corners, tint and opacity | `BlurStyle.of(radius).withCorners(corners).withTint(argb).withOpacity(opacity)`. The radius has another unit, see "Radius" below. The partial tick is gone, it was never used. |
 | `renderBlurAreaCircle`, `renderBlurAreaCircleScaled` with roundness | `BlurStyle.withEllipse(exponent)`, with the same numbers |
 | `renderBlurAreaWithIntensityAndHeader`, `renderBlurAreaWithIntensityAndHeaderScaled` | `BlurStyle.withHeader(height, argb)` |
 | All `renderBlurAreaWithIntensity...` methods | Multiply the radius with `uiBlurIntensity` before it goes into the style, best in one method of `UIBase` |
 | `RenderingUtils#extractVanillaLikeFullscreenBlur` | `VanillaMenuBlur.render(graphics, 0, 0, screen.width, screen.height)` |
-| `RenderingUtils#convertVanillaBackgroundBlurrinessToGuiBlurRadius` | `VanillaMenuBlur.getRadius` |
+| `RenderingUtils#convertVanillaBackgroundBlurrinessToGuiBlurRadius` | `VanillaMenuBlur.getRadius`, already in the new unit. `VANILLA_BACKGROUND_BLUR_TO_GUI_BLUR_MULTIPLIER` can go too. |
 | `RenderingUtils#setVanillaMenuBlurringBlocked(true)` and `(false)` around code (`PiPWindow`, `CustomGuiBaseScreen`), `#setMenuBlurringBlocked` | `VanillaMenuBlur.runWithout(action)` |
 | `GuiBlurRenderer#convertFramebufferBlurRadiusToGui` | Divide by `GuiScale.get()` |
 
@@ -1470,17 +1471,26 @@ Remove these mixin hooks, Persephone has them now:
 
 **Can break things:**
 
+- **Radius:** The same number blurs about 1.5 times stronger, because it means the same as in Minecraft's menu blur now. Multiplying an old radius with 0.66 gives the same picture (at most 3 of 255 difference per color
+  for old radii from 3 on). FancyMenu uses the new numbers everywhere and never converts anything while rendering:
+  - **Fixed radii** get changed once in the code: `UIBase.UI_BLUR_RADIUS` from 2.0 to 1.32, which all parts of the user interface use, `ShapeBlurRadius.DEFAULT_RADIUS` from 3.0 to 2.0, its limit from 16 to 11, and the
+    recommendation "3-6" in `fancymenu.elements.shape.blur.radius.desc` to "2-4" in all languages. The option `uiBlurIntensity` stays as it is, also in saved configs, because it's only a factor.
+  - **Old layouts** get corrected once in `Layout#deserialize`, see "Recognizing old layouts" at the top. Only `blur_radius` of `RectangleShapeElement` and `CircleShapeElement` gets saved. Correct the raw value where
+    `convertContainerToSerializedElement(sec)` gets called for normal elements. `convertLegacyElements` creates its elements later, which already have the new default. The editor then shows the new number.
+  - **Numbers:** Limit them to 0 to 16 first, multiply them with 0.66 and round them to two decimals. Layouts without a `blur_radius` get the new default on their own.
+  - **Placeholders** as radius go into the calculator: `{"placeholder":"calc","params":{"decimal":"true","expression":"(OLD TEXT) * 0.66"}}`. If the old text gives no number, the default still gets used, but the
+    calculator logs an error. Leave all other texts as they are, they already fall back to the default.
 - **Pose:** `GuiBlur.render` always applies the pose, like the old methods with `Scaled` in their name. All other old methods ignore its position and scale, so their callers calculate coordinates of the
   screen themselves. `UITooltip#extractBackground`, `MenuBar#extractBackground` and `ContextMenu` call them inside of a scaled pose. Leave out the multiplication with the scale there, for the position, the
   size, the corners and the radius (`UIBase#getUIScaleBlurRadius` instead of `#getBlurRadius`), otherwise everything gets scaled twice. `PiPWindow#renderWindowBackground` has no scaled pose, so its values
   stay the same.
-- **Limit for users:** There is no `MAX_RADIUS` and no `sanitize` anymore, because a limit of 16 only makes sense for FancyMenu's elements. Move both into `ShapeBlurRadius`. `BlurStyle` itself only
+- **Limit for users:** There is no `MAX_RADIUS` and no `sanitize` anymore, because such a limit only makes sense for FancyMenu's elements. Move both into `ShapeBlurRadius`, with 11 instead of 16. `ShapeBlurRadiusTest` needs it too. `BlurStyle` itself only
   turns invalid radii into 0.
 - **Transparent tints:** Tints are ARGB integers, so use `getColorInt()` or `DrawableColor.argb()`. An integer without alpha channel is an invisible tint.
 
 **Smaller differences:**
 
-- The blur itself looks the same, but the edges use the same antialiasing as `rendering.shape`, so single pixels at round corners differ.
+- With the new radius, the blur itself looks the same, but the edges use the same antialiasing as `rendering.shape`, so single pixels at round corners differ.
 - An infinite radius counts as the biggest possible one instead of 0.
 - Exponents of ellipses can't be bigger than 100. There is no visible difference to a rectangle at that point.
 - Context menus with their own scale, or while their opening animation runs, now also scale the radius of the blur.
@@ -1602,6 +1612,8 @@ released keys, `head_charTyped_FancyMenu`). The rest of these hooks does other t
 
 **Smaller differences:**
 
+- Shaders blend with Minecraft's normal `BlendFunction.TRANSLUCENT`. Only the invisible alpha of the window is different. All colors are exactly the same, also in screenshots, so **don't bring back the old blending**.
+  `GlslGpuPipelineCache.LEGACY_IMAGE_BLEND` and the test `preservesLegacySeparateColorAndAlphaBlendFactors` go together with their classes.
 - The area follows the pose of the GUI, which got ignored before. The element, the background and the overlay all use normal positions of the screen, so nothing changes for them without a pose.
 - `fmMouseDelta` contains all movement since the last frame, not only the last event.
 - Uniforms like `fmVarFloat_` can have any type now, the value gets converted. Before, a wrong type was an error.

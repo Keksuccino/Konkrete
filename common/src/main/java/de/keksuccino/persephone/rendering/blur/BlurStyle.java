@@ -9,12 +9,13 @@ import java.util.Objects;
  * How a blurred area looks, see {@link GuiBlur}. Start with {@link #of(float)} and add what you need:
  *
  * <pre>{@code
- * private static final BlurStyle WINDOW = BlurStyle.of(4.0F).withCorners(6.0F).withTint(0x26000000);
+ * private static final BlurStyle WINDOW = BlurStyle.of(2.6F).withCorners(6.0F).withTint(0x26000000);
  * }</pre>
  *
  * <p>Styles never change, every method returns a new one, so keep them in a constant if you can. All colors are ARGB, and all sizes are in GUI units and get bigger and smaller with the pose.</p>
  *
- * @param radius how strong the blur is, 4 is a good start. It looks the same at every GUI scale. 0 only draws the tint. Negative numbers and NaN count as 0, and there is a limit at 256 pixels of the window.
+ * @param radius how strong the blur is, 2.6 is a good start. It's as strong as Minecraft's menu blur with the same number, but in GUI units instead of pixels of the window, so it looks the same at every
+ * GUI scale. 0 only draws the tint. Negative numbers and NaN count as 0, and there is a limit at 170 pixels of the window.
  * @param corners get ignored if the area is an ellipse
  * @param ellipseExponent the shape of the ellipse, see {@link #withEllipse(float)}, or 0 if the area is a rectangle
  * @param tint gets mixed into the blur, as much as its alpha channel says. An opaque tint hides the blur completely.

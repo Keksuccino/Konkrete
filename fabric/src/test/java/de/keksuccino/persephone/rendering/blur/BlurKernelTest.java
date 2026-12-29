@@ -3,9 +3,14 @@ package de.keksuccino.persephone.rendering.blur;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BlurKernelTest {
@@ -14,6 +19,38 @@ class BlurKernelTest {
     @ValueSource(floats = {0.0F, -3.0F, Float.NaN, Float.NEGATIVE_INFINITY})
     void radiusWithoutBlur(float radius) {
         assertFalse(BlurKernel.resolve(radius, 1.0D).hasBlur());
+    }
+
+    /** Adds up the same samples as {@code box_blur.fsh} of Minecraft and repeats them as often as its menu blur does. */
+    @Test
+    void sameRadiusBlursAsMuchAsTheMenuBlurOfMinecraft() throws IOException {
+        int passes = countHorizontalPassesOfTheMenuBlur();
+        for (int radius = 1; radius <= BlurKernel.MAX_FRAMEBUFFER_RADIUS; radius++) {
+            double[] weights = new double[radius + 1];
+            // Every sample is exactly between two pixels, so both count half, and only the last pixel is on its own
+            for (double offset = -radius + 0.5D; offset <= radius; offset += 2.0D) {
+                weights[(int)Math.abs(Math.floor(offset))] += 0.5D;
+                weights[(int)Math.abs(Math.ceil(offset))] += 0.5D;
+            }
+            weights[radius] += 0.5D;
+            double weightSum = 0.0D;
+            double variance = 0.0D;
+            for (int distance = 0; distance <= radius; distance++) {
+                weightSum += weights[distance];
+                variance += weights[distance] * distance * distance;
+            }
+            assertEquals(radius + 0.5D, weightSum, 1.0E-9D);
+            double expected = passes * variance / weightSum;
+            assertEquals(expected, BlurKernel.targetVariance(radius), expected * 1.0E-9D, "Radius " + radius);
+        }
+    }
+
+    private static int countHorizontalPassesOfTheMenuBlur() throws IOException {
+        try (InputStream stream = BlurKernelTest.class.getResourceAsStream("/assets/minecraft/post_effect/blur.json")) {
+            assertNotNull(stream);
+            String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replaceAll("\\s", "");
+            return json.split(Pattern.quote("\"name\":\"BlurDir\",\"type\":\"vec2\",\"value\":[1.0,0.0]"), -1).length - 1;
+        }
     }
 
     @Test

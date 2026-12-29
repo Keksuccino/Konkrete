@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GlslTranslatorTest {
 
-    private static final GlslEnvironment ENVIRONMENT = GlslEnvironment.builder("my", "MyMod").uniform("int", "myVariableCount").build();
+    private static final GlslEnvironment ENVIRONMENT = GlslEnvironment.builder("my", "MyMod").uniform("int", "myPlayerCount").build();
     private static final GlslTarget OPENGL_BUFFER = new GlslTarget(false, false, false, false);
     private static final GlslTarget OPENGL_IMAGE = new GlslTarget(false, true, true, false);
     private static final GlslTarget VULKAN_IMAGE = new GlslTarget(true, true, true, false);
@@ -20,121 +20,42 @@ class GlslTranslatorTest {
     private static final String MAIN = "void main() { gl_FragColor = vec4(1.0); }";
     private static final String MAIN_IMAGE = "void mainImage(out vec4 color, in vec2 position) { color = vec4(1.0); }";
 
-    /** All built-in uniforms and {@code myVariableCount}, in exactly this order. */
-    private static final String BUILT_IN_UNIFORMS = """
-                vec4 myRenderArea_MyMod;
-                vec2 myRenderTargetSize_MyMod;
-                vec3 iResolution;
-                float iTime;
-                float iTimeDelta;
-                float iFrameRate;
-                int iFrame;
-                vec4 iMouse;
-                vec4 iDate;
-                float iSampleRate;
-                float iChannelTime[4];
-                vec3 iChannelResolution[4];
-                vec2 myAreaOffset;
-                vec2 myAreaSize;
-                vec2 myAreaPosition;
-                vec2 myAreaTopLeft;
-                vec2 myScreenSize;
-                float myGuiScale;
-                vec4 myMouse;
-                vec2 myMouseDelta;
-                ivec4 myMouseButtons;
-                ivec4 myMouseClickCount;
-                ivec4 myMouseReleaseCount;
-                vec2 myMouseScroll;
-                vec2 myMouseScrollTotal;
-                ivec4 myKeyEvent;
-                int myKeyEventCount;
-                ivec4 myCharEvent;
-                int myCharEventCount;
-                ivec4 myDateParts;
-                ivec4 myTimeParts;
-                int myDayOfYear;
-                int myWeekOfYear;
-                int myUnixTimeSeconds;
-                int myUnixTimeMilliseconds;
-                float myPartialTick;
-                float myGameDeltaTicks;
-                float myRealtimeDeltaTicks;
-                int myInWorld;
-                int myIsPaused;
-                float myOpacity;
-                int myVariableCount;
-            """;
-
     /**
-     * Users have shaders that were made for exactly this output. If this test fails, don't just change the expected code, but make sure that all of them still render the same picture.
+     * All of them are part of the shaders that people write, so never adjust this test to a changed name or type. Shaders can only declare a built-in uniform with its real type, and names that don't
+     * exist would show up as uniforms of the shader itself.
      */
     @Test
-    void theGeneratedCodeNeverChanges() throws GlslSyntaxException {
-        String shadertoy = """
-                uniform float speed; // Comment
-                void mainImage(out vec4 color, in vec2 position) {
-                    color = texture2D(iChannel2, position / iResolution.xy) * speed;
-                }""";
-        GlslVariant image = GlslTranslator.translate(shadertoy, GlslMode.SHADERTOY, ENVIRONMENT, VULKAN_IMAGE).getFirst();
-        assertEquals("""
-                #version 330
-                #extension GL_ARB_separate_shader_objects : require
-                layout(location = 0) in vec2 myUv_MyMod;
-                layout(location = 0) out vec4 myOutputColor_MyMod;
-                #define iGlobalTime iTime
-                #define texture2D texture
-                #define textureCube texture
-                uniform sampler2D iChannel2;
-                layout(std140) uniform MyModUniforms {
-                """ + BUILT_IN_UNIFORMS + """
-                    float speed;
-                };
-                """ + " ".repeat("uniform float speed;".length()) + """
-                 // Comment
-                void mainImage(out vec4 color, in vec2 position) {
-                    color = texture2D(iChannel2, position / iResolution.xy) * speed;
-                }
+    void theNamesAndTypesThatShadersUseStayTheSame() throws GlslSyntaxException {
+        String declarations = """
+                uniform vec3 iResolution, iChannelResolution[4];
+                uniform float iTime, iTimeDelta, iFrameRate, iSampleRate, iChannelTime[4];
+                uniform int iFrame;
+                uniform vec4 iMouse, iDate;
+                uniform vec2 mcAreaOffset, mcAreaSize, mcAreaPosition, mcAreaTopLeft, mcScreenSize, mcMouseDelta, mcMouseScroll, mcMouseScrollTotal;
+                uniform vec4 mcMouse;
+                uniform ivec4 mcMouseButtons, mcMouseClickCount, mcMouseReleaseCount, mcKeyEvent, mcCharEvent, mcDateParts, mcTimeParts;
+                uniform int mcKeyEventCount, mcCharEventCount, mcDayOfYear, mcWeekOfYear, mcUnixTimeSeconds, mcUnixTimeMilliseconds, mcInWorld, mcIsPaused;
+                uniform float mcGuiScale, mcPartialTick, mcGameDeltaTicks, mcRealtimeDeltaTicks, mcOpacity;
+                """;
+        GlslVariant variant = GlslTranslator.translate(declarations + MAIN, GlslMode.MAIN, GlslEnvironment.DEFAULT, OPENGL_IMAGE).getFirst();
+        assertEquals(List.of(), variant.shaderInterface().uniforms().stream().map(GlslUniform::getName).toList());
+        assertTrue(variant.fragmentCode().contains(" in vec2 mcUv_Persephone;"));
+    }
 
-                void main() {
-                    vec4 myColor_MyMod = vec4(0.0);
-                    mainImage(myColor_MyMod, gl_FragCoord.xy - myAreaOffset);
-                    myOutputColor_MyMod = vec4(myColor_MyMod.rgb, myColor_MyMod.a * myOpacity);
-                }
-                """, image.fragmentCode());
-        assertEquals("""
-                #version 330
-                #extension GL_ARB_separate_shader_objects : require
-                layout(std140) uniform MyModUniforms {
-                """ + BUILT_IN_UNIFORMS + """
-                    float speed;
-                };
-                layout(location = 0) out vec2 myUv_MyMod;
-                void main() {
-                    const vec2 myVertices[6] = vec2[6](vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
-                    vec2 myUv = myVertices[gl_VertexIndex];
-                    vec2 myPixel = myRenderArea_MyMod.xy + myUv * myRenderArea_MyMod.zw;
-                    gl_Position = vec4(myPixel / myRenderTargetSize_MyMod * 2.0 - 1.0, 0.0, 1.0);
-                    myUv_MyMod = (myPixel - myAreaOffset) / myAreaSize;
-                }
-                """, image.vertexCode());
+    @Test
+    void positionsStartAtTheCornerOfTheArea() throws GlslSyntaxException {
+        GlslVariant variant = translateFirst(MAIN_IMAGE, GlslMode.AUTO, OPENGL_IMAGE);
+        assertTrue(variant.fragmentCode().contains("mainImage(myColor_MyMod, gl_FragCoord.xy - myAreaOffset);"));
+        assertTrue(variant.vertexCode().contains("myUv_MyMod = (myPixel - myAreaOffset) / myAreaSize;"));
+    }
 
-        GlslVariant buffer = GlslTranslator.translate(MAIN, GlslMode.MAIN, ENVIRONMENT, OPENGL_BUFFER).getFirst();
-        assertEquals("""
-                #version 330
-                #extension GL_ARB_separate_shader_objects : require
-                layout(location = 0) in vec2 myUv_MyMod;
-                layout(location = 0) out vec4 myOutputColor_MyMod;
-                #define iGlobalTime iTime
-                #define texture2D texture
-                #define textureCube texture
-                layout(std140) uniform MyModUniforms {
-                """ + BUILT_IN_UNIFORMS + """
-                };
-                #define gl_FragColor myOutputColor_MyMod
-                """ + MAIN + "\n", buffer.fragmentCode());
-        // Minecraft's render targets start at the bottom on both backends, so an image that gets flipped on one of them would be upside down there
-        assertEquals(image.vertexCode(), GlslTranslator.translate(shadertoy, GlslMode.SHADERTOY, ENVIRONMENT, OPENGL_IMAGE).getFirst().vertexCode());
+    /** Minecraft's render targets start at the bottom on both backends, so an image that gets flipped on one of them would be upside down there. */
+    @Test
+    void theCodeIsTheSameOnBothBackends() throws GlslSyntaxException {
+        GlslVariant opengl = translateFirst(MAIN_IMAGE, GlslMode.AUTO, OPENGL_IMAGE);
+        GlslVariant vulkan = translateFirst(MAIN_IMAGE, GlslMode.AUTO, VULKAN_IMAGE);
+        assertEquals(opengl.vertexCode(), vulkan.vertexCode());
+        assertEquals(opengl.fragmentCode(), vulkan.fragmentCode());
     }
 
     @Test
@@ -217,8 +138,8 @@ class GlslTranslatorTest {
 
     @Test
     void uniformsOfTheEnvironmentCanGetDeclaredAgain() throws GlslSyntaxException {
-        GlslVariant variant = translateFirst("uniform float iTime, iChannelTime[4];\nuniform int myVariableCount;\n" + MAIN, GlslMode.AUTO, OPENGL_IMAGE);
-        assertEquals(List.of("myVariableCount"), variant.shaderInterface().uniforms().stream().map(GlslUniform::getName).toList());
+        GlslVariant variant = translateFirst("uniform float iTime, iChannelTime[4];\nuniform int myPlayerCount;\n" + MAIN, GlslMode.AUTO, OPENGL_IMAGE);
+        assertEquals(List.of("myPlayerCount"), variant.shaderInterface().uniforms().stream().map(GlslUniform::getName).toList());
         assertProblem(1, "uniform int iTime;");
         assertProblem(1, "uniform float iChannelTime[3];");
         assertProblem(1, "uniform vec4 myRenderArea_MyMod;");

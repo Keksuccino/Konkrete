@@ -5,7 +5,6 @@ import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
@@ -28,8 +27,6 @@ import java.util.stream.Collectors;
 final class GlslProgram implements AutoCloseable {
 
     private static final Logger LOGGER = LogManager.getLogger();
-    /** The alpha of the screen gets replaced instead of blended, which existing shaders rely on. */
-    private static final BlendFunction BLENDING = new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendFactor.ONE, BlendFactor.ZERO);
 
     private static int nextId;
 
@@ -79,6 +76,9 @@ final class GlslProgram implements AutoCloseable {
         return (this.pipeline != null) ? List.of() : List.of(new GlslProblem(0, "The driver of the GPU can't compile the shader. The log of the game contains the details."));
     }
 
+    /**
+     * Images get blended like everything else in the GUI. Buffers never do, because the alpha of their pixels can be any number that the shader wants to remember.
+     */
     @NotNull
     static RenderPipeline createPipeline(@NotNull Identifier id, @NotNull GlslInterface shaderInterface, @NotNull GlslTarget target) {
         BindGroupLayout.Builder uniforms = BindGroupLayout.builder().withUniform(shaderInterface.blockName(), UniformType.UNIFORM_BUFFER);
@@ -90,7 +90,7 @@ final class GlslProgram implements AutoCloseable {
                 .withVertexShader(id)
                 .withFragmentShader(id)
                 .withBindGroupLayout(uniforms.build())
-                .withColorTargetState(new ColorTargetState(target.usesBlending() ? Optional.of(BLENDING) : Optional.empty(), ColorTargetState.WRITE_ALL))
+                .withColorTargetState(new ColorTargetState(target.usesBlending() ? Optional.of(BlendFunction.TRANSLUCENT) : Optional.empty(), ColorTargetState.WRITE_ALL))
                 .withCull(false)
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .build();

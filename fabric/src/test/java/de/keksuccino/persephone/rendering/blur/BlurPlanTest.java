@@ -20,7 +20,7 @@ class BlurPlanTest {
     private final BlurPlan plan = new BlurPlan();
 
     @ParameterizedTest
-    @ValueSource(floats = {1.0F, 3.0F, 8.0F, 24.0F, 64.0F, 180.0F, 256.0F})
+    @ValueSource(floats = {1.0F, 2.0F, 5.0F, 16.0F, 42.0F, 120.0F, 170.0F})
     void everyPassOnlyReadsWhatThePassBeforeItWrote(float radius) {
         for (int[] area : AREAS) {
             assertTrue(this.prepare(area[0], area[1], area[2], area[3], null, radius, 1.0D, WIDTH, HEIGHT));
@@ -31,7 +31,7 @@ class BlurPlanTest {
     }
 
     @ParameterizedTest
-    @ValueSource(floats = {1.0F, 24.0F, 256.0F})
+    @ValueSource(floats = {1.0F, 16.0F, 170.0F})
     void regionsStayInsideOfTheirTextures(float radius) {
         assertTrue(this.prepare(-50, -50, WIDTH + 50, HEIGHT + 50, null, radius, 1.0D, WIDTH, HEIGHT));
 
