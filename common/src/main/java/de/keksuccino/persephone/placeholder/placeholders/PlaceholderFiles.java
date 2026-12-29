@@ -36,9 +36,13 @@ public final class PlaceholderFiles {
     // ---------------------------------------- Rules ----------------------------------------
 
     /**
-     * Stops placeholders from reading these files and directories.
+     * Stops placeholders and the images of Markdown texts from reading these files and directories, for example because there are secrets in them. Call this while the game starts. It counts for the
+     * texts of all mods and can't be undone.
      *
-     * @param paths See {@link PathProtection.Builder#protect(PathProtection.Access, String...)}.
+     * <p>Code that reads files without this class can still read them.</p>
+     *
+     * @param paths Relative to the game directory and to {@code .minecraft}, for example {@code config/mymod/secrets}. A directory also protects everything in it. The paths don't have to exist. Every
+     *              part of a path can have one {@code *} in it, which stands for any text.
      */
     public static void protect(@NotNull String... paths) {
         synchronized (RULES_LOCK) {
@@ -49,7 +53,12 @@ public final class PlaceholderFiles {
     }
 
     /**
-     * @param directories Directories of your own mod that users may replace with a link to another place, see {@link UserPathResolver.Builder#relocatable(String...)}.
+     * Lets placeholders read the directories of your mod even if the user replaced them with a link to another place, for example on another drive. Without this, such a link counts as leaving the
+     * game directory, so nothing in it can get read. Call this while the game starts.
+     *
+     * <p><b>Only use this for directories of your own mod</b>, because the texts of all mods can read the files behind the link then.</p>
+     *
+     * @param directories Relative to the game directory and to {@code .minecraft}, for example {@code config/mymod}. They don't have to exist.
      */
     public static void allowRelocated(@NotNull String... directories) {
         synchronized (RULES_LOCK) {
@@ -76,7 +85,13 @@ public final class PlaceholderFiles {
     // ---------------------------------------- Resolving ----------------------------------------
 
     /**
-     * Resolves paths like {@code /config/file.txt} in the game directory, and ones like {@code .minecraft/config/file.txt} in the default Minecraft directory.
+     * Turns a path from a text into the path of the real file, and checks if placeholders can read it. <b>Every placeholder that reads files has to use this</b>, because nothing else stops a text
+     * from reading protected files or ones outside of the allowed directories.
+     *
+     * <p>Paths like {@code /config/file.txt} lead to the game directory, and ones like {@code .minecraft/config/file.txt} to the default Minecraft directory.</p>
+     *
+     * <p>This accesses the drive, so it's too slow for every frame. Give this method to a {@link PlaceholderFileCache} instead, which also reads the file in the background. Code that reads the file
+     * itself has to call {@link UserPathResolver.ResolvedPath#revalidate()} right before that, because links can change at any time.</p>
      *
      * @throws SecurityException If placeholders can't read the file. The path also must not have {@code ..} in it.
      * @throws java.nio.file.InvalidPathException If the system doesn't support a character in the path.
@@ -87,7 +102,7 @@ public final class PlaceholderFiles {
     }
 
     /**
-     * Like {@link #resolve(String)}, but {@code .minecraft} has no special meaning.
+     * Like {@link #resolve(String)}, but only for files in the game directory. A {@code .minecraft} at the start of the path has no special meaning.
      */
     @NotNull
     public static UserPathResolver.ResolvedPath resolveInGameDirectory(@NotNull String path) throws IOException {

@@ -21,7 +21,8 @@ public final class Mask {
     int width;
     int height;
     /**
-     * Always a multiple of 8, and the bytes between the width and the stride are always 0. That's why everything can work with 8 pixels at once, also at the edges.
+     * Always a multiple of 8, and the bytes between the width and the stride are always 0. That's why everything can work with 8 pixels at once, also at the edges. {@link #getStride()} promises this
+     * to others too.
      */
     int stride;
     byte[] data = NOTHING;
@@ -98,6 +99,9 @@ public final class Mask {
         this.y += offsetY;
     }
 
+    /**
+     * If the rectangle has no pixels at all. A mask with pixels isn't empty, also if all of them are 0.
+     */
     public boolean isEmpty() {
         return (this.width == 0) || (this.height == 0);
     }
@@ -129,14 +133,18 @@ public final class Mask {
     }
 
     /**
-     * The coverage of all pixels row by row, for reading many of them. It's not a copy, so nobody else is allowed to change it, and it can be another array after the next change of the mask.
+     * The coverage of all pixels row by row, for reading many of them. The first byte is the top left pixel, and the next row starts {@link #getStride()} bytes later. The numbers go from 0 to 255, so
+     * read them with {@code data[i] & 0xFF}. There can be leftovers behind the last row.<br><br>
+     *
+     * It's not a copy, so nobody else is allowed to change it, and it can be another array after the next change of the mask.
      */
     public byte @NotNull [] getData() {
         return this.data;
     }
 
     /**
-     * How many bytes the start of a row in {@link #getData()} is away from the start of the next one. It's at least the width.
+     * How many bytes the start of a row in {@link #getData()} is away from the start of the next one. It's at least the width, and always a multiple of 8. The bytes behind the width are always 0, so
+     * every row can be read in steps of 8 pixels, also at its end.
      */
     public int getStride() {
         return this.stride;

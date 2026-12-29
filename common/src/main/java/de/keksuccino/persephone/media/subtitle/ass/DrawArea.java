@@ -1,16 +1,19 @@
 package de.keksuccino.persephone.media.subtitle.ass;
 
 /**
- * The part of the screen where something can be visible: the screen itself, and around it as much as blurs and shadows can reach. Only counts for masks that are larger than the screen. All others get drawn completely, so they can get
- * used at every position.
+ * The area where a mask can have something visible: the screen itself, and around it as far as blurs and shadows can reach, or as far as a collision can move the event. Masks that are larger than
+ * the screen only get drawn inside of this area, which saves a lot of memory. Smaller masks ignore it and always get drawn completely, so they can get used at every position.
  *
- * @param padding How far it reaches over the edges of the screen. A few steps for everything between, so slowly changing blurs don't need new masks.
+ * @param padding How far the area reaches over the edges of the screen.
  */
 record DrawArea(int width, int height, int padding) {
 
     private static final int PADDING_STEP = 64;
 
     /**
+     * Makes the area for a screen. Its padding gets rounded up to a multiple of {@link #PADDING_STEP}, because the area is a part of the keys in the caches. Otherwise, a blur that grows a bit in
+     * every frame would need new masks every time.
+     *
      * @param reach How many pixels outside of the screen can have an influence on it.
      */
     static DrawArea of(int width, int height, int reach) {

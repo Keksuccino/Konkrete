@@ -5,13 +5,20 @@ import net.minecraft.util.ARGB;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Tints all textures and sprites that get drawn to the GUI, including the ones of vanilla widgets, which makes it possible to change the color or the opacity of things that have no parameter for that.
+ * Tints what gets drawn to the GUI, also by vanilla widgets, which makes it possible to change the color or the opacity of things that have no parameter for that.
  *
  * <pre>{@code
  * GuiShaderColor.runWith(DrawableColor.WHITE.withOpacity(0.5F).argb(), () -> graphics.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, width, height));
  * }</pre>
  *
- * <p>Filled areas, text and items don't get tinted. The color goes back to white at the start of every frame, and it only exists in the main thread.</p>
+ * <ul>
+ *     <li><b>Gets tinted:</b> all textures and sprites, no matter if Minecraft or {@link GuiTextures} draws them, and everything from {@link de.keksuccino.persephone.rendering.shape.GuiShapes} and
+ *     {@link de.keksuccino.persephone.rendering.icon.Icon}.</li>
+ *     <li><b>Stays as it is:</b> {@code graphics.fill}, {@link GuiFills}, all text, items and other 3D models, {@link de.keksuccino.persephone.rendering.blur.GuiBlur} and
+ *     {@link de.keksuccino.persephone.rendering.glsl.GlslShader}. So a tinted vanilla button still has its normal label.</li>
+ * </ul>
+ *
+ * <p>The color goes back to white at the start of every frame. Only use this in the main thread.</p>
  */
 public final class GuiShaderColor {
 
@@ -27,14 +34,20 @@ public final class GuiShaderColor {
     }
 
     /**
-     * Stays active until {@link #reset()} or the next call. Use {@link #runWith(int, Runnable)} if possible, which can't be forgotten to reset.
+     * Tints all textures, shapes and icons that get drawn from now on, until {@link #reset()}, the next call or the start of the next frame. Replaces the current tint instead of combining both.
+     *
+     * <p>If possible, use {@link #runWith(int, Runnable)} instead. It always restores the old tint, while a forgotten reset also tints everything that other code draws later in the frame.</p>
+     *
+     * @param argb gets multiplied with all of their colors, including the alpha channel. Integers without alpha, like {@code 0xFFFFFF}, make them invisible.
      */
     public static void set(int argb) {
         color = argb;
     }
 
     /**
-     * Stays active until {@link #reset()} or the next call. Use {@link #runWith(int, Runnable)} if possible, which can't be forgotten to reset.
+     * Tints all textures, shapes and icons that get drawn from now on, until {@link #reset()}, the next call or the start of the next frame. Replaces the current tint instead of combining both.
+     *
+     * <p>If possible, use {@link #runWith(int, Runnable)} instead. It always restores the old tint, while a forgotten reset also tints everything that other code draws later in the frame.</p>
      */
     public static void set(@NotNull DrawableColor color) {
         set(color.argb());
@@ -45,14 +58,14 @@ public final class GuiShaderColor {
     }
 
     /**
-     * White ({@code -1}) if there is no tint.
+     * The current tint as ARGB color. White ({@code -1}) if there is none.
      */
     public static int get() {
         return color;
     }
 
     /**
-     * Tints a color. {@link GuiTextures} and all methods of Minecraft that draw textures already do this, so only call it for your own render states.
+     * Multiplies the color with the current tint. Everything that gets tinted already does this on its own, so only call it for your own render states, or the tint gets applied twice.
      */
     public static int apply(int argb) {
         // White doesn't change anything, in both directions
@@ -60,7 +73,9 @@ public final class GuiShaderColor {
     }
 
     /**
-     * Runs the action with the color on top of the current one and restores the current one afterwards.
+     * Tints all textures, shapes and icons that the action draws, on top of the current tint. Restores the current tint afterwards, also if the action throws an exception.
+     *
+     * @param argb gets multiplied with all of their colors, including the alpha channel. Integers without alpha, like {@code 0xFFFFFF}, make them invisible.
      */
     public static void runWith(int argb, @NotNull Runnable action) {
         int previous = color;

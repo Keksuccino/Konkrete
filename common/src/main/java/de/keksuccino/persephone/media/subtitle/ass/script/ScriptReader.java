@@ -15,7 +15,7 @@ import java.util.List;
  */
 final class ScriptReader {
 
-    /** Reads 8 bytes of an array at once. The first one is the lowest one. */
+    /** The lowest bit of all 8 bytes of a long. {@link #HIGH_BITS} has the highest ones. {@link #findLineEnd(int)} needs both to look at 8 characters at once. */
     private static final long LOW_BITS = 0x0101010101010101L;
     private static final long HIGH_BITS = 0x8080808080808080L;
 

@@ -14,7 +14,8 @@ import java.util.List;
 
 /**
  * Measures and draws images: the image itself, the frame around it and the caption below it.<br>
- * An image never is wider than the text area, which is as wide as the widest line of the text, so its size depends on all other lines.
+ * An image is never wider than the text area. That area is as wide as the renderer, or wider if a line doesn't fit into it, for example because of a table or a long word.
+ * So the size of an image can depend on all other lines, and lines with images have to get measured last.
  */
 final class MarkdownImagePainter {
 

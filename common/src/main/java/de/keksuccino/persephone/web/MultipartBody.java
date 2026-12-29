@@ -25,13 +25,21 @@ public final class MultipartBody {
     private final String boundary = "persephone-" + UUID.randomUUID();
     private final List<WebBody.PublisherFactory> parts = new ArrayList<>();
 
+    /**
+     * Adds a text, like a text field of the form.
+     *
+     * @param name The name of the form field that the server expects.
+     */
     @NotNull
     public MultipartBody field(@NotNull String name, @NotNull String value) {
         return this.part(name, null, null, resources -> HttpRequest.BodyPublishers.ofString(value));
     }
 
     /**
-     * Adds a file with its own name and the type that fits to its extension.
+     * Adds a file from the drive. The server gets to see its real file name and the type that fits to its extension. The file gets opened while sending the request, so it has to stay there until
+     * then.
+     *
+     * @param name The name of the form field that the server expects, like {@code image}. Not the name of the file.
      */
     @NotNull
     public MultipartBody file(@NotNull String name, @NotNull Path file) {
@@ -39,7 +47,11 @@ public final class MultipartBody {
     }
 
     /**
-     * @param fileName The name the server gets to see.
+     * Adds a file that only exists in the memory.
+     *
+     * @param name The name of the form field that the server expects, like {@code image}. Not the name of the file.
+     * @param fileName The name of the file that the server gets to see.
+     * @param data Doesn't get copied, so don't change it until the request is done.
      * @param contentType The type of the data, like {@code image/png}.
      */
     @NotNull

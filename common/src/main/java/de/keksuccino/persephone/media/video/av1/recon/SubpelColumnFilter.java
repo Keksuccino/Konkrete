@@ -10,6 +10,7 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
  * predictions and (S + 32) >> 6 for finished pixels.<br><br>
  *
  * The even (0) and odd (1) pixels of the rows that the next row needs again stay in local variables, so every row gets loaded and split only once.
+ * The interfaces in {@link SubpelPredictor} explain the parameters.
  */
 final class SubpelColumnFilter {
 

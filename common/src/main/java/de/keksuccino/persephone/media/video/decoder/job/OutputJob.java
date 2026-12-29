@@ -6,8 +6,13 @@ import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * A picture that gets shown once its frame is decoded. Codecs that have to do something with it after that can extend this class and give it tasks. All methods get called with the lock of
- * the threads, except for {@link #runTask}.
+ * A picture that waits until it can get returned to the user of the decoder. Normally, it only waits until its frame is decoded. Codecs that have to do something with the picture after that, like
+ * adding film grain, can extend this class and give it tasks. The {@link de.keksuccino.persephone.media.video.decoder.job package} describes how that fits together.<br><br>
+ *
+ * All methods get called with the {@link DecoderThreads#lock lock} of the threads, except for {@link #runTask}. So they must never work on pixels or wait for something.<br><br>
+ *
+ * The pictures of a decoder leave its queue in the order of the video. Once the first one is {@link #isComplete() complete}, the decoder calls either {@link #toPicture()} or, if it
+ * {@link #isFailed() failed}, {@link #cancel()}. Every job gets exactly one of these two calls.
  */
 public class OutputJob extends DecoderJob {
 
@@ -24,6 +29,7 @@ public class OutputJob extends DecoderJob {
     /**
      * @param frame The job retains it, the caller keeps its own reference.
      * @param width Size of the visible part in luma pixels.
+     * @param timestamp The one from {@link ThreadedDecoder#submit}.
      */
     public OutputJob(@NotNull ThreadedDecoder<?> decoder, @NotNull VideoFrame frame, int width, int height, long timestamp, @NotNull VideoColors colors) {
         this.decoder = decoder;
@@ -47,21 +53,27 @@ public class OutputJob extends DecoderJob {
     }
 
     /**
-     * If there won't be a picture.
+     * If there won't be a picture, because decoding it failed. The decoder only asks this once {@link #isComplete()} is true, and leaves the picture out then.
      */
     protected boolean isFailed() {
         return this.frame.failed;
     }
 
     /**
-     * If nothing is left to do.
+     * If the picture can leave the queue, because nothing is left to do or because it failed.<br>
+     * <b>It has to become true for every picture, also for failed ones.</b> The decoder only looks at the first picture of the queue, so one that never gets complete blocks all pictures behind it.
+     * Subclasses have to return false as long as {@code super.isComplete()} is false, because the frame isn't decoded yet.
      */
     protected boolean isComplete() {
         return this.frame.isFinished();
     }
 
     /**
-     * Gives the worker the next task if there is one that can start now.
+     * Gives the worker the next task if there is one that can start now. Without own tasks, there is nothing to override.<br>
+     * Overrides call {@link DecoderWorker#assign} with this job and return true. They have to count the running tasks on their own, for {@link #isComplete()} and {@link #cancel()}. The threads also
+     * ask pictures whose frame isn't decoded yet, so check {@code super.isComplete()} and {@link #isFailed()} first.
+     *
+     * @return False if there is nothing to do right now.
      */
     protected boolean pick(@NotNull DecoderWorker worker) {
         return false;
@@ -87,22 +99,28 @@ public class OutputJob extends DecoderJob {
     }
 
     /**
-     * Does the work of a task that got picked before, without the lock.
+     * Does the work of a task that got picked before, without the lock. Several tasks can run at the same time. It can throw anything, {@link #finishTask} gets to know that afterwards.
+     *
+     * @param task The kind of task that {@link #pick} passed to the worker.
+     * @param index The part of the picture that {@link #pick} passed to the worker.
      */
     protected void runTask(int task, int index) {
         throw new IllegalStateException("There are no tasks");
     }
 
     /**
-     * Gets called after every task, also if the picture got cancelled in the meantime.
+     * Gets called with the lock after every task, also if it threw an exception or the picture got cancelled in the meantime. Overrides have to make sure that the picture fails if a task wasn't
+     * successful.
      *
+     * @param task The kind of task that {@link #pick} passed to the worker.
      * @param successful False if the task threw an exception.
      */
     protected void finishTask(int task, boolean successful) {
     }
 
     /**
-     * Turns the complete job into the picture for the user of the decoder.
+     * Turns the complete job into the picture for the user of the decoder. The reference that the job has to its frame goes over to the picture. Overrides that return another frame have to release
+     * the original one.
      */
     @NotNull
     protected DecodedPicture toPicture() {
@@ -110,6 +128,8 @@ public class OutputJob extends DecoderJob {
     }
 
     /**
+     * Creates the picture for {@link #toPicture()}, with the size, the time and the colors of this job.
+     *
      * @param frame The picture takes over one reference to it.
      */
     @NotNull
@@ -118,7 +138,9 @@ public class OutputJob extends DecoderJob {
     }
 
     /**
-     * Throws the picture away.
+     * Throws the picture away and releases its frame. The decoder calls this for pictures that failed, and for all that wait when it gets reset or closed.<br>
+     * That can happen while tasks of the job are still running. Subclasses with tasks have to keep the frame until the last one called {@link #finishTask}, otherwise the memory gets reused while a
+     * task still works with it.
      */
     protected void cancel() {
         this.frame.release();

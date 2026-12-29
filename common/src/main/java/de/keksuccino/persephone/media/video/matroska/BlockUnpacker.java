@@ -53,10 +53,12 @@ final class BlockUnpacker {
     }
 
     /**
-     * Returns the first packet of the current block, or NULL if the block is broken.
+     * Returns the first packet of the current block, or NULL if the block is broken.<br>
+     * All audio blocks have to come in their order, because the length of a Vorbis packet depends on the one before it. To go on at another position, call {@link #moveTo(boolean)} first.
      *
-     * @param data What {@link BlockReader#readData()} gives.
-     * @param others Gets the other packets of the block. Nearly all blocks only have one, so this way they don't have to go through the queue.
+     * @param data What {@link BlockReader#readData()} gives. The packets normally use this array without a copy, so it must not get changed.
+     * @param others Gets the other packets of the block. Nearly all blocks only have one, so this way they don't have to go through the queue. <b>Has to be empty</b>, otherwise this can return an old
+     * packet from it.
      */
     @Nullable
     Packet unpack(byte @NotNull [] data, @NotNull Queue<Packet> others) {

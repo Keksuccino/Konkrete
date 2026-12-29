@@ -34,14 +34,19 @@ final class IntraModeParser {
         this.enableFilterIntra = header.sequence.enableFilterIntra;
     }
 
-    /** The part of intra_frame_mode_info for blocks without intra block copy. */
+    /**
+     * Reads the prediction of a block in a frame that only has intra blocks (a part of intra_frame_mode_info). The modes of the neighbors are the context for the mode there.
+     * Blocks with intra block copy need {@link InterModeParser#readIntrabc()} instead.
+     */
     void readIntraFrame() {
         int above = INTRA_MODE_CONTEXT[(this.contexts.above >>> BlockContexts.MODE_SHIFT) & 31];
         int left = INTRA_MODE_CONTEXT[(this.contexts.left >>> BlockContexts.MODE_SHIFT) & 31];
         this.read(this.decoder.symbol(Cdfs.INTRA_FRAME_Y_MODE + (((above * 5) + left) * Cdfs.INTRA_FRAME_Y_MODE_SIZE), Av1Constants.INTRA_MODES));
     }
 
-    /** intra_block_mode_info. */
+    /**
+     * Reads the prediction of an intra block in a frame that can also have inter blocks (intra_block_mode_info). Only the size of the block is the context for the mode there.
+     */
     void readInterFrame() {
         this.read(this.decoder.symbol(Cdfs.Y_MODE + (Av1Tables.SIZE_GROUP[this.block.size] * Cdfs.Y_MODE_SIZE), Av1Constants.INTRA_MODES));
     }
@@ -88,7 +93,10 @@ final class IntraModeParser {
         }
     }
 
-    /** read_cfl_alphas. */
+    /**
+     * Reads the factors for chroma from luma (read_cfl_alphas), a mode that predicts the chroma pixels from the decoded luma pixels of the block. They are -16 to 16, and 0
+     * for a plane that doesn't use the luma pixels.
+     */
     private void readCflAlphas() {
         int signs = this.decoder.symbol(Cdfs.CFL_SIGN, 8) + 1;
         // 0: zero, 1: negative, 2: positive
@@ -105,7 +113,10 @@ final class IntraModeParser {
         return (sign == 1) ? -alpha : alpha;
     }
 
-    /** filter_intra_mode_info. */
+    /**
+     * Reads if the luma pixels get predicted with one of the 5 recursive filters instead of a normal mode (filter_intra_mode_info). Only blocks up to 32x32 pixels with
+     * DC_PRED and without a luma palette can have that.
+     */
     private void readFilterIntra() {
         Block block = this.block;
         block.useFilterIntra = false;

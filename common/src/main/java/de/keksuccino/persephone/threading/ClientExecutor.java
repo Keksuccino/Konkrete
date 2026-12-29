@@ -14,14 +14,29 @@ import java.util.concurrent.TimeUnit;
  * Runs tasks in the main thread of the client, for example to continue there after something finished in the background:
  *
  * <pre>{@code
- * WebRequest.get(url).fetchAsync(WebResponse::readText).thenAcceptAsync(this::showText, ClientExecutor.INSTANCE);
+ * WebRequest.get(url).fetchAsync(WebResponse::readText).whenCompleteAsync((text, failure) -> {
+ *     if (failure != null) {
+ *         LOGGER.error("Failed to load the text", failure);
+ *     } else {
+ *         this.showText(text);
+ *     }
+ * }, ClientExecutor.INSTANCE);
  * }</pre>
  *
- * <p>Better for this than {@code Minecraft.getInstance()}, which forgets all of its waiting tasks when the player leaves a world. It also runs all of them at once, so too many tasks freeze the game.
- * Tasks always run in the order they came in, and never right away, even if they come from the main thread.</p>
+ * <ul>
+ *     <li><b>Never wait for one of these tasks in the main thread</b>, for example with {@code join()}. It can only run when the main thread has time, so the game would freeze forever.</li>
+ *     <li>Tasks always run in the order they came in, and never right away, even if they come from the main thread.</li>
+ *     <li>If a task that got added with {@link #execute(Runnable)} fails, that gets logged. Futures keep all exceptions for themselves, so always handle the {@code failure} like in the example. That
+ *     doesn't include exceptions of the code that runs in here, like {@code showText}. They don't get logged either, so catch them there.</li>
+ *     <li>When the game closes, tasks that still wait get dropped, and new ones get ignored. Futures that need them never complete then. Everything that has to happen before the game closes belongs
+ *     into {@link ClientHooks#onShutdown}.</li>
+ *     <li>On dedicated servers, the tasks never run.</li>
+ * </ul>
  *
- * <p>When the game closes, tasks that still wait get dropped, and new ones get ignored. Everything that has to happen before the game closes belongs into {@link ClientHooks#onShutdown}.
- * For tasks that should run later or more than once, there is {@link TaskTimer}.</p>
+ * <p>Better for this than {@code Minecraft.getInstance()}, which forgets all of its waiting tasks when the player leaves a world. Minecraft also runs all waiting tasks at once, so too many of them
+ * freeze the game.</p>
+ *
+ * <p>For tasks that should run later or more than once, there is {@link TaskTimer}. See {@link BackgroundTask} for an overview of all classes for threads.</p>
  */
 public final class ClientExecutor implements Executor {
 

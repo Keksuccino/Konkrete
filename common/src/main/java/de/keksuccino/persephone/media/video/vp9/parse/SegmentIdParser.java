@@ -24,7 +24,7 @@ final class SegmentIdParser {
     /** PrevSegmentIds. NULL if all of them are 0. */
     @Nullable
     private byte[] previousIds;
-    /** seg_id_predicted of the last block, 0 if the frame doesn't have it. */
+    /** seg_id_predicted: 1 if the last block took over its segment id from the last map, 0 if it had its own one or if the frame doesn't have this choice. It's a context for the next blocks. */
     int segIdPredicted;
 
     SegmentIdParser(@NotNull BoolDecoder decoder, @NotNull Block block, @NotNull BlockContexts contexts) {
@@ -46,13 +46,16 @@ final class SegmentIdParser {
         this.previousIds = null;
     }
 
-    /** intra_segment_id. */
+    /** Reads the segment id of the current block in an intra frame, and stores it in the map of the frame (intra_segment_id). Without a new map, it's always 0. */
     int readIntra() {
         // Intra frames always start with an empty map, so there is nothing to take over without an update
         return this.header.segmentationUpdateMap ? this.store(this.readSegmentId()) : 0;
     }
 
-    /** inter_segment_id. */
+    /**
+     * Reads the segment id of the current block in a frame that isn't intra (inter_segment_id). Without a new map, it's the one that the last map has there. Otherwise, it gets stored in the new map,
+     * and the block can still take over the one of the last map.
+     */
     int readInter() {
         if (!this.header.segmentationUpdateMap) return this.predict();
         if (!this.header.segmentationTemporalUpdate) return this.store(this.readSegmentId());
@@ -60,13 +63,13 @@ final class SegmentIdParser {
         return this.store((this.segIdPredicted != 0) ? this.predict() : this.readSegmentId());
     }
 
-    /** segment_id. */
+    /** Reads a segment id from the data (segment_id). */
     private int readSegmentId() {
         return this.decoder.tree(SymbolTrees.SEGMENT_ID, this.header.segmentationTreeProbs, 0);
     }
 
     /**
-     * get_segment_id: the smallest id that the last map has in the area of the block.
+     * The segment id that the last map has for the current block (get_segment_id). If there are several in its area, it's the smallest one.
      */
     private int predict() {
         byte[] previous = this.previousIds;

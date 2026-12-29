@@ -29,7 +29,12 @@ import java.nio.file.Path;
  * PropertiesParser.write(file, waypoints);
  * }</pre>
  *
- * <p>The format has no nesting, no comments, and one line per property. Lines that make no sense get ignored. Values keep their spaces and line breaks, but all spaces in names and types get lost.</p>
+ * <p>Made for lists of objects that players can create, edit or share, like waypoints or the elements of a layout, with one block for every object. The format only knows text. For types and default
+ * values, give the objects a {@link Property} for every setting and let {@link PropertyHolder#serializeProperties(PropertyContainer)} fill the block. Nothing gets saved on its own. For options and
+ * other single values, {@link de.keksuccino.persephone.config.JsonConfig} is the better choice, and it has an overview of all classes for saving something.</p>
+ *
+ * <p>The format has no nesting, no comments, and one line per property. Lines that make no sense get ignored. Values keep their spaces and line breaks, but all spaces in names and types get lost. It
+ * has nothing to do with the {@code .properties} files of Java.</p>
  */
 public final class PropertiesParser {
 
@@ -39,10 +44,12 @@ public final class PropertiesParser {
     }
 
     /**
-     * Reads as much as possible: a container without its closing bracket still counts if another one starts after it, but gets left out at the end of the text.
-     * Use {@link #parseStrict(String)} for files that get written again later, because everything that couldn't get read would be gone then.
+     * Reads as much of the text as possible. <b>Use {@link #parseStrict(String)} for files that get written again later</b>, because everything that couldn't get read would be gone then.
      *
-     * @return NULL if the text has no type, which means that it's not in this format
+     * <p>If the closing bracket of a container is missing, the container still gets read if another one starts after it. If it's the last one, it's missing in the result, for example because the file
+     * is cut off. Only a warning in the log tells about both.</p>
+     *
+     * @return NULL if the text has no type, which means that it's not in this format, or if a line only has an opening bracket without a name
      */
     @Nullable
     public static PropertyContainerSet parse(@NotNull String text) {
@@ -57,7 +64,12 @@ public final class PropertiesParser {
     }
 
     /**
-     * @return NULL if the text isn't in this format, or if something is missing, for example because the file is cut off
+     * Reads the text like {@link #parse(String)}, but returns NULL if brackets are missing or in the wrong place, instead of only a part of the content. For files that get written again later.
+     *
+     * <p>It still ignores lines that are no properties, like comments, and properties outside of a container. They are gone after writing the file again, and nothing tells about that.</p>
+     *
+     * @return NULL if the text is damaged, for example because the file is cut off, or if it isn't in this format. Nothing gets logged. Don't overwrite the file then, or keep a copy of it with
+     *         {@link de.keksuccino.persephone.file.FileBackups#createBackup(Path)} first.
      */
     @Nullable
     public static PropertyContainerSet parseStrict(@NotNull String text) {
@@ -67,7 +79,10 @@ public final class PropertiesParser {
     }
 
     /**
-     * @return NULL if the content isn't in this format, see {@link #parse(String)}
+     * Reads a property file with {@link #parse(String)}, so it also returns the readable part of a damaged file. <b>For files that get written again later</b>, use
+     * {@code PropertiesParser.parseStrict(FileUtils.readText(file))} instead, or the other part is gone after that.
+     *
+     * @return NULL if the content isn't in this format
      * @throws IOException If the file doesn't exist or can't get read completely.
      */
     @Nullable
@@ -78,9 +93,9 @@ public final class PropertiesParser {
     }
 
     /**
-     * Reads everything that is left in the stream. The caller has to close the stream.
+     * Reads everything that is left in the stream with {@link #parse(String)}, so it also returns the readable part of damaged content. The caller has to close the stream.
      *
-     * @see #read(Path)
+     * @return NULL if the content isn't in this format
      */
     @Nullable
     public static PropertyContainerSet read(@NotNull InputStream in) throws IOException {
@@ -88,12 +103,15 @@ public final class PropertiesParser {
     }
 
     /**
-     * Creates missing directories. If something goes wrong, the file keeps its old content.
+     * Replaces the whole content of the file with the set, or creates the file and missing directories. If something goes wrong, the file keeps its old content.
      */
     public static void write(@NotNull Path file, @NotNull PropertyContainerSet set) throws IOException {
         FileUtils.writeText(file, serialize(set));
     }
 
+    /**
+     * Turns the set into the text of a property file, which {@link #parseStrict(String)} can read again. To save it directly, use {@link #write(Path, PropertyContainerSet)}.
+     */
     @NotNull
     public static String serialize(@NotNull PropertyContainerSet set) {
         StringBuilder text = new StringBuilder(1024);

@@ -46,9 +46,10 @@ public final class AssLine {
     }
 
     /**
-     * How long lines get wrapped, for the whole line. Everything that has influence on it is already included: {@code \q}, the script and scrolling effects.
+     * How lines get wrapped that are too long. One value counts for the whole text. Everything that has influence on it is already included: {@code \q}, the script and scrolling effects.
      *
-     * @return 0 for lines of similar length with the first ones wider, 1 for filling every line, 2 for no wrapping, 3 for lines of similar length with the last ones wider. Scripts can have other values too.
+     * @return 0 for lines of similar length with the first ones wider, 1 for filling every line, 2 for no wrapping, 3 for lines of similar length with the last ones wider. Scripts can have other
+     * values too. The renderer treats 3 and all unknown values like 0.
      */
     public int getWrapStyle() {
         return this.wrapStyle;

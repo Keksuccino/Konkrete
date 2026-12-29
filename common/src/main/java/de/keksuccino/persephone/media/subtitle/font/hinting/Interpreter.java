@@ -388,10 +388,10 @@ final class Interpreter {
     }
 
     /**
-     * An exception for a single size.
+     * How much something changes at the current size, for the instructions DELTAP and DELTAC. Fonts use them for exceptions at single sizes.
      *
-     * @param packed The size in the upper 4 bits, and the amount in the lower ones.
-     * @param range 0 to 2 for the three groups of 16 sizes.
+     * @param packed The upper 4 bits tell which size of the group it's for, from 0 to 15. The lower 4 bits are the amount.
+     * @param range 0 to 2 for the three groups of 16 sizes. The first group starts at {@link GraphicsState#deltaBase}.
      * @return 0 if it's for another size.
      */
     private int getException(int packed, int range) {

@@ -10,7 +10,12 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Creates threads that never keep the game from closing. They get numbered names, and log exceptions that nobody caught.
+ * Creates normal threads for heavy or endless work, like decoding images, waiting in native code, or everything that runs for as long as something exists. They never keep the game from closing.
+ *
+ * <p>Work that only waits for files or the web is better in a {@link BackgroundTask}, which also can return a result and get cancelled. That class has an overview of all classes for threads.</p>
+ *
+ * <p>All threads have a number at the end of their name, like {@code MyMod-ImageDecoder-3}, and log exceptions that nobody caught. When the game closes, nothing waits for them, they just end
+ * somewhere in the middle of their work. Only the ones of {@link #newPool} get interrupted before that.</p>
  */
 public final class DaemonThreads {
 
@@ -21,7 +26,9 @@ public final class DaemonThreads {
     }
 
     /**
-     * @param name should start with the name of the mod and say what the thread does, like {@code MyMod-ImageDecoder}
+     * Starts a new thread right away. It ends when the task is done or throws an exception, which gets logged.
+     *
+     * @param name Should start with the name of the mod and say what the thread does, like {@code MyMod-ImageDecoder}. Gets a number at the end.
      */
     @NotNull
     public static Thread start(@NotNull String name, @NotNull Runnable task) {
@@ -30,6 +37,12 @@ public final class DaemonThreads {
         return thread;
     }
 
+    /**
+     * Creates the threads for executors and libraries that manage them by themselves, like {@code new ThreadPoolExecutor(..., DaemonThreads.factory("MyMod-Fonts"))}. The owner of such an executor has
+     * to shut it down. For a simple pool, use {@link #newPool}, which gets shut down on its own.
+     *
+     * @param name Should start with the name of the mod and say what the threads do. Every thread gets a number at the end.
+     */
     @NotNull
     public static ThreadFactory factory(@NotNull String name) {
         Objects.requireNonNull(name);
@@ -38,11 +51,14 @@ public final class DaemonThreads {
     }
 
     /**
-     * A pool for heavy or endless work, and for everything that must not run at the same time (with one thread). For delayed and repeated tasks, it's best to use it with a {@link TaskTimer}, because
-     * the scheduling methods of the pool itself never run a repeated task again after it failed.
+     * Creates a pool for heavy or endless work, and for everything that must not run at the same time (with one thread). For delayed and repeated tasks, it's best to use it with a {@link TaskTimer},
+     * because the scheduling methods of the pool itself never run a repeated task again after it failed.
      *
-     * <p>The pool gets shut down when the client closes, which also interrupts its running tasks. Actions that got registered with {@link ClientHooks#onShutdown} after creating the pool run before that,
-     * so they can still use it. Pools that aren't needed that long have to get shut down by their owner. All exceptions get logged, also the ones that are available through a future.</p>
+     * <p>The pool gets shut down when the client closes, which also interrupts its running tasks. Actions that got registered with {@link ClientHooks#onShutdown} after creating the pool run before
+     * that, so they can still use it. Pools that aren't needed that long have to get shut down by their owner. All exceptions get logged, also the ones that are available through a future.</p>
+     *
+     * @param name Should start with the name of the mod and say what the threads do. Every thread gets a number at the end.
+     * @param threads How many tasks can run at the same time. All others wait.
      */
     @NotNull
     public static ScheduledExecutorService newPool(@NotNull String name, int threads) {

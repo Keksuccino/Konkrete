@@ -8,8 +8,11 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * The worker threads that all video decoders share, so several videos at the same time don't start more threads than the computer has cores. The threads start with the first
- * decoder and end a few seconds after the last one got closed. They sleep while there is nothing to do.
+ * The worker threads that all video decoders share, so several videos at the same time don't start more threads than the computer has cores. The threads start with the first decoder and end a few
+ * seconds after the last one got closed. They sleep while there is nothing to do.<br><br>
+ *
+ * Every thread does the same again and again: it takes the {@link #lock}, asks the decoders for a task, gives the lock back and runs the task. The
+ * {@link de.keksuccino.persephone.media.video.decoder.job package} describes the way of a frame through all classes, and the rules for everything that runs on these threads.
  */
 public final class DecoderThreads {
 
@@ -20,10 +23,17 @@ public final class DecoderThreads {
 
     public static final DecoderThreads INSTANCE = new DecoderThreads();
 
-    /** Guards the state of all decoders and their jobs. It's only held for picking and finishing tasks, never while working on them. */
+    /**
+     * Guards the state of all decoders and their jobs: which jobs and pictures there are, and which of their tasks wait, run or are done. There is only this one lock for all videos. It's held for
+     * picking, finishing and pausing tasks, but never while a task runs. Code that holds it has to be fast and must not work on pixels, because the threads of all other videos can't get new tasks in
+     * the meantime.
+     */
     public final ReentrantLock lock = new ReentrantLock();
     private final Condition workAvailable = this.lock.newCondition();
-    /** Gets signaled when a frame or an output picture is complete. */
+    /**
+     * Gets signaled when a frame or an output picture is complete, and when a decoder gets closed. The threads that use the decoders wait for it, never the workers. All decoders share it, so a thread
+     * that wakes up has to check if something changed for its own decoder, and wait again if not.
+     */
     public final Condition completed = this.lock.newCondition();
     private final List<ThreadedDecoder<?>> decoders = new ArrayList<>();
     private final int maxThreads = Math.max(1, Integer.getInteger(THREADS_PROPERTY, Math.min(MAX_THREADS, Runtime.getRuntime().availableProcessors() - 1)));
@@ -36,10 +46,16 @@ public final class DecoderThreads {
     private DecoderThreads() {
     }
 
+    /**
+     * The highest number of worker threads: one less than the computer has cores, but at least 1 and at most 8.
+     */
     public int getMaxThreads() {
         return this.maxThreads;
     }
 
+    /**
+     * Starts the threads if they don't run yet, and lets them ask the decoder for tasks. They can do that right away, so the decoder has to be ready before.
+     */
     void add(@NotNull ThreadedDecoder<?> decoder) {
         this.lock.lock();
         try {
@@ -54,6 +70,9 @@ public final class DecoderThreads {
         }
     }
 
+    /**
+     * From now on, nobody asks the decoder for tasks anymore. Tasks that run already go on until they end.
+     */
     void remove(@NotNull ThreadedDecoder<?> decoder) {
         this.lock.lock();
         try {
@@ -63,6 +82,9 @@ public final class DecoderThreads {
         }
     }
 
+    /**
+     * If any other decoder than the given one is open. For work in the background that should stop as soon as a real video needs the threads.
+     */
     public boolean hasOtherDecoders(@NotNull ThreadedDecoder<?> decoder) {
         this.lock.lock();
         try {
@@ -127,7 +149,10 @@ public final class DecoderThreads {
     }
 
     /**
-     * Wakes up a sleeping thread, if there is one, because something changed that other tasks may have waited for.
+     * Wakes up a sleeping thread, if there is one, because something changed that other tasks may have waited for. One call is enough, because every thread that finds a task wakes up the next one.
+     * Can get called with and without the {@link #lock}.<br>
+     * <b>Always make the change visible to other threads first, and call this afterwards.</b> That means after a volatile or atomic write, or after a change with the lock. In the wrong order, a
+     * thread that is just falling asleep can miss the change. It only looks again after 10 seconds then, and the video can stand still for that long.
      */
     public void signalWork() {
         if (this.idleThreads == 0) return;

@@ -19,7 +19,8 @@ import java.util.Objects;
 
 /**
  * The subtitles of a {@link VideoPlayer}: which ones got chosen, how large they get drawn, and everything that is needed to show them. Costs nothing as long as nobody chooses any.<br>
- * Must not know the player, see {@link VideoPlayer}.
+ * Must never have a reference to the player. The thread that draws the subtitles keeps this object alive, so a player that nobody closed could never get garbage collected then, and its threads, its
+ * file and its sound would stay forever.
  */
 final class VideoSubtitles {
 

@@ -4,14 +4,18 @@ import de.keksuccino.persephone.media.subtitle.srt.SubtitleStyle;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * What can get changed about subtitles.
+ * Settings for subtitles, for {@link SubtitleRenderers} and {@link de.keksuccino.persephone.media.video.player.VideoPlayer#setSubtitleOptions(SubtitleOptions)}. Every option only counts for some of
+ * the formats.
  *
  * @param style How SRT subtitles look. ASS subtitles bring their own styles and PGS subtitles are images, so they always look like their creator wanted it.
- * @param onlyForced If only the images of PGS tracks get shown that are needed even if somebody understands the language of the video, for example for signs. Many tracks don't have any.
- * @param systemFonts If ASS subtitles can use the fonts of the computer when they want a font that didn't come with them. Without it, they look the same on every computer, but maybe not like they should.
+ * @param onlyForced Only for PGS: shows nothing but the images that are marked as forced. These are for people who understand the language of the video, for example translations of signs. Many tracks
+ * don't have any, and stay empty then.
+ * @param systemFonts Only for ASS and SRT: if they can use the fonts that are installed on the computer. Otherwise, the Noto fonts of Persephone replace all fonts that didn't come with the subtitles.
+ * Then they look the same on every computer, but maybe not like they should.
  */
 public record SubtitleOptions(@NotNull SubtitleStyle style, boolean onlyForced, boolean systemFonts) {
 
+    /** SRT subtitles with {@link SubtitleStyle#DEFAULT}, all images of PGS tracks, and the fonts of the computer. */
     public static final SubtitleOptions DEFAULT = new SubtitleOptions(SubtitleStyle.DEFAULT, false, true);
 
     @NotNull

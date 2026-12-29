@@ -10,11 +10,13 @@ import de.keksuccino.persephone.media.video.vp9.frame.Vp9Frame;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The loop filter (section 8.8 of the specification). One object per thread, because it has scratch memory. See {@link LoopFilterInfo} for the format of the edges, and for "lines" and
- * "units".<br><br>
+ * The loop filter (section 8.8 of the specification): smooths the pixels on both sides of the edges between blocks. Without it, the edges would be visible, because every block gets predicted and
+ * transformed on its own. Later frames use the filtered pixels as reference, so only frames that no other frame uses can go without the filter. All others would get more and more errors.<br><br>
  *
- * The order is a part of the format, because every edge changes pixels that the next ones look at: superblock by superblock in raster order, and in each of them first all vertical edges of a
- * plane from the left to the right, then all horizontal ones from the top to the bottom.
+ * One object per thread, because it has scratch memory. See {@link LoopFilterInfo} for the format of the edges, and for "lines" and "units".<br><br>
+ *
+ * The order is a part of the format, because every edge changes pixels that the next ones look at: superblock by superblock in raster order, and in each of them first all vertical edges of a plane
+ * from the left to the right, then all horizontal ones from the top to the bottom.
  */
 public final class LoopFilter {
 

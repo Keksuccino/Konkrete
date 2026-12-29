@@ -13,11 +13,20 @@ import java.util.Objects;
 import java.util.TreeMap;
 
 /**
- * All {@link Describable}s of one kind, from all mods.
+ * Holds everything of one kind that people can pick from a list, from all mods. Create one for every own kind of thing that other mods should be able to add something to:
  *
- * <p>Things get registered while the game starts, but can get looked up all the time and in many threads.
- * Registration copies the current state, changes the copy while holding a lock and publishes it as one immutable snapshot
- * through a volatile field, so lookups never take a lock and always see a complete registry.</p>
+ * <pre>{@code
+ * public static final DescribableRegistry<Quest> QUESTS = new DescribableRegistry<>("quest");
+ *
+ * // While the game starts
+ * QUESTS.register("mymod", new DragonQuest());
+ * // When a list opens
+ * Map<Category, List<Quest>> quests = QUESTS.getByCategory();
+ * }</pre>
+ *
+ * <p>Entries have to implement {@link Describable}. Placeholders already have their own registry, so register them in the {@link de.keksuccino.persephone.placeholder.PlaceholderRegistry}.</p>
+ *
+ * <p>All methods work in every thread, and {@link #get(String)} is fast enough for every frame.</p>
  */
 public final class DescribableRegistry<T extends Describable> {
 
@@ -25,6 +34,9 @@ public final class DescribableRegistry<T extends Describable> {
 
     private final String kind;
     private final Object registrationLock = new Object();
+    /**
+     * Never gets changed. Registering something copies it, changes the copy while holding the lock, and then replaces this field, so lookups need no lock and always see a complete registry.
+     */
     private volatile Snapshot<T> snapshot = new Snapshot<>(0L, Map.of(), List.of());
 
     /**
@@ -37,7 +49,7 @@ public final class DescribableRegistry<T extends Describable> {
     // ---------------------------------------- Registration ----------------------------------------
 
     /**
-     * Everything stays registered until the game closes.
+     * Adds an entry, which stays registered until the game closes. Reads its legacy identifiers and parameters once, and calls {@link Describable#onRegistered()} at the end.
      *
      * @param modId The mod that adds the entry.
      * @throws IllegalArgumentException If something about the entry isn't valid, for example its identifier.

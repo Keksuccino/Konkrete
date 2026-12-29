@@ -19,7 +19,10 @@ public enum VideoPlayerState {
     BUFFERING,
     /** The video reached its end. */
     ENDED,
-    /** The video can't get played. */
+    /**
+     * The video can't get played, or it stopped in the middle because of a problem, see {@link VideoPlayer#getErrorMessage()}. This is final: a new attempt needs a new player, and the old one still
+     * has to get closed.
+     */
     FAILED,
     CLOSED
 

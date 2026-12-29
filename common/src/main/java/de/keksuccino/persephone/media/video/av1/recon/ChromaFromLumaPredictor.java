@@ -4,8 +4,9 @@ import de.keksuccino.persephone.media.video.decoder.pixel.BasicIntraPredictor;
 import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 
 /**
- * Predicts chroma from the luma pixels of the same block (section 7.11.5 of the specification) for 4:2:0 video. One object per thread, because it keeps the luma values of the
- * current block for its second chroma plane.
+ * Predicts chroma from the luma pixels of the same block (UV_CFL_PRED, section 7.11.5 of the specification) for 4:2:0 video. Every chroma pixel is
+ * {@code dc + alpha * (luma of the pixel - average luma of the block)}. So the block has the color of its DC prediction and the structure of the luma block. One object per
+ * thread, because it keeps the luma values of the current block for its second chroma plane.
  */
 final class ChromaFromLumaPredictor {
 
@@ -55,6 +56,8 @@ final class ChromaFromLumaPredictor {
     /**
      * Predicts a chroma block of the size of the last {@link #load}.
      *
+     * @param alpha How much the chroma pixels change with the luma pixels, from -16 to 16 in units of 1/8 (CflAlphaU or CflAlphaV). If it's negative, chroma goes down where
+     *              luma goes up. With 0, all pixels are {@code dc}.
      * @param dc The DC prediction of the block.
      */
     void predict(byte[] target, int offset, int stride, int width, int height, int alpha, int dc) {

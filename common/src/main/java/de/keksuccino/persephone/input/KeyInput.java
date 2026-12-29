@@ -33,7 +33,7 @@ public final class KeyInput {
     }
 
     /**
-     * Asks for the real keyboard, so keys that only get pressed by code don't count. All keys count as released while the window has no focus.
+     * Checks if a key is held right now. Asks for the real keyboard, so keys that only get pressed by code don't count. All keys count as released while the window has no focus.
      *
      * @param key one of the {@code KEY_} constants in {@link InputConstants}. Numbers that are no key are never held.
      */
@@ -43,7 +43,13 @@ public final class KeyInput {
     }
 
     /**
-     * Also works for mouse buttons, for example for the key of a keybind.
+     * Checks if a key or mouse button is really held right now, for example the one of a keybind from {@link KeyMappings#getKey(net.minecraft.client.KeyMapping)}. Also works while a screen is open.
+     * All of them count as released while the window has no focus.
+     *
+     * <p>To find out if a keybind is active, use {@link net.minecraft.client.KeyMapping#isDown()} instead. Only that one knows about the toggle mode of sneaking and sprinting, the key modifiers of
+     * NeoForge, and keybinds that get pressed by code.</p>
+     *
+     * @param key {@link InputConstants#UNKNOWN}, which keybinds without a key have, is never held.
      */
     public static boolean isDown(@NotNull InputConstants.Key key) {
         return (key.getType() == InputConstants.Type.MOUSE) ? MouseInput.isDown(key.getValue()) : isDown(key.getValue());

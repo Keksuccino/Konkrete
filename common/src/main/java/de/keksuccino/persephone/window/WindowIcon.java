@@ -30,8 +30,18 @@ import java.util.List;
  * The icon of the game window, which also is the one in the taskbar, or in the Dock of macOS.
  *
  * <pre>{@code
- * WindowIcon.setFromResources(Identifier.fromNamespaceAndPath("mymod", "textures/icon.png"));
+ * // In the client initializer of the mod. Runs every time the resources got loaded, so resource packs can change the icon.
+ * ClientHooks.RELOAD_FINISH.register(() -> {
+ *     try {
+ *         WindowIcon.setFromResources(Identifier.fromNamespaceAndPath("mymod", "textures/icon.png"));
+ *     } catch (IOException ex) {
+ *         LOGGER.error("Failed to set the window icon!", ex);
+ *     }
+ * });
  * }</pre>
+ *
+ * <p><b>Never set the icon directly in the initializer of a mod</b>, because there is no window at that time, so the game would crash. Resources can only get used after the first
+ * {@link de.keksuccino.persephone.lifecycle.ClientHooks#RELOAD_FINISH}.</p>
  *
  * <p>One PNG image of any size is enough, 256x256 is the best one. All smaller sizes that the system needs get created from it. Small icons look better if they were made for their size,
  * so it's possible to set images for multiple sizes. Images that aren't square get transparent borders.</p>
@@ -47,6 +57,12 @@ public final class WindowIcon {
     private WindowIcon() {
     }
 
+    /**
+     * Sets the icon from image files on the drive.
+     *
+     * @param files PNG images of different sizes, one is enough. Can also contain an {@code .icns} file for macOS, but other systems still need at least one PNG image.
+     * @throws IOException If a file doesn't exist or can't get read. The icon stays the way it is then.
+     */
     public static void setFromFiles(@NotNull Path... files) throws IOException {
         List<IoSupplier<InputStream>> sources = new ArrayList<>(files.length);
         for (Path file : files) {
@@ -56,7 +72,12 @@ public final class WindowIcon {
     }
 
     /**
-     * @param resources With the full path, like {@code textures/icon.png}.
+     * Sets the icon from images in the resources of mods and resource packs. Only works after the resources got loaded for the first time, see
+     * {@link de.keksuccino.persephone.lifecycle.ClientHooks#RELOAD_FINISH}. The icon doesn't change on its own if they get loaded again.
+     *
+     * @param resources PNG images of different sizes with their full path, like {@code textures/icon.png}. One is enough. Can also contain an {@code .icns} file for macOS, but other systems still
+     *                  need at least one PNG image.
+     * @throws IOException If a resource doesn't exist or can't get read. The icon stays the way it is then.
      */
     public static void setFromResources(@NotNull Identifier... resources) throws IOException {
         ResourceManager resourceManager = Minecraft.getInstance().getResourceManager();
@@ -67,6 +88,12 @@ public final class WindowIcon {
         setFromStreams(sources);
     }
 
+    /**
+     * Sets the icon from images that come from anywhere else. The streams get opened, read and closed before this returns.
+     *
+     * @param sources PNG images of different sizes, one is enough. Can also contain an {@code .icns} file for macOS, but other systems still need at least one PNG image.
+     * @throws IOException If an image can't get read. The icon stays the way it is then.
+     */
     public static void setFromStreams(@NotNull List<IoSupplier<InputStream>> sources) throws IOException {
         RenderSystem.assertOnRenderThread();
         List<NativeImage> images = new ArrayList<>(sources.size());
@@ -90,7 +117,10 @@ public final class WindowIcon {
     }
 
     /**
-     * @param images Stay open and can get closed right after this.
+     * Sets the icon from images that are already loaded.
+     *
+     * @param images Images of different sizes, at least one. They stay open and can get closed right after this.
+     * @throws IOException If the list is empty or the system refuses the icon. It stays the way it is then.
      */
     public static void setFromImages(@NotNull List<NativeImage> images) throws IOException {
         RenderSystem.assertOnRenderThread();

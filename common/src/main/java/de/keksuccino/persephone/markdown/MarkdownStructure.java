@@ -23,10 +23,14 @@ import static de.keksuccino.persephone.markdown.MarkdownSyntax.*;
  * <p>The markers of those formats close nothing where the structure makes the parser read them as text or skip them. Only the pass
  * knows where that is, so it collects all other ones as {@link MarkdownFormatMarkers} for the parser.</p>
  *
- * <p>The pass jumps over everything its events make the parser skip, like the target of a link or the rest of a line. What the parser
- * skips on its own are the prefix of a font or color it opens, and the rest of a marker that opens or closes a format.
- * None of these can hold a character that starts an event, so the pass reads them like text. It only jumps over the names of fonts,
- * whose underscores are no format markers. Whatever else the parser skips on its own has to keep it that way, or it has to become an event.</p>
+ * <p>The pass jumps over everything its events make the parser skip, like the target of a link or the rest of a line. The parser also skips
+ * two things on its own: the prefix of a font or color it opens, and the rest of a marker that opens or closes a format. The pass doesn't know
+ * about them and reads them like text. That works because none of them can contain a character that starts an event. Only the names of fonts can
+ * contain underscores, which are no format markers there, so the pass jumps over these names.</p>
+ *
+ * <p><b>If the parser starts to skip something new on its own</b>, no character in there is allowed to start an event or a format marker.
+ * If one can, add an event for it, so the pass and the parser skip the same characters. Otherwise the parser jumps over events, and what they stand
+ * for is missing in the text.</p>
  */
 final class MarkdownStructure {
 

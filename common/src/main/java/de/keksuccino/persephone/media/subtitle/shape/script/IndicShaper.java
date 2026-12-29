@@ -8,17 +8,22 @@ import de.keksuccino.persephone.media.subtitle.shape.unicode.Compositions;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada and Malayalam. Follows the specifications of Microsoft for these scripts, with the behavior that fonts depend on where they aren't clear.<br><br>
+ * Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada and Malayalam. Follows the specifications of Microsoft for these scripts, with the behavior that fonts depend on where they
+ * aren't clear.<br><br>
  *
- * A syllable consists of consonants and vowel signs around a base consonant. The text has them in the order in which they get spoken, but some of them stand somewhere else. First, the characters get brought
- * into the order that the font expects ({@link IndicInitialOrder}). Then the font builds the forms of the consonants, one feature after the other. After that, everything whose place depends on the result
- * gets moved ({@link IndicFinalOrder}), and the font applies all other features.
+ * A syllable consists of consonants and vowel signs around a base consonant. The text has them in the order in which they get spoken, but some of them stand somewhere else. First, the characters get
+ * brought into the order that the font expects ({@link IndicInitialOrder}). Then the font builds the forms of the consonants, one feature after the other. After that, everything whose place depends
+ * on the result gets moved ({@link IndicFinalOrder}), and the font applies all other features.<br><br>
+ *
+ * Words like reph, matra and halant are explained in the docs of the package {@link de.keksuccino.persephone.media.subtitle.shape.script script}.
  */
 final class IndicShaper extends SyllabicShaper {
 
-    /** Features that are only on for some glyphs of a syllable, and the ones that all glyphs get. */
+    /** The features that build the forms of the consonants. The font has to apply them one after the other in exactly this order, so each one has a stage of its own. */
     private static final String[] BASIC_FEATURES = {"nukt", "akhn", "rphf", "rkrf", "pref", "blwf", "abvf", "half", "pstf", "vatu", "cjct"};
+    /** The ones of {@link #BASIC_FEATURES} that are on for all glyphs. The others are only on for the glyphs that {@link IndicInitialOrder} picks. */
     private static final String GLOBAL_BASIC_FEATURES = "nukt akhn rkrf vatu cjct";
+    /** The features for the final look of a syllable. They come after the second reordering. */
     private static final String[] PRESENTATION_FEATURES = {"pres", "abvs", "blws", "psts", "haln"};
     private static final int OPTIONS = FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS | FeatureMap.PER_SYLLABLE;
 
@@ -32,7 +37,8 @@ final class IndicShaper extends SyllabicShaper {
     private int lastStage;
 
     /**
-     * @param oldRules If the font uses the first version of the rules, which has the virama behind the consonant instead of in front of it.
+     * @param oldRules If the characters get the order that fonts with the first version of the rules expect, which has the virama behind the consonant instead of in front of it.
+     * {@link ScriptShaper#create(Character.UnicodeScript, int)} decides about it.
      */
     IndicShaper(Character.UnicodeScript script, boolean oldRules) {
         super(IndicCharacters.GRAMMAR, IndicCharacters.NO_SYLLABLE);

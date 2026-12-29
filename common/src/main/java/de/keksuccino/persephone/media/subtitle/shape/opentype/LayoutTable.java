@@ -9,6 +9,7 @@ import java.util.Arrays;
  */
 public final class LayoutTable {
 
+    /** The tag <code>DFLT</code>, which is the entry of a font for all scripts that it doesn't list. So if the text of a certain script gets it, the font doesn't know that script. */
     public static final int DEFAULT_SCRIPT = OpenTypeTags.of("DFLT");
     private static final int DEFAULT_SCRIPT_LOWER_CASE = OpenTypeTags.of("dflt");
     private static final int LATIN_SCRIPT = OpenTypeTags.of("latn");
@@ -89,8 +90,11 @@ public final class LayoutTable {
     }
 
     /**
+     * Finds the list of features that a font has for a language, which is called LangSys in the specification.
+     *
+     * @param scriptTag The result of {@link #chooseScript(int[])}.
      * @param languages The possible tags of the language, the best one first.
-     * @return Where the LangSys table starts, or 0 if there is none.
+     * @return Where the list starts. If the font has nothing special for the language, it's the default list of the script. 0 if there is none.
      */
     int findLanguage(int scriptTag, int[] languages) {
         int script = (scriptTag == 0) ? 0 : this.findScript(scriptTag);
@@ -109,7 +113,9 @@ public final class LayoutTable {
     }
 
     /**
-     * The feature that the font always wants to have, or -1.
+     * The number of the feature that the font always wants to have, or -1.
+     *
+     * @param language The result of {@link #findLanguage(int, int[])}, not a tag.
      */
     int getRequiredFeature(int language) {
         int feature = (language == 0) ? NO_FEATURE : this.table.u16(language + 2);
@@ -121,6 +127,9 @@ public final class LayoutTable {
     }
 
     /**
+     * Finds a feature by its tag.
+     *
+     * @param language The result of {@link #findLanguage(int, int[])}, not a tag.
      * @return The number of the feature, or -1 if the language doesn't have it.
      */
     int findFeature(int language, int tag) {

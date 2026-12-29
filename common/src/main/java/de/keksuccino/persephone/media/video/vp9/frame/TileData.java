@@ -17,8 +17,12 @@ public final class TileData {
     public int rows;
     /** The first superblock column of every tile column, and the end of the last one. */
     public final int[] columnStarts = new int[Vp9Constants.MAX_TILE_COLS + 1];
-    /** The same for the tile rows. Some of them can be empty, and still have data. */
+    /**
+     * The first superblock row of every tile row, and the end of the last one. In small pictures, tile rows can be empty, so their start is also the start of the next one. The packet still has data
+     * for them, which has to get skipped.
+     */
     public final int[] rowStarts = new int[Vp9Constants.MAX_TILE_ROWS + 1];
+    /** The array with the whole packet, not only with the tiles. */
     public byte[] data;
     // At tile row * columns + tile column
     private int[] offsets = new int[Vp9Constants.MAX_TILE_ROWS];
@@ -35,10 +39,12 @@ public final class TileData {
     }
 
     /**
-     * Finds the data of the tiles.
+     * Finds the data of the tiles. {@link #start} has to come first.
      *
+     * @param data Doesn't get copied.
      * @param offset Index of the first byte after the compressed header.
      * @param end Index of the first byte after the frame.
+     * @throws VideoFormatException If the sizes of the tiles don't fit to the data.
      */
     public void parse(byte @NotNull [] data, int offset, int end) throws VideoFormatException {
         int tiles = this.columns * this.rows;
@@ -62,7 +68,7 @@ public final class TileData {
         }
     }
 
-    /** get_tile_offset. */
+    /** Splits the superblocks of one direction into tiles that are as equal as possible (get_tile_offset). */
     private static void split(int superblocks, int tilesLog2, int[] starts) {
         for (int i = 0; i <= (1 << tilesLog2); i++) {
             starts[i] = (i * superblocks) >> tilesLog2;

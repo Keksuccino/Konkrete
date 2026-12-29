@@ -31,6 +31,9 @@ final class MarkdownFragmentParser {
     }
 
     /**
+     * Turns a whole text into its fragments, including its tables.
+     *
+     * @param text All of its line breaks have to be {@code \n}, because the parser doesn't know any others. {@link de.keksuccino.persephone.text.TextLines#normalizeLineBreaks(String)} converts them.
      * @param parseMarkdown If the text is Markdown. Other text only has formatting codes.
      */
     @NotNull
@@ -50,6 +53,7 @@ final class MarkdownFragmentParser {
     }
 
     /**
+     * @param text All of its line breaks have to be {@code \n}, like for {@link #parse(String, boolean, MarkdownExtensions)}.
      * @see MarkdownParser#getLineAlignments(String)
      */
     @NotNull

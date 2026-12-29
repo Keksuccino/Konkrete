@@ -89,7 +89,8 @@ final class BitInput {
     }
 
     /**
-     * Goes behind bits that are available for sure.
+     * Removes the next bits. Never loads new ones, so the caller has to make sure that at least this many are in {@link #count}, with {@link #load()} if necessary. Otherwise, everything after that is
+     * wrong.
      */
     void skip(int length) {
         this.bits >>>= length;
@@ -129,7 +130,9 @@ final class BitInput {
     }
 
     /**
-     * Gives back the bytes that are only loaded.
+     * Goes back to the first byte of which nothing got used yet, and empties {@link #bits}. Needed before whole bytes get copied directly from {@link #data}.
+     *
+     * @throws EOFException if more bits got used than the stream has
      */
     private void unloadBytes() throws IOException {
         this.position -= this.count >> 3;

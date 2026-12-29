@@ -3,7 +3,8 @@ package de.keksuccino.persephone.media.subtitle.shape.script;
 import de.keksuccino.persephone.media.subtitle.shape.unicode.SyllabicData;
 
 /**
- * The categories and positions of characters that the shaping rules for the scripts of India use. They come from the properties of Unicode, with some exceptions.
+ * The categories and positions of characters that the shaping rules for the scripts of India use. They come from the properties of Unicode, with some exceptions. Words like matra and halant are
+ * explained in the docs of the package {@link de.keksuccino.persephone.media.subtitle.shape.script script}.
  */
 final class IndicCharacters {
 
@@ -12,7 +13,9 @@ final class IndicCharacters {
     static final int CONSONANT = 1;
     /** Independent vowels, which stand alone. */
     static final int VOWEL = 2;
+    /** A dot at a consonant that makes another sound out of it. */
     static final int NUKTA = 3;
+    /** Removes the vowel of a consonant, and connects it with the next one. {@link IndicScript} calls it virama. */
     static final int HALANT = 4;
     static final int NON_JOINER = 5;
     static final int JOINER = 6;
@@ -20,6 +23,7 @@ final class IndicCharacters {
     static final int MATRA = 7;
     /** Signs like anusvara and visarga at the end of a syllable. */
     static final int SYLLABLE_MODIFIER = 8;
+    /** Accents of old Vedic texts, which come at the end of a syllable. */
     static final int VEDIC_MARK = 9;
     /** Digits and other characters that can have marks like a consonant. */
     static final int PLACEHOLDER = 10;
@@ -30,8 +34,11 @@ final class IndicCharacters {
     static final int REPHA = 13;
     /** The letter ra, which gets special forms next to other consonants. */
     static final int RA = 14;
+    /** Consonants that are signs behind all other consonants and before the vowel signs. */
     static final int MEDIAL_CONSONANT = 15;
+    /** Signs that are a syllable of their own, like the avagraha. */
     static final int SYMBOL = 16;
+    /** A consonant at the start of a syllable that stands on top of the next one, without a halant between them. */
     static final int STACKED_CONSONANT = 17;
     /** Small digits behind a letter. Like syllable modifiers, but they can also stand alone. */
     static final int SMALL_DIGIT = 18;
@@ -69,9 +76,15 @@ final class IndicCharacters {
             "reph? n? rest"
     });
 
-    /** Positions, in the order in which the parts of a syllable get sorted. */
+    /**
+     * Positions: {@link IndicInitialOrder} sorts the parts of a syllable by these numbers, so their order must not change. The names are the ones of the specification, which calls the base main, the
+     * consonants below it subjoined, and the ones behind it post. The positions before and after these parts are for vowel signs and for the reph, because every script wants to have them in another
+     * place.
+     */
     static final int POSITION_REPH = 1;
+    /** Vowel signs in front of the base. */
     static final int POSITION_PRE_MATRA = 2;
+    /** All consonants before the base. */
     static final int POSITION_PRE_CONSONANT = 3;
     static final int POSITION_BASE = 4;
     static final int POSITION_AFTER_MAIN = 5;
@@ -82,6 +95,7 @@ final class IndicCharacters {
     static final int POSITION_BEFORE_POST = 10;
     static final int POSITION_POST = 11;
     static final int POSITION_AFTER_POST = 12;
+    /** Signs at the end, like anusvara and Vedic marks. */
     static final int POSITION_MODIFIER = 13;
     static final int POSITION_END = 14;
 
@@ -153,6 +167,9 @@ final class IndicCharacters {
         };
     }
 
+    /**
+     * If something with a certain category can be the base of a syllable. That's not only true for consonants, but also for independent vowels, placeholders and the dotted circle.
+     */
     static boolean isConsonant(int category) {
         return switch (category) {
             // Vowels and placeholders can be the base of a syllable, too
@@ -169,6 +186,9 @@ final class IndicCharacters {
         return category == JOINER || category == NON_JOINER;
     }
 
+    /**
+     * The position that a character has before {@link IndicInitialOrder} looks at the whole syllable. Everything that can be the base gets {@link #POSITION_BASE}.
+     */
     static int getPosition(int codepoint, int category) {
         if (isConsonant(category)) {
             return POSITION_BASE;

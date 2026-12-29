@@ -35,7 +35,7 @@ final class SilkChannel {
     private boolean gap;
 
     /**
-     * Forgets all frames so far. That's also necessary after frames that aren't coded.
+     * Forgets all frames so far. The side channel also needs this when it comes back after frames that didn't have one. Missing frames are something else, they need {@link #conceal(Bandwidth, int)}.
      */
     void reset() {
         this.synthesis.reset();
@@ -52,13 +52,17 @@ final class SilkChannel {
     }
 
     /**
-     * Reads a frame without decoding it. See {@link FrameParameters#read} for the parameters.
+     * Reads a frame without creating its samples. Frames that nobody needs can't be left out completely, because only reading them tells where the next values start. See {@link FrameParameters#read}
+     * for the parameters.
      */
     void skip(@NotNull RangeDecoder range, @NotNull Bandwidth bandwidth, int subframes, boolean active, boolean conditional, boolean scaled) {
         this.parameters.read(range, bandwidth, subframes, active, conditional, scaled);
         this.excitation.read(range, this.parameters, subframes * bandwidth.subframeLength);
     }
 
+    /**
+     * Reads a frame and creates its samples, which {@link #getSamples()} returns after that. See {@link FrameParameters#read} for the parameters.
+     */
     void decode(@NotNull RangeDecoder range, @NotNull Bandwidth bandwidth, int subframes, boolean active, boolean conditional, boolean scaled) {
         this.skip(range, bandwidth, subframes, active, conditional, scaled);
         this.createGains(subframes);
@@ -101,7 +105,8 @@ final class SilkChannel {
     }
 
     /**
-     * Section 4.2.7.4.
+     * Calculates the gain of every subframe (Q16) out of {@link FrameParameters#gains} (section 4.2.7.4). Every index depends on the one before: most are stored relative to it, and an absolute one
+     * can't be more than 16 below it.
      */
     private void createGains(int subframes) {
         int index = this.gainIndex;

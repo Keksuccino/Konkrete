@@ -6,8 +6,8 @@ import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import static de.keksuccino.persephone.media.subtitle.shape.script.IndicCharacters.*;
 
 /**
- * The second reordering of Indic syllables, after the font made the forms of the consonants. The place of vowel signs in front of the base, of the reph, and of consonants that go in front of the base depends
- * on which consonants the font combined.
+ * The second reordering of Indic syllables, after the font made the forms of the consonants. The place of vowel signs in front of the base, of the reph, and of consonants that go in front of the base
+ * depends on which consonants the font combined. Words like reph and half form are explained in the docs of the package {@link de.keksuccino.persephone.media.subtitle.shape.script script}.
  */
 final class IndicFinalOrder {
 

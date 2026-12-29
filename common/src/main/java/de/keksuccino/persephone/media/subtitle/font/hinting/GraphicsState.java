@@ -8,33 +8,44 @@ final class GraphicsState {
     /** Distances get measured along this vector. */
     int projectionX = FixedMath.ONE_14;
     int projectionY;
-    /** The same for the original positions of points. */
+    /** The projection vector for positions before running any instructions. Only the instruction SDPVTL makes it different from the normal one. */
     int dualProjectionX = FixedMath.ONE_14;
     int dualProjectionY;
     /** Points get moved along this vector. */
     int freedomX = FixedMath.ONE_14;
     int freedomY;
+    /** The point that most instructions place other points relative to (rp0). It's an index in the zone of zone pointer 0. */
     int referencePoint0;
+    /** The first of two points that others get placed between (rp1). Instructions can also move points as far as this one got moved. It's an index in the zone of zone pointer 0. */
     int referencePoint1;
+    /** The second of two points that others get placed between (rp2). Instructions can also move points as far as this one got moved. It's an index in the zone of zone pointer 1. */
     int referencePoint2;
-    /** Numbers of the zones: 0 is the twilight zone and 1 is the glyph. */
+    /** Which zone the points of an instruction are in: 0 is the twilight zone and 1 is the glyph. {@link PointInstructions} tells for every instruction which of the three zone pointers counts. */
     int zonePointer0 = 1;
     int zonePointer1 = 1;
     int zonePointer2 = 1;
+    /** How many points the next instruction moves, if it's one that can move several. It's 1 again after that. */
     int loop = 1;
+    /** The smallest distance between a point and its reference point, for the instructions MDRP and MIRP if they ask for it. */
     int minimumDistance = 64;
-    /** 17/16 pixels. */
+    /** If a control value differs from the real distance by more than this, the real distance gets used. 17/16 pixels by default. */
     int controlValueCutIn = 68;
+    /** Distances that differ from {@link #singleWidthValue} by less than this get replaced by it. 0 turns that off. */
     int singleWidthCutIn;
+    /** A length that all distances with nearly the same size get, see {@link #singleWidthCutIn}. */
     int singleWidthValue;
+    /** If a control value gets the sign of the original distance, so the same one works in both directions. */
     boolean autoFlip = true;
+    /** The first size in pixels per em that exceptions for single sizes (the instructions DELTAP and DELTAC) can be for. */
     int deltaBase = 9;
+    /** How large the steps of the exceptions for single sizes are: {@code 1 / 2^deltaShift} pixels. */
     int deltaShift = 3;
     /** Bit 0 turns off the programs of the glyphs, bit 1 makes them start with the default settings. */
     int instructionControl;
     /** Rounding goes to multiples of the period plus the phase. A period of 0 turns it off. */
     int roundPeriod = 64;
     int roundPhase;
+    /** Gets added to a distance before it gets rounded down. For whole pixels, 32 means rounding to the nearest one, 0 means down, and 63 means up. */
     int roundThreshold = 32;
 
     /**

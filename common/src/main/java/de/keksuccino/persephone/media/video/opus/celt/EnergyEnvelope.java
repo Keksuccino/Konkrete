@@ -6,7 +6,16 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * The energy of every band (RFC 6716, section 4.3.2). It's stored as logarithm to the base of 2 of the amplitude, so one step is 6 dB, and relative to the average energy that a band has in typical music.
+ * The energy of every band (RFC 6716, section 4.3.2). It's stored as logarithm to the base of 2 of the amplitude, so one step is 6 dB, and relative to the average energy that a band has in typical
+ * music.<br><br>
+ *
+ * A frame has the energies in three steps, with other values between them. The order is always the same:
+ * <ol>
+ *     <li>{@link #readCoarse(RangeDecoder, FrameSettings)} reads them in steps of 6 dB.</li>
+ *     <li>{@link #readFine(RangeDecoder, FrameSettings, BitAllocation)} makes them more exact, with the bits that the {@link BitAllocation} planned for that.</li>
+ *     <li>{@link #readFinal(RangeDecoder, FrameSettings, BitAllocation)} uses the bits that are left behind the spectrum.</li>
+ * </ol>
+ * After that, {@link #finishFrame(FrameSettings, boolean)} has to follow. Missing frames only need {@link #fade(int)}.
  */
 final class EnergyEnvelope {
 
@@ -82,7 +91,7 @@ final class EnergyEnvelope {
     }
 
     /**
-     * The coarse energy (section 4.3.2.1).
+     * Reads the energy of every band in steps of 6 dB (section 4.3.2.1). They are stored as differences to a prediction, which comes from the last frame and from the lower bands of this one.
      */
     void readCoarse(@NotNull RangeDecoder range, @NotNull FrameSettings frame) {
         if (frame.channels == 1) {
@@ -159,7 +168,7 @@ final class EnergyEnvelope {
     }
 
     /**
-     * The fine energy (section 4.3.2.2).
+     * Makes the energies more exact than 6 dB, with as many raw bits for every band as {@link BitAllocation#fineBits} has (section 4.3.2.2).
      */
     void readFine(@NotNull RangeDecoder range, @NotNull FrameSettings frame, @NotNull BitAllocation allocation) {
         for (int band = frame.startBand; band < frame.endBand; band++) {
@@ -206,9 +215,10 @@ final class EnergyEnvelope {
     }
 
     /**
-     * Has to be called after every frame.
+     * Moves the energies of the current frame to the history, which the next frames need. Has to be called after every frame that isn't missing, also after silent ones.
+     * {@link #getRecentMinimum(int, int, int)} includes the current frame from then on, so {@link AntiCollapse} has to run before this.
      *
-     * @param silent The frame had the silence flag, so nothing else got read.
+     * @param silent The frame had the silence flag, or no bits were left for its CELT part. Nothing else got read then.
      */
     void finishFrame(@NotNull FrameSettings frame, boolean silent) {
         if (silent) {

@@ -19,16 +19,38 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 /**
- * Decodes the frames of an image in the background while it plays, and always has the next few ones ready. {@code ImageTexture} already does everything with it that is needed to show an image,
- * so this is only for code that renders images in its own way.
+ * Decodes the frames of an image in the background while it plays, and always has the next few ones ready. {@link de.keksuccino.persephone.rendering.texture.ImageTexture} already does everything
+ * with it that is needed to show an image, so this is only for code that renders images in its own way.
  *
- * <p>The frames come as {@link AnimatedFrameUpdate}s that only have the pixels that changed. They get decoded again for every play instead of keeping them. So an animation only needs memory for
- * one canvas, its first frame and a few updates, no matter how many frames it has. The first frame is always there, so starting again can show it right away.</p>
+ * <pre>{@code
+ * AnimatedFrameStream stream = new AnimatedFrameStream(image, image.getNumPlays(), name);
+ * stream.start();
  *
- * <p>If nobody asks for frames for a while, everything that isn't really needed gets freed. The next frame that gets asked for then is a complete one, and a few frames get skipped.
- * If nobody got a frame yet, it starts at the first one instead.</p>
+ * // In every frame of the game, as soon as the visible frame was there for its whole delay
+ * AnimatedFrameUpdate update = stream.poll();
+ * if (update != null) {
+ *     if (!update.isContentUnchanged()) upload(update);
+ *     showFor(update.getDelayNanos());
+ *     stream.recycle(update);
+ * }
  *
- * <p>Only one thread is allowed to use this, except for {@link #closeSource()}, which works in every thread.</p>
+ * // When it's not needed anymore
+ * stream.close();
+ * }</pre>
+ *
+ * <ul>
+ *     <li>The stream has no clock. The caller has to wait for the delay of a frame before it asks for the next one.</li>
+ *     <li>Every {@link AnimatedFrameUpdate} only has the pixels that changed. So all of them have to get drawn onto the same texture, in the order they came in. The only exception is described at
+ *     {@link AnimatedFrameUpdate#replacesCanvas(int, int)}.</li>
+ *     <li>Every update has to go to {@link #recycle}. Otherwise, its native memory never gets freed.</li>
+ *     <li>Without {@link #close()}, the file of the image and the memory of the stream stay in use.</li>
+ *     <li>If nobody asks for frames for 10 seconds, everything that isn't really needed gets freed. The next update is a complete frame then, and a few frames get skipped. If nobody got a frame yet,
+ *     it starts at the first one instead. {@link #markActive()} prevents this.</li>
+ *     <li>Only one thread is allowed to use the stream. {@link #closeSource()} works in every thread, and {@link #start()} can also get called by the thread that creates the stream.</li>
+ * </ul>
+ *
+ * <p>Frames get decoded again for every play instead of keeping them. So an animation only needs memory for one canvas, its first frame and a few updates, no matter how many frames it has. The first
+ * frame stays in the memory, so starting again can show it right away.</p>
  */
 public final class AnimatedFrameStream implements AutoCloseable {
 
@@ -91,8 +113,10 @@ public final class AnimatedFrameStream implements AutoCloseable {
     private int playableFrameCount;
 
     /**
+     * Creates a stream that doesn't decode anything yet, see {@link #start()}.
+     *
      * @param image Belongs to the stream from now on, which closes it.
-     * @param plays How often the animation plays, usually {@link AnimatedImage#getNumPlays()}.
+     * @param plays How often the animation plays, usually {@link AnimatedImage#getNumPlays()}. {@link AnimatedImage#INFINITE_PLAYS} for one that never ends.
      * @param sourceName Only for log messages.
      */
     public AnimatedFrameStream(@NotNull AnimatedImage image, int plays, @NotNull String sourceName) {
@@ -121,7 +145,9 @@ public final class AnimatedFrameStream implements AutoCloseable {
     }
 
     /**
-     * Starts decoding the first frames. Works in every thread, but only once.
+     * Starts decoding the first frames, so they are ready when someone needs them. Without this, only the first {@link #poll()} starts it. Calling it again changes nothing.
+     *
+     * <p>The thread that creates the stream can call this, before another thread starts to use the stream.</p>
      */
     public void start() {
         synchronized (this.lock) {
@@ -130,9 +156,10 @@ public final class AnimatedFrameStream implements AutoCloseable {
     }
 
     /**
-     * Never waits. The update has to go to {@link #recycle} after using it.
+     * Takes the next frame. Call this when the visible frame was there for its whole {@link AnimatedFrameUpdate#getDelayNanos()}. Never waits for the decoder.
      *
-     * @return The next frame, or NULL if it isn't ready yet or there is none anymore, see {@link #isFinished()} and {@link #hasFailed()}.
+     * @return Has to go to {@link #recycle} after using it. NULL if the next frame isn't ready yet, so the visible one has to stay a bit longer, or if there is none anymore, see
+     * {@link #isFinished()} and {@link #hasFailed()}.
      */
     @Nullable
     public AnimatedFrameUpdate poll() {
@@ -147,7 +174,7 @@ public final class AnimatedFrameStream implements AutoCloseable {
     }
 
     /**
-     * Call this regularly while no frames are needed but will be soon, like in a pause. Otherwise, the stream frees everything it can after a few seconds. {@link #poll()} does this as well.
+     * Call this regularly while no frames are needed but will be soon, like in a pause. Otherwise, the stream frees everything it can after 10 seconds. {@link #poll()} does this as well.
      */
     public void markActive() {
         this.lastActiveNanos = this.nanoClock.getAsLong();
@@ -160,7 +187,8 @@ public final class AnimatedFrameStream implements AutoCloseable {
     }
 
     /**
-     * Gives an update back, so its memory can get used again. Its pixels are gone after that. Also has to get called for updates that came before the stream got closed.
+     * Gives an update back, so its memory can get used again. Has to get called for every update of {@link #poll()} and {@link #restart()}, also if it didn't get shown, and also after closing the
+     * stream. Otherwise, its native memory never gets freed. The pixels of the update are gone after that.
      */
     public void recycle(@NotNull AnimatedFrameUpdate update) {
         ByteBuffer buffer = update.takeOwnedPixels();
@@ -177,7 +205,8 @@ public final class AnimatedFrameStream implements AutoCloseable {
     /**
      * Goes back to the first frame of the first play.
      *
-     * @return The first frame, so it can get shown right away, or NULL if it isn't ready yet. {@link #poll()} returns it later then.
+     * @return The complete first frame, so it can get shown right away. It has to go to {@link #recycle} like all others, and {@link #poll()} goes on with the second one. NULL if the first frame
+     * isn't ready yet. {@link #poll()} returns it later then, but not if the stream is closed or {@link #hasFailed()}.
      */
     @Nullable
     public AnimatedFrameUpdate restart() {
@@ -203,7 +232,9 @@ public final class AnimatedFrameStream implements AutoCloseable {
     }
 
     /**
-     * If there are no frames left, because all plays are over.
+     * If {@link #poll()} already returned the last frame of the last play. That frame still has to stay visible for its delay, so only ask for this after that.
+     *
+     * <p>Stays false if the animation plays forever, or if it can't go on, see {@link #hasFailed()}.</p>
      */
     public boolean isFinished() {
         synchronized (this.lock) {
@@ -213,7 +244,10 @@ public final class AnimatedFrameStream implements AutoCloseable {
     }
 
     /**
-     * If no more frames can get decoded, because the first one is broken or the file of the image changed. All frames that came before are still fine.
+     * If no more frames can get decoded, because the first one is broken or the file of the image changed. All frames that came before are still fine, and {@link #poll()} still returns the ones that
+     * were ready already.
+     *
+     * <p>If a later frame is broken, that's no failure. The animation only plays the frames before it then.</p>
      */
     public boolean hasFailed() {
         return this.getFailure() != null;
@@ -252,6 +286,11 @@ public final class AnimatedFrameStream implements AutoCloseable {
         this.image.close();
     }
 
+    /**
+     * Frees the memory of the stream and closes the image. Only call this in the thread that uses the stream. For all other threads, there is {@link #closeSource()}. Closing it again does nothing.
+     *
+     * <p><b>Never use the pixels of an update after this</b>, because their memory can be gone, which can crash the game. Updates that didn't get recycled yet still have to go to {@link #recycle}.</p>
+     */
     @Override
     public void close() {
         ByteBuffer first;

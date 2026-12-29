@@ -7,7 +7,13 @@ import java.util.Arrays;
 
 /**
  * A residue configuration of the setup header (section 8 of the specification). The residue is the fine detail of the spectrum. Not thread-safe, because it owns its
- * scratch memory.
+ * scratch memory.<br><br>
+ *
+ * The values of a channel are split into partitions of the same size. Every partition has a classification, a number that tells which codebook it uses in each of up to 8
+ * passes. Every pass adds smaller corrections to the values of the passes before.<br><br>
+ *
+ * There are three types, which only differ in the order of the values: type 0 interleaves the vectors of a partition, type 1 stores them one after another, and type 2 is
+ * like type 1, but with the values of all channels interleaved to a single vector.
  */
 final class Residue {
 

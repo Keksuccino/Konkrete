@@ -62,7 +62,10 @@ final class BitAllocation {
     private static final int MIN_BOOST_COST = 2;
     /** The interpolation between two qualities has 2 to the power of this many steps. */
     private static final int INTERPOLATION_BITS = 6;
-    /** The part of a band that every bin loses to the fine energy, compared to an equal split. */
+    /**
+     * The fine energy of a band roughly gets as many bits as a single value of the band has on average, plus half of the logarithm of the band size, minus this (in eighths of a bit). So a larger
+     * number would mean less for the energy and more for the shape.
+     */
     private static final int FINE_OFFSET = 21;
 
     /** The bits for the shape of every band and all of its channels. */

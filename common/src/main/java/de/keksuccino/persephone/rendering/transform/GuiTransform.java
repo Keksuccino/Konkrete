@@ -78,10 +78,16 @@ public record GuiTransform(float scale, float translationX, float translationY, 
         return new GuiArea(this.transformX(centerX, centerY) - (screenWidth * 0.5F), this.transformY(centerX, centerY) - (screenHeight * 0.5F), screenWidth, screenHeight);
     }
 
+    /**
+     * Where a point of the pose is on the screen, as X coordinate in GUI units. Needs both coordinates of the point, because the X position on the screen also depends on Y in rotated poses.
+     */
     public float transformX(float x, float y) {
         return (x * this.m00) + (y * this.m10) + this.translationX;
     }
 
+    /**
+     * Where a point of the pose is on the screen, as Y coordinate in GUI units. Needs both coordinates of the point, because the Y position on the screen also depends on X in rotated poses.
+     */
     public float transformY(float x, float y) {
         return (x * this.m01) + (y * this.m11) + this.translationY;
     }

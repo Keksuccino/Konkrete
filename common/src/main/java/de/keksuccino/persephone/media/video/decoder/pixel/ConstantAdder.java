@@ -10,13 +10,19 @@ public final class ConstantAdder {
 
     /** The sum of the lower 7 bits must not reach the next pixel, so larger values need several steps. */
     public static final int MAX_STEP = 127;
+    /** Multiply with it to copy a number into all 8 bytes of a long. */
     public static final long EVERY_BYTE = 0x0101010101010101L;
 
     private ConstantAdder() {
     }
 
     /**
-     * Adds the same value to all pixels of a block.
+     * Adds the same value to all pixels of a block, and clips the results to 0..255.
+     *
+     * @param value Any number, negative ones make the pixels darker.
+     * @param offset Index of the first pixel of the block.
+     * @param width 4 or a multiple of 8.
+     * @param height Has to be even if the width is 4, because two rows get processed at once then.
      */
     public static void addToBlock(int value, byte[] pixels, int offset, int stride, int width, int height) {
         long invert = value >> 31;
@@ -37,7 +43,11 @@ public final class ConstantAdder {
     }
 
     /**
-     * Adds the same value to all pixels of a row with at least 8 pixels. Works like {@link #addToBlock}.
+     * Adds the same value to all pixels of a row, and clips the results to 0..255.
+     *
+     * @param value Any number, negative ones make the pixels darker.
+     * @param offset Index of the first pixel.
+     * @param width A multiple of 8.
      */
     public static void addToRow(int value, byte[] pixels, int offset, int width) {
         long invert = value >> 31;

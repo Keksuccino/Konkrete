@@ -65,7 +65,8 @@ final class Spreading {
     }
 
     /**
-     * The same for pairs with a larger distance.
+     * Rotates all pairs of values with a certain distance between them, forwards and then backwards. The specification wants 90 degrees minus the normal angle for this, which has the sine of the
+     * normal angle as its cosine. <b>So it's right that {@link #apply} passes both the other way around.</b>
      */
     private static void rotate(float @NotNull [] vector, int start, int size, int distance, float cos, float sin) {
         int end = start + size - distance;

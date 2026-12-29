@@ -16,13 +16,16 @@ import java.util.List;
 /**
  * What a Markdown text says, without anything about how it looks. {@link MarkdownParser#parse(String, MarkdownExtensions)} creates it.
  *
- * @param lines the lines of the text. A table and an image are a single line. Lines that only have a marker, like the one that opens a code block, are not in here.
+ * @param lines The lines of the text. A table and an image are a single line. Not everything from the text is in here, so use {@link Line#sourceLine()} for the number of a line and not its index in
+ *              the list. Missing are the lines with the markers of blocks, like the ones around a code block, the first empty line below a headline, and empty lines at the end of the text. Only the
+ *              marker line of a callout is in here, as {@link LineType#CALLOUT}.
  */
 public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
 
     /**
      * Converts the text to a component for everything that only shows normal text, like chat messages and tooltips. Bold, italic, struck through and underlined text, colors, fonts and web links work like in
      * a {@link MarkdownRenderer}. Headlines are bold, list items and quotes get a character in front of them, code is gray, the cells of tables are separated by lines, and images show their alternative text.
+     * Texts with click and hover events are normal text in here.
      */
     @NotNull
     public Component toComponent() {
@@ -47,9 +50,11 @@ public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
      * @param level From 1 to 3 for headlines, where 1 is the biggest one. From 1 to 10 for list items, where 1 is not inside of another item. 0 for everything else.
      * @param marker what the list item starts with. {@link MarkdownListMarker#NONE} for everything else.
      * @param number the number of a numbered list item the way it got typed, like {@code 1.}. NULL for everything else.
-     * @param quote the quote or callout the line is a part of. All of its lines have the same object.
+     * @param quote the quote or callout the line is a part of. All of its lines have the same object. NULL for all other lines, and also for tables in quotes.
      * @param sourceLine the index of the line in the text, starting at 0
      * @param spans the text of the line. Empty for lines without text, like separators, tables and images. Lines with nothing but spaces also count as that.
+     * @param table only there for the type {@link LineType#TABLE}, otherwise NULL
+     * @param image only there for the type {@link LineType#IMAGE}, otherwise NULL. Images in tables are in their {@link Cell}.
      */
     public record Line(@NotNull LineType type, int level, @NotNull MarkdownListMarker marker, @Nullable String number, @NotNull MarkdownAlignment alignment, @Nullable Quote quote, int sourceLine, @NotNull @Unmodifiable List<Span> spans, @Nullable Table table, @Nullable Image image) {
 
@@ -75,6 +80,9 @@ public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
 
     }
 
+    /**
+     * What a line is. There is no type for quotes, because their lines can also be something else than text, like list items. {@link Line#quote()} tells if a line is part of a quote.
+     */
     public enum LineType {
 
         TEXT,
@@ -86,6 +94,7 @@ public record MarkdownDocument(@NotNull @Unmodifiable List<Line> lines) {
         TABLE,
         IMAGE,
         SEPARATOR,
+        /** An empty line, or one with nothing but spaces. */
         BLANK
 
     }

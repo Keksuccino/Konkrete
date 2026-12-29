@@ -18,7 +18,8 @@ public interface AnimatedImageFrame {
     int height();
 
     /**
-     * How long the frame stays visible, the way its format defines it. Playing it never shows a frame for less than {@link AnimatedFrameStream#MIN_FRAME_DELAY_NANOS}.
+     * How long the frame should stay visible, in nanoseconds. Can be 0 for APNG images and for images without an animation. So code that plays the frames by itself should show each of them for at
+     * least {@link AnimatedFrameStream#MIN_FRAME_DELAY_NANOS}, like {@link AnimatedFrameStream} does.
      */
     long delayNanos();
 
@@ -28,6 +29,9 @@ public interface AnimatedImageFrame {
     @NotNull
     Disposal disposal();
 
+    /**
+     * How the pixels of the frame get drawn over the ones that are in its region already.
+     */
     @NotNull
     Blending blending();
 

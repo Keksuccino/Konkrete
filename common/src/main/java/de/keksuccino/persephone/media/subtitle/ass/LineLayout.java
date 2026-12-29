@@ -46,10 +46,11 @@ final class LineLayout {
     /**
      * Calculates everything.
      *
-     * @param maxWidth In pixels. Longer lines get wrapped.
+     * @param aspect See {@link ScreenGeometry#aspect}. The result is without it, so everything horizontal still has to get multiplied with it.
+     * @param maxWidth In pixels, also without the aspect. Longer lines get wrapped if the wrap style allows it.
      * @param wrapStyle See {@link de.keksuccino.persephone.media.subtitle.ass.script.AssLine#getWrapStyle()}.
-     * @param unicodeWrapping If lines can also get wrapped between characters of scripts without spaces.
-     * @param scrolls If the text moves horizontally over the screen. Then it isn't aligned to anything.
+     * @param unicodeWrapping If lines can also get wrapped in the middle of text without spaces, like Chinese and Japanese. Otherwise only after spaces.
+     * @param scrolls If the text moves horizontally over the screen. Then its lines only get aligned to each other, and not to the screen.
      */
     void layout(@NotNull ShapedLine line, @NotNull EventState state, @NotNull EventScale scale, double aspect, double maxWidth, int wrapStyle, boolean unicodeWrapping, boolean scrolls) {
         this.measureGlyphs(line, state, scale, aspect);

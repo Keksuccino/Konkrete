@@ -10,7 +10,7 @@ import java.util.Arrays;
  */
 final class FilterAxis {
 
-    /** The weights of a pixel have this sum if nothing around it is transparent. */
+    /** The weights are whole numbers with this many bits behind the point. All weights of a pixel together are {@code 1 << WEIGHT_BITS} if nothing around it is transparent. */
     static final int WEIGHT_BITS = 14;
     /** How far the filter reaches, in pixels of the smaller image. */
     private static final double RADIUS = 2.0;
@@ -26,9 +26,11 @@ final class FilterAxis {
     private double[] exactWeights = new double[8];
 
     /**
-     * Returns the first pixel on the canvas that a source isn't completely transparent for.
+     * Returns the first pixel on the canvas that shows something of a source. The filter makes a source a bit larger than it is. But only the inner half of the filter counts here, because its outer half
+     * has negative weights. A pixel that only gets those stays transparent.
      *
      * @param offset Where the frame starts on the canvas.
+     * @param scale How many pixels of the canvas one pixel of the frame is large.
      * @param start Where the source starts in the frame.
      */
     static int getTargetStart(int offset, double scale, int start) {
@@ -36,7 +38,7 @@ final class FilterAxis {
     }
 
     /**
-     * Returns the pixel behind the last one, see {@link #getTargetStart}.
+     * Returns the pixel behind the last one on the canvas that shows something of a source, see {@link #getTargetStart}.
      *
      * @param end Where the source ends in the frame.
      */
@@ -45,7 +47,7 @@ final class FilterAxis {
     }
 
     /**
-     * How much wider the filter is than for the original size, in pixels of the source.
+     * By which factor the filter gets wider, so that every pixel of the source counts. That's only needed if the image gets smaller, otherwise it's 1.
      */
     private static double getStretch(double scale) {
         return Math.max(1.0, 1.0 / scale);

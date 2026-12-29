@@ -29,6 +29,8 @@ public final class TextShortener {
     }
 
     /**
+     * Shortens the text to a maximum number of characters.
+     *
      * @param maxLength How long the result can be, compared with {@link String#length()} and including the "…".
      * @param position Where to cut something out of the text.
      * @return The text itself if it is short enough. Empty if there isn't even enough space for the "…".
@@ -58,9 +60,13 @@ public final class TextShortener {
     }
 
     /**
-     * Shortens the text at its end to fit into a width in a smooth font. If the text only gets drawn, {@link TextSettings} with a maximum width and one line do the same, but faster.
+     * Shortens the text at its end to fit into a width in a smooth font. Only works in the main thread. If the text only gets drawn, {@link TextSettings} with a maximum width and one line do the same,
+     * but faster.
      *
-     * @param size The size of the text.
+     * <p>If you keep the result, shorten the original text again when {@link SmoothFont#getRevision()} changes, because text can get another width while the game runs.</p>
+     *
+     * @param maxWidth How wide the result can be, in GUI units.
+     * @param size The size the text gets drawn with, in GUI units like {@link TextSettings#DEFAULT_SIZE}, and not a scale.
      */
     @NotNull
     public static String shortenToWidth(@NotNull String text, double maxWidth, @NotNull SmoothFont font, float size) {
@@ -68,9 +74,12 @@ public final class TextShortener {
     }
 
     /**
-     * Shortens the text to fit into a width in a smooth font. Works like {@link #shortenToWidth(String, double, ToDoubleFunction, Position)}.
+     * Shortens the text to fit into a width in a smooth font. Only works in the main thread. If you keep the result, shorten the original text again when {@link SmoothFont#getRevision()} changes.
      *
-     * @param size The size of the text.
+     * @param maxWidth How wide the result can be, including the "…", in GUI units.
+     * @param size The size the text gets drawn with, in GUI units like {@link TextSettings#DEFAULT_SIZE}, and not a scale.
+     * @param position Where to cut something out of the text.
+     * @return The text itself if it fits. Empty if there isn't even enough space for the "…".
      */
     @NotNull
     public static String shortenToWidth(@NotNull String text, double maxWidth, @NotNull SmoothFont font, float size, @NotNull Position position) {

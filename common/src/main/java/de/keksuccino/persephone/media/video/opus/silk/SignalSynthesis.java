@@ -117,7 +117,8 @@ final class SignalSynthesis {
     }
 
     /**
-     * Section 4.2.7.9.1.
+     * Adds the repeating part of a voiced signal to the excitation: what the {@link #residual} had one pitch lag before, weighted with 5 factors (section 4.2.7.9.1). The result is also the new
+     * {@link #residual}, so the next period can build on it.
      */
     private void predictLongTerm(int @NotNull [] excitation, int start, int length, int lag, byte @NotNull [] taps) {
         int[] residual = this.residual;
@@ -137,7 +138,12 @@ final class SignalSynthesis {
     }
 
     /**
-     * Section 4.2.7.9.2.
+     * Calculates the finished {@link #samples}: every one is the excitation plus the weighted sum of the 10 or 16 samples before it, multiplied with the gain (section 4.2.7.9.2). Call
+     * {@link #changeGain(int, int)} before if the gain is another one than for the samples before, otherwise the prediction gets too loud or too quiet.
+     *
+     * @param start Where to start in the frame.
+     * @param filter The weights (Q12). The array always needs space for 16 of them, also with an order of 10.
+     * @param order How many samples count for the prediction, 10 or 16.
      */
     void predictShortTerm(int @NotNull [] excitation, int start, int length, int @NotNull [] filter, int order) {
         int[] unscaled = this.unscaled;

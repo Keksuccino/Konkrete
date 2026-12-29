@@ -37,7 +37,7 @@ final class ReferenceRows {
         this.offset = superblock * 8;
     }
 
-    /** is_scaled of the specification. */
+    /** If a reference frame has another size than the current frame, so its pixels get scaled for the prediction (is_scaled of the specification). */
     boolean isScaled(int refFrame) {
         return this.scaled[refFrame];
     }

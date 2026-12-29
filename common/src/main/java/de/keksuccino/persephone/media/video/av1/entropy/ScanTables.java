@@ -4,8 +4,8 @@ import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.av1.Av1Tables;
 
 /**
- * The scan orders of transform blocks (get_scan and section 9.2 of the AV1 specification), together with everything else about a position that reading its coefficient needs.
- * The tables of the specification follow simple rules, so they get calculated.<br><br>
+ * The scan orders of transform blocks: in which order the coefficients of a block are in the video (get_scan and section 9.2 of the AV1 specification), together with
+ * everything else about a position that reading its coefficient needs. The tables of the specification follow simple rules, so they get calculated.<br><br>
  *
  * The coefficients that were already read are in an array with {@link #STRIDE} entries per row, see {@link #LEVEL_INDEX_MASK}. Blocks of the horizontal transform class are
  * stored transposed there. This way the neighbors of a coefficient are at the same distances for both one-dimensional classes.<br>
@@ -19,7 +19,7 @@ import de.keksuccino.persephone.media.video.av1.Av1Tables;
  */
 final class ScanTables {
 
-    /** Transform classes, with the numbers of the specification. */
+    /** Transform classes, with the numbers of the specification: transforms in both directions, only in the horizontal one or only in the vertical one. */
     static final int CLASS_2D = 0;
     static final int CLASS_HORIZONTAL = 1;
     static final int CLASS_VERTICAL = 2;
@@ -43,7 +43,12 @@ final class ScanTables {
     }
 
     /**
-     * The scan table of a transform size and class. Read-only.
+     * The scan table of a transform size and class. Read-only. The Javadoc of the class describes the bits of an entry.<br>
+     * Entry 0 is the first coefficient (DC). The levels are in the video in the opposite order, from the last coefficient that isn't 0 to the first one.
+     *
+     * @param txClass One of the CLASS constants.
+     * @return One entry for every coefficient that can be in the video, {@code min(width, 32) * min(height, 32)} in total. NULL for the one-dimensional classes if the width
+     *     or the height is above 16 pixels, because such transforms don't exist.
      */
     static int[] get(int txSize, int txClass) {
         return TABLES[(txSize * 3) + txClass];

@@ -3,8 +3,9 @@ package de.keksuccino.persephone.media.video.av1.filter;
 import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
 
 /**
- * The constrain function of CDEF (section 7.15.3 of the specification) for long rows of pixels:
- * {@code min(|difference|, max(0, strength - (|difference| >> shift)))} with the sign of the difference.<br><br>
+ * The constrain function of CDEF (section 7.15.3 of the specification) for long rows of pixels. It decides how much a neighbor changes a pixel:
+ * {@code min(|difference|, max(0, strength - (|difference| >> shift)))} with the sign of the difference. So small differences count completely, and larger ones less and
+ * less until they don't count at all. That keeps real edges sharp.<br><br>
  *
  * The JIT compiler turns these loops into vector instructions, like all other loops over long arrays in the CDEF classes. That only works while the loops are long enough,
  * don't get much larger than they are, use few arrays, and the same index for all of them. Even {@code array[i + 1]} or a second tap in the same loop stops it, and every
@@ -16,21 +17,30 @@ final class CdefTaps {
     private CdefTaps() {
     }
 
-    /** dampingAdj of the specification. */
+    /**
+     * Calculates the shift in {@code strength - (|difference| >> shift)}, see {@link CdefTaps} (dampingAdj of the specification). The higher it is, the larger the
+     * differences are that still count.
+     *
+     * @param strength Must not be 0, because the calculation needs its logarithm. Taps with a strength of 0 have to be left out.
+     */
     static int shift(int strength, int damping) {
         return Math.max(0, damping - (31 - Integer.numberOfLeadingZeros(strength)));
     }
 
-    /** What the loops need to know about the strength, in all lanes. */
+    /**
+     * The part of {@code strength - (|difference| >> shift)} that is the same for all pixels, in all lanes: {@code 128 + strength - (255 >> shift)}. {@link #constrain}
+     * and {@link #add} have to get called with the same shift, otherwise their results are wrong.
+     */
     static long bias(int strength, int shift) {
         return ONES * (128 + strength - (255 >> shift));
     }
 
     /**
-     * {@code target = constrain(differences) + offset}. The results are signed lanes, so the offset has to be large enough if anything else than + and - happens to them
-     * afterwards.
+     * {@code target = constrain(differences) + offset}, see {@link CdefTaps} for the formula. The results are signed lanes, so the offset has to be large enough if
+     * anything else than + and - happens to them afterwards.
      *
      * @param biases {@link #bias} for every long.
+     * @param shift The result of {@link #shift}.
      */
     static void constrain(long[] differences, long[] biases, long[] target, int start, int end, int shift, long offset) {
         long shiftMask = ONES * (255 >> shift);

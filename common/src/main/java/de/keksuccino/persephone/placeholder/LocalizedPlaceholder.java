@@ -43,7 +43,12 @@ public abstract class LocalizedPlaceholder extends Placeholder {
     private final List<Parameter> parameters;
 
     /**
+     * @param id Has to be unique across all mods, so start it with your mod ID, like {@code mymod_coins}. Can only have the characters {@code a-z}, {@code 0-9}, {@code _} and {@code -}. Users write
+     *           it in their texts, so if it changes one day, return the old one in {@link #getLegacyIdentifiers()}.
+     * @param localizationKey What all keys in the language files start with, like {@code mymod.placeholders.coins}.
      * @param availability See {@link #getAvailability()}.
+     * @param parameters Everything that people can write in the placeholder. If one is missing here, {@link #getReplacementFor} never gets its value, and its text becomes a part of the value in front
+     *                   of it.
      */
     protected LocalizedPlaceholder(@NotNull String id, @NotNull String localizationKey, @NotNull Category category, @NotNull List<PlaceholderAvailability> availability, @NotNull Parameter... parameters) {
         super(id);

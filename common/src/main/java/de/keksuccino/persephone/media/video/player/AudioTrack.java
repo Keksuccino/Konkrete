@@ -24,10 +24,11 @@ final class AudioTrack {
     /** The times in a file are rounded, so small differences to the length of the samples before are normal and don't mean that there is a gap. */
     private static final long MAX_TIME_ERROR = 60_000L;
     /**
-     * If a packet comes later than the end of the one before by the length of one or more packets, there really are some missing. All other steps are only inexact times: the ones of recordings are up to 10 milliseconds wrong, and
-     * files that got joined have a step of 12 milliseconds.
+     * If a packet comes less than this too late, there is no packet missing before it. Its time is only inexact: the times of recordings are up to 10 milliseconds wrong, and files that got joined
+     * have a step of 12 milliseconds. See {@link #isMissingPacket(long, long)}.
      */
     private static final long MIN_GAP = 15_000L;
+    /** How much the length of a gap can differ from one or more whole packets, so they still count as missing. */
     private static final long MAX_GAP_ERROR = 2000L;
     /**
      * Many files say that their audio starts a few milliseconds after the video, only because the first packet has no samples. The start can also be a bit too early, because
@@ -84,7 +85,7 @@ final class AudioTrack {
      *
      * @param info An audio track that can get played.
      * @param lock Guards the buffer.
-     * @throws VideoFormatException If the headers of the codec are broken or say something that isn't supported.
+     * @throws de.keksuccino.persephone.media.video.VideoFormatException If the headers of the codec are broken or say something that isn't supported.
      */
     AudioTrack(@NotNull Media media, @NotNull TrackInfo info, @NotNull Object lock) throws IOException {
         this.media = media;
@@ -227,6 +228,13 @@ final class AudioTrack {
         this.position += this.buffer.getFrameCount(Math.max(0L, packet.duration() - Math.max(0L, packet.discardPadding())));
     }
 
+    /**
+     * If there are packets missing before the current one, so silence has to fill their time. That's only the case if the gap is as long as one or more whole packets. All other gaps are only inexact
+     * times and get ignored, until they add up to more than {@link #MAX_TIME_ERROR}.
+     *
+     * @param gap How much later the current packet comes than the end of the one before it.
+     * @param duration How long the current packet is. If it's 0, because the file doesn't tell it, no packet counts as missing.
+     */
     private static boolean isMissingPacket(long gap, long duration) {
         if ((gap < MIN_GAP) || (duration <= 0L)) return false;
         long packets = Math.max(1L, (gap + (duration / 2L)) / duration);

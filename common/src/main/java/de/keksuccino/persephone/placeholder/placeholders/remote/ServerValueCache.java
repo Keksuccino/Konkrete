@@ -54,8 +54,11 @@ public final class ServerValueCache<Q> {
     }
 
     /**
-     * @param dps Everything that is the same in the text shares its value. So if a value of the placeholder comes from another placeholder and changes, this returns the old result until the new one is
-     *            there, instead of an empty text.
+     * Returns the last known value of the placeholder, and asks the server for a new one if the old one is outdated. Never waits for the server, so it can get called in every frame. Only works in the
+     * main thread of the client.
+     *
+     * @param dps Every value belongs to the raw text of its placeholder, in which the placeholders in the parameters aren't replaced yet. So placeholders with the same raw text share one value. If a
+     *            placeholder in the parameters returns something new, this still returns the old value until the server answered. Otherwise, the text would be empty for a moment after every change.
      * @param query Only gets created if the server gets asked.
      * @return The last known value, or an empty text if there is none yet.
      */

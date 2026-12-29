@@ -58,8 +58,9 @@ final class FragmentReader {
     }
 
     /**
-     * Goes to the start of a movie fragment. It has no samples if there is none at the position.
+     * Goes to the start of a movie fragment. If there is no movie fragment at the position, that's no error, {@link #next()} just returns FALSE right away then.
      *
+     * @param fragment Position of the movie fragment in the file.
      * @param time When its first sample gets decoded, in ticks of the track, in case the fragment itself doesn't tell it.
      */
     void open(long fragment, long time) throws IOException {
@@ -198,7 +199,9 @@ final class FragmentReader {
     }
 
     /**
-     * How many samples of the track the fragment has in front of the current one, without the ones that {@link #skipConstantRun()} left out.
+     * How many samples of the track the fragment has in front of the current one, without the ones that {@link #skipConstantRun()} left out.<br>
+     * {@link FragmentSearch} remembers samples by this number, and {@link SampleReader} finds them again with it. So both have to call {@link #skipConstantRun()} for exactly the same samples,
+     * otherwise a seek ends up at another one.
      */
     int getIndex() {
         return this.index;
@@ -256,7 +259,8 @@ final class FragmentReader {
 
     /**
      * Leaves out the rest of the current run if all of its samples are the same. Has to be called if one of them can't get played, because the others can't either
-     * then, and there can be billions of them.
+     * then, and there can be billions of them.<br>
+     * Never call it in any other case. It changes {@link #getIndex()} for all samples behind it, so the ones that got found by a search wouldn't be the same anymore.
      */
     void skipConstantRun() {
         if (!this.run.isSizeConstant() || !this.run.isDurationConstant()) return;

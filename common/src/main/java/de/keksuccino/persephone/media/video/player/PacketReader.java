@@ -37,7 +37,9 @@ interface PacketReader extends Closeable {
     void close();
 
     /**
-     * Gets thrown by {@link #read()} and {@link #seek(long)} when waiting for data that isn't downloaded yet got cancelled, because the player has something else to do.
+     * Gets thrown when waiting for data that isn't downloaded yet got cancelled, because the player has something else to do. Everything that reads the video can throw it, also opening it.<br>
+     * This is no error. Nothing gets lost, and the same call can get repeated later. Always catch this before {@link IOException}, otherwise it looks like the video is broken, and the player stops
+     * it.
      */
     @SuppressWarnings("serial")
     final class CancelledException extends IOException {

@@ -70,6 +70,10 @@ public class ColorProperty extends PlaceholderProperty<String> {
         return this.optional;
     }
 
+    /**
+     * Lets players choose no color at all in user interfaces, which sets the property to {@link #NO_COLOR}. Code that uses the color has to check {@link #hasColor()} first then, because
+     * {@link #getDrawable()} returns white if there is no color.
+     */
     @NotNull
     public ColorProperty setOptional(boolean optional) {
         this.optional = optional;

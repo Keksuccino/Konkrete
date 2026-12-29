@@ -38,9 +38,23 @@ public final class RequestType<Q, A> {
     }
 
     /**
-     * Asks the server the client is connected to. Can get called in every thread.
+     * Asks the server the client is connected to, also in singleplayer. Can get called in every thread.
      *
-     * @return Completes in the main thread of the client. If there is no answer, it fails with a {@link PacketRequestException}, right away if the server doesn't have the mod.
+     * <pre>{@code
+     * // BALANCE is what RequestBuilder.register returned
+     * BALANCE.send(new BalanceRequest()).whenCompleteAsync((answer, error) -> {
+     *     if (error == null) showBalance(answer.balance());
+     *     else showError();
+     * }, ClientExecutor.INSTANCE);
+     * }</pre>
+     *
+     * <p><b>Never wait for the answer in the main thread</b> with {@code join()} or {@code get()}. The answer and the timeout both need that thread, so the game would freeze forever.</p>
+     *
+     * <p>Always handle failures too, because most of them don't even show up in the log.</p>
+     *
+     * @return Completes in the main thread of the client when the answer arrives. Fails with a {@link PacketRequestException} if there is no answer, at the latest after the timeout, which is 5
+     *         seconds by default. If the request can't get sent, for example because the server doesn't have the mod, the returned future already failed. Callbacks then run right away in the thread
+     *         that adds them, so use methods like {@code whenCompleteAsync} with {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} if they need the main thread.
      */
     @NotNull
     public CompletableFuture<A> send(@NotNull Q request) {

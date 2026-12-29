@@ -96,7 +96,8 @@ final class ColorGlyphCache {
     }
 
     /**
-     * Frees everything if nothing got used for a moment. Several fonts can share the same file, so this can get called more than once at the same time.
+     * Frees everything if nothing got used for a moment. All fonts that share the file call this right after each other with the same time. The first call already resets if something got used, so the
+     * others only free something if the last use is long enough ago.
      */
     void cleanUp(long nowNanos) {
         if (this.used) {

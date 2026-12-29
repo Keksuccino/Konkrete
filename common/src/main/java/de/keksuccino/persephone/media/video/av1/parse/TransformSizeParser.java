@@ -55,7 +55,12 @@ final class TransformSizeParser {
         this.miCols = header.miCols;
     }
 
-    /** read_block_tx_size. */
+    /**
+     * Finds out how big the transform blocks of the block are (read_block_tx_size). Sets {@link Block#txSize}, {@link Block#chromaTxSize} and {@link Block#hasInterTxSizes},
+     * and {@link Block#interTxSizes} if the transform blocks can have different sizes.<br>
+     * Has to get called for every block, also for the ones without residual, after the color maps of its palettes. {@link Block#isInter}, {@link Block#skip} and
+     * {@link Block#lossless} have to be set before.
+     */
     void read() {
         Block block = this.block;
         block.hasInterTxSizes = false;
@@ -76,7 +81,13 @@ final class TransformSizeParser {
         }
     }
 
-    /** The part of read_tx_size that reads tx_depth. */
+    /**
+     * Reads how often the transform blocks of an intra block get split, starting with the largest possible size (tx_depth, a part of read_tx_size).
+     *
+     * @param size The block size.
+     * @param txSize The largest transform size for this block size.
+     * @return The size that all luma transform blocks of the block have.
+     */
     private int readDepth(int size, int txSize) {
         Block block = this.block;
         int context = 0;
@@ -116,7 +127,14 @@ final class TransformSizeParser {
         }
     }
 
-    /** read_var_tx_size, with the position relative to the block. */
+    /**
+     * Reads if a luma transform block of an inter block gets split (read_var_tx_size), and calls itself for the parts. The final sizes go into {@link Block#interTxSizes} and
+     * {@link BlockContexts}.
+     *
+     * @param x Horizontal position inside of the block, in units of 4 pixels.
+     * @param y Vertical position inside of the block, in units of 4 pixels.
+     * @param depth How often it got split already, at most 2 times.
+     */
     private void readTree(int x, int y, int txSize, int depth) {
         Block block = this.block;
         int column = block.miCol + x;

@@ -16,7 +16,9 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Reads Matroska files (RFC 9559), which includes WebM and MKV.
+ * Reads Matroska files (RFC 9559), which includes WebM and MKV.<br>
+ * Don't create it directly. {@link de.keksuccino.persephone.media.video.Demuxers#open(ByteSource)} looks at the content of a file and picks the right demuxer, because the names of files are often
+ * wrong.
  */
 public final class MatroskaDemuxer implements Demuxer {
 

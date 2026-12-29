@@ -20,9 +20,11 @@ import java.time.Instant;
 public record RemoteFileInfo(@NotNull URI url, long size, @NotNull ContentType contentType, @NotNull String fileName, @Nullable Instant lastModified, @Nullable String etag, boolean resumable) {
 
     /**
-     * Asks the server about the file. Blocks, so don't do this in the main thread.
+     * Asks the server about the file without downloading it. Blocks for up to 10 seconds, so never use this in the main thread.
      *
-     * @throws WebStatusException If there is no such file.
+     * @throws WebStatusException If the server answers with an error. Only the status codes 404 and 410 mean that there is no such file. Others can mean that the server has a problem or doesn't
+     * allow the request.
+     * @throws IOException If there is no answer, for example because there is no internet connection.
      */
     @NotNull
     public static RemoteFileInfo fetch(@NotNull String url) throws IOException {
@@ -30,7 +32,9 @@ public record RemoteFileInfo(@NotNull URI url, long size, @NotNull ContentType c
     }
 
     /**
-     * Like {@link #fetch(String)}, but with all options of the request. Its method and body don't matter.
+     * Asks the server about the file like {@link #fetch(String)}, but with all options of the request, like a login or {@link WebRequest#blockLocalAddresses()}. Its method and body don't matter.
+     *
+     * @param request Should have {@link WebLimits#CHECK} as limits, because this blocks for up to 5 minutes with the default ones.
      */
     @NotNull
     public static RemoteFileInfo fetch(@NotNull WebRequest request) throws IOException {

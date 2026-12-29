@@ -60,6 +60,9 @@ final class Table {
         return this.getBlock(index)[(index - this.blockStart) * this.entrySize] & 0xFF;
     }
 
+    /**
+     * Unsigned, so 0 to 65535.
+     */
     int getShort(int index) throws IOException {
         return BoxReader.getShort(this.getBlock(index), (index - this.blockStart) * this.entrySize);
     }

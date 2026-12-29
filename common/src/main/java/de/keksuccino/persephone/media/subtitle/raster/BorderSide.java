@@ -18,8 +18,16 @@ final class BorderSide {
     private Outline target;
     private double radiusX;
     private double radiusY;
+    /** If the angle between two normals has a larger cosine than this, the corner is so flat that both lines share one point there and need no arc. */
     private double mergeCosine;
+    /**
+     * The cosine of the largest angle that a single quadratic curve can cover as an arc without being farther away from the circle than the tolerance. Larger angles get cut in half.<br><br>
+     *
+     * The formula in {@link #start} comes from the center of the curve, where the error is the largest. Its distance from the center of the circle is {@code (3 + cosine) / sqrt(8 * (1 + cosine))},
+     * and that has to be {@code 1 + error}. Only the smallest terms of the solution are missing.
+     */
     private double arcCosine;
+    /** For every time an arc gets cut in half, the factor that turns the sum of two normals into the normal between them. The last one turns it into the control point of the curve. */
     private final double[] arcFactors = new double[MAX_ARC_LEVEL + 1];
     /** The normal at the end of the last piece. The next one starts with it. */
     private double normalX;

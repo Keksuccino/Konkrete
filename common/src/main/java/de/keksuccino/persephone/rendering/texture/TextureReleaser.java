@@ -13,9 +13,16 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 /**
  * Frees textures, and everything else that only the main thread is allowed to free. Can get called in every thread.
  *
+ * <p>Only needed for GPU objects that a mod created itself. {@link ImageTexture}, {@link DynamicGpuTexture} and {@link WritableGpuTexture} already use it, so just close them.</p>
+ * <ul>
+ *     <li>{@link #release(Identifier, AutoCloseable...)} is for textures that got registered in the texture manager.</li>
+ *     <li>{@link #close(AutoCloseable)} is for single objects, like a buffer.</li>
+ *     <li>{@link #run(Runnable)} is for everything else.</li>
+ * </ul>
+ *
  * <p>Nothing gets freed right away, not even in the main thread, but at the start of the next frame. Everything that already got collected for the current frame can still use the texture,
- * and rendering a closed texture leads to glitches, or crashes the game if the GPU device gets debugged. When the game closes, everything that is left gets freed while the texture manager and
- * the GPU device still exist.</p>
+ * and rendering a closed texture leads to glitches. In the development environment of NeoForge, it crashes the game, because Minecraft checks this there. When the game closes, everything that is
+ * left gets freed while the texture manager and the GPU device still exist.</p>
  */
 public final class TextureReleaser {
 
@@ -33,15 +40,22 @@ public final class TextureReleaser {
     }
 
     /**
-     * Has to get called by everything that creates textures in other threads. Without it, the first texture that gets freed while the game closes would set this up, which is too late to free anything.
+     * Makes sure that this class is ready before the game closes. Call it in the constructor of everything that frees something with this class and can get closed in another thread than the main
+     * thread. Not needed for the textures of Persephone.
+     *
+     * <p>This class gets ready when it's used for the first time. If that only happens in another thread while the game closes already, nothing gets freed anymore.</p>
      */
     public static void prepare() {
         // Calling this already ran the static initializer
     }
 
     /**
-     * Removes the location from the texture manager, and then closes the textures that were registered there. Many texture providers of vanilla never close their textures themselves.<br>
-     * Don't register something else at the same location before that happened, because it would get removed too. It's best to use every location only once.
+     * Frees a texture that got registered in the texture manager. At the start of the next frame, this removes its location from there and then closes the given objects.<br>
+     * Don't register something else at the same location before the next frame, because it would get removed too. It's best to use every location only once.
+     *
+     * @param textures What got created for the texture, normally its {@code GpuTexture} and its {@code GpuTextureView}, or {@code resources::close} for {@code TextureResources}.
+     * Minecraft's {@code ExternalTextureProvider} never closes them. All other providers of vanilla do that on their own, so they need nothing here. Never pass samplers of Minecraft's
+     * {@code SamplerCache}, because all textures share them.
      */
     public static void release(@NotNull Identifier location, @NotNull AutoCloseable... textures) {
         Objects.requireNonNull(location);
@@ -51,6 +65,9 @@ public final class TextureReleaser {
         }
     }
 
+    /**
+     * Closes the object in the main thread at the start of the next frame. If that fails, it only gets logged.
+     */
     public static void close(@NotNull AutoCloseable resource) {
         Objects.requireNonNull(resource);
         run(() -> {

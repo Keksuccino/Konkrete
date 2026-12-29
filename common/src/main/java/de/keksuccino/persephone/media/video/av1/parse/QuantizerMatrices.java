@@ -6,7 +6,11 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
- * Quantizer_Matrix of the AV1 specification (section 9.5.3). Few videos use it, so it only gets unpacked when the first one does (when this class gets initialized).
+ * The quantizer matrices of AV1 (Quantizer_Matrix, section 9.5.3 of the specification). A matrix has a weight for every coefficient of a transform block, and the quantizer
+ * gets multiplied with it. That way fine details can be compressed more than coarse ones. 32 is the neutral weight.<br>
+ * The weight of a coefficient is {@code values()[offset(level, chroma, txSize) + position] & 0xFF}.<br><br>
+ *
+ * Few videos use them, so they only get unpacked when the first one does (when this class gets initialized).
  */
 final class QuantizerMatrices {
 
@@ -122,7 +126,7 @@ final class QuantizerMatrices {
     /**
      * Array index in {@link #values()} of the first value of a matrix. It has one value per coefficient, row by row, at most 32 per row and column.
      *
-     * @param level SegQMLevel, 0 to 14.
+     * @param level SegQMLevel, 0 to 14. 15 stands for blocks without a matrix and isn't allowed here.
      */
     static int offset(int level, boolean chroma, int txSize) {
         return (((level * 2) + (chroma ? 1 : 0)) * LENGTH) + OFFSETS[txSize];

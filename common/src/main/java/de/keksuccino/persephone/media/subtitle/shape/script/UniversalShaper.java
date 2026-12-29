@@ -162,7 +162,8 @@ final class UniversalShaper extends SyllabicShaper {
     }
 
     /**
-     * Only the start of a syllable can become a repha.
+     * Switches the feature <code>rphf</code> on for the characters at the start of every syllable that the font could turn into a repha. That's only the first one if it already is a repha, otherwise
+     * it's the first three.
      */
     private void markRephas(GlyphBuffer buffer) {
         if (this.rephaMask == 0) {
@@ -226,7 +227,8 @@ final class UniversalShaper extends SyllabicShaper {
     }
 
     /**
-     * What the font replaced with the feature <code>rphf</code> is a repha now.
+     * Gives the first glyph of every syllable that the font replaced with the feature <code>rphf</code> the category {@link UniversalCharacters#REPHA}, so that it moves behind the base later. Has to
+     * be called directly after the stage with this feature, and {@link GlyphBuffer#clearSubstituted()} directly before the stage, otherwise it would also find glyphs that other features replaced.
      */
     private void recordRephas(GlyphBuffer buffer) {
         if (this.rephaMask == 0) {
@@ -244,7 +246,9 @@ final class UniversalShaper extends SyllabicShaper {
     }
 
     /**
-     * What the font replaced with the feature <code>pref</code> goes in front of the base, like some vowel signs.
+     * Gives the first glyph of every syllable that the font replaced with the feature <code>pref</code> the category {@link UniversalCharacters#VOWEL_BEFORE}, so that it moves in front of the base
+     * later. Has to be called directly after the stage with this feature, and {@link GlyphBuffer#clearSubstituted()} directly before the stage, otherwise it would also find glyphs that other features
+     * replaced.
      */
     private void recordPreBase(GlyphBuffer buffer) {
         if (this.preBaseMask == 0) {

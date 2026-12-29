@@ -30,11 +30,13 @@ final class DirectionalIntraPredictor {
     /**
      * Predicts a block. The left edge always gets read from the target.
      *
-     * @param angle pAngle.
+     * @param angle Where the pixels come from, in degrees (pAngle). Below 90, that's from the top right, so only the row above gets used. Between 90 and 180, it's from the top left
+     *              with both edges. Above 180, it's from the bottom left, so only the left column gets used. <b>90 and 180 aren't allowed</b> and give an exception or wrong pixels.
+     *              {@link BasicIntraPredictor#vertical} and {@link BasicIntraPredictor#horizontal} are for them.
      * @param above Array with the row above the block. The pixel in front of it has to be the one at the top left of the block, if there is one.
      * @param aboveCount How many pixels of the row above are available. Up to width + height for angles below 90, otherwise up to the width.
      * @param leftCount How many pixels of the left column are available. Up to width + height for angles above 180, otherwise up to the height.
-     * @param filterEdges enable_intra_edge_filter
+     * @param filterEdges If the edges get filtered or upsampled first, see {@link IntraEdge#selectFilter} (enable_intra_edge_filter).
      * @param smooth If a neighbor block uses a smooth mode.
      */
     void predict(byte[] target, int offset, int stride, int width, int height, int angle, byte[] above, int aboveOffset, int aboveCount, int leftCount, boolean haveAbove, boolean haveLeft, boolean filterEdges, boolean smooth) {
@@ -243,7 +245,7 @@ final class DirectionalIntraPredictor {
     }
 
     /**
-     * The same for an upsampled edge. Only blocks up to 8x8 pixels have those.
+     * Like {@link #predictRows}, but for an edge that {@link IntraEdge} upsampled, so it has twice as many pixels. Only blocks up to 8x8 pixels have those.
      */
     private static void predictRowsUpsampled(byte[] target, int offset, int stride, int width, int height, byte[] edge, int step) {
         for (int y = 0, position = step; y < height; y++, position += step, offset += stride) {
@@ -282,7 +284,7 @@ final class DirectionalIntraPredictor {
     }
 
     /**
-     * The same for an upsampled edge. Only blocks up to 8x8 pixels have those.
+     * Like {@link #predictRemainingRows}, but for an edge that {@link IntraEdge} upsampled, so it has twice as many pixels. Only blocks up to 8x8 pixels have those.
      */
     private static void predictRemainingRowsUpsampled(byte[] target, int offset, int stride, int width, int height, byte[] edge, int step) {
         for (int y = 0, position = -step; y < height; y++, position -= step, offset += stride) {
@@ -338,7 +340,7 @@ final class DirectionalIntraPredictor {
     }
 
     /**
-     * The same for an upsampled edge. Only blocks up to 8x8 pixels have those.
+     * Like {@link #predictColumns}, but for an edge that {@link IntraEdge} upsampled, so it has twice as many pixels. Only blocks up to 8x8 pixels have those.
      */
     private static void predictColumnsUpsampled(byte[] target, int offset, int stride, int width, int height, byte[] edge, int step, int aboveStep) {
         int columns = (aboveStep == 0) ? width : Math.min(width, countLeftPixels(height - 1, aboveStep));

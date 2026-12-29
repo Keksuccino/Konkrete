@@ -16,18 +16,30 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 
 /**
- * A GPU texture with a copy of its pixels in the memory, that can get changed and uploaded at any time:
+ * A GPU texture with a copy of its pixels in the memory. Use it for images that code paints or changes, like a map:
  *
  * <pre>{@code
  * Identifier location = Identifier.fromNamespaceAndPath("mymod", "dynamic/map_" + id);
  * DynamicGpuTexture texture = new DynamicGpuTexture(location, new NativeImage(128, 128, true));
+ *
+ * // Whenever something changes. Colors are ARGB, so this is an opaque red
  * texture.getPixels().setPixel(5, 5, 0xFFFF0000);
  * texture.upload();
+ *
+ * // In every frame
  * graphics.blit(GuiPipeline.TEXTURED, location, x, y, 0.0F, 0.0F, 128, 128, 128, 128);
+ *
+ * // When it's not needed anymore
  * texture.close();
  * }</pre>
  *
- * <p>It's available in the texture manager from the moment it gets created until it gets closed. Only {@link #close()} works in every thread, everything else needs the main thread.</p>
+ * <ul>
+ *     <li>It's available in the texture manager from the moment it gets created until it gets closed. Always close it, because nothing else frees its memory before the game exits.</li>
+ *     <li>Only {@link #close()} works in every thread, everything else needs the main thread.</li>
+ *     <li>Minecraft draws the whole GUI at the end of the frame. A texture that gets changed and drawn several times per frame shows its last content everywhere, so use one texture per image.</li>
+ * </ul>
+ *
+ * <p>{@link WritableGpuTexture} needs less memory if the pixels never have to be read or changed one by one. {@link ImageTexture} is for image files.</p>
  */
 public final class DynamicGpuTexture implements AutoCloseable {
 
@@ -38,20 +50,24 @@ public final class DynamicGpuTexture implements AutoCloseable {
     private final WritableGpuTexture texture;
 
     /**
-     * Repeats and doesn't smooth its pixels when it gets scaled, like normal textures of Minecraft.
+     * Creates the texture and uploads all pixels of the image right away. Like normal textures of Minecraft, its pixels stay sharp when it gets scaled, and it repeats if the drawn area of the texture
+     * is bigger than the image. For smooth scaling, use {@link #DynamicGpuTexture(Identifier, NativeImage, GpuSampler)}.
      *
-     * @see #DynamicGpuTexture(Identifier, NativeImage, GpuSampler)
+     * @param location Replaces what is there already. Another {@code DynamicGpuTexture} or {@link WritableGpuTexture} doesn't get closed by that, so close it yourself. Textures that Minecraft
+     * loaded from a file get closed.
+     * @param pixels Has to be an RGBA image, like {@code new NativeImage(width, height, true)}. Belongs to the texture from now on, which closes it, also if creating the texture fails.
      */
     public DynamicGpuTexture(@NotNull Identifier location, @NotNull NativeImage pixels) {
         this(location, pixels, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
     }
 
     /**
-     * Uploads all pixels of the image right away.
+     * Creates the texture and uploads all pixels of the image right away.
      *
-     * @param location Replaces what is there already, but doesn't close it.
-     * @param pixels Has to be an RGBA image. Belongs to the texture from now on, which closes it, also if creating the texture fails.
-     * @param sampler For example from {@link RenderSystem#getSamplerCache()}. Never gets closed by the texture.
+     * @param location Replaces what is there already. Another {@code DynamicGpuTexture} or {@link WritableGpuTexture} doesn't get closed by that, so close it yourself. Textures that Minecraft
+     * loaded from a file get closed.
+     * @param pixels Has to be an RGBA image, like {@code new NativeImage(width, height, true)}. Belongs to the texture from now on, which closes it, also if creating the texture fails.
+     * @param sampler How the texture gets scaled, for example {@code RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)} for smooth scaling. Never gets closed by the texture.
      */
     public DynamicGpuTexture(@NotNull Identifier location, @NotNull NativeImage pixels, @NotNull GpuSampler sampler) {
         this.pixels = pixels;
@@ -70,7 +86,9 @@ public final class DynamicGpuTexture implements AutoCloseable {
     }
 
     /**
-     * Changes only get visible after {@link #upload()}. The image is closed as soon as the texture is.
+     * The pixels in the memory, for reading and changing them. Changes only get visible after {@link #upload()}. {@link NativeImage#setPixel(int, int, int)} takes ARGB colors.
+     *
+     * <p>The image gets closed together with the texture. Never close it yourself, because the texture can't upload anything after that.</p>
      */
     @NotNull
     public NativeImage getPixels() {
@@ -78,14 +96,20 @@ public final class DynamicGpuTexture implements AutoCloseable {
     }
 
     /**
-     * Uploads all pixels. Does nothing if the texture is closed.
+     * Uploads all pixels, which makes changes visible. Does nothing if the texture is closed.
+     *
+     * <p>Only call this in the main thread, and never inside of a render pass, because Minecraft throws an exception there. Screens, the HUD and ticks are fine.</p>
      */
     public void upload() {
         this.upload(0, 0, this.getWidth(), this.getHeight());
     }
 
     /**
-     * Only uploads the pixels in this area, which is faster if only a small part changed. The area has to be inside the texture. Does nothing if the texture is closed.
+     * Only uploads the pixels in this area, which is faster than {@link #upload()} if only a small part changed. Does nothing if the texture is closed.
+     *
+     * <p>Only call this in the main thread, and never inside of a render pass, because Minecraft throws an exception there. Screens, the HUD and ticks are fine.</p>
+     *
+     * @throws IllegalArgumentException If a part of the area is outside of the texture.
      */
     public void upload(int x, int y, int width, int height) {
         if (this.isClosed()) return;

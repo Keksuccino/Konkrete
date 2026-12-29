@@ -4,7 +4,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The moments in the life of the client that code can hook into. All listeners run in the main thread.
+ * The moments in the life of the client that code can hook into. All listeners run in the main thread. On dedicated servers, they never run.
  *
  * <pre>{@code
  * ClientHook.Listener listener = ClientHooks.TICK_END.register(this::tick);
@@ -34,8 +34,15 @@ public final class ClientHooks {
     }
 
     /**
-     * Runs the action once when the game closes, while the window, the GPU device and the sound engine still exist, so it's the right moment to free things that depend on them.
-     * The newest action runs first, because it can depend on things that got set up before it. Actions that get registered after the game started to close run right away, in the thread that registers them.
+     * Runs the action once when the game closes, while the window, the GPU device and the sound engine still exist, so it's the right moment to free things that depend on them. It runs in the main
+     * thread, and the game waits for it, so it should be fast.
+     *
+     * <p><b>It doesn't run if the game crashes or gets killed.</b> So save important data when it changes, and not only in here. It also never runs on dedicated servers.</p>
+     *
+     * <p>The newest action runs first, because it can depend on things that got set up before it. Actions that get registered after the game started to close run right away, in the thread that
+     * registers them.</p>
+     *
+     * @return Call {@link ClientHook.Listener#remove()} on it if the thing gets freed earlier. Otherwise, the action and everything it uses stays in memory until the game closes.
      */
     @NotNull
     public static ClientHook.Listener onShutdown(@NotNull Runnable action) {

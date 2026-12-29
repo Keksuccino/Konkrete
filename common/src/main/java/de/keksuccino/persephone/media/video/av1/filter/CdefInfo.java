@@ -6,13 +6,14 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * What CDEF needs to know about the blocks of a frame. The parser and the reconstruction fill it, several superblock rows at the same time.
+ * What {@link CdefFilter} needs to know about the blocks of a frame: which strengths every 64x64 block uses, and which 8x8 blocks have coefficients. The parser and the
+ * reconstruction fill it, several superblock rows at the same time. All positions with "mi" in their name are in units of 4 luma pixels.
  */
 public final class CdefInfo {
 
     // Both arrays have one entry per 64x64 block. A 64x64 block always belongs to a single superblock, so threads that work on different superblocks never change the same entry.
     private byte[] indices = new byte[0];
-    /** Bit {@code y * 8 + x} is set if the 8x8 block at {@code (x, y)} of the 64x64 block isn't skip. */
+    /** Bit {@code y * 8 + x} is set if the 8x8 block at {@code (x, y)} of the 64x64 block has coefficients. */
     private long[] coded = new long[0];
     private int miRows;
     private int miCols;
@@ -51,13 +52,18 @@ public final class CdefInfo {
         return this.used;
     }
 
-    /** Sets cdef_idx of a 64x64 block. -1 means that nothing in it gets filtered, that's also the default. */
+    /**
+     * Sets the strengths that a 64x64 block uses.
+     *
+     * @param index The number of the strengths in the frame header (cdef_idx), so the index in {@link FrameHeader#cdefYPriStrength} and the three arrays after it. -1
+     *              means that nothing in the block gets filtered. That's also the default.
+     */
     public void setIndex(int miRow, int miCol, int index) {
         if (!this.used) return;
         this.indices[((miRow >> 4) * this.columns64) + (miCol >> 4)] = (byte) index;
     }
 
-    /** Marks a block that isn't skip. Everything else in the frame counts as skip. The block may reach over the edge of the frame. */
+    /** Marks a block that has coefficients, so skip isn't set for it. Blocks that never get marked don't get filtered. The block may reach over the edge of the frame. */
     public void markCoded(int miRow, int miCol, int width4, int height4) {
         if (!this.used) return;
         // 8x8 blocks count as coded if any of their 4x4 blocks is
@@ -77,12 +83,12 @@ public final class CdefInfo {
         }
     }
 
-    /** cdef_idx of a 64x64 block. */
+    /** The number of the strengths of a 64x64 block, see {@link #setIndex}. */
     int getIndex(int row64, int column64) {
         return this.indices[(row64 * this.columns64) + column64];
     }
 
-    /** The 8x8 blocks of a 64x64 block that aren't skip: bit {@code y * 8 + x} for the block at {@code (x, y)}. */
+    /** The 8x8 blocks of a 64x64 block that have coefficients: bit {@code y * 8 + x} for the block at {@code (x, y)}. */
     long getCoded(int row64, int column64) {
         return this.coded[(row64 * this.columns64) + column64];
     }

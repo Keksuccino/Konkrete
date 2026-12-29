@@ -35,8 +35,11 @@ public final class StripeBoundaries {
     }
 
     /**
-     * Saves the rows around the end of a stripe, after the horizontal edges of the 64 row with the same number got deblocked. Does nothing if there is no stripe below it.
-     * Different stripes of a frame must not get saved at the same time.
+     * Saves the last 2 rows of a stripe and the first 2 rows of the stripe below it. Does nothing if there is no stripe below it, or if the frame uses neither CDEF nor
+     * loop restoration.<br>
+     * This has to happen after the horizontal edges of the row of 64x64 blocks with the same number got deblocked, because these rows still change until then. And it has
+     * to happen before CDEF starts with one of the two stripes, because that changes them again.<br>
+     * Different stripes of a frame must not get saved at the same time, because they share the scratch memory for super resolution.
      */
     public void save(@NotNull DecodingFrame frame, int stripe) {
         if (stripe >= this.borders) return;

@@ -37,7 +37,11 @@ public final class Gpu {
     }
 
     /**
-     * @return For example, if this is an integrated graphics card or an own one. {@link DeviceType#OTHER} if the driver doesn't tell it.
+     * Tells what kind of graphics card this is. <b>Only reliable with Vulkan.</b> OpenGL doesn't have this information, so Minecraft guesses it from the name there, and most graphics cards that
+     * aren't from Intel are {@link DeviceType#OTHER}, also dedicated ones.
+     *
+     * @return {@link DeviceType#INTEGRATED} if it is a part of the CPU, {@link DeviceType#DISCRETE} if it is a dedicated graphics card, {@link DeviceType#VIRTUAL} in virtual machines,
+     * {@link DeviceType#CPU} if there is no graphics card and the CPU does its work, or {@link DeviceType#OTHER} if it isn't known.
      */
     @NotNull
     public static DeviceType getType() {

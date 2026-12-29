@@ -13,21 +13,29 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Resolves paths that must never leave a root directory, for example paths that come from users, configs or downloads.
+ * Makes sure that paths never leave a certain directory, the root. Use it for paths that come from users, configs, downloads or other players. Without it, they could lead to every file on the drive,
+ * for example with {@code ..} in them or through links.
  *
- * <p>The lexical root and its real path (with all links resolved) are captured together. Paths are checked both lexically and
- * through their final entry or nearest existing ancestor, so files that don't exist yet work too, without allowing a symbolic link
- * to redirect them outside the root. The root itself can be a symbolic link, but changing its target later invalidates every resolved path.</p>
+ * <pre>{@code
+ * ConfinedPathResolver resolver = ConfinedPathResolver.create(directory);
+ * ConfinedPathResolver.ResolvedPath file = resolver.resolve(resolver.rootPath()).resolveRelativeChild(name);
+ * FileUtils.writeText(file.revalidate(), text);
+ * }</pre>
  *
- * <p>Relocatable directories are directories inside the root that users may move elsewhere and replace with a symbolic link or
- * junction. The real target each one has when the resolver gets created counts as part of the root, so paths may reach it through that
- * link, while links inside the target that lead anywhere else are still rejected. If the link gets another target later, paths through
- * it stay rejected until a new resolver is created.</p>
+ * <p>Everything that leads out of the root throws a {@link SecurityException}. That's an unchecked exception, so don't forget to catch it.</p>
  *
- * <p>See {@link UserPathResolver} for paths the way users write them, for multiple root directories, and for protecting some of the files in them.</p>
+ * <p><b>Call {@link ResolvedPath#revalidate()} right before every file operation</b>, because links can change at any time. Java can't check a path and use it in one single step, so a tiny gap
+ * between both always stays.</p>
  *
- * <p>Call {@link ResolvedPath#revalidate()} right before every file operation, because links can change at any time. Java has no
- * portable way to make this check and the file operation after it atomic.</p>
+ * <p>Other classes are a better choice in these cases:</p>
+ * <ul>
+ *     <li>{@link PathUtils#resolveInside(Path, String)} is shorter if there is only one path.</li>
+ *     <li>{@link UserPathResolver} is for paths the way users type them, and for multiple directories. It also is the only one that can protect files inside of the directories, so always use it for
+ *     the game directory. This class allows everything in the root.</li>
+ * </ul>
+ *
+ * <p>Links inside of the root work as long as they lead to something in the root. The only exceptions are relocatable directories, see {@link #create(Path, Collection)}. The root itself can be a
+ * link, but if it leads to another place later, all paths get rejected until there is a new resolver.</p>
  */
 public final class ConfinedPathResolver {
 
@@ -43,21 +51,34 @@ public final class ConfinedPathResolver {
         this.relocatedRealRoots = this.projectRelocatedRealRoots(relocatableDirectories);
     }
 
+    /**
+     * Creates a resolver that rejects everything outside of the root.
+     *
+     * @param root The directory that no path can leave. Doesn't have to exist.
+     */
     @NotNull
     public static ConfinedPathResolver create(@NotNull Path root) throws IOException {
         return new ConfinedPathResolver(root, List.of());
     }
 
     /**
-     * Creates a resolver that also allows the current real targets of the given relocatable directories.
+     * Creates a resolver for a root with directories in it that users may move to another place, for example to a bigger drive, and replace with a link. Without that, links that lead out of the root
+     * always get rejected.
      *
-     * @param relocatableDirectories Directories inside the root, as paths relative to it.
+     * <p>Only the places where these links lead to right now are allowed. If a link changes later, paths through it get rejected until there is a new resolver. Links inside of a moved directory can't
+     * lead to any other place either.</p>
+     *
+     * @param relocatableDirectories Paths relative to the root. They don't have to exist or be links.
+     * @throws IllegalArgumentException If one of the directories is outside of the root, or the root itself.
      */
     @NotNull
     public static ConfinedPathResolver create(@NotNull Path root, @NotNull Collection<String> relocatableDirectories) throws IOException {
         return new ConfinedPathResolver(root, relocatableDirectories);
     }
 
+    /**
+     * @return The absolute path of the root, without resolving links in it. Pass it to {@link #resolve(Path)} to get the root as {@link ResolvedPath}, which can resolve relative paths.
+     */
     @NotNull
     public Path rootPath() {
         return this.lexicalRoot;
@@ -72,8 +93,13 @@ public final class ConfinedPathResolver {
     }
 
     /**
-     * @param path An absolute path, or one that is relative to the working directory (not to the root). See {@link ResolvedPath#resolveRelativeChild(String)} for paths relative to the root.
+     * Checks if a path is inside of the root, or the root itself. It doesn't have to exist.
+     *
+     * @param path An absolute path, or one that is relative to the working directory (not to the root). For paths that are relative to the root, pass {@link #rootPath()} and call
+     *             {@link ResolvedPath#resolveRelativeChild(String)} on the result.
+     * @return The checked path. Links can change later, so call {@link ResolvedPath#revalidate()} right before using it.
      * @throws SecurityException If the path leads out of the root.
+     * @throws IOException If the path can't get checked, for example because of a broken link.
      */
     @NotNull
     public ResolvedPath resolve(@NotNull Path path) throws IOException {
@@ -120,7 +146,10 @@ public final class ConfinedPathResolver {
     }
 
     /**
-     * @return The real path of the final entry of the path, or of its nearest existing ancestor followed by the names that don't exist yet.
+     * Like {@link Path#toRealPath(LinkOption...)}, but also works if the path doesn't exist yet.
+     *
+     * @return The path with all links resolved. The names at the end that don't exist yet stay the way they are.
+     * @throws IOException If there is a broken link in the path.
      */
     @NotNull
     static Path projectRealPath(@NotNull Path path) throws IOException {
@@ -160,6 +189,9 @@ public final class ConfinedPathResolver {
         }
     }
 
+    /**
+     * A path that was inside of the root when it got checked. It doesn't have to exist. Links can change later, so always get the path for a file operation with {@link #revalidate()}.
+     */
     public final class ResolvedPath {
 
         private final Path path;
@@ -168,6 +200,9 @@ public final class ConfinedPathResolver {
             this.path = path;
         }
 
+        /**
+         * @return The absolute path, without resolving links in it. Doesn't check anything, so use {@link #revalidate()} right before a file operation.
+         */
         @NotNull
         public Path path() {
             return this.path;
@@ -178,7 +213,10 @@ public final class ConfinedPathResolver {
         }
 
         /**
-         * @throws SecurityException If this is the root itself, for operations that must not touch the root, like deleting.
+         * Makes sure that this isn't the root itself. Call it before operations that must not touch the root, like deleting.
+         *
+         * @return This path.
+         * @throws SecurityException If this is the root.
          */
         @NotNull
         public ResolvedPath requireDescendant() {
@@ -187,8 +225,11 @@ public final class ConfinedPathResolver {
         }
 
         /**
+         * Resolves a path inside of this one, and checks it. It doesn't have to exist. {@code ..} is fine as long as the result is still inside of this path.
+         *
          * @param relativePath The path relative to this one, with {@code /} or {@code \} as separator.
-         * @throws SecurityException If the path is empty, absolute, or leads out of this path or the root.
+         * @throws SecurityException If the path is empty, absolute, this path itself, or leads out of this path or the root. Everything that starts like {@code C:} counts as absolute, on every system.
+         * @throws java.nio.file.InvalidPathException If the system doesn't support a character in the path. That is no {@link SecurityException}, but also unchecked.
          */
         @NotNull
         public ResolvedPath resolveRelativeChild(@NotNull String relativePath) throws IOException {
@@ -202,7 +243,11 @@ public final class ConfinedPathResolver {
         }
 
         /**
-         * Like {@link #resolveRelativeChild(String)}, but only for direct children.
+         * Resolves a file or directory that is directly in this one, and checks it. It doesn't have to exist.
+         *
+         * @param fileName A single name without any separators.
+         * @throws SecurityException If the name is empty, {@code .} or {@code ..}, has a {@code /} or {@code \} in it, or belongs to a link that leads out of the root.
+         * @throws java.nio.file.InvalidPathException If the system doesn't support a character in the name. That is no {@link SecurityException}, but also unchecked.
          */
         @NotNull
         public ResolvedPath resolveSingleComponentChild(@NotNull String fileName) throws IOException {
@@ -211,7 +256,11 @@ public final class ConfinedPathResolver {
         }
 
         /**
-         * Resolves a file or directory next to this one.
+         * Resolves a file or directory next to this one, for example the new name for renaming it, and checks it. It doesn't have to exist.
+         *
+         * @param fileName A single name without any separators.
+         * @throws SecurityException If this is the root, or if the name is empty, {@code .} or {@code ..}, has a {@code /} or {@code \} in it, or belongs to a link that leads out of the root.
+         * @throws java.nio.file.InvalidPathException If the system doesn't support a character in the name. That is no {@link SecurityException}, but also unchecked.
          */
         @NotNull
         public ResolvedPath resolveSingleComponentSibling(@NotNull String fileName) throws IOException {
@@ -220,9 +269,11 @@ public final class ConfinedPathResolver {
         }
 
         /**
-         * Checks the path again. Has to get called right before every file operation.
+         * Checks again if the path is inside of the root. Has to get called right before every file operation, because links can change at any time.
          *
-         * @throws SecurityException If the path leads out of the root by now.
+         * @return The same path as {@link #path()}.
+         * @throws SecurityException If the path leads out of the root by now, or if the root itself leads to another place than before.
+         * @throws IOException If the path can't get checked, for example because of a broken link.
          */
         @NotNull
         public Path revalidate() throws IOException {
@@ -231,8 +282,9 @@ public final class ConfinedPathResolver {
         }
 
         /**
-         * Checks the path like {@link #revalidate()} and returns where it really points to: the real path of its final entry,
-         * or of its nearest existing ancestor followed by the names that don't exist yet.
+         * Checks the path like {@link #revalidate()}, and returns where it really leads to.
+         *
+         * @return The path with all links resolved. The names at the end that don't exist yet stay the way they are.
          */
         @NotNull
         public Path realPath() throws IOException {

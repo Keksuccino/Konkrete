@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * A subtitle track of a video file, with an own demuxer that only reads this track.
+ * A subtitle track of a video file. It has its own demuxer that only reads this track.
  */
 final class ContainerSubtitleReader implements SubtitleReader {
 

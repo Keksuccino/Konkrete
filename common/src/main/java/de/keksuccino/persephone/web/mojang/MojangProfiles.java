@@ -29,9 +29,13 @@ import java.util.function.Function;
  * Finds the UUIDs, names, skins and capes of players, also if they are not on the same server.
  *
  * <ul>
- *     <li>The {@code get} methods never block and are safe in every frame. They return NULL until the result is there, and an empty {@link Optional} if there is no such player.</li>
- *     <li>The {@code load} methods are for code that has to wait for the result. They fail if the servers of Mojang can't be reached, which is not the same as a player that doesn't exist.</li>
- *     <li>Everything gets cached for half an hour, because Mojang only allows a limited number of requests.</li>
+ *     <li>The {@code get} methods never block and are safe in every frame, so they are the right ones for everything that gets shown. They return NULL until the result is there, and an empty
+ *     {@link Optional} if there is no such player. NULL can also mean that the servers of Mojang can't be reached right now, so don't wait for a result forever.</li>
+ *     <li>The {@code load} methods are for code that has to wait for the result. They don't block either, but return a future. It fails if the servers of Mojang can't be reached, which is not the
+ *     same as a player that doesn't exist.</li>
+ *     <li>Everything gets cached for half an hour, because Mojang only allows a limited number of requests. After a failure, it gets tried again after one minute, but only if someone still asks for
+ *     it. Failures get logged in here already.</li>
+ *     <li>On servers in offline mode, everybody can use every name. So looking up a name there can find an official player who is a different person.</li>
  * </ul>
  */
 public final class MojangProfiles {
@@ -67,8 +71,11 @@ public final class MojangProfiles {
     // ---------------------------------------- Shared instance ----------------------------------------
 
     /**
+     * Finds the UUID and the exact name of a player with an official account. Never blocks, so call it again, for example in every frame, until the result is there.
+     *
      * @param name Upper and lower case doesn't matter.
-     * @return NULL if the result isn't there yet, or an empty {@link Optional} if there is no player with this name.
+     * @return NULL if the result isn't there yet, which can also mean that Mojang can't be reached right now. {@link #loadProfile(String)} fails in that case. An empty {@link Optional} if there is
+     * no player with this name.
      */
     @Nullable
     public static Optional<PlayerProfile> getProfile(@NotNull String name) {
@@ -76,7 +83,10 @@ public final class MojangProfiles {
     }
 
     /**
-     * @return NULL if the result isn't there yet, or an empty {@link Optional} if there is no player with this UUID, which is the case for all players of offline servers.
+     * Finds the skin, the cape and the current name of a player with an official account. Never blocks, so call it again, for example in every frame, until the result is there.
+     *
+     * @return NULL if the result isn't there yet, which can also mean that Mojang can't be reached right now. {@link #loadTextures(UUID)} fails in that case. An empty {@link Optional} if there is
+     * no player with this UUID, which is the case for all players of offline servers.
      */
     @Nullable
     public static Optional<PlayerTextures> getTextures(@NotNull UUID uuid) {
@@ -84,8 +94,12 @@ public final class MojangProfiles {
     }
 
     /**
-     * @see #getProfile(String)
-     * @see #getTextures(UUID)
+     * Finds the skin and the cape of a player with an official account. Never blocks, so call it again, for example in every frame, until the result is there. Has to find the UUID first, so
+     * {@link #getTextures(UUID)} is faster if the UUID is known.
+     *
+     * @param name Upper and lower case doesn't matter.
+     * @return NULL if the result isn't there yet, which can also mean that Mojang can't be reached right now. {@link #loadTextures(String)} fails in that case. An empty {@link Optional} if there is
+     * no player with this name.
      */
     @Nullable
     public static Optional<PlayerTextures> getTextures(@NotNull String name) {
@@ -93,7 +107,12 @@ public final class MojangProfiles {
     }
 
     /**
-     * @see #getProfile(String)
+     * Finds the UUID and the exact name of a player with an official account, for code that has to wait for the result. Doesn't block. {@link #getProfile(String)} is easier for everything that gets
+     * shown.
+     *
+     * @param name Upper and lower case doesn't matter.
+     * @return Completes in a background thread, so use methods like {@code thenAcceptAsync} with {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to continue in the main thread.
+     * Fails if Mojang can't be reached. The {@link Optional} is empty if there is no player with this name.
      */
     @NotNull
     public static CompletableFuture<Optional<PlayerProfile>> loadProfile(@NotNull String name) {
@@ -101,9 +120,12 @@ public final class MojangProfiles {
     }
 
     /**
-     * Also is the way to find the current name of a player.
+     * Finds the skin and the cape of a player with an official account, for code that has to wait for the result. Doesn't block. {@link #getTextures(UUID)} is easier for everything that gets shown.
      *
-     * @see #getTextures(UUID)
+     * <p>The result also has the current name of the player in {@link PlayerTextures#profile()}, so this is the way to find the name that belongs to a UUID.</p>
+     *
+     * @return Completes in a background thread, so use methods like {@code thenAcceptAsync} with {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to continue in the main thread.
+     * Fails if Mojang can't be reached. The {@link Optional} is empty if there is no player with this UUID, which is the case for all players of offline servers.
      */
     @NotNull
     public static CompletableFuture<Optional<PlayerTextures>> loadTextures(@NotNull UUID uuid) {
@@ -111,7 +133,12 @@ public final class MojangProfiles {
     }
 
     /**
-     * @see #getTextures(String)
+     * Finds the skin and the cape of a player with an official account, for code that has to wait for the result. Doesn't block. {@link #getTextures(String)} is easier for everything that gets
+     * shown.
+     *
+     * @param name Upper and lower case doesn't matter.
+     * @return Completes in a background thread, so use methods like {@code thenAcceptAsync} with {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to continue in the main thread.
+     * Fails if Mojang can't be reached. The {@link Optional} is empty if there is no player with this name.
      */
     @NotNull
     public static CompletableFuture<Optional<PlayerTextures>> loadTextures(@NotNull String name) {

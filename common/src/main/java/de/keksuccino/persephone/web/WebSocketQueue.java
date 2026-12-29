@@ -91,9 +91,10 @@ final class WebSocketQueue {
     }
 
     /**
-     * Removes all messages that waited too long. Every other method already does that by itself.
+     * Removes all messages that waited too long, and makes their futures fail. Adding and sending messages already does that by itself. The thread of the connection also calls this before it goes
+     * to sleep, because it has to wake up in time for the next message that expires.
      *
-     * @return How long until the next message has waited too long.
+     * @return How many nanoseconds are left until the next message has waited too long, or {@link Long#MAX_VALUE} if there is none.
      */
     long removeExpired() {
         long now = System.nanoTime();

@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2fc;
 
 /**
- * What {@link GuiGraphicsExtractor} thinks where the mouse is. Use {@link GuiMouse} instead of this.
+ * Where {@link GuiGraphicsExtractor} thinks the mouse is. Use {@link GuiMouse} instead of this.
  *
  * @param mouseX the position that widgets see
  * @param mouseY the position that widgets see

@@ -37,7 +37,8 @@ public final class Blur {
     private long[] boxRows = new long[0];
 
     /**
-     * Applies a gaussian blur. The mask grows, so the soft edge fits into it.
+     * Applies a gaussian blur. The mask grows, so the soft edge fits into it. It stays sharp if nobody could see the blur, which means a deviation of less than about 0.03 pixels in both directions,
+     * or if the result would have more than 67108864 pixels (8192 x 8192).
      *
      * @param deviationX The standard deviation in pixels, which is the blur of the script times its scale times {@link #DEVIATION_PER_BLUR}. X and Y can be different, also 0.
      */
@@ -254,7 +255,9 @@ public final class Blur {
     }
 
     /**
-     * How many pixels outside of the canvas can still be visible after {@link #gaussian}. Not more than that has to be drawn.
+     * How far {@link #gaussian} makes something visible outside of its shape, in pixels. Everything that is farther away from the canvas than this doesn't have to be drawn.
+     *
+     * @param deviation The standard deviation in pixels.
      */
     public static int getPadding(double deviation) {
         double variance = deviation * deviation;

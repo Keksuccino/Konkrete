@@ -58,9 +58,11 @@ public final class Category {
     }
 
     /**
-     * Only add an own category if none of the existing ones fits.
+     * Adds a category, which stays until the game closes. Do this once while the game starts, for example in a constant, and only if none of the existing categories fits.
      *
      * @param identifier Has to be unique across all mods, so it should start with the ID of the mod. Can only have the characters {@code a-z}, {@code 0-9}, {@code _} and {@code -}.
+     * @param localizationKey The complete key of the name. Nothing gets added to it, so there is no {@code .name} at the end like in other keys. Without a translation, the name is a readable version of
+     *                        the identifier.
      * @param iconName See {@link #getIconName()}.
      * @throws IllegalArgumentException If the identifier has other characters.
      * @throws IllegalStateException If there already is a category with that identifier.

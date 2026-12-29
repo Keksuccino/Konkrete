@@ -25,6 +25,10 @@ public final class FormattingCodes {
     }
 
     /**
+     * Checks if there is a formatting code with the given prefix. After {@code §}, that can also be one in upper case or from {@link CustomFormattingCodes}. After all other prefixes, only the codes of
+     * Minecraft in lower case count, so {@code &A} is no code.
+     *
+     * @param index Where the prefix should be.
      * @param prefix The character in front of codes, for example {@code &}.
      */
     public static boolean isCodeAt(@NotNull String text, int index, char prefix) {
@@ -45,12 +49,15 @@ public final class FormattingCodes {
         return ((character >= '0') && (character <= '9')) || ((character >= 'a') && (character <= 'f')) || ((character >= 'k') && (character <= 'o')) || (character == 'r');
     }
 
+    /**
+     * If the text has at least one code that Minecraft would read, also one of {@link CustomFormattingCodes}. Only looks for {@code §}, so {@code &a} doesn't count.
+     */
     public static boolean containsCodes(@NotNull String text) {
         return findCode(text, 0, PREFIX) >= 0;
     }
 
     /**
-     * Removes all formatting codes that Minecraft would read, also the ones of {@link CustomFormattingCodes}.
+     * Removes all formatting codes that Minecraft would read, also the ones of {@link CustomFormattingCodes}. Only looks for {@code §}, so {@code &a} stays.
      */
     @NotNull
     public static String removeCodes(@NotNull String text) {
@@ -58,6 +65,9 @@ public final class FormattingCodes {
     }
 
     /**
+     * Removes all formatting codes with the given prefix. After {@code §}, that includes upper case codes and the ones of {@link CustomFormattingCodes}. After all other prefixes, only the codes of
+     * Minecraft in lower case get removed, so {@code &A} stays.
+     *
      * @param prefix The character in front of codes, for example {@code &}.
      * @return The text without any codes, also without the ones that only form when other codes are gone, like in {@code &&aa}.
      */

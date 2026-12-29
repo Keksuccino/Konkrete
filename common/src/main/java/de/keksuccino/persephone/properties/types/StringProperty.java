@@ -35,6 +35,9 @@ public class StringProperty extends PlaceholderProperty<String> {
         return this.multiLine;
     }
 
+    /**
+     * Lets players enter line breaks in user interfaces. Off by default. The property itself accepts line breaks anyway.
+     */
     @NotNull
     public StringProperty setMultiLine(boolean multiLine) {
         this.multiLine = multiLine;
@@ -50,7 +53,9 @@ public class StringProperty extends PlaceholderProperty<String> {
     }
 
     /**
-     * @param inputSuggestions gets asked every time an input opens, so the suggestions can change
+     * Sets texts that user interfaces suggest when a player enters text for this property. Other text is still allowed.
+     *
+     * @param inputSuggestions gets asked every time an input opens, so the suggestions can change. NULL removes them.
      */
     @NotNull
     public StringProperty setInputSuggestions(@Nullable Supplier<List<String>> inputSuggestions) {

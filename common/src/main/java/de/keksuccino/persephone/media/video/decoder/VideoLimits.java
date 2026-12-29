@@ -17,7 +17,9 @@ public final class VideoLimits {
     }
 
     /**
-     * @throws VideoFormatException If the pictures are too large.
+     * Has to get called for every size that comes from the data of a video, before anything allocates memory for it.
+     *
+     * @throws VideoFormatException If one side is longer than 8192 pixels, or if there are more than {@link #MAX_PIXELS} pixels.
      */
     public static void checkSize(int width, int height) throws VideoFormatException {
         if ((width > MAX_SIDE) || (height > MAX_SIDE) || ((width * height) > MAX_PIXELS)) throw new VideoFormatException(VideoFormatException.Problem.RESOLUTION, width, height);

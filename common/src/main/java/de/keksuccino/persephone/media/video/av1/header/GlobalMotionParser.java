@@ -7,7 +7,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Parses the global motion parameters of a frame (sections 5.9.24 to 5.9.29 of the specification).
+ * Parses the global motion of a frame (sections 5.9.24 to 5.9.29 of the specification). Global motion is one movement for the whole picture, for example because the camera
+ * turns or zooms. There can be one for every reference frame, and blocks can use it instead of their own motion vector.
  */
 final class GlobalMotionParser {
 
@@ -24,7 +25,11 @@ final class GlobalMotionParser {
     }
 
     /**
-     * @param previous The frame that primary_ref_frame points to, NULL for PRIMARY_REF_NONE.
+     * Reads {@link FrameHeader#gmType} and {@link FrameHeader#gmParams} for all reference frames. Intra frames have nothing to read, they only get the parameters without any
+     * motion. Needs {@link FrameHeader#frameIsIntra} and {@link FrameHeader#allowHighPrecisionMv} in the header.
+     *
+     * @param previous The frame that primary_ref_frame points to, NULL for PRIMARY_REF_NONE. The bitstream only has the differences to its parameters, or to the ones without
+     *     any motion if it's NULL.
      */
     static void parse(@NotNull BitReader bits, @NotNull FrameHeader header, @Nullable FrameHeader previous) throws VideoFormatException {
         for (int ref = Av1Constants.LAST_FRAME; ref <= Av1Constants.ALTREF_FRAME; ref++) {
@@ -69,10 +74,13 @@ final class GlobalMotionParser {
     }
 
     /**
-     * read_global_param of the specification.
+     * Reads one parameter as the difference to the same one of the previous frame (read_global_param of the specification). The result has 16 fractional bits, like
+     * {@code previous} and {@code center}.
      *
      * @param previous Value of the same parameter in the previous frame.
      * @param center The value that stands for no motion.
+     * @param absBits The result is at most {@code 1 << absBits} away from the center, in the precision of the bitstream.
+     * @param precBits How many fractional bits the parameter has in the bitstream.
      */
     private static int readParam(@NotNull BitReader bits, int previous, int center, int absBits, int precBits) throws VideoFormatException {
         int precDiff = Av1Constants.WARPEDMODEL_PREC_BITS - precBits;

@@ -26,7 +26,7 @@ class NotoSansFallbackTest {
     private static final String CHINESE = "Noto Sans SC Regular";
     private static final String EMOJI = "Noto Emoji Regular";
 
-    /** Fonts in here share all files, so big ones only get loaded once for all tests that don't count that. */
+    /** Shares the loaded files between all tests, because the big ones take long. Tests that count how often a file gets loaded need an environment of their own. */
     private static final TestFonts.Environment SHARED = new TestFonts.Environment();
 
     private final TestFonts.Environment environment = new TestFonts.Environment();

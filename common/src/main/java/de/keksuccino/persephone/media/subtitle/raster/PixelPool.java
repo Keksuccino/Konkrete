@@ -38,7 +38,9 @@ public final class PixelPool {
     }
 
     /**
-     * Has to be called once per frame.
+     * Frees the memory that no image needed in the last 120 frames. Has to be called once per frame, otherwise the memory of the largest images stays forever.
+     *
+     * @param frame The current frame.
      */
     public void releaseUnused(long frame) {
         for (int i = this.buffers.size() - 1; i >= 0; i--) {
@@ -55,10 +57,17 @@ public final class PixelPool {
         return (int) Math.min(Integer.MAX_VALUE - 8, ((size + (long) step - 1L) / step) * step);
     }
 
+    /**
+     * The memory of one image.
+     */
     public static final class Buffer {
 
+        /** Can be longer than the image. The pixels behind it are leftovers. */
         public final int @NotNull [] pixels;
-        /** The number of the last frame that has an image in this buffer. */
+        /**
+         * The number of the last frame that shows the image in this buffer. If another frame shows it again without drawing it, set this to the number of that frame. Otherwise, a new image can
+         * overwrite the pixels two frames later, while they are still visible.
+         */
         public long lastFrame;
 
         private Buffer(int[] pixels) {

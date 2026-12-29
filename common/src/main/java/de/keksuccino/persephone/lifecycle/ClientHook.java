@@ -26,7 +26,8 @@ public final class ClientHook {
     }
 
     /**
-     * Listeners run in the order they got registered in.
+     * Runs the action every time this moment comes, always in the main thread, until {@link Listener#remove()} gets called on the result. Things that don't exist for the whole game, like screens,
+     * have to do that when they are done. Listeners run in the order they got registered in.
      */
     @NotNull
     public Listener register(@NotNull Runnable action) {
@@ -63,6 +64,9 @@ public final class ClientHook {
         if (this.listeners.remove(listener)) listener.run();
     }
 
+    /**
+     * An action that got registered for a {@link ClientHook}.
+     */
     public static final class Listener {
 
         private final ClientHook hook;
@@ -74,6 +78,9 @@ public final class ClientHook {
             this.action = Objects.requireNonNull(action);
         }
 
+        /**
+         * The action doesn't run anymore after this. If the hook runs right now, that can still include the action one last time. Does nothing if the listener is already removed.
+         */
         public void remove() {
             this.hook.listeners.remove(this);
         }

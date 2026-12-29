@@ -21,11 +21,26 @@ import java.util.function.ToLongBiFunction;
 /**
  * Keeps values that take long to load, like everything from the web. Asking for a value never blocks, so it is safe in the main thread and in every frame.
  *
+ * <pre>{@code
+ * private static final RefreshingCache<String, Status> STATUS = RefreshingCache.<String, Status>builder("MyMod-ServerStatus", (address, previousStatus) -> ping(address))
+ *         .refreshAfter(Duration.ofSeconds(30L))
+ *         .onFailure((address, failure) -> LOGGER.warn("Failed to ping {}", address, failure))
+ *         .build();
+ *
+ * // In every frame
+ * Status status = STATUS.get(address);
+ * if (status != null) this.renderStatus(status);
+ * }</pre>
+ *
  * <ul>
  *     <li>Values get loaded in the background as soon as someone asks for them. The old value stays available until the new one is there, also if loading it fails.</li>
  *     <li>Every value only gets loaded once at a time, no matter how many threads ask for it.</li>
  *     <li>If there are too many values, the ones that nobody asked for the longest get removed, but never ones that get used right now.</li>
+ *     <li>If loading a value fails, that doesn't get logged without {@link Builder#onFailure}. The cache waits 30 seconds before it tries it again, see {@link Builder#retryAfter}.</li>
+ *     <li>Values that have to get closed, like textures, need {@link Builder#onRemoved}. Nothing clears the cache when the game closes.</li>
  * </ul>
+ *
+ * <p>See {@link BackgroundTask} for an overview of all classes for threads.</p>
  */
 public final class RefreshingCache<K, V> {
 
@@ -62,8 +77,11 @@ public final class RefreshingCache<K, V> {
     }
 
     /**
-     * @param threadName The name of the background threads.
-     * @param loader Loads the values in the background.
+     * Starts to create a cache, which {@link Builder#build()} finishes. If the loader is a lambda and another method follows directly, Java needs the types in front of the name, like in
+     * {@code RefreshingCache.<String, Status>builder(...)}.
+     *
+     * @param threadName The name of the background threads. Should start with the name of the mod.
+     * @param loader Loads the values in the background, see {@link Loader#load}.
      */
     @NotNull
     public static <K, V> Builder<K, V> builder(@NotNull String threadName, @NotNull Loader<K, V> loader) {
@@ -71,7 +89,7 @@ public final class RefreshingCache<K, V> {
     }
 
     /**
-     * Never blocks. Starts loading the value if it is missing or too old.
+     * Gets the last loaded value and never blocks. Starts loading it in the background if it is missing or too old, so ask again later, for example in the next frame.
      *
      * @return The last loaded value, or NULL if there is none yet.
      */
@@ -90,7 +108,9 @@ public final class RefreshingCache<K, V> {
     }
 
     /**
-     * Like {@link #get(Object)}, but never starts loading.
+     * Gets the last loaded value like {@link #get(Object)}, but never starts loading it.
+     *
+     * @return NULL if there is none.
      */
     @Nullable
     public V getIfLoaded(@NotNull K key) {
@@ -101,7 +121,7 @@ public final class RefreshingCache<K, V> {
     }
 
     /**
-     * Never blocks and never starts loading.
+     * Tells if the value is there, still gets loaded or failed to load. Never blocks and never starts loading.
      */
     @NotNull
     public State getState(@NotNull K key) {
@@ -126,9 +146,12 @@ public final class RefreshingCache<K, V> {
     }
 
     /**
-     * Like {@link #get(Object)}, but for code that has to wait for the value. Cancelling the returned future doesn't stop loading, because others may wait for the value too.
+     * For code that has to wait for the value, unlike {@link #get(Object)}. Starts loading it if it is missing or too old. Cancelling the returned future doesn't stop loading, because others may wait
+     * for the value too. Never wait for it in the main thread, because the game would freeze until the value is there.
      *
-     * @return Completes right away if there is a value that is not too old. Fails if the value can't get loaded, even if there is an older one.
+     * @return Completes right away if there is a value that is not too old. Fails if the value can't get loaded, even if there is an older one, or if it gets removed while it loads. After a failure,
+     *         it fails right away with the same exception until the time of {@link Builder#retryAfter} is over. Use {@link #refresh(Object)} to try it again earlier. The exception can be wrapped into a
+     *         {@link java.util.concurrent.CompletionException}. It's the cause of that one then.
      */
     @NotNull
     public CompletableFuture<V> load(@NotNull K key) {
@@ -146,9 +169,10 @@ public final class RefreshingCache<K, V> {
     }
 
     /**
-     * Loads the value again, no matter how old it is. The old one stays available until then.
+     * Loads the value again, no matter how old it is or if loading it just failed. The old one stays available until then.
      *
-     * @see #load(Object)
+     * @return The new value. Fails if it can't get loaded, or if it gets removed while it loads. If the value already gets loaded right now, this doesn't start again and returns that result, which
+     *         can be from shortly before this call.
      */
     @NotNull
     public CompletableFuture<V> refresh(@NotNull K key) {
@@ -338,9 +362,9 @@ public final class RefreshingCache<K, V> {
 
     public enum State {
 
-        /** Nobody asked for the value yet. */
+        /** The cache doesn't know the value, because nobody asked for it yet, or because it got removed again. */
         UNKNOWN,
-        /** The value gets loaded for the first time. */
+        /** The value gets loaded right now, and there is no older one. */
         LOADING,
         /** There is a value, but it can be an old one if loading a newer one failed. */
         LOADED,
@@ -353,9 +377,13 @@ public final class RefreshingCache<K, V> {
     public interface Loader<K, V> {
 
         /**
-         * Runs in a background thread, which gets interrupted if nobody needs the value anymore.
+         * Loads a value. Runs in a virtual thread, so it can wait for the web, but shouldn't do heavy work like decoding big images, see {@link BackgroundTask}. The thread gets interrupted if nobody
+         * needs the value anymore. Different keys can load at the same time.
          *
-         * @param previousValue The value that gets replaced, or NULL if there is none. Return it if it is still up to date.
+         * @param previousValue The value that gets replaced, or NULL if there is none. Return it if it is still up to date. Never close it, because others still use it. {@link Builder#onRemoved}
+         *                      takes care of that.
+         * @return Never NULL, because that counts as a failure. If the thing doesn't exist, return something that says so, like an empty {@link java.util.Optional}.
+         * @throws Exception If the value can't get loaded. The cache keeps the previous one then.
          */
         @NotNull V load(@NotNull K key, @Nullable V previousValue) throws Exception;
 
@@ -437,8 +465,12 @@ public final class RefreshingCache<K, V> {
         }
 
         /**
-         * Gets called with every value that isn't in the cache anymore, because it got removed or replaced. Good for values that have to get closed, like textures. Can happen in every thread,
-         * and shortly after someone got the value out of the cache, so it's best to close it with {@link ClientExecutor}, which waits until the next frame.
+         * Gets called with every value that isn't in the cache anymore, because it got removed or replaced. Good for values that have to get closed, like textures. Can happen in every thread, and
+         * shortly after someone got the value out of the cache, so it's best to close it with {@link ClientExecutor}, which waits until the next frame.
+         *
+         * <p>Values that are still in the cache when the game closes don't get here. If they have to get closed too, call {@link RefreshingCache#clear()} in
+         * {@link de.keksuccino.persephone.lifecycle.ClientHooks#onShutdown(Runnable)}. The executor doesn't run tasks anymore at that point, so close them directly if
+         * {@link de.keksuccino.persephone.lifecycle.ClientHooks#isShuttingDown()} is {@code true}.</p>
          */
         @NotNull
         public Builder<K, V> onRemoved(@NotNull BiConsumer<K, V> listener) {

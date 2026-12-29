@@ -6,9 +6,30 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 /**
- * Thread-safe progress of a long-running file operation, measured in processed bytes. One thread runs the operation, while others can
- * read the progress (to show a progress bar, for example) or cancel the operation.<br>
- * Operations add to the values, so one instance can cover multiple operations that run one after another.
+ * Tells how far a long-running file operation is, for example for a progress bar, and can cancel it. One thread runs the operation, while all others can read
+ * the progress or cancel it.
+ *
+ * <pre>{@code
+ * FileTaskProgress progress = new FileTaskProgress();
+ * BackgroundTask.start("MyMod-Copy", () -> FileUtils.copy(source, target, FileConflictStrategy.FAIL, null, progress)).whenCompleteAsync((copy, failure) -> {
+ *     if (failure instanceof CancellationException) this.showCancelled();
+ *     else if (failure != null) this.showFailure(failure);
+ * }, ClientExecutor.INSTANCE);
+ *
+ * // In every frame
+ * this.drawProgressBar(progress.getProgress());
+ * // When the user clicks on the cancel button
+ * progress.requestCancel();
+ * }</pre>
+ *
+ * <ul>
+ *     <li>Create it right before the operation, because the estimation of the remaining time starts to count then.</li>
+ *     <li>A cancelled operation throws a {@link CancellationException}. That's no {@link java.io.IOException}, so it has to get caught separately. What got
+ *     copied, moved or deleted until then usually stays that way, see the documentation of the operation.</li>
+ *     <li>A cancelled instance can't get used again, because every other operation with it would stop right away.</li>
+ *     <li>One instance can cover multiple operations that run one after another. Each one only adds its size when it starts, so the progress goes back
+ *     then.</li>
+ * </ul>
  */
 public final class FileTaskProgress {
 
@@ -21,6 +42,9 @@ public final class FileTaskProgress {
     private final long startTimeMs;
     private volatile boolean cancelRequested = false;
 
+    /**
+     * Has to get created right before the operation, because {@link #getEstimatedRemainingMs()} counts the time from here.
+     */
     public FileTaskProgress() {
         this(() -> System.nanoTime() / 1_000_000L);
     }
@@ -30,14 +54,32 @@ public final class FileTaskProgress {
         this.startTimeMs = clockMs.getAsLong();
     }
 
+    /**
+     * Adds to the size that has to get processed. <b>Don't call this for operations that already do it</b>, like copying, moving,
+     * deleting, zipping, unzipping and everything in the web package. Their size would count twice, and the progress would stop at
+     * 50%.
+     *
+     * <p>Only {@link FileUtils#transfer} and {@link FileUtils#writeStream} don't know their size, and operations of your own have to
+     * add it as well. Without a size, the progress stays at 0.</p>
+     *
+     * @param bytes Negative values count as 0, so an unknown size of -1 does nothing.
+     */
     public void addTotalBytes(long bytes) {
         this.totalBytes.addAndGet(Math.max(0L, bytes));
     }
 
+    /**
+     * @return The size of all operations that started so far, or 0 if it is unknown.
+     */
     public long getTotalBytes() {
         return this.totalBytes.get();
     }
 
+    /**
+     * Adds to the bytes that are done. Only for operations of your own, because all methods that take a progress do this on their own.
+     *
+     * @param bytes Negative values count as 0.
+     */
     public void addProcessedBytes(long bytes) {
         this.processedBytes.addAndGet(Math.max(0L, bytes));
     }
@@ -47,7 +89,8 @@ public final class FileTaskProgress {
     }
 
     /**
-     * @return The progress between 0 and 1. Stays 0 as long as the total size is unknown.
+     * @return The progress between 0 and 1. Stays 0 as long as the total size is unknown, and if all files are empty. It can also be 1
+     *         shortly before the operation is done, so never use it to find out if it is.
      */
     public float getProgress() {
         long total = this.totalBytes.get();
@@ -70,7 +113,8 @@ public final class FileTaskProgress {
     }
 
     /**
-     * Makes the running operation stop with a {@link CancellationException} at its next step.
+     * Makes the running operation stop with a {@link CancellationException} at its next step. Returns right away, so the operation can
+     * still run for a moment. This can't get undone, so every later operation with this instance stops as well.
      */
     public void requestCancel() {
         this.cancelRequested = true;
@@ -81,6 +125,9 @@ public final class FileTaskProgress {
     }
 
     /**
+     * Operations of your own have to call this regularly, for example before every file, otherwise {@link #requestCancel()} doesn't
+     * stop them. All methods that take a progress do this on their own.
+     *
      * @throws CancellationException If cancelling got requested.
      */
     public void throwIfCancelled() {

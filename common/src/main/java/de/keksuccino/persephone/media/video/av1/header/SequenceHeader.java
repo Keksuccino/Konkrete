@@ -5,7 +5,11 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * The sequence header of an AV1 stream (section 5.5 of the specification). The fields have the names of the syntax elements. It doesn't change anymore after it got parsed.
+ * The settings that all frames of an AV1 video share, like the largest size, the colors, and which tools of AV1 the frames may use (section 5.5 of the specification). A video
+ * can switch to another one in the middle, but only at a key frame.<br>
+ * Only code that works with {@link de.keksuccino.persephone.media.video.av1.Av1Decoder} directly needs this class, and gets the object from {@link SequenceHeaderParser}. For
+ * everything else, there is {@link de.keksuccino.persephone.media.video.VideoDecoders}.<br>
+ * The fields have the names of the syntax elements. Never change them, because all frame headers and decoders of the video share the object.
  */
 public final class SequenceHeader {
 
@@ -20,6 +24,7 @@ public final class SequenceHeader {
     public int bufferRemovalTimeLengthMinus1;
     public int framePresentationTimeLengthMinus1;
     public int operatingPointsCntMinus1;
+    /** The layers of every operating point, see {@link ObuParser#next(int)}. The decoder always uses the first one. */
     public final int[] operatingPointIdc = new int[32];
     public final boolean[] decoderModelPresentForThisOp = new boolean[32];
 
@@ -68,8 +73,8 @@ public final class SequenceHeader {
     byte @NotNull [] content = new byte[0];
 
     /**
-     * If another sequence header belongs to the same coded video sequence (section 7.5 of the specification). Inside of a sequence only the contents of
-     * operating_parameters_info may change, and they don't matter for decoding.
+     * If another sequence header belongs to the same coded video sequence (section 7.5 of the specification), so the decoder can go on without a new key frame. Inside of a
+     * sequence only the contents of operating_parameters_info may change, and they don't matter for decoding.
      */
     public boolean isSameSequence(@NotNull SequenceHeader other) {
         return (this == other) || Arrays.equals(this.content, other.content);
@@ -82,6 +87,12 @@ public final class SequenceHeader {
         return this.additionalFrameIdLengthMinus1 + this.deltaFrameIdLengthMinus2 + 3;
     }
 
+    /**
+     * What the video data tells about its colors. The matrix is {@link VideoColors#UNSPECIFIED} if it doesn't tell it, then {@link VideoColors#withMatrixFrom} can take it
+     * from the video file.<br>
+     * HDR video only gets marked here ({@link VideoColors#hdr()}). The decoder doesn't refuse it, but the pixels have wrong colors when they get shown like normal ones, so
+     * the caller has to check it.
+     */
     @NotNull
     public VideoColors getColors() {
         // HDR gets decoded like any other video, but showing the pixels as SDR gives wrong colors
@@ -90,7 +101,8 @@ public final class SequenceHeader {
     }
 
     /**
-     * get_relative_dist of the specification: the distance between two order hints, negative if {@code a} comes before {@code b}. Always 0 without order hints.
+     * The distance between two order hints, negative if {@code a} comes before {@code b} (get_relative_dist of the specification). Always 0 without order hints. Never compare
+     * order hints in another way, because they start at 0 again after the highest number.
      */
     public int getRelativeDist(int a, int b) {
         if (!this.enableOrderHint) return 0;

@@ -24,7 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Arabic and Hebrew in a font that only has a few letters. All of its glyphs have a name in {@link #GLYPHS}. The letters i, m and f behind it mean that it is the one for the start, the middle or the end of a word.
+ * Arabic and Hebrew in a font that only has a few letters. All of its glyphs have a name in {@link #GLYPHS}. The letters i, m and f behind a name mean that it's the glyph for the start, the middle or
+ * the end of a word.
  */
 class RightToLeftTextTest {
 

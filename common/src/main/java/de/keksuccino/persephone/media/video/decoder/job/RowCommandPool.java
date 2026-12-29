@@ -4,7 +4,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayDeque;
 
 /**
- * Unused {@link RowCommands}, shared by all frames of a decoder.
+ * Unused {@link RowCommands}, shared by all frames of a decoder. {@link TiledFrameJob} takes them for the parser and gives them back once their row is reconstructed. Works on any thread.
  */
 public final class RowCommandPool {
 
@@ -19,12 +19,18 @@ public final class RowCommandPool {
         this.initialCapacity = initialCapacity;
     }
 
+    /**
+     * Returns an unused object, or a new one if there is none. It still has the commands of an older row, see {@link RowCommands#start}.
+     */
     @NotNull
     synchronized RowCommands take() {
         RowCommands commands = this.unused.pollFirst();
         return (commands != null) ? commands : new RowCommands(this.initialCapacity);
     }
 
+    /**
+     * Gives back an object that nobody uses anymore. It can get used for another row right away.
+     */
     synchronized void recycle(@NotNull RowCommands commands) {
         // The one that got used last is still in the caches of the CPU
         this.unused.addFirst(commands);

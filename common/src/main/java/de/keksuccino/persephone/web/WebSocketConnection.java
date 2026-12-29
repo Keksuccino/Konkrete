@@ -15,15 +15,21 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * A connection to a server that stays open, so both sides can send messages at any time. Comes back by itself if it gets lost.
+ * A connection to a server that stays open, so both sides can send messages at any time. Comes back by itself if it gets lost. For normal requests, use {@link WebRequest}.
  *
  * <pre>{@code
- * WebSocketConnection connection = WebSocketConnection.builder("wss://example.com/socket", listener).bearerAuth(token).connect();
- * connection.sendText("Hello!");
+ * // Keep it in a field, so it can get closed later
+ * this.connection = WebSocketConnection.builder("wss://example.com/socket", listener).bearerAuth(token).connect();
+ * this.connection.sendText("Hello!");
+ *
+ * // As soon as nobody needs it anymore
+ * this.connection.close();
  * }</pre>
  *
  * <ul>
- *     <li>Nothing here blocks, so it is safe in the main thread. Everything runs in one virtual thread per connection.</li>
+ *     <li><b>Always close the connection when nobody needs it anymore</b>, for example when the player leaves the world. Otherwise, it stays open and always comes back, until the game exits or the
+ *     server doesn't want it anymore.</li>
+ *     <li>Nothing here blocks, so it is safe in the main thread. The {@link WebSocketListener} runs in background threads, except if {@link Builder#executor(Executor)} changes that.</li>
  *     <li>Messages that get sent while there is no connection wait until it is back, but not forever, see {@link Builder#queueLimits(int, long, Duration)}.</li>
  *     <li>If the connection gets lost while sending a message, it gets sent again. In rare cases, the server gets it twice, or messages get lost that got sent right before anyone noticed that the
  *     connection is gone. Let the server answer to everything that is really important.</li>
@@ -48,7 +54,10 @@ public final class WebSocketConnection implements AutoCloseable {
     }
 
     /**
+     * Creates the settings of a connection. Nothing happens before {@link Builder#connect()} gets called.
+     *
      * @param url A {@code wss://} or {@code ws://} URL. Also accepts {@code https://} and {@code http://}, and URLs without a scheme, which get treated as {@code wss://}.
+     * @param listener Gets all messages of the server, and gets told if the connection opens, closes or gets lost.
      */
     @NotNull
     public static Builder builder(@NotNull String url, @NotNull WebSocketListener listener) {
@@ -77,8 +86,17 @@ public final class WebSocketConnection implements AutoCloseable {
     }
 
     /**
-     * @return Completes when the message got sent, which doesn't mean that the server got it. Fails if there are too many waiting messages, if there was no connection for too long, if the connection
-     * is closed, or if the text is broken because it only has a half of an emoji or similar character. It's fine to ignore it.
+     * Sends a text message in the background. If there is no connection right now, the message waits until it is back, see {@link Builder#queueLimits(int, long, Duration)}.
+     *
+     * <p>It's fine to ignore the returned future, but then, nobody finds out about messages that don't get sent. It fails in these cases:</p>
+     * <ul>
+     *     <li>There are too many waiting messages, the message is too big, or there was no connection for too long.</li>
+     *     <li>The connection is closed.</li>
+     *     <li>The text is broken, because it only has a half of an emoji or similar character.</li>
+     * </ul>
+     *
+     * @return Completes in a background thread when the message got sent, which doesn't mean that the server got it. Use methods like {@code thenRunAsync} with
+     * {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to continue in the main thread.
      */
     @NotNull
     public CompletableFuture<Void> sendText(@NotNull String text) {
@@ -88,7 +106,8 @@ public final class WebSocketConnection implements AutoCloseable {
     }
 
     /**
-     * @see #sendText(String)
+     * Sends a message with any data in the background. Copies the data, so the array can get changed right after this. Everything else works like in {@link #sendText(String)}, including the
+     * returned future.
      */
     @NotNull
     public CompletableFuture<Void> sendBinary(byte @NotNull [] data) {
@@ -96,8 +115,8 @@ public final class WebSocketConnection implements AutoCloseable {
     }
 
     /**
-     * Closes the connection for good, after sending all waiting messages. If there is no connection right now, it only comes back for these messages. {@link WebSocketListener#onClosed} gets called
-     * when it is done.
+     * Closes the connection for good, after sending all waiting messages. Doesn't block. If there is no connection right now, it only comes back for these messages.
+     * {@link WebSocketListener#onClosed} gets called when it is done.
      *
      * @see #closeNow()
      */
@@ -107,9 +126,11 @@ public final class WebSocketConnection implements AutoCloseable {
     }
 
     /**
+     * Closes the connection for good like {@link #close()}, but tells the server a reason.
+     *
      * @param statusCode {@link #NORMAL_CLOSURE}, {@link #GOING_AWAY} or an own code between 3000 and 4999.
-     * @param reason A short text for the server.
-     * @see #close()
+     * @param reason A short text for the server. Everything after 123 bytes gets cut off, because the protocol doesn't allow more.
+     * @throws IllegalArgumentException If this is another status code.
      */
     public void close(int statusCode, @NotNull String reason) {
         if ((statusCode != NORMAL_CLOSURE) && (statusCode != GOING_AWAY) && ((statusCode < 3000) || (statusCode > 4999))) throw new IllegalArgumentException("Clients can't use this status code: " + statusCode);
@@ -117,7 +138,8 @@ public final class WebSocketConnection implements AutoCloseable {
     }
 
     /**
-     * Like {@link #close()}, but doesn't send the waiting messages and doesn't wait for anything.
+     * Closes the connection for good and never waits for the server or for a lost connection to come back. Everything that didn't get sent until then gets dropped, and its futures fail. If there is a
+     * fast connection, waiting messages can still get sent and the server can still get told about closing. Use {@link #close()} if they have to arrive.
      */
     public void closeNow() {
         this.close();
@@ -159,6 +181,8 @@ public final class WebSocketConnection implements AutoCloseable {
 
         /**
          * Adds a header to the request that opens the connection.
+         *
+         * @throws IllegalArgumentException If the name or value isn't allowed, see {@link WebRequest#isHeaderAllowed(String, String)}, or if the name starts with {@code Sec-WebSocket-}.
          */
         @NotNull
         public Builder header(@NotNull String name, @NotNull String value) {
@@ -192,7 +216,8 @@ public final class WebSocketConnection implements AutoCloseable {
         }
 
         /**
-         * Runs the listener. Use {@link ClientExecutor} to run it in the main thread. By default, it runs in background threads. The listener never has to handle two events at the same time.
+         * Decides in which thread the listener runs. By default, it runs in background threads. Use {@link ClientExecutor#INSTANCE} to run it in the main thread, which is needed for listeners that
+         * change something in the game, like a screen. The listener never has to handle two events at the same time.
          */
         @NotNull
         public Builder executor(@NotNull Executor executor) {
@@ -236,7 +261,8 @@ public final class WebSocketConnection implements AutoCloseable {
         }
 
         /**
-         * If the server sends something bigger, the connection gets closed. 1 MB by default.
+         * If the server sends something bigger, the connection gets closed and {@link WebSocketListener#onFailure} gets called. Like after every failure, it comes back then, see
+         * {@link #reconnect(WebRetry)}. 1 MB by default.
          *
          * @param maxMessageSize The number of characters for text, or the number of bytes for everything else.
          */
@@ -247,7 +273,13 @@ public final class WebSocketConnection implements AutoCloseable {
         }
 
         /**
-         * Limits the messages that wait to get sent, for example because there is no connection right now. 1024 messages, 4 MB and 30 seconds by default.
+         * Limits the messages that wait to get sent, for example because there is no connection right now. 1024 messages, 4 MB and 30 seconds by default. If a message doesn't get sent because of
+         * that, its future fails.
+         *
+         * @param maxMessages How many messages can wait at the same time. New ones get rejected if there are too many.
+         * @param maxBytes How big all waiting messages together can be. New ones get rejected if there is no space for them. Every single message also has to fit, even if there is a connection.
+         * Every character of a text counts as 3 bytes, so with 4 MB, a text can have about 1.4 million characters.
+         * @param maxTime How long a message can wait before it gets dropped.
          */
         @NotNull
         public Builder queueLimits(int maxMessages, long maxBytes, @NotNull Duration maxTime) {
@@ -258,7 +290,8 @@ public final class WebSocketConnection implements AutoCloseable {
         }
 
         /**
-         * Blocks URLs that lead to the computer or network of the user. Always use this for URLs that come from other players, servers or downloaded content.
+         * Blocks URLs that lead to the computer or network of the user. Always use this for URLs that come from other players, servers or downloaded content. {@link WebSocketListener#onFailure}
+         * gets an {@link UnsafeUrlException} then, and the connection never opens.
          */
         @NotNull
         public Builder blockLocalAddresses() {

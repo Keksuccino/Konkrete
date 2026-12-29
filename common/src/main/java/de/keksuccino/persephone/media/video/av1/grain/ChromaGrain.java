@@ -27,9 +27,15 @@ final class ChromaGrain {
     private int max;
 
     /**
-     * @param scaling ScalingLut of the plane.
-     * @param luma The luma grain, NULL if the luma plane has none.
-     * @param other The other chroma plane if it's prepared already, otherwise NULL.
+     * Prepares the noise of the plane for a picture.
+     *
+     * @param secondPlane True for V (Cr), false for U (Cb).
+     * @param scaling How strong the noise is for every value from 0 to 255 (ScalingLut of the plane). The value of a pixel comes from the luma pixels at the same place,
+     *                and sometimes also from the chroma pixel itself. The array doesn't get kept, so it can be reused for the next plane.
+     * @param luma The luma grain, because the chroma grain can depend on it. NULL if the luma plane has none.
+     * @param other The other chroma plane, if it's already prepared with the same {@code params}, otherwise NULL. If both have the same scaling, this one uses its table
+     *              instead of filling another one.
+     * @param identityMatrix See {@link FilmGrainSynthesizer#prepare}.
      */
     void prepare(@NotNull FilmGrainParams params, boolean secondPlane, int @NotNull [] scaling, @Nullable GrainTemplate luma, @Nullable ChromaGrain other, boolean identityMatrix) {
         this.seed = params.grainSeed;
@@ -78,7 +84,13 @@ final class ChromaGrain {
     }
 
     /**
-     * @param luma The array with the averages of the luma pixels.
+     * Writes a row of the plane with its noise into the target.<br>
+     * Where two blocks of noise overlap, this also overwrites the next row of the target for a moment. So the rows have to be done from the top to the bottom, at least
+     * the 16 rows of the same block. It can write up to 15 bytes more than the width.
+     *
+     * @param luma The array with the averages of the luma pixels, see {@link #averageLuma}.
+     * @param stride Distance between two rows of the target.
+     * @param y Number of the row in the plane.
      */
     void writeRow(byte @NotNull [] source, int sourcePosition, byte @NotNull [] luma, int lumaPosition, byte @NotNull [] target, int position, int stride, int width, int y) {
         // The target holds the noise until the pixels replace it
@@ -142,8 +154,8 @@ final class ChromaGrain {
     }
 
     /**
-     * Clip1( ( combined >> 6 ) + offset ) of the specification for four lanes. The sum of both products needs 17 bits, so it gets halved while adding them, which doesn't
-     * change the result, because the lowest bit gets shifted out anyway.
+     * Mixes the luma and the chroma value of four pixels, to find out how strong their noise is: {@code Clip1( ( combined >> 6 ) + offset )} of the specification. The sum
+     * of both products needs 17 bits, so it gets halved while adding them, which doesn't change the result, because the lowest bit gets shifted out anyway.
      *
      * @param mixLow 1024 minus the offset in all lanes. The 1024 are what is left of the biases.
      */

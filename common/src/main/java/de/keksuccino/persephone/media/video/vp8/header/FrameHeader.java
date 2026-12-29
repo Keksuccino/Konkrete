@@ -22,7 +22,10 @@ public final class FrameHeader {
 
     // Segments
     public boolean segmentationEnabled;
-    /** If all macroblocks have a segment id. Otherwise, the ones of the frames before stay valid. */
+    /**
+     * If the frame has new segment ids for all of its macroblocks. Otherwise, it uses the ones of the last frame that had some, or 0 for all macroblocks if there was none since the last key frame.
+     * Always false without {@link #segmentationEnabled}, where all ids are 0.
+     */
     public boolean updateSegmentMap;
     /** mb_segment_tree_probs. */
     public final byte[] segmentProbabilities = new byte[Vp8Constants.SEGMENTS - 1];
@@ -32,7 +35,10 @@ public final class FrameHeader {
     /** loop_filter_level, 0 if the frame doesn't get filtered at all. */
     public int filterLevel;
     public int sharpness;
-    /** The level of a macroblock with everything that changes it, at {@link #filterLevelIndex}. */
+    /**
+     * The final filter level (0 to 63) for every combination of segment, reference frame and luma mode, at {@link #filterLevelIndex}. Everything in the header that changes the level is included
+     * already. Only valid if {@link #filterLevel} isn't 0.
+     */
     public final byte[] filterLevels = new byte[Vp8Constants.SEGMENTS * Vp8Constants.REFERENCE_FRAMES * 4];
 
     // Quantizers

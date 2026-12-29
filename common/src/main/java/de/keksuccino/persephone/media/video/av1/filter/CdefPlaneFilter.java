@@ -21,7 +21,7 @@ final class CdefPlaneFilter {
     final CdefSource source;
     private final CdefContrast contrast = new CdefContrast();
     private final CdefCrossFilter crossFilter = new CdefCrossFilter();
-    /** Batches for all combinations that are in use: secondary strength << 3 | shift of the primary strength. */
+    /** Batches for all combinations that are in use: {@code secondary strength << 3 | shift of the primary strength}. */
     private final CdefBatch[] batches = new CdefBatch[(MAX_SECONDARY_STRENGTH + 1) << 3];
     private final int[] openBatches = new int[this.batches.length];
     private final boolean[] isOpen = new boolean[this.batches.length];
@@ -50,7 +50,15 @@ final class CdefPlaneFilter {
         this.source = new CdefSource(chroma);
     }
 
-    /** Copies the stripe. The parameters are the ones of {@link CdefSource#copy}. */
+    /**
+     * Prepares the filter for a stripe and copies the unfiltered pixels, see {@link CdefSource#copy}. After that, every row of blocks starts with {@link #startRow(int)}.
+     * {@link #finish()} has to get called at the end, otherwise some blocks never get written into the picture.
+     *
+     * @param startBlockRow First row of 8x8 blocks of the stripe.
+     * @param endBlockRow End of the rows of 8x8 blocks, exclusive.
+     * @param needed For every column of 64x64 blocks if anything in it gets filtered.
+     * @param damping The damping of the frame header for luma, and 1 less for chroma.
+     */
     void start(@NotNull DecodingFrame frame, int stripe, int startBlockRow, int endBlockRow, boolean[] needed, int damping) {
         this.source.copy(frame, stripe, startBlockRow, endBlockRow, needed);
         this.crossFilter.start();
@@ -89,9 +97,11 @@ final class CdefPlaneFilter {
     }
 
     /**
-     * Filters a block of the current row that has a primary strength. That may happen later, but {@link #finish()} filters all that are left.
+     * Filters a block of the current row, in the fastest way that is possible for it. That may happen later, but {@link #finish()} filters all that are left.
      *
-     * @param primaryStrength The final strength, which can be 0.
+     * @param direction The direction of the block, 0 if it has no primary strength in the frame header.
+     * @param primaryStrength The final strength, which is lower than the one in the frame header for luma blocks without a clear direction. 0 for blocks that only have a
+     *                        secondary strength.
      */
     void filter(int column, int direction, int primaryStrength, int secondaryStrength) {
         if ((primaryStrength | secondaryStrength) == 0) return;
@@ -131,7 +141,7 @@ final class CdefPlaneFilter {
         }
     }
 
-    /** Adds a block without a primary strength. {@link #filterCrossBlocks()} filters it. */
+    /** Adds a block without a primary strength. The blocks of a row have to come from the left to the right. {@link #filterCrossBlocks()} filters them. */
     void addCrossBlock(int column, int secondaryStrength) {
         this.crossColumns[secondaryStrength][this.crossCounts[secondaryStrength]++] = column;
     }

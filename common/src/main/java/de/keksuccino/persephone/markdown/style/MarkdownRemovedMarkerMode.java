@@ -9,7 +9,8 @@ public enum MarkdownRemovedMarkerMode {
     /**
      * When the list of the item has an item that starts with "+" as well, which makes it read like patch notes:
      * "+" for what got added and "-" for what got removed. A plain list of "-" items stays a normal list,
-     * also when another list of the same text has "+" items.
+     * also when another list of the same text has "+" items.<br>
+     * Without {@link de.keksuccino.persephone.markdown.MarkdownExtensions#extendedListMarkers()}, no item can start with "+", so this never does anything then.
      */
     AUTOMATIC,
     NEVER,

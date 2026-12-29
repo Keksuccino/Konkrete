@@ -17,8 +17,8 @@ final class ColorPalette {
     private final int colorCount;
 
     /**
-     * @param data the whole font file, as big-endian
-     * @param table where the table starts
+     * @param data contains the table, as big-endian. Mostly only a few tables of the font and not the whole file.
+     * @param table where the table starts in the data
      */
     ColorPalette(@NotNull ByteBuffer data, int table) {
         this.data = data;

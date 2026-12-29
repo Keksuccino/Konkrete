@@ -134,7 +134,10 @@ final class Av1FrameJob extends TiledFrameJob<Av1Tools> {
     }
 
     /**
-     * Segment ids that the tiles don't have are the ones of the previous frame (step 7 in section 7.4 of the specification), or 0.
+     * Prepares the segment ids of the frame. A segment id is a number from 0 to 7 that every block has. The frame header can set other values for every segment, for
+     * example another quantizer.<br>
+     * If the header has {@code segmentation_update_map}, the tiles contain the ids. Otherwise, they get copied from the primary reference frame (step 7 in section 7.4 of
+     * the specification). If that frame has no ids or another size, all of them are 0, like in frames without segmentation.
      */
     private void prepareSegmentIds() {
         if (!this.header.segmentationEnabled) return;

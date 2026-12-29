@@ -28,9 +28,7 @@ final class ColorFonts {
     private ColorFonts() {
     }
 
-    /**
-     * An image as wide as the text size.
-     */
+    /** Creates a PNG file with the red box, as wide as the text size. */
     @NotNull
     static byte[] image(int textSize) throws IOException {
         BufferedImage image = new BufferedImage(textSize, textSize / 2, BufferedImage.TYPE_INT_ARGB);
@@ -48,10 +46,11 @@ final class ColorFonts {
     }
 
     /**
-     * Like in older versions of Noto Color Emoji.
+     * Creates a font with images in the tables CBLC and CBDT, like older versions of Noto Color Emoji.
      *
      * @param indexFormat how the list of glyphs looks, from 1 to 5
      * @param imageFormat where the size of an image is, from 17 to 19. With 19, it's in the list of glyphs, which only works for the lists 2 and 5.
+     * @param textSizes the text sizes in pixels that have an image
      */
     @NotNull
     static byte[] cbdt(int indexFormat, int imageFormat, @NotNull int... textSizes) throws IOException {
@@ -78,7 +77,9 @@ final class ColorFonts {
     }
 
     /**
-     * Like in Apple Color Emoji. Glyph 2 uses the image of the other one.
+     * Creates a font with images in the table sbix, like Apple Color Emoji. Glyph 2 has no image of its own, and points to the one of glyph {@value #GLYPH}.
+     *
+     * @param textSizes the text sizes in pixels that have an image
      */
     @NotNull
     static byte[] sbix(@NotNull int... textSizes) throws IOException {

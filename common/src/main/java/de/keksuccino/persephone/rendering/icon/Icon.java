@@ -42,7 +42,7 @@ public final class Icon {
     }
 
     /**
-     * Draws the icon as big as possible in the center of the area. Like textures, it gets tinted by {@link GuiShaderColor}. Nothing happens if the font can't get loaded.
+     * Draws the icon in the center of the area, as big as possible without distorting it. Like textures, it gets tinted by {@link GuiShaderColor}. Nothing happens if the font can't get loaded.
      *
      * @param color in the ARGB format
      */
@@ -51,6 +51,9 @@ public final class Icon {
     }
 
     /**
+     * Draws the icon in the center of the area, as big as possible without distorting it.
+     *
+     * @param color in the ARGB format
      * @param shadow draws a shadow like the one of text behind the icon
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, float width, float height, int color, boolean shadow) {
@@ -58,6 +61,9 @@ public final class Icon {
     }
 
     /**
+     * Draws the icon rotated, in the center of the area. It's as big as without the rotation, so its corners can reach outside of the area.
+     *
+     * @param color in the ARGB format
      * @param rotation in degrees, clockwise around the center of the area
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, float width, float height, int color, float rotation) {
@@ -65,12 +71,22 @@ public final class Icon {
     }
 
     /**
+     * Draws the icon in the center of the area, and then moves, rotates, scales and fades it. After that, it can also reach outside of the area.
+     *
+     * @param color in the ARGB format
      * @param transform for example from {@link IconAnimation.Player#getTransform()}
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, float width, float height, int color, @NotNull IconTransform transform) {
         this.render(graphics, x, y, width, height, color, transform, false);
     }
 
+    /**
+     * Draws the icon in the center of the area, and then moves, rotates, scales and fades it. After that, it can also reach outside of the area.
+     *
+     * @param color in the ARGB format
+     * @param transform for example from {@link IconAnimation.Player#getTransform()}
+     * @param shadow draws a shadow like the one of text behind the icon
+     */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, float width, float height, int color, @NotNull IconTransform transform, boolean shadow) {
         if (transform == IconTransform.NONE) {
             this.render(graphics, x, y, width, height, color, shadow);

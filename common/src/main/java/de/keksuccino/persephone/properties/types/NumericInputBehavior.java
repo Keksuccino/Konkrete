@@ -6,11 +6,20 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * How user interfaces should let players choose a number. Never changes, so it can get shared by many properties.
+ * How user interfaces should let players choose a number: with an input field, a slider or a button.
+ *
+ * <p><b>This is only for user interfaces and never limits the number itself.</b> Code, files and text that players enter can still use every number. To limit it as well:</p>
  *
  * <pre>{@code
- * NumericInputBehavior<Integer> amount = NumericInputBehavior.range(25, 300).withStep(25);
+ * NumericInputBehavior<Integer> behavior = NumericInputBehavior.range(10, 500);
+ * IntegerProperty width = new IntegerProperty("width", 100, behavior);
+ * // For all numbers that get set or loaded
+ * width.setSetProcessor(behavior::clamp);
+ * // For text that players enter instead of a number, for example with placeholders, because that never goes through the processor
+ * int currentWidth = behavior.clamp(width.getInteger());
  * }</pre>
+ *
+ * <p>Objects of this class never change, so many properties can share one.</p>
  */
 public final class NumericInputBehavior<N extends Number & Comparable<N>> {
 
@@ -44,7 +53,9 @@ public final class NumericInputBehavior<N extends Number & Comparable<N>> {
     }
 
     /**
-     * For a slider.
+     * For a slider from the minimum to the maximum. This doesn't limit the number itself, see {@link NumericInputBehavior}.
+     *
+     * @throws IllegalArgumentException If the minimum is greater than the maximum.
      */
     @NotNull
     public static <N extends Number & Comparable<N>> NumericInputBehavior<N> range(@NotNull N min, @NotNull N max) {
@@ -53,7 +64,9 @@ public final class NumericInputBehavior<N extends Number & Comparable<N>> {
     }
 
     /**
-     * For a button that goes through some fixed numbers.
+     * For a button that goes through some fixed numbers. The property can still have other numbers, see {@link NumericInputBehavior}.
+     *
+     * @throws IllegalArgumentException If the list is empty.
      */
     @NotNull
     public static <N extends Number & Comparable<N>> NumericInputBehavior<N> cycle(@NotNull List<N> values) {
@@ -62,7 +75,9 @@ public final class NumericInputBehavior<N extends Number & Comparable<N>> {
     }
 
     /**
-     * @param step How much arrows next to the number should change it. Without this, they should change it by 1, which is too much for small numbers like factors.
+     * Returns a copy with another step for the arrows next to the number, like {@code NumericInputBehavior.range(25, 300).withStep(25)}. This object stays the same. The step doesn't limit the number.
+     *
+     * @param step How much the arrows should change the number. Without this, they should change it by 1, which is too much for small numbers like factors.
      */
     @NotNull
     public NumericInputBehavior<N> withStep(@NotNull N step) {
@@ -98,6 +113,9 @@ public final class NumericInputBehavior<N extends Number & Comparable<N>> {
         return this.cycleValues;
     }
 
+    /**
+     * @return How much arrows next to the number should change it, or NULL if nobody set that. Use 1 then.
+     */
     @Nullable
     public N getStep() {
         return this.step;

@@ -17,6 +17,12 @@ final class FilmGrainParser {
     private FilmGrainParser() {
     }
 
+    /**
+     * Reads the parameters of a frame, or takes them over from one of its reference frames. Needs {@link FrameHeader#frameType} and {@link FrameHeader#refFrameIdx} in the
+     * header.
+     *
+     * @param references The headers of the frames in the 8 reference slots, NULL for empty slots.
+     */
     @NotNull
     static FilmGrainParams parse(@NotNull BitReader bits, @NotNull FrameHeader header, @Nullable FrameHeader @NotNull [] references) throws VideoFormatException {
         FilmGrainParams params = new FilmGrainParams();

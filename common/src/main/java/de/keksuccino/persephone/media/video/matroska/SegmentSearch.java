@@ -53,6 +53,8 @@ final class SegmentSearch {
 
     /**
      * Finds the last key frame of the video at or before the time, or its first one if there is none before. Returns NULL if there are no video frames at all.
+     *
+     * @param time A timestamp of the file in ticks, see {@link Segment#toTimestamp(long)}. {@link KeyFrame#time()} is one too.
      */
     @Nullable
     KeyFrame findKeyFrame(long time) throws IOException {
@@ -89,6 +91,7 @@ final class SegmentSearch {
     /**
      * Returns a cluster at or before the time that is close to it, or the first one if there is none. If the time isn't downloaded yet, it's normally the last cluster that is.
      *
+     * @param time A timestamp of the file in ticks, see {@link Segment#toTimestamp(long)}.
      * @param end The result is in front of this position, or it's the first cluster.
      */
     long findCluster(long time, long end) throws IOException {
@@ -143,9 +146,10 @@ final class SegmentSearch {
     }
 
     /**
-     * Only allowed if {@link #areCuesAvailable()}.
+     * Creates the index of a subtitle track from the cues of the file. With it, the track can get read without going through the whole video. Only allowed if {@link #areCuesAvailable()}.
      *
-     * @param defaultDuration See {@link SubtitleIndex#read(EbmlReader, Segment, long, long, long, BlockReader, BlockReader)}, like the blocks.
+     * @param defaultDuration How long subtitles count as visible if their cue doesn't tell it, in ticks of the segment.
+     * @param blocks The reader that the caller gets the subtitles from. The index moves it from block to block.
      * @return NULL if the cues don't tell where the blocks of the track are.
      */
     @Nullable

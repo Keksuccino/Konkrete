@@ -121,14 +121,17 @@ final class SubpelFilters {
         return (filter << 7) | (fraction << 3);
     }
 
+    /** Which kernel a filter needs: {@link #NONE}, {@link #TAPS_4} and so on. The index is the one of {@link #index}. */
     static int kind(int index) {
         return KINDS[index >> 3];
     }
 
+    /** How many rows in front of the current one a vertical kernel of this kind reads after a horizontal one. */
     static int lead(int kind) {
         return LEAD[kind];
     }
 
+    /** How many more rows than results a vertical kernel of this kind reads after a horizontal one. */
     static int extra(int kind) {
         return EXTRA[kind];
     }

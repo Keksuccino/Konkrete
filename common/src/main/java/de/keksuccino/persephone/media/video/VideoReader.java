@@ -17,8 +17,9 @@ import java.nio.channels.ClosedChannelException;
 import java.nio.file.Path;
 
 /**
- * Reads the pictures of a video one after another, as fast as the computer can decode them. Good for thumbnails and for finding out what is in a file. It has no sound and
- * doesn't care about the time, so it's not made for playing videos.
+ * Reads the pictures of a video one after another, as fast as the computer can decode them. Good for thumbnails, and for finding out the size, the duration and the frame rate of a
+ * video. It has no sound and doesn't care about the time, so use {@link de.keksuccino.persephone.media.video.player.VideoPlayer} for playing videos. It also only knows the main
+ * video track and the main audio track of a file, {@link Demuxers} gives access to everything else.
  * <pre>{@code
  * try (VideoReader reader = VideoReader.open(file)) {
  *     double framesPerSecond = reader.getVideoTrack().framesPerSecond();
@@ -30,8 +31,9 @@ import java.nio.file.Path;
  *     }
  * }
  * }</pre>
- * All methods wait for the file or the decoder, so don't use them on the render thread. A reader has to be used by one thread at a time. Only {@link #close()} can get called by any
- * thread, also to abort a waiting read.
+ * <b>Always close a reader.</b> Otherwise the threads of the decoder run until the game exits, and the file can stay open too.<br>
+ * All methods wait for the file or the decoder, so don't use them on the render thread. A reader has to be used by one thread at a time. Only {@link #close()} can get called by
+ * any thread, also to abort a waiting read.
  */
 public final class VideoReader implements Closeable {
 
@@ -71,7 +73,10 @@ public final class VideoReader implements Closeable {
     }
 
     /**
-     * @throws VideoFormatException If the file is broken or uses something that isn't supported.
+     * Opens a video file and reads its headers.
+     *
+     * @throws VideoFormatException If the file is no video, is broken, or uses something that isn't supported. The headers don't tell everything, so {@link #readPicture()} can
+     *                              still throw this too. Audio that isn't supported is no reason for it.
      */
     @NotNull
     public static VideoReader open(@NotNull Path file) throws IOException {
@@ -79,8 +84,12 @@ public final class VideoReader implements Closeable {
     }
 
     /**
+     * Opens a video that isn't a file on the drive, and reads its headers. For a video that is completely in memory, use an
+     * {@link de.keksuccino.persephone.media.video.container.ArrayByteSource}. Everything else needs its own {@link ByteSource}.
+     *
      * @param source Gets closed together with the reader, and also if opening fails.
-     * @throws VideoFormatException If the video is broken or uses something that isn't supported.
+     * @throws VideoFormatException If the source has no video, is broken, or uses something that isn't supported. The headers don't tell everything, so {@link #readPicture()} can
+     *                              still throw this too. Audio that isn't supported is no reason for it.
      */
     @NotNull
     public static VideoReader open(@NotNull ByteSource source) throws IOException {
@@ -88,7 +97,8 @@ public final class VideoReader implements Closeable {
     }
 
     /**
-     * What the file tells about the video: its size, frame rate and colors.
+     * What the file tells about the video: its size, frame rate and colors. These values can be missing or wrong. Only the pictures themselves have the real size, see
+     * {@link DecodedPicture#width}.
      */
     @NotNull
     public VideoTrackInfo getVideoTrack() {
@@ -96,7 +106,7 @@ public final class VideoReader implements Closeable {
     }
 
     /**
-     * What the file tells about the audio, or NULL if there is none that is supported.
+     * What the file tells about its main audio track, or NULL if there is no audio or if this track isn't supported.
      */
     @Nullable
     public AudioTrackInfo getAudioTrack() {
@@ -111,7 +121,12 @@ public final class VideoReader implements Closeable {
     }
 
     /**
-     * Goes to another position. The next picture is the one that is visible at this time, so the last one of the video if the time is behind its end.
+     * Goes to another position. The next picture is the one that is visible at this time, so the last one of the video if the time is behind its end. The timestamp of this picture
+     * is normally a bit lower than the given time, because it tells when the picture appeared.<br>
+     * The next {@link #readPicture()} can take much longer than others. It has to decode everything since the last key frame before the time, which can be several seconds of
+     * video.
+     *
+     * @param timestampNanos Nanoseconds from the start of the video. Negative values are the same as 0.
      */
     public void seek(long timestampNanos) throws IOException {
         this.demuxer.seek(timestampNanos);
@@ -124,10 +139,17 @@ public final class VideoReader implements Closeable {
     }
 
     /**
-     * Returns the next picture, with its time in nanoseconds as timestamp. It has to get released once it isn't needed anymore.
+     * Returns the next picture, with its time in nanoseconds as timestamp. {@link DecodedPicture#release()} has to get called exactly once when nobody needs the picture anymore,
+     * because its memory gets used again after that.<br><br>
+     *
+     * HDR videos normally get refused when they get opened. But some AV1 videos only tell it in their video data. Their pictures get returned like all others, with
+     * {@code picture.colors.hdr()} being true, and {@link DecodedPicture#toArgb()} gives wrong colors for them.
      *
      * @return NULL at the end of the video.
-     * @throws VideoFormatException If a part of the video is broken. All pictures in front of it got returned before. The next call goes on behind that part.
+     * @throws VideoFormatException If a part of the video is broken or not supported. All pictures in front of it got returned before. If the problem is
+     *                              {@link VideoFormatException.Problem#BROKEN_DATA}, the next call goes on with the first picture behind that part that doesn't need the broken
+     *                              data. All other problems mean that the video can't get decoded, so stop reading then.
+     * @throws IOException If the source can't get read, or if the reader gets closed or its thread gets interrupted while this waits.
      */
     @Nullable
     public DecodedPicture readPicture() throws IOException {
@@ -209,7 +231,8 @@ public final class VideoReader implements Closeable {
     }
 
     /**
-     * Pictures that got returned already stay valid until they get released.
+     * Closes the source and the decoder. Can get called by any thread, and ends a waiting read with an {@link IOException}. Pictures that got returned already stay valid until
+     * they get released.
      */
     @Override
     public void close() throws IOException {

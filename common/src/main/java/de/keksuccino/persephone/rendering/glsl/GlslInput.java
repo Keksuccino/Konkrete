@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public enum GlslInput {
 
-    /** Also shows up for textures that are not loaded yet and for buffers without code: the black and purple missing texture with a resolution of 0. */
+    /** Nothing. The sampler shows the black and purple missing texture, and its {@code iChannelResolution} is 0. Textures that are not loaded yet and buffers without code look the same. */
     NONE(-1, null),
     /** The texture from {@link GlslShader#setTexture(int, de.keksuccino.persephone.rendering.texture.RenderableTexture)} with the same number. */
     TEXTURE_0(0, null),

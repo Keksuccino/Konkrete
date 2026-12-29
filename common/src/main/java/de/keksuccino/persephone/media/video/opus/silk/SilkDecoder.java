@@ -37,7 +37,7 @@ public final class SilkDecoder {
     private int codedChannels;
     /** If the last SILK frame had a side channel. */
     private boolean sideCoded;
-    /** The VAD flags of every channel. */
+    /** For every channel and SILK frame, if the encoder heard a voice in it (VAD flag). */
     private final boolean[][] active = new boolean[2][MAX_FRAMES];
     /** For every channel, one bit for every frame that exists as redundant copy (LBRR). */
     private final int[] redundant = new int[2];
@@ -109,7 +109,7 @@ public final class SilkDecoder {
     }
 
     /**
-     * Sections 4.2.3 and 4.2.4.
+     * Reads the start of the SILK part: which frames have a voice ({@link #active}), and which redundant frames come before them ({@link #redundant}, sections 4.2.3 and 4.2.4).
      */
     private void readFlags(@NotNull RangeDecoder range, int frames) {
         for (int channel = 0; channel < this.codedChannels; channel++) {

@@ -8,8 +8,12 @@ import java.io.IOException;
  * Not thread-safe.
  *
  * <pre>{@code
- * while (canvas.nextFrame()) {
- *     addFrame(canvas.getPixels(), canvas.getFrame().delayNanos());
+ * // The image comes from ImageFormat.readImage(...)
+ * try (AnimatedImageCanvas canvas = new AnimatedImageCanvas(image)) {
+ *     while (canvas.nextFrame()) {
+ *         // This is always the same array, so every frame needs a copy
+ *         addFrame(canvas.getPixels().clone(), canvas.getFrame().delayNanos());
+ *     }
  * }
  * }</pre>
  */
@@ -21,6 +25,8 @@ public final class AnimatedImageCanvas implements AutoCloseable {
     private int frameIndex = -1;
 
     /**
+     * Creates an empty canvas. {@link #nextFrame()} draws the first frame.
+     *
      * @param image Doesn't get closed by the canvas.
      */
     public AnimatedImageCanvas(@NotNull AnimatedImage image) {
@@ -30,10 +36,14 @@ public final class AnimatedImageCanvas implements AutoCloseable {
     }
 
     /**
-     * Draws the next frame.
+     * Decodes the next frame and draws it onto the canvas.
      *
-     * @return False if there is none. The canvas still has the last frame then.
-     * @throws IOException If the frame is broken. {@link #restart()} is the only way to go on after that.
+     * <p>Broken pixels only get noticed here, so this can fail although reading the image worked. The canvas has no frame then. The frames before it were fine, so it's best to use them and stop there,
+     * like browsers do. Only {@link #restart()} makes the canvas usable again, but the broken frame will fail again.</p>
+     *
+     * @return False if there is no other frame. The canvas still has the last one then.
+     * @throws de.keksuccino.persephone.media.image.ImageSourceChangedException If the file of a PNG or GIF image changed or can't get read anymore. Nothing of the image can get decoded then.
+     * @throws IOException If the data of the frame is broken. For JPEG and BMP images, also if their file can't get read anymore. They don't notice every change of it.
      */
     public boolean nextFrame() throws IOException {
         if ((this.frameIndex + 1) >= this.image.getFrameCount()) return false;
@@ -69,7 +79,10 @@ public final class AnimatedImageCanvas implements AutoCloseable {
     /**
      * All pixels of the canvas, row by row, as ABGR ({@code 0xAABBGGRR}, which are RGBA bytes in the memory) without premultiplied alpha.
      *
-     * @return Always the same array. Don't change it, because the next frame gets drawn on top of it.
+     * <p>{@code NativeImage.setPixelABGR(...)} takes them as they are. Most other code wants ARGB, like {@code NativeImage.setPixel(...)}, so red and blue would be swapped there.
+     * {@link net.minecraft.util.ARGB#fromABGR(int)} converts them.</p>
+     *
+     * @return Always the same array, and {@link #nextFrame()} draws the next frame into it. So don't change it, and copy it with {@code clone()} to keep a frame.
      * @throws IllegalStateException If there is no frame on the canvas.
      */
     public int @NotNull [] getPixels() {
@@ -82,6 +95,9 @@ public final class AnimatedImageCanvas implements AutoCloseable {
         return this.frameIndex;
     }
 
+    /**
+     * Frees the memory of the canvas. The image stays open.
+     */
     @Override
     public void close() {
         this.decoder.close();

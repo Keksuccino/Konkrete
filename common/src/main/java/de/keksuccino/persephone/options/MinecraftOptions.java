@@ -34,6 +34,13 @@ public final class MinecraftOptions {
     private MinecraftOptions() {
     }
 
+    /**
+     * Finds an option by its name.
+     *
+     * @param name The name that the option has in {@code options.txt}, like {@code guiScale} or {@code soundCategory_music}. The ones of keybinds are {@code key_} and the name of the keybind, like
+     *             {@code key_key.jump}. Upper and lower case matter.
+     * @return NULL if there is no such option.
+     */
     @Nullable
     public static MinecraftOption get(@NotNull String name) {
         return getIndex().optionsByName().get(name);

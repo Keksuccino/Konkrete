@@ -42,7 +42,10 @@ final class PlaybackEngine {
     private static final long MIN_START_AUDIO = 100_000L;
     /** How long the first start of a video waits for more pictures after the first one is there. */
     static final long MAX_FIRST_PREPARATION_NANOS = 1_000_000_000L;
-    /** The same for every other start, like after a seek. The decoder is fast by then, and nobody wants to wait after a click. */
+    /**
+     * How long every later start waits for more pictures after the first one is there, like after a seek. Shorter than {@link #MAX_FIRST_PREPARATION_NANOS}, because the decoder is fast by then, and
+     * nobody wants to wait after a click.
+     */
     static final long MAX_PREPARATION_NANOS = 250_000_000L;
     /** For how many moments after the current one the subtitles get drawn already. */
     private static final int PREPARED_SUBTITLES = 3;
@@ -113,12 +116,15 @@ final class PlaybackEngine {
     boolean picturesOutdated;
     /** If the video decoder has to get started before there are more pictures. */
     boolean videoReleased = true;
-    /** The picture whose pixels are already in the sink. */
+    /** The next picture to show, if the worker thread copied its pixels into the sink already, so the render thread doesn't have to do that. It's still in the queue. */
     @Nullable
     DecodedPicture stagedPicture;
-    /** If the picture in the sink should be on screen already, but couldn't get uploaded yet. It must not get replaced by the next one before that. */
+    /**
+     * If {@link #uploadedPicture} should be on screen already, but the sink couldn't upload it yet. The worker thread must not copy the next picture into the sink before that, because it would appear too
+     * early. Only the render thread can replace it, with a newer picture whose time has come.
+     */
     private boolean uploadPending;
-    /** The picture in the sink. */
+    /** The last picture that the render thread took out of the queue. It becomes the {@link #shownPicture} as soon as the sink uploaded it, see {@link #uploadPending}. */
     @Nullable
     private ShownPicture uploadedPicture;
     /** The picture that is on screen, NULL if there is none yet. */
@@ -157,8 +163,10 @@ final class PlaybackEngine {
     boolean audioDrained;
 
     /**
-     * @param listenerExecutor Runs everything that calls the listener. Must not run it right away, but has to keep the order.
-     * @param audioWaker Has to make the audio thread call {@link AudioFeeder#service()} soon.
+     * @param listenerExecutor Runs everything that calls the listener, in the same order. Must not run it right away, because the engine holds its lock while it calls the executor. The code of the
+     *                         listener could block the render thread then, or lead to a deadlock.
+     * @param audioWaker Has to make the audio thread call {@link AudioFeeder#service()} soon. Must not call it directly, because the engine can hold its lock here too, and the feeder belongs to the
+     *                   audio thread.
      */
     PlaybackEngine(@NotNull MediaSource source, @NotNull PictureSink sink, @NotNull AudioOutput audioOutput, @NotNull Listener listener, @NotNull Executor listenerExecutor, @NotNull Consumer<AudioFeeder> audioWaker, @NotNull LongSupplier nanoTime) {
         this.source = source;
@@ -939,7 +947,7 @@ final class PlaybackEngine {
     }
 
     /**
-     * Has to get called when the pictures of the last seek got requested, so all pictures from now on belong to it. Needs the lock.
+     * Has to get called when the worker thread starts the last requested seek and empties the queue. All pictures that get added from now on belong to that seek. Needs the lock.
      */
     void onPicturesOutdated() {
         this.picturesSeek = this.seeks;

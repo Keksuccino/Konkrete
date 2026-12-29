@@ -3,13 +3,16 @@ package de.keksuccino.persephone.media.video.av1;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * A tiny video for warming up the decoder.
+ * A tiny video that gets decoded again and again in the background after {@link de.keksuccino.persephone.media.video.VideoDecoders#warmUp}. New code is slow in Java until it ran
+ * often enough to get compiled, so without that, the first real video would start with a slow decoder.
  */
 @ApiStatus.Internal
 public final class Av1WarmUpVideo {
 
     /**
-     * An IVF file in Base64 with 12 pictures (352x208) of moving and rotating test patterns with noise, made with SVT-AV1. Most of the tools that videos normally use appear in it.
+     * An IVF file in Base64 with 12 pictures (352x208) of moving and rotating test patterns with noise, made with SVT-AV1. Most of the tools of the codec that videos normally use
+     * appear in it. That's important, because Java only compiles code that runs.<br>
+     * A replacement has to be an IVF file too, because the warm-up can't read anything else, and VideoDecodersTest needs its number of pictures and their MD5 value.
      */
     public static final String FILE = "" +
             "REtJRgAAIABBVjAxYAHQAB4AAAABAAAADAAAAAAAAAAnCgAAAAAAAAAAAAASAAoLAgAABWHr+edXzAIylRQQAJGAgghAwJecCcg439Uqz5vbv0PHQwa4y/ekE4VmJi3wPN+lhVUYSHrz9uNfiSsjBOenAJNrYKVu" +

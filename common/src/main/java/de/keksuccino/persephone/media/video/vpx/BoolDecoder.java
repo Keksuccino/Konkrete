@@ -28,13 +28,15 @@ public final class BoolDecoder {
     public byte @NotNull [] data = new byte[1 << 12];
     /** Index of the next byte of {@link #data}. Behind {@link #end} it only counts how many zero bytes got read. */
     public int position;
+    /** Index behind the last byte of the data in {@link #data}. Zero bytes follow there. */
     public int end;
+    /** BoolValue and the next bits of the data, see the description of this class. */
     public long window;
     /** BoolRange &lt;&lt; {@link #VALUE_SHIFT}. */
     public long range;
 
     /**
-     * Starts to read a part of the data. VP9 has a marker bit at the start, which the caller has to read.
+     * Starts to read a part of the data, which gets copied. VP9 has a marker bit at the start, which the caller has to read.
      */
     public void start(byte @NotNull [] data, int offset, int size) {
         if (this.data.length < (size + PADDING)) this.data = new byte[size + (size >> 2) + PADDING];

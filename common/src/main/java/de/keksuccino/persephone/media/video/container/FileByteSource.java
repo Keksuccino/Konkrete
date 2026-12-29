@@ -8,8 +8,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
 /**
- * A video in a local file. Reads ahead, so many small reads in a row are cheap. The file isn't memory mapped, because Windows can't delete or replace mapped files.<br>
- * Interrupting a thread that reads closes the source, like always with a {@link FileChannel}.
+ * A video in a local file. The file has to be complete when the source gets created, because its size only gets read once. If something still writes to it, the video ends too early.<br>
+ * <b>Never interrupt a thread that reads from it.</b> That closes the file, like always with a {@link FileChannel}, so the demuxer or reader that uses the source can't go on.<br><br>
+ *
+ * Reads ahead, so many small reads in a row are cheap. The file isn't memory mapped, because Windows can't delete or replace mapped files.
  */
 public final class FileByteSource implements ByteSource {
 

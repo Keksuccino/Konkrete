@@ -3,20 +3,31 @@ package de.keksuccino.persephone.media.subtitle.shape.opentype;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Glyphs whose position depends on another glyph: marks on letters, and letters that are connected like in handwriting. See {@link GlyphBuffer#attachments}.<br><br>
+ * Glyphs whose position depends on another glyph: marks on letters, and letters that are connected like in handwriting. {@link GlyphBuffer#attachments} has a value of {@link #mark(int)} or
+ * {@link #cursive(int)} for each of them. Whoever stores one also has to set {@link GlyphBuffer#hasAttachments}, otherwise nothing happens with it.<br><br>
  *
- * The horizontal offsets of marks and the vertical ones of connected letters are relative to the other glyph until all lookups are done, because that one can still move. But marks take over the height
- * of the other glyph when they get attached, and don't follow it anymore after that. Fonts are made for exactly this.
+ * The horizontal offsets of marks and the vertical ones of connected letters are relative to the other glyph until {@link #resolve(GlyphBuffer, boolean)} gets called, because that one can still move.
+ * But marks take over the height of the other glyph when they get attached, and don't follow it anymore after that. Fonts are made for exactly this.
  */
 public final class Attachments {
 
     /** Longer chains only exist in broken fonts. */
     private static final int MAX_CHAIN = 64;
 
+    /**
+     * The value for {@link GlyphBuffer#attachments} of a mark that sits on another glyph and follows it horizontally.
+     *
+     * @param distance The index of the other glyph minus the one of the mark. It's negative if the other glyph is in front of the mark in the buffer.
+     */
     public static int mark(int distance) {
         return distance * 2;
     }
 
+    /**
+     * The value for {@link GlyphBuffer#attachments} of a letter that is connected to another one like in handwriting and follows it vertically.
+     *
+     * @param distance The index of the other letter minus the one of this letter. It's negative if the other letter is in front of this one in the buffer.
+     */
     public static int cursive(int distance) {
         return distance * 2 + 1;
     }
@@ -45,7 +56,10 @@ public final class Attachments {
     }
 
     /**
-     * Makes all offsets relative to the normal place of their own glyph.
+     * Makes all offsets relative to the normal place of their own glyph. Has to be called once, after everything that moves glyphs or changes their advances. All attachments are gone afterwards.
+     *
+     * @param rightToLeft If the glyphs in the buffer go from right to left. That's not always the direction of the text, see the docs of the package
+     * {@link de.keksuccino.persephone.media.subtitle.shape shape}.
      */
     public static void resolve(@NotNull GlyphBuffer buffer, boolean rightToLeft) {
         if (buffer.hasAttachments) {

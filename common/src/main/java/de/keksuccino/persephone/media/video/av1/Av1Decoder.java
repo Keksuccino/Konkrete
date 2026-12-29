@@ -22,7 +22,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 
 /**
- * Decodes AV1 video (Main profile, 8-bit) in pure Java.
+ * Decodes AV1 video in pure Java. For video files, {@link de.keksuccino.persephone.media.video.VideoDecoders#prepare} creates this decoder with the right parameters, and also refuses
+ * HDR videos. Only use the class directly for AV1 packets that don't come from a file that Persephone reads. {@link de.keksuccino.persephone.media.video.decoder.VideoDecoder}
+ * explains how a decoder gets used.<br><br>
+ *
+ * It supports videos with 8 bits per channel and 4:2:0 colors, or without colors (monochrome). For everything that isn't supported, {@link #submit(byte[], int, int, long)} throws a
+ * {@link VideoFormatException}. HDR isn't a reason for that. Such videos get decoded, but {@link VideoColors#hdr()} is true for their pictures, and the colors look wrong on normal
+ * screens.<br><br>
+ *
+ * <b>Always close the decoder.</b> Otherwise, it keeps its memory and the worker threads of all decoders until the game exits.
  */
 public final class Av1Decoder extends ThreadedDecoder<Av1FrameJob> {
 
@@ -40,8 +48,13 @@ public final class Av1Decoder extends ThreadedDecoder<Av1FrameJob> {
     @Nullable
     private SequenceHeader sequence;
     private VideoColors colors = VideoColors.UNKNOWN;
-    /** The reference slots. */
+    /**
+     * The frames that later frames can use as reference. They can still be in the works. The header of every frame tells which slots it uses ({@code ref_frame_idx}), and which ones
+     * it gets put into afterwards ({@code refresh_frame_flags}). Slots without a frame are NULL.<br>
+     * Every slot holds a reference to its frame, so only change them with {@link #updateSlots} and {@link #clearSlots}, which release the old frames.
+     */
     private final Av1Frame[] slots = new Av1Frame[Av1Constants.NUM_REF_FRAMES];
+    /** The headers of the frames in {@link #slots}, with the same index. */
     private final FrameHeader[] slotHeaders = new FrameHeader[Av1Constants.NUM_REF_FRAMES];
     /**
      * If the decoder didn't see a complete start of the video yet, because it just started, moved to another position or found broken data. Frames whose reference frames are
@@ -60,14 +73,22 @@ public final class Av1Decoder extends ThreadedDecoder<Av1FrameJob> {
     /** Guarded by the lock of the threads. */
     private final ArrayDeque<FilmGrainSynthesizer> synthesizers = new ArrayDeque<>();
 
+    /**
+     * Creates a decoder for video data that has a sequence header in front of its first frame. That's the general information about the video, like its size and color format. Without
+     * one, {@link #submit(byte[], int, int, long)} throws a {@link VideoFormatException}.<br>
+     * Use {@link #Av1Decoder(SequenceHeader, ColorInfo)} for video files, because they can have the sequence header outside of the video data.
+     */
     public Av1Decoder() {
         this(null, ColorInfo.UNKNOWN);
     }
 
     /**
+     * Creates a decoder for the video track of a file.
+     *
      * @param sequence The sequence header from the codec private data of the video file, see {@link SequenceHeaderParser#parseCodecPrivate(byte[])}. WebM files may leave out sequence
-     *                 headers in the video data that are the same as this one.
-     * @param fileColors The colors that the video file tells. The ones of the video data are more important.
+     *                 headers in the video data that are the same as this one. With NULL, the video data needs one in front of its first frame.
+     * @param fileColors The colors that the video file tells, or {@link ColorInfo#UNKNOWN}. Only the matrix for converting the pixels to RGB gets used, and only if the video data
+     *                   doesn't tell one.
      */
     public Av1Decoder(@Nullable SequenceHeader sequence, @NotNull ColorInfo fileColors) {
         this(sequence, fileColors, MAX_PENDING_BYTES);
@@ -91,7 +112,8 @@ public final class Av1Decoder extends ThreadedDecoder<Av1FrameJob> {
     }
 
     /**
-     * Reads the data of a temporal unit, which is what a packet has.
+     * Reads the headers of all frames in a packet and hands the frames to the worker threads, which decode the pixels later. A packet normally has one temporal unit. That's
+     * everything for one point in time: a picture that gets shown, and any number of hidden frames that later frames need as reference.
      */
     @Override
     protected void decode(byte @NotNull [] data, int offset, int size, long timestamp) throws VideoFormatException {

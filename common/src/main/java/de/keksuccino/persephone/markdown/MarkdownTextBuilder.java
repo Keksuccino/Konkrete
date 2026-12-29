@@ -16,7 +16,11 @@ import java.util.Objects;
  *         .build();
  * }</pre>
  *
- * <p>Nothing gets escaped, so all texts can contain Markdown themselves. Localized texts use the language of the player, so they only work on the client.</p>
+ * <p>Nothing gets escaped, so Markdown works in all texts, also in localized ones and their arguments. <b>Put {@code ;;} around values that can be anything</b>, like the names of files and players,
+ * for example {@code addLine("File: ;;" + name + ";;")}. Otherwise, a name like {@code *cat*.txt} changes the format of the text. Formatting codes, line breaks and {@code ;;} in the value itself
+ * still work in there.</p>
+ *
+ * <p>Localized texts use the language of the player, so they only work on the client.</p>
  */
 public final class MarkdownTextBuilder {
 
@@ -53,7 +57,8 @@ public final class MarkdownTextBuilder {
     }
 
     /**
-     * @param rows The first row is the header and decides how many columns the table has. Pipes in cells need a backslash in front of them.
+     * @param rows The first row is the header and decides how many columns the table has. Pipes in cells need a backslash in front of them, and cells can't have line
+     *             breaks, because every row is a single line. Between {@code ;;}, pipes need the backslash as well, but it stays visible there.
      * @param alignments The alignments of the columns. Columns without one are on the left.
      */
     @NotNull

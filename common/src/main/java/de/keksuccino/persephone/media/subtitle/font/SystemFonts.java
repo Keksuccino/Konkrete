@@ -17,8 +17,13 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * The fonts of the computer. Only their names, a few settings and the areas of their characters stay in the memory. Everybody who uses one of them needs an own copy, because the rest would never get freed. Can get used by
- * several threads.
+ * The index of all fonts of the computer, for finding them by a name or a character. {@link #get()} has the only one of the game, and it stays in the memory until the game exits. Can get used by
+ * several threads.<br><br>
+ *
+ * <b>Only look at the names, the weight and the style of the fonts in this index.</b> Everything else loads parts of the font, like its characters and shapes, and they would stay in the memory until
+ * the game exits. Whoever wants to use a font creates a copy with {@link OpenTypeFont#OpenTypeFont(OpenTypeFont)}, whose parts get freed together with the copy.<br><br>
+ *
+ * The index never changes, so fonts that get installed while the game is running are missing until its next start.
  */
 final class SystemFonts {
 
@@ -62,13 +67,18 @@ final class SystemFonts {
         return Holder.INSTANCE;
     }
 
+    /**
+     * All fonts of the computer. They are only for looking at their names, weight and style. To use one, create a copy with {@link OpenTypeFont#OpenTypeFont(OpenTypeFont)}, because everything that
+     * these objects load stays in the memory until the game exits.
+     */
     @NotNull
     List<OpenTypeFont> getFonts() {
         return this.fonts;
     }
 
     /**
-     * If it makes sense to look for a character. Most characters without a font are the ones that only a certain font for symbols has.
+     * If it makes sense to search all fonts for a character. That's false for characters without a fixed meaning, mostly the symbols that icon fonts have in the areas for private use. The search
+     * would take long, and another font would only show a wrong symbol.
      */
     static boolean isSearchable(int codepoint) {
         return switch (Character.getType(codepoint)) {
@@ -78,7 +88,8 @@ final class SystemFonts {
     }
 
     /**
-     * Finds a font for a character. It's the normal one of its family, neither bold nor italic if possible.
+     * Finds a font for a character. It's the normal one of its family, neither bold nor italic if possible. Like all fonts of the index, it's only for looking at its names, weight and style, so
+     * create a copy with {@link OpenTypeFont#OpenTypeFont(OpenTypeFont)} to use it.
      *
      * @return NULL if there is none.
      */

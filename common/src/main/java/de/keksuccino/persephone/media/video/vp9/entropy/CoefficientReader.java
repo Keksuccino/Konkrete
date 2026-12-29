@@ -8,15 +8,26 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Reads the coefficients of transform blocks (the tokens syntax in section 6.4.24 of the specification) and dequantizes them. One object per thread.<br><br>
  *
- * Most of the time of the whole parser goes into {@link #read}, so it works on local copies of BoolValue and BoolRange. It must not call any method that the JIT compiler doesn't inline: a call
- * inside of a loop makes it keep all these variables in memory instead of registers.<br>
- * It also doesn't look for new data after every single bit. After such a check, there are always at least 23 unused bits in the window. The three decisions up to ONE_TOKEN shift it by up to 7
- * bits each and the sign by 1, so one check per token is enough for them. Only the tree and the extra bits of larger tokens need more checks.
+ * The coefficients of a block are stored in the order of {@link ScanTables}, and only up to the last one that isn't 0. Each of them consists of:
+ * <ol>
+ *     <li>more_coefs: if the block goes on at all. It's left out behind a coefficient that is 0, because the block would have ended before that one otherwise.</li>
+ *     <li>The token: 0, 1, 2, 3, 4, or one of 6 categories for ranges of larger numbers.</li>
+ *     <li>The extra bits, which tell the exact number in the range of a category.</li>
+ *     <li>The sign, if it isn't 0.</li>
+ * </ol>
+ * The probabilities of the first two depend on the position, and on two neighbor coefficients that got read before. Only the rough size of the neighbors matters, which is called energy in
+ * here.<br><br>
+ *
+ * Most of the time of the whole parser goes into {@link #read}, so it works on local copies of {@link BoolDecoder#window} and {@link BoolDecoder#range}. It must not call any method that the JIT
+ * compiler doesn't inline: a call inside of a loop makes it keep all these variables in memory instead of registers.<br>
+ * It also doesn't look for new data after every single bit. After such a check, there are always at least 23 unused bits in the window. The three decisions up to ONE_TOKEN shift it by up to 7 bits
+ * each and the sign by 1, so one check per token is enough for them. Only the tree and the extra bits of larger tokens need more checks.
  */
 public final class CoefficientReader {
 
     /**
-     * pareto: the probabilities of all tokens above ONE_TOKEN, 8 for every second value of the third probability of a context. The ones between them are the average of both neighbors.
+     * pareto: the probabilities for the tokens above ONE_TOKEN. The format doesn't store them, they depend on the third probability of the context, which is the one for ONE_TOKEN. There are 8 of them
+     * for every second value of that probability, starting with 1. The ones between them are the average of both neighbors.
      */
     private static final String PARETO = "" +
             "3 86 128 6 86 23 88 29 9 86 129 17 88 61 94 76 15 87 129 28 89 93 100 110 20 88 130 38 91 118 106 136 26 89 131 48 92 139 111 156 31 90 131 58 94 156 117 171 37 90 132 66 95 " +
@@ -43,13 +54,13 @@ public final class CoefficientReader {
             "222 254 224 255 251 254 253 218 224 254 225 255 251 254 254 220 225 254 225 255 251 254 254 222 227 255 226 255 251 254 254 224 228 255 227 255 251 254 254 226 230 255 228 " +
             "255 251 254 255 228 231 255 230 255 251 254 255 230 233 255 231 255 252 254 255 232 235 255 232 255 252 254 255 235 237 255 233 255 252 254 255 238 240 255 235 255 252 255 " +
             "255 241 243 255 236 255 252 254 255 246 247 255 239 255 253 255";
-    /** The 8 probabilities for every value of the third probability of a context, minus 1. The first one is in the lowest byte. */
+    /** The 8 probabilities of {@link #TOKEN_TREE}, with {@code third probability of the context - 1} as index. Every one has 8 bits, the first one is in the lowest byte. See {@link #PARETO}. */
     private static final long[] TOKEN_PROBABILITIES = createTokenProbabilities();
     /** The tree of the tokens above ONE_TOKEN, like in {@link SymbolTrees}. The symbols are the numbers of the tokens, starting with 2 for TWO_TOKEN. */
     private static final byte[] TOKEN_TREE = {2, 6, -2, 4, -3, -4, 8, 10, -5, -6, 12, 14, -7, -8, -9, -10};
     /** The smallest value of every token. */
     private static final byte[] TOKEN_VALUES = {0, 1, 2, 3, 4, 5, 7, 11, 19, 35, 67};
-    /** What every token adds to the contexts of later tokens, multiplied by 4. */
+    /** The energy of every token, multiplied by 4: a rough size of the coefficient, which the contexts of later tokens depend on. {@link ScanTables} explains the factor. */
     private static final byte[] TOKEN_ENERGIES = {0, 4, 8, 12, 12, 16, 16, 20, 20, 20, 20};
     /** Tokens from 5 on (DCT_VAL_CATEGORY1 to 6) have extra bits. That's where their probabilities start in {@link #EXTRA_BITS}, a 0 is behind the last one. */
     private static final byte[] TOKEN_EXTRA_BITS = {0, 0, 0, 0, 0, 1, 3, 6, 10, 15, 21};
@@ -64,9 +75,9 @@ public final class CoefficientReader {
     private int endOfBlock;
 
     /**
-     * Has to get called before a tile.
+     * Sets the probabilities and counts for the next blocks. Has to get called before the first tile of a tile column.
      *
-     * @param counts Counts the tokens. Several threads must not use the same one. All counts have to be 0.
+     * @param counts Counts the tokens. Several threads must not use the same one. Call {@link SymbolCounts#clear()} before this and never after it, because the probabilities get stored in there too.
      */
     public void startTile(@NotNull FrameProbabilities probabilities, @NotNull SymbolCounts counts) {
         byte[] values = probabilities.values;

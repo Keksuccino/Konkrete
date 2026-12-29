@@ -26,6 +26,10 @@ public final class RequestBuilder<Q, A> {
         this.answerCodec = PacketCodec.json(answerClass);
     }
 
+    /**
+     * Uses other formats for the request and the answer, for example because they contain types of Minecraft, which the normal JSON rules don't know.
+     * {@link PacketCodec#json(Class, com.google.gson.Gson)} is enough if Gson only needs some type adapters. Both sides need the same codecs.
+     */
     @NotNull
     public RequestBuilder<Q, A> codecs(@NotNull PacketCodec<Q> requestCodec, @NotNull PacketCodec<A> answerCodec) {
         this.requestCodec = Objects.requireNonNull(requestCodec);
@@ -54,7 +58,11 @@ public final class RequestBuilder<Q, A> {
     }
 
     /**
+     * Finishes the registration. Has to get called on clients and on dedicated servers, because clients have to know the request to send it. The handler still only runs on the server.
+     *
+     * @return Clients send the request with {@link RequestType#send(Object)}, so keep this in a static field.
      * @throws IllegalStateException If the game already finished loading.
+     * @throws IllegalArgumentException If the name is empty, contains a colon or is {@code handshake}, or if there already is a packet or request with the same name, no matter for which direction.
      */
     @NotNull
     public RequestType<Q, A> register(@NotNull RequestHandler<Q, A> handler) {

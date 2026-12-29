@@ -27,7 +27,10 @@ final class FixedMath {
     }
 
     /**
-     * The dot product of a normal vector and one whose numbers have 14 bits behind the point.
+     * How long a distance is along a direction (the dot product of both).
+     *
+     * @param x The distance, together with Y. The result has the same unit.
+     * @param unitX The direction, together with its Y. It has a length of 1, with 14 bits behind the point.
      */
     static int dot14(int x, int y, int unitX, int unitY) {
         long product = (long) x * unitX + (long) y * unitY;

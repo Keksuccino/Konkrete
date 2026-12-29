@@ -3,8 +3,10 @@ package de.keksuccino.persephone.media.video.decoder.pixel;
 import java.util.Arrays;
 
 /**
- * The part of a reference frame that a prediction reads. Reference frames have no border, but motion vectors can point far outside of them, where the specification repeats the
- * pixels at the edge. So areas inside of the frame get read directly, and all others from a copy with repeated edges. One object per thread.
+ * The part of a reference frame that a prediction reads. Reference frames have no border, but motion vectors can point far outside of them, where the specification repeats the pixels at the edge. So
+ * areas inside of the frame get read directly, and all others from a copy with repeated edges.<br><br>
+ *
+ * Every thread needs its own object. When a thread is done with a frame, it has to set {@link #pixels} to NULL, because the object would keep the memory of the frame alive otherwise.
  */
 public final class ReferenceWindow {
 
@@ -16,26 +18,32 @@ public final class ReferenceWindow {
     /** Filters can also read a few bytes in front of the first row. */
     private static final int COPY_START = 8;
 
-    /** The array with the pixels of the area. */
+    /** The array with the pixels of the area. Never write into it, because it can be the one of the reference frame. */
     public byte[] pixels;
+    /** Distance between two rows in {@link #pixels}. */
     public int stride;
-    /** Index of the first pixel of the area. */
+    /** Index of the first pixel of the area in {@link #pixels}. */
     public int offset;
     private final byte[] copy = new byte[COPY_START + (COPY_STRIDE * MAX_SIZE)];
 
     /**
-     * If all pixels of an area exist, so it can be read directly.
+     * If all pixels of an area exist, so it can be read directly. The parameters are the ones of {@link #select}.
      */
     public static boolean isInside(int lastX, int lastY, int x, int y, int width, int height) {
         return (x >= 0) && (y >= 0) && ((x + width - 1) <= lastX) && ((y + height - 1) <= lastY);
     }
 
     /**
-     * Makes an area of a plane available.
+     * Makes an area of a plane available. Afterwards, {@link #pixels}, {@link #stride} and {@link #offset} tell where it is, until the next call.<br>
+     * <b>Only read these pixels.</b> If the area is inside of the frame, they are the ones of the reference frame itself, which other threads and later frames need too.
      *
      * @param origin Index of the first pixel of the plane.
-     * @param lastX Position of the last column of the plane that exists.
+     * @param lastX Position of the last column of the plane that exists. The pixels after it are copies of it.
+     * @param lastY Position of the last row of the plane that exists.
      * @param x Position of the area, can be anywhere.
+     * @param y Position of the area, can be anywhere.
+     * @param width Up to 264, including the additional pixels that filters read.
+     * @param height Up to 264, including the additional pixels that filters read.
      */
     public void select(byte[] plane, int origin, int planeStride, int lastX, int lastY, int x, int y, int width, int height) {
         if (isInside(lastX, lastY, x, y, width, height)) {

@@ -7,9 +7,12 @@ import net.minecraft.client.input.MouseButtonEvent;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Shows a {@link MarkdownRenderer} in a {@link ScrollArea}. The text wraps at the width of the area, and lines outside of it don't get rendered.
+ * Shows a {@link MarkdownRenderer} in a {@link ScrollArea} that also has other entries. If the area only has a single text, {@link ScrollableMarkdownRenderer} is easier.
  *
- * @param renderer its position, width and visible range belong to the entry
+ * <p>The text wraps at the width of the area, and lines outside of the visible part don't get rendered.</p>
+ *
+ * @param renderer The entry sets its position, width and visible range in every frame, so all other values for them get lost. That's why a renderer can't be in two entries, or in an entry and on the
+ *                 screen.
  */
 public record MarkdownScrollAreaEntry(@NotNull MarkdownRenderer renderer) implements ScrollAreaEntry {
 

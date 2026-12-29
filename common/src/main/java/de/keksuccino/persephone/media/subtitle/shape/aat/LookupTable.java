@@ -6,7 +6,7 @@ import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphDigest;
 import java.util.function.IntPredicate;
 
 /**
- * A lookup table: gives single glyphs a number, for example a class or another glyph.
+ * A lookup table: gives single glyphs a number, for example a class or another glyph. It has nothing to do with the lookups of OpenType.
  */
 final class LookupTable {
 

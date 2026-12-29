@@ -21,7 +21,7 @@ public final class FrameHistory {
     private final StatePool<MotionVectorMap> motionVectorPool = new StatePool<>(MotionVectorMap::new);
     private final StatePool<SegmentIdMap> segmentIdPool = new StatePool<>(SegmentIdMap::new);
 
-    /** The saved probabilities. NULL if they aren't known, because decoding started in the middle of the video. */
+    /** The 4 saved sets of probabilities (frame contexts), which frames start with and replace. NULL if they aren't known, after a start in the middle of the video or after broken data. */
     private final ProbabilityContext[] frameContexts = new ProbabilityContext[Vp9Constants.FRAME_CONTEXTS];
     /** NULL if the last frame was an intra frame, which has no motion vectors, or if there was no frame yet. */
     @Nullable
@@ -36,7 +36,8 @@ public final class FrameHistory {
     private boolean lastKeyFrame;
 
     /**
-     * Forgets everything. The next frames have to be independent ones.
+     * Forgets everything, for example after a jump to another position of the video. After that, {@link #advance} throws a {@link MissingReferenceException} until a frame comes that resets its
+     * probabilities to the default values. All key frames do that, but not all other intra frames.
      */
     public void clear() {
         for (int i = 0; i < this.frameContexts.length; i++) {
@@ -47,10 +48,14 @@ public final class FrameHistory {
     }
 
     /**
-     * Gives a frame everything that it takes over, and remembers what the frame after it can take over from it.
+     * Gives a frame everything that it takes over, and remembers what the frames after it can take over from it. Has to get called once for every new frame, in the order of the data. That also counts
+     * for hidden frames and for the ones without pixels ({@link DecodingFrame#parseOnly}), but not for showing an existing frame again.<br><br>
+     *
+     * The frames after it wait until this one has filled its objects. So {@link DecodingFrame#release()} has to get called afterwards in any case, even if the frame never gets decoded.
      *
      * @param frame Its header has to be set. It gets its own references to all objects.
-     * @throws MissingReferenceException If the frame needs probabilities that aren't known.
+     * @throws MissingReferenceException If the frame needs probabilities that aren't known. It didn't get any objects then, and {@link #clear()} has to follow, because the frames after it can't get
+     * anything from it either.
      */
     public void advance(@NotNull DecodingFrame frame) throws MissingReferenceException {
         FrameHeader header = frame.header;

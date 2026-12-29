@@ -49,10 +49,13 @@ public final class TextShaper {
      * @param codepoints The text, at least from contextStart to contextEnd. Doesn't get changed.
      * @param start First character of the run.
      * @param end Behind the last character of the run.
-     * @param contextStart Characters from here to start don't get shaped, but they decide if letters at the start of the run are joined with something before them. The same as start if there are none.
+     * @param contextStart Characters from here to start don't get shaped, but they decide if letters at the start of the run are joined with something before them. The same as start if there are
+     * none.
      * @param contextEnd The same for the characters behind the run. The same as end if there are none.
      * @param script From {@link BidiText#resolveScripts(int[], int, int, Character.UnicodeScript[])}.
      * @param language A language code like <code>en</code> or <code>zh-Hant</code>, for fonts that have different letters for some languages. Null takes the most common language of the script.
+     * @param rightToLeft If the run gets read from right to left, so if it has an odd level in {@link BidiText#getLevels(int[], int, int, boolean, boolean, byte[])}. That's not the direction of the
+     * whole paragraph. The characters always have the order in which they get read, so don't turn them around, and don't mirror brackets. That happens in here.
      * @param vertical Takes the glyphs for vertical text, and the vertical advances for everything that stands upright in it. The run is still a horizontal one.
      * @param kerning If the font may change the distance between certain letters.
      * @param ligatures If the font may replace letters with common ligatures. Those that are required to write the script correctly don't depend on it.

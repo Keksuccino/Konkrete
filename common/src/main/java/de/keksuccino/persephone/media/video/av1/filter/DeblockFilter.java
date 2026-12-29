@@ -12,7 +12,15 @@ import org.jetbrains.annotations.NotNull;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
- * The deblocking filter (section 7.14 of the specification). One object per thread.<br><br>
+ * The deblocking filter (section 7.14 of the specification). It smooths the edges between blocks and between the transform blocks inside of them, because the compression makes
+ * them visible as a grid. One object per thread.<br><br>
+ *
+ * Two things decide what happens to an edge:
+ * <ul>
+ *     <li>The level of the blocks (see {@link DeblockLevels}) tells how large the step between both sides can be. Larger steps are real edges of the picture and stay.</li>
+ *     <li>The size of the transform blocks on both sides tells how many pixels can change: up to 6 on each side for luma, and up to 2 for chroma.</li>
+ * </ul>
+ * <b>All vertical edges of an area have to be filtered before its horizontal ones</b>, because those have to work with the changed pixels.<br><br>
  *
  * Edges get filtered in pieces of 8 pixels (two units of {@link DeblockEdges}): the horizontal ones by {@link DeblockRows}, the vertical ones by {@link DeblockColumns}.
  */

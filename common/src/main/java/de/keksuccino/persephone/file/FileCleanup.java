@@ -15,10 +15,20 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Keeps cache directories small. The age of a file is the time since its last modification, so caches that should keep often used files have to
- * update the modification time ({@link Files#setLastModifiedTime}) when they use a file.<br>
- * Includes all subdirectories and also deletes the ones that end up empty. Files that can't get deleted, for example because they are in use, get skipped.<br>
- * Don't use it while something writes to the directory, because new files can't get created in a subdirectory that gets deleted at the same moment.
+ * Keeps cache directories small by permanently deleting their oldest files.
+ *
+ * <p><b>Only use it for directories that have nothing but replaceable files in them.</b> It deletes every kind of file, also in all subdirectories,
+ * and also the ones that users put there. Nothing goes to the trash.</p>
+ *
+ * <ul>
+ *     <li>The age of a file is the time since its last modification. So caches that should keep often used files have to update the modification time
+ *     ({@link Files#setLastModifiedTime}) when they use a file.</li>
+ *     <li>Subdirectories that end up empty get deleted too. The directory itself always stays.</li>
+ *     <li>Links to files only get deleted themselves, never the files they lead to. Linked subdirectories get left out.</li>
+ *     <li>Files that can't get deleted, for example because they are in use, get skipped.</li>
+ *     <li>Don't use it while something writes to the directory, because new files can't get created in a subdirectory that gets deleted at the same
+ *     moment.</li>
+ * </ul>
  */
 public final class FileCleanup {
 
@@ -28,8 +38,10 @@ public final class FileCleanup {
     }
 
     /**
-     * Permanently deletes all files that are older than the given age.
+     * Permanently deletes all files in the directory and its subdirectories that are older than the given age, no matter what kind of files they are.
+     * Does nothing if the directory doesn't exist.
      *
+     * @param maxAge How long ago the last modification of a file can be.
      * @return How many files got deleted.
      */
     public static int deleteOlderThan(@NotNull Path directory, @NotNull Duration maxAge) throws IOException {
@@ -42,8 +54,11 @@ public final class FileCleanup {
     }
 
     /**
-     * Permanently deletes the oldest files until the directory isn't bigger than the given size anymore.
+     * Permanently deletes the oldest files in the directory and its subdirectories, no matter what kind of files they are, until all files together
+     * aren't bigger than the given size anymore. The files that got modified the longest time ago go first. Does nothing if the directory doesn't
+     * exist.
      *
+     * @param maxBytes How many bytes all files can have together, including the ones in subdirectories.
      * @return How many files got deleted.
      */
     public static int trimToSize(@NotNull Path directory, long maxBytes) throws IOException {

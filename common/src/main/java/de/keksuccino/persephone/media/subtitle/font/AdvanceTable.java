@@ -3,7 +3,8 @@ package de.keksuccino.persephone.media.subtitle.font;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The advances of all glyphs, out of <code>hmtx</code> for horizontal or <code>vmtx</code> for vertical text.
+ * How far the next glyph is away (advance) and where the shape of a glyph starts (bearing), for all glyphs of a font and in units of the font. That's in the table <code>hmtx</code> for horizontal or
+ * <code>vmtx</code> for vertical text. Everything is 0 without this table.
  *
  * @param count How many glyphs have an own advance. All others have the one of the last of them.
  */

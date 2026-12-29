@@ -12,8 +12,11 @@ final class InverseAdst {
     }
 
     /**
-     * Transforms up to four pairs of rows or columns.
+     * Transforms up to four pairs of rows or columns. Value {@code n} of pair {@code p} is at {@code i + p + 4 * n} in the input, and at {@code o + p + 4 * n} in the
+     * output.
      *
+     * @param pairs 1 to 4.
+     * @param sizeLog2 Base 2 logarithm of the number of values: 2, 3 or 4. There are no larger ADSTs.
      * @param inputs Number of inputs that can be something else than zero, a power of two. The shortest versions always read 4 of them. Nothing reads the inputs after that.
      */
     static void transform(long[] in, int i, long[] out, int o, int pairs, int sizeLog2, int inputs) {

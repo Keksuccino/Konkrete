@@ -7,7 +7,17 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One placeholder of a text with the values of its parameters, or a new one for a text. The getters of {@link ParameterValues} read the values.
+ * A single placeholder with its identifier and the values of its parameters. There are two uses for it:
+ *
+ * <ul>
+ *     <li>{@link Placeholder#getReplacementFor} gets one for the placeholder in the text. The getters of {@link ParameterValues} read its values, for example {@code dps.getString(PLAYER)}.
+ *     Placeholders in the values are already replaced.</li>
+ *     <li>Code that has to write a placeholder into a text creates one, and {@link #toString()} returns the text:</li>
+ * </ul>
+ * <pre>{@code
+ * // {"placeholder":"random_number","params":{"min":"1","max":"30"}}
+ * String text = DeserializedPlaceholderString.of("random_number", "min", "1", "max", "30").toString();
+ * }</pre>
  */
 public class DeserializedPlaceholderString extends ParameterValues {
 
@@ -38,7 +48,7 @@ public class DeserializedPlaceholderString extends ParameterValues {
     }
 
     /**
-     * Like {@link #build(String, Map)}, for example {@code of("random_number", "min", "1", "max", "30")}.
+     * Creates a placeholder that doesn't come from a text, for example {@code of("random_number", "min", "1", "max", "30")}. {@link #toString()} returns the text for it.
      *
      * @param namesAndValues The name of every parameter, followed by its value.
      */
@@ -54,7 +64,19 @@ public class DeserializedPlaceholderString extends ParameterValues {
 
     /**
      * Writes the placeholder the way it stands in texts, for example <code>{"placeholder":"random_number","params":{"min":"1","max":"30"}}</code>.
-     * Values get written as they are, because the syntax of placeholders needs no escaping for quotes and nested placeholders in values.
+     *
+     * <p>Values get written exactly as they are. Nested placeholders and texts like {@code say "hi"} work that way, but some values break the placeholder, so it doesn't get replaced or gets wrong
+     * values:</p>
+     * <ul>
+     *     <li>Values with a single quote, like {@code 5" tall}</li>
+     *     <li>Values with a single brace between two quotes</li>
+     *     <li>Values with a backslash at the end, like {@code C:\}</li>
+     *     <li>A value with only an opening brace, if a later value has only a closing one</li>
+     * </ul>
+     *
+     * <p><b>Escape values that other people wrote</b> with {@link de.keksuccino.persephone.text.TextEscaper#escape(String, String) TextEscaper.escape(value, "\"$")}, because they could add own
+     * placeholders otherwise. This also makes all values from the list work, except for the braces in two values. But the backslashes stay in the value, and nested placeholders in it don't get
+     * replaced anymore. It isn't safe for placeholders that remove backslashes, like {@code json}.</p>
      */
     @Override
     @NotNull

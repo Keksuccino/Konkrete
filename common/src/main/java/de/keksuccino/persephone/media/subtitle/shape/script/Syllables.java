@@ -15,7 +15,10 @@ final class Syllables {
     private static final int CATEGORY_BITS = 6;
     private static final int CATEGORY_MASK = (1 << CATEGORY_BITS) - 1;
     static final int KIND_MASK = 0x0F;
-    /** Looks like the letter ii. The only sequence of three characters with such a problem that doesn't start with a pair that already is one. */
+    /**
+     * This character, {@link #DEVANAGARI_VIRAMA} and {@link #DEVANAGARI_I} together look like the single letter ii (U+0908), so {@link #separateDiscouragedVowels(GlyphBuffer)} separates them. For all
+     * other sequences like that, it's enough to look at two characters, see {@link SyllabicData#isDiscouraged(int, int)}.
+     */
     private static final int DEVANAGARI_RA = 0x0930;
     private static final int DEVANAGARI_VIRAMA = 0x094D;
     private static final int DEVANAGARI_I = 0x0907;
@@ -79,6 +82,10 @@ final class Syllables {
         return end;
     }
 
+    /**
+     * Removes the numbers of all syllables. After that, lookups can also see glyphs of neighbored syllables, even with
+     * {@link de.keksuccino.persephone.media.subtitle.shape.opentype.FeatureMap#PER_SYLLABLE}.
+     */
     static void clear(GlyphBuffer buffer) {
         for (int i = 0; i < buffer.length; i++) {
             buffer.setSyllable(i, 0);

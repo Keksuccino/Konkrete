@@ -8,7 +8,8 @@ import java.time.Duration;
 import java.util.Set;
 
 /**
- * Thrown when a server answers a request with an error.
+ * Thrown when a server answers a request with an error, so with any status code that isn't between 200 and 299. {@link #getStatusCode()} tells what went wrong, for example 404 if there is nothing
+ * at the URL.
  */
 public final class WebStatusException extends IOException {
 
@@ -45,7 +46,7 @@ public final class WebStatusException extends IOException {
     }
 
     /**
-     * @return The start of the error page. APIs often explain here what went wrong.
+     * @return The start of the error page, up to 64 KB, or an empty text if there is none. APIs often explain here what went wrong.
      */
     @NotNull
     public String getBody() {

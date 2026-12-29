@@ -32,8 +32,17 @@ final class Vp8FrameJob extends TiledFrameJob<Vp8Tools> {
     }
 
     /**
-     * Sets the job up for a new frame, after all fields of {@link #frame} got set that {@link DecodingFrame#prepare()} needs. The job takes over one reference to the picture and to every reference
-     * frame.
+     * Sets the job up for a new frame. All of these fields of {@link #frame} have to get set first. The job can come from an older frame, and most of the fields still have its values then, so nobody
+     * notices a forgotten one:
+     * <ul>
+     *     <li>{@link DecodingFrame#header}, {@link DecodingFrame#picture} and {@link DecodingFrame#filtered}.</li>
+     *     <li>{@link DecodingFrame#probabilities} with the ones that are valid after the header of this frame.</li>
+     *     <li>{@link DecodingFrame#modes} with the decoder that read this header, so it stands right behind it.</li>
+     *     <li>{@link DecodingFrame#references} with everything that the frame needs. They are all NULL after the frame before.</li>
+     * </ul>
+     * The job takes over one reference to the picture and to every reference frame.
+     *
+     * @param data The whole array with the packet, because the header has the positions of the partitions in there.
      */
     void start(byte @NotNull [] data) {
         FrameHeader header = this.frame.header;

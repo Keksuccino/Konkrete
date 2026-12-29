@@ -33,18 +33,23 @@ import java.util.stream.Collectors;
 /**
  * Reads, writes, copies, moves and deletes files and directories.
  *
+ * <p><b>None of these methods checks if a path is allowed.</b> They replace and delete whatever they get told to, and nothing goes to the trash. So paths that come from users, configs, downloads or
+ * other players have to be checked first, with a {@link UserPathResolver} or with {@link PathUtils#resolveInside(Path, String)}.</p>
+ *
  * <ul>
- *     <li>All text is UTF-8.</li>
+ *     <li>All text gets written as UTF-8.</li>
+ *     <li>Everything runs in the thread that calls it, so use a background thread for big files and directories.</li>
  *     <li>Everything that writes, copies or moves creates missing parent directories.</li>
- *     <li>Everything except appending is crash-safe: new content goes to a temporary file next to the target file first, which then replaces the
- *     target file in one step. So every file always has either its complete old or its complete new content, even if the game crashes. Only replacing a link, or a file
- *     with a directory, needs two steps.</li>
+ *     <li>Everything except appending is crash-safe: new content goes to a temporary file next to the target file first, which then replaces the target file in one step. So every file always has
+ *     either its complete old or its complete new content, even if the game crashes. Only replacing a link, or a file with a directory, needs two steps. After a crash, the temporary file can stay
+ *     there, with a name like {@code .persephone-1a2b3c.tmp}.</li>
  *     <li>Links inside of directories never get followed. Copying copies the link itself, and deleting never touches what it leads to.</li>
- *     <li>Long-running operations have variants with a filter and a {@link FileTaskProgress}. Filters get the path of every file and directory inside
- *     the source directory, but not the source directory itself. If a filter rejects a directory, its content gets left out as well.</li>
+ *     <li>Long-running operations have variants with a filter and a {@link FileTaskProgress}. Filters get the path of every file and directory inside the source directory, but not the source
+ *     directory itself. They can get called more than once for the same path. If a filter rejects a directory, its content gets left out as well.</li>
  * </ul>
  *
- * See {@link FileFinder} for listing and searching files, {@link PathUtils} for file names and paths, and {@link ZipUtils} for ZIP files.
+ * <p>See {@link FileFinder} for listing and searching files, {@link PathUtils} for file names and paths, {@link ZipUtils} for ZIP files, {@link FileBackups} for backups, and {@link TempPath} for
+ * temporary files.</p>
  */
 public final class FileUtils {
 
@@ -59,8 +64,10 @@ public final class FileUtils {
     // ---------------------------------------- Reading ----------------------------------------
 
     /**
-     * Reads the whole file. Never fails because of broken characters, they become replacement characters (�).
+     * Reads the whole file as UTF-8 text. Never fails because of broken characters, they become replacement characters (�).
      * Skips the invisible byte order mark some Windows editors add, and reads UTF-16 files that start with one.
+     *
+     * @throws NoSuchFileException If the file doesn't exist.
      */
     @NotNull
     public static String readText(@NotNull Path file) throws IOException {
@@ -68,8 +75,8 @@ public final class FileUtils {
     }
 
     /**
-     * @see #readText(Path)
-     * @see #readBytes(Path, long)
+     * Like {@link #readText(Path)}, but fails with an {@link IOException} if the file has more than the given number of bytes, so a huge file can't fill the memory. Use it for files from untrusted
+     * sources, like downloads.
      */
     @NotNull
     public static String readText(@NotNull Path file, long maxBytes) throws IOException {
@@ -87,7 +94,10 @@ public final class FileUtils {
     }
 
     /**
-     * @return The text of the file, or the fallback if the file doesn't exist or can't get read. Only logs the latter as error.
+     * Like {@link #readText(Path)}, but returns the fallback instead of throwing an exception if the file doesn't exist or can't get read. Only logs the latter as error.
+     *
+     * <p><b>Never use this for files that get written again later.</b> The caller can't tell if the file is missing or only couldn't get read for a moment, and would replace its real content with the
+     * fallback. Use {@link #readText(Path)} there, and only handle a {@link NoSuchFileException} as missing file.</p>
      */
     @NotNull
     public static String readTextOrDefault(@NotNull Path file, @NotNull String fallback) {
@@ -105,8 +115,8 @@ public final class FileUtils {
     }
 
     /**
-     * @see #readLines(Path)
-     * @see #readBytes(Path, long)
+     * Like {@link #readLines(Path)}, but fails with an {@link IOException} if the file has more than the given number of bytes, so a huge file can't fill the memory. Use it for files from untrusted
+     * sources, like downloads.
      */
     @NotNull
     public static List<String> readLines(@NotNull Path file, long maxBytes) throws IOException {
@@ -124,7 +134,9 @@ public final class FileUtils {
     }
 
     /**
-     * @return The lines of the file, or the fallback if the file doesn't exist or can't get read. Only logs the latter as error.
+     * Like {@link #readLines(Path)}, but returns the fallback instead of throwing an exception if the file doesn't exist or can't get read. Only logs the latter as error.
+     *
+     * <p><b>Never use this for files that get written again later</b>, because after a failed read, the fallback would replace their real content. See {@link #readTextOrDefault(Path, String)}.</p>
      */
     @NotNull
     public static List<String> readLinesOrDefault(@NotNull Path file, @NotNull List<String> fallback) {
@@ -133,7 +145,9 @@ public final class FileUtils {
     }
 
     /**
-     * @return The content of the file, or the fallback if the file doesn't exist or can't get read. Only logs the latter as error.
+     * Reads the whole file, but returns the fallback instead of throwing an exception if the file doesn't exist or can't get read. Only logs the latter as error.
+     *
+     * <p><b>Never use this for files that get written again later</b>, because after a failed read, the fallback would replace their real content. See {@link #readTextOrDefault(Path, String)}.</p>
      */
     @Contract("_, !null -> !null")
     public static byte @Nullable [] readBytesOrDefault(@NotNull Path file, byte @Nullable [] fallback) {
@@ -174,7 +188,8 @@ public final class FileUtils {
     /**
      * Copies everything that is left in a stream to another one. The caller has to close both streams.
      *
-     * @param progress Counts the copied bytes and can cancel the copying.
+     * @param progress Counts the copied bytes. Add the size with {@link FileTaskProgress#addTotalBytes(long)} before if it is known, otherwise the progress stays at 0. Cancelling throws a
+     *                 {@link java.util.concurrent.CancellationException}, but only after the current read, so a stream that hangs can't get cancelled.
      * @return The amount of copied bytes.
      */
     public static long transfer(@NotNull InputStream in, @NotNull OutputStream out, @Nullable FileTaskProgress progress) throws IOException {
@@ -194,11 +209,14 @@ public final class FileUtils {
     // ---------------------------------------- Writing ----------------------------------------
 
     /**
-     * Replaces the content of the file, or creates it. All other write methods use this one.<br>
-     * Waits until the content really is on the drive, so it also survives power losses. That takes a moment, so avoid writing lots of small files with it in the render thread.
-     * If the file is a link, the file it leads to gets written. Files that are read-only don't get replaced.
+     * Replaces the content of the file, or creates it. For content that should go straight to the drive, for example because it is too big for the memory. For everything else,
+     * {@link #writeText(Path, String)} and {@link #writeBytes(Path, byte[])} are easier.<br>
+     * Waits until the content really is on the drive, so it also survives power losses. That takes a moment, so don't use it in the render thread or for files that get saved all the time.
+     * {@link #writeTextWithoutWaiting(Path, String)} is made for that.<br>
+     * If the file is a link, the file it leads to gets written.
      *
      * @param content Writes the new content. Its stream is buffered and doesn't have to get closed.
+     * @throws java.nio.file.AccessDeniedException If the file is read-only. Those never get replaced, because users can protect files that way.
      * @throws IOException If the content could not get written. The file keeps its old content then.
      */
     public static void write(@NotNull Path file, @NotNull ContentWriter content) throws IOException {
@@ -206,8 +224,8 @@ public final class FileUtils {
     }
 
     /**
-     * Like {@link #writeText(Path, String)}, but doesn't wait until the content really is on the drive. So it's fast enough for files that get written all the time and in the render thread,
-     * like settings. The file is never incomplete if the game crashes, but after a power loss, it can be.
+     * Replaces the content of the file with the text as UTF-8, or creates it. Unlike {@link #writeText(Path, String)}, it doesn't wait until the text really is on the drive. So it's fast enough for
+     * files that get written all the time and in the render thread, like settings. The file is never incomplete if the game crashes, but after a power loss, it can be.
      */
     public static void writeTextWithoutWaiting(@NotNull Path file, @NotNull String text) throws IOException {
         write(file, out -> out.write(text.getBytes(StandardCharsets.UTF_8)), false);
@@ -228,23 +246,38 @@ public final class FileUtils {
         });
     }
 
+    /**
+     * Replaces the content of the file, or creates it. Waits until everything really is on the drive, so avoid it in the render thread. Fails for read-only files, see
+     * {@link #write(Path, ContentWriter)}.
+     */
     public static void writeBytes(@NotNull Path file, byte @NotNull [] content) throws IOException {
         write(file, out -> out.write(content));
     }
 
+    /**
+     * Replaces the content of the file with the text as UTF-8, or creates it. Fails for read-only files, see {@link #write(Path, ContentWriter)}.<br>
+     * Waits until everything really is on the drive, which takes a moment. Use {@link #writeTextWithoutWaiting(Path, String)} in the render thread, and for files that get saved all the time, like
+     * settings.
+     */
     public static void writeText(@NotNull Path file, @NotNull String text) throws IOException {
         writeBytes(file, text.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * Writes every line with a line break ({@code \n}) after it.
+     * Replaces the content of the file with the lines, or creates it. Every line gets a line break ({@code \n}) after it.
+     *
+     * @see #writeText(Path, String)
      */
     public static void writeLines(@NotNull Path file, @NotNull Iterable<? extends CharSequence> lines) throws IOException {
         writeText(file, joinLines(lines));
     }
 
     /**
-     * Writes everything that is left in the stream to the file. The caller has to close the stream.
+     * Replaces the content of the file with everything that is left in the stream, or creates it. The caller has to close the stream.
+     *
+     * @param progress Counts the written bytes. Add the size with {@link FileTaskProgress#addTotalBytes(long)} before if it is known, otherwise the progress stays at 0. Cancelling throws a
+     *                 {@link java.util.concurrent.CancellationException}, and the file keeps its old content.
+     * @see #write(Path, ContentWriter)
      */
     public static void writeStream(@NotNull Path file, @NotNull InputStream in, @Nullable FileTaskProgress progress) throws IOException {
         write(file, out -> transfer(in, out, progress));
@@ -262,14 +295,17 @@ public final class FileUtils {
     }
 
     /**
-     * @see #writeBytesIfChanged(Path, byte[])
+     * Like {@link #writeText(Path, String)}, but only writes if the file doesn't have this content yet, see {@link #writeBytesIfChanged(Path, byte[])}.
+     *
+     * @return If the file got written.
      */
     public static boolean writeTextIfChanged(@NotNull Path file, @NotNull String text) throws IOException {
         return writeBytesIfChanged(file, text.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * Adds content to the end of the file, or creates it. Unlike all other write methods, this is not crash-safe, because it changes the file directly.
+     * Adds content to the end of the file, or creates it. Unlike all other write methods, this is not crash-safe, because it changes the file directly. If the game crashes in the middle, only a part
+     * of the new content is in the file.
      */
     public static void appendBytes(@NotNull Path file, byte @NotNull [] content) throws IOException {
         createParentDirectories(file);
@@ -277,16 +313,14 @@ public final class FileUtils {
     }
 
     /**
-     * @see #appendBytes(Path, byte[])
+     * Adds the text as UTF-8 to the end of the file, or creates it. Doesn't add a line break. Not crash-safe, see {@link #appendBytes(Path, byte[])}.
      */
     public static void appendText(@NotNull Path file, @NotNull String text) throws IOException {
         appendBytes(file, text.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * Adds every line with a line break ({@code \n}) after it.
-     *
-     * @see #appendBytes(Path, byte[])
+     * Adds the lines to the end of the file, or creates it. Every line gets a line break ({@code \n}) after it. Not crash-safe, see {@link #appendBytes(Path, byte[])}.
      */
     public static void appendLines(@NotNull Path file, @NotNull Iterable<? extends CharSequence> lines) throws IOException {
         appendText(file, joinLines(lines));
@@ -351,7 +385,9 @@ public final class FileUtils {
     }
 
     /**
-     * Like {@link #createDirectory(Path)}, but only logs failures. Meant for constants.
+     * Like {@link #createDirectory(Path)}, but only logs failures instead of throwing an exception, so it can set the value of a static field.
+     *
+     * @return The given directory. It may not exist if creating it failed.
      */
     @NotNull
     public static Path createDirectoryQuietly(@NotNull Path directory) {
@@ -369,6 +405,9 @@ public final class FileUtils {
     }
 
     /**
+     * Finds a free path for a new file. Doesn't create or reserve anything, so another thread can get the same path until the file exists. To copy, move or unpack something to a free path, use
+     * {@link FileConflictStrategy#RENAME} instead, which doesn't have this problem.
+     *
      * @return The given path if nothing exists there, or the first free one with a number before the extension, like {@code image_1.png}.
      */
     @NotNull
@@ -378,7 +417,8 @@ public final class FileUtils {
     }
 
     /**
-     * Like {@link #findAvailableFile(Path)}, but the number always comes last, because dots in the names of directories don't start an extension.
+     * Finds a free path for a new directory. Like {@link #findAvailableFile(Path)}, but the number always comes last, because dots in the names of directories don't start an extension. Doesn't
+     * reserve the path either.
      */
     @NotNull
     public static Path findAvailableDirectory(@NotNull Path directory) {
@@ -409,9 +449,12 @@ public final class FileUtils {
     // ---------------------------------------- Copying ----------------------------------------
 
     /**
-     * Copies a file or directory and replaces existing files.
+     * Copies a file or directory. Existing files get replaced permanently.<br>
+     * If the target directory exists already, the source gets merged into it: files with the same path get replaced, and everything else in the target stays. If an existing file should never get
+     * replaced, use {@link #copy(Path, Path, FileConflictStrategy, Predicate, FileTaskProgress)}.
      *
-     * @see #copy(Path, Path, FileConflictStrategy, Predicate, FileTaskProgress)
+     * @param target The path of the copy itself, like {@code directory.resolve("image.png")}, not the directory it should end up in. Copying a file to the path of an existing directory fails, so a
+     *               file never replaces a directory.
      */
     @NotNull
     public static Path copy(@NotNull Path source, @NotNull Path target) throws IOException {
@@ -419,15 +462,21 @@ public final class FileUtils {
     }
 
     /**
-     * Copies a file or a directory with everything in it. Copied files keep their modification time, and files and directories keep their permissions.<br>
-     * If the target directory exists already, the source gets merged into it.<br>
-     * Windows only lets some users create links, so copying a directory with links in it fails there for everyone else. Use a filter to leave them out.
+     * Copies a file or a directory with everything in it. Copied files keep their modification time, and files and directories keep their permissions.
+     *
+     * <ul>
+     *     <li>If the target directory exists already, the source gets merged into it.</li>
+     *     <li>If something fails in the middle, everything that got copied so far stays. So a directory can be incomplete then, but a single file never is.</li>
+     *     <li>If the source itself is a link, the file or directory it leads to gets copied. Links inside of the source get copied as links.</li>
+     *     <li>Windows only lets some users create links, so copying a directory with links in it fails there for everyone else. Use a filter to leave them out.</li>
+     * </ul>
      *
      * @param target The path of the copy itself, not the directory it should end up in.
      * @param conflicts What to do with files that exist already.
      * @param filter Decides what gets copied out of a directory.
-     * @param progress Cancelling it keeps everything that got copied so far, but never leaves incomplete files behind.
-     * @return The path of the copy, which is only different from the target if it got renamed.
+     * @param progress Counts the copied bytes. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException} and keeps everything that got copied so
+     *                 far, but never leaves incomplete files behind.
+     * @return The path of the copy, which is only different from the target if it got renamed. Also the target if the file got skipped.
      */
     @NotNull
     public static Path copy(@NotNull Path source, @NotNull Path target, @NotNull FileConflictStrategy conflicts, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress progress) throws IOException {
@@ -437,9 +486,13 @@ public final class FileUtils {
     // ---------------------------------------- Moving ----------------------------------------
 
     /**
-     * Moves or renames a file or directory and replaces existing files.
+     * Moves or renames a file or directory. Existing files get replaced permanently.<br>
+     * If the target directory exists already, the source gets merged into it: files with the same path get replaced, and everything else in the target stays. If that fails in the middle, some files
+     * are in the target already, and nothing gets moved back. If an existing file should never get replaced, use {@link #move(Path, Path, FileConflictStrategy, Predicate, FileTaskProgress)}. To
+     * replace a directory as a whole, use {@link #replaceDirectory(Path, Path)}.
      *
-     * @see #move(Path, Path, FileConflictStrategy, Predicate, FileTaskProgress)
+     * @param target The new path itself, like {@code directory.resolve("image.png")}, not the directory it should end up in. Moving a file to the path of an existing directory fails, so a file never
+     *               replaces a directory.
      */
     @NotNull
     public static Path move(@NotNull Path source, @NotNull Path target) throws IOException {
@@ -447,17 +500,26 @@ public final class FileUtils {
     }
 
     /**
-     * Moves or renames a file or a directory with everything in it. That is instant on the same drive. Moving to another drive copies everything first and
-     * then deletes the source, so nothing gets lost if it fails. Files that change or get added to the source in the meantime stay there.
-     * If the directory has links in it, moving it to another drive has the same limits as {@link #copy(Path, Path, FileConflictStrategy, Predicate, FileTaskProgress) copying}.<br>
-     * If the target directory exists already, the source gets merged into it. Files that got skipped or rejected by the filter stay in the source directory.
-     * With a filter, a directory can't replace a file.
+     * Moves or renames a file or a directory with everything in it. That is instant on the same drive. Moving to another drive copies everything first and then deletes the source. Files that change
+     * or get added to the source in the meantime stay there.
+     *
+     * <p>What is left if it fails or gets cancelled in the middle depends on the target:</p>
+     * <ul>
+     *     <li>If the target doesn't exist and there is no filter, a directory arrives there as a whole or not at all.</li>
+     *     <li>If the target directory exists already, the source gets merged into it. With that, and with a filter, everything in the directory gets moved one by one. So some files are in the target
+     *     then, and the rest still is in the source. Nothing gets moved back, and files that got replaced are gone.</li>
+     * </ul>
+     *
+     * <p>Files that got skipped or rejected by the filter stay in the source directory. With a filter, a directory can't replace a file.</p>
+     *
+     * <p>If the source itself is a link, only the link gets moved, so a relative one can lead to nowhere after it. On Windows, moving a directory with links in it to another drive fails for users who
+     * aren't allowed to create links.</p>
      *
      * @param target The new path of the file or directory itself, not the directory it should end up in.
      * @param conflicts What to do with files that exist already.
      * @param filter Decides what gets moved out of a directory.
-     * @param progress Cancelling it keeps everything that got moved so far.
-     * @return The new path, which is only different from the target if it got renamed.
+     * @param progress Counts the moved bytes. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException}.
+     * @return The new path, which is only different from the target if it got renamed. Also the target if the file got skipped and still is at its old path.
      */
     @NotNull
     public static Path move(@NotNull Path source, @NotNull Path target, @NotNull FileConflictStrategy conflicts, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress progress) throws IOException {
@@ -465,11 +527,15 @@ public final class FileUtils {
     }
 
     /**
-     * Replaces a directory as a whole, instead of merging it like {@link #move(Path, Path)}. If anything fails, both directories stay as they were.
-     * If the game crashes at the worst possible moment, the old directory still exists as backup next to the target, see {@link FileBackups}.
+     * Replaces a directory as a whole, for example with a newer version of it. Unlike with {@link #move(Path, Path)}, nothing of the old directory stays. It gets permanently deleted once the new one
+     * is in its place.
      *
-     * @param newDirectory Gets moved to the target. Can't be a link.
+     * <p>If anything fails, both directories stay as they were. Only if the game crashes in the short moment between moving the old directory away and moving the new one to its place, the target
+     * doesn't exist. The old directory is next to it then, with a name like {@code name_old} (see {@link FileBackups}), and nothing moves it back automatically.</p>
+     *
+     * @param newDirectory Gets moved to the target, so it doesn't exist at its old path anymore. Can't be a link, and none of the two directories can be inside of the other one.
      * @param target The directory that gets replaced. Doesn't have to exist. If it is a link, the directory it leads to gets replaced.
+     * @throws java.nio.file.NotDirectoryException If the new directory is a link or a file, or if the target is a file.
      */
     public static void replaceDirectory(@NotNull Path newDirectory, @NotNull Path target) throws IOException {
         FileTreeOperations.replaceDirectory(newDirectory, target);
@@ -478,24 +544,28 @@ public final class FileUtils {
     // ---------------------------------------- Deleting ----------------------------------------
 
     /**
-     * Permanently deletes a file, a link, or a directory with everything in it. Does nothing if the path doesn't exist.
+     * Permanently deletes a file, a link (but never what it leads to), or a directory with everything in it. Also deletes read-only files. Does nothing if the path doesn't exist.<br>
+     * Stops with an exception at the first file that can't get deleted, for example because another program still uses it. Everything that got deleted before that is gone.
      */
     public static void delete(@NotNull Path path) throws IOException {
         delete(path, null, null);
     }
 
     /**
-     * Permanently deletes a file, a link, or a directory with everything in it. Does nothing if the path doesn't exist.
+     * Permanently deletes a file, a link (but never what it leads to), or a directory with everything in it that the filter accepts. Also deletes read-only files. Does nothing if the path doesn't
+     * exist.<br>
+     * Stops with an exception at the first file that can't get deleted, for example because another program still uses it. Everything that got deleted before that is gone.
      *
      * @param filter Decides what gets deleted out of a directory. The directory stays if anything is left in it.
-     * @param progress Counts the size of the deleted files. Cancelling it doesn't restore what got deleted so far.
+     * @param progress Counts the size of the deleted files. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException} and doesn't restore what
+     *                 got deleted so far.
      */
     public static void delete(@NotNull Path path, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress progress) throws IOException {
         FileTreeOperations.delete(path, filter, progress);
     }
 
     /**
-     * Like {@link #delete(Path)}, but only logs failures. Meant for cleaning up temporary files.
+     * Permanently deletes a file, or a directory with everything in it, like {@link #delete(Path)}, but only logs failures. Meant for cleaning up temporary files.
      *
      * @return If nothing exists at the path anymore.
      */
@@ -510,16 +580,24 @@ public final class FileUtils {
     }
 
     /**
-     * Permanently deletes everything in the directory. Creates the directory if it doesn't exist, so afterwards there always is an empty one.
-     * If the directory is a link, it empties the directory the link leads to.
+     * Permanently deletes everything in the directory. Creates the directory if it doesn't exist, so afterwards there always is an empty one. If the directory is a link, it empties the directory the
+     * link leads to.
+     *
+     * <p>Stops with an exception at the first file that can't get deleted, for example because another program still uses it. When cleaning up while the game starts, catch the exception and only log
+     * it, otherwise a single file can keep the game from starting.</p>
      */
     public static void clearDirectory(@NotNull Path directory) throws IOException {
         clearDirectory(directory, null, null);
     }
 
     /**
+     * Permanently deletes everything in the directory that the filter accepts. Creates the directory if it doesn't exist. If the directory is a link, this deletes the content of the directory the
+     * link leads to.<br>
+     * Stops with an exception at the first file that can't get deleted. Everything that got deleted before that is gone.
+     *
      * @param filter Decides what gets deleted. Directories stay if anything is left in them.
-     * @param progress Counts the size of the deleted files. Cancelling it doesn't restore what got deleted so far.
+     * @param progress Counts the size of the deleted files. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException} and doesn't restore what
+     *                 got deleted so far.
      * @see #clearDirectory(Path)
      */
     public static void clearDirectory(@NotNull Path directory, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress progress) throws IOException {
@@ -536,9 +614,10 @@ public final class FileUtils {
     }
 
     /**
+     * Like {@link #getSize(Path)}, but can leave out files and get cancelled, because measuring big directories can take a while.
+     *
      * @param filter Decides what counts in a directory.
-     * @param cancellation Only gets used to cancel the operation.
-     * @see #getSize(Path)
+     * @param cancellation Only gets used to cancel the operation, which throws a {@link java.util.concurrent.CancellationException}.
      */
     public static long getSize(@NotNull Path path, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress cancellation) throws IOException {
         Path root = FilePrimitives.resolveLink(path);

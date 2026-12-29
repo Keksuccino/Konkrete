@@ -21,8 +21,8 @@ public final class MaskOperations {
     }
 
     /**
-     * Removes the inside of a shape from its border: pixels that are covered more by the inside than by the border become 0, all others lose half of what the inside covers. That's how ASS hides the border behind text that isn't
-     * opaque, without a visible gap between both.
+     * Removes the inside of a shape from the mask of its border. Pixels that the inside covers at least as much as the border become 0, all others lose half of what the inside covers. That's how ASS
+     * hides the border behind text that isn't opaque, without a visible gap between both.
      */
     public static void subtract(@NotNull Mask border, @NotNull Mask inside) {
         combine(border, inside, 0, 0, true);

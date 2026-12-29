@@ -253,8 +253,8 @@ final class FontFamily {
     }
 
     /**
-     * If a file could have a picture for an emoji that consists of multiple characters. Its first character is colored too then, or there is nothing to draw for it alone. Fonts for text can have a few colored glyphs, but their
-     * digits, for example, are no part of emojis like 1️⃣.
+     * Guesses from the first character of an emoji if a file could have a picture for the whole emoji. That's the case if the glyph of this character is colored, or if it's invisible, because emoji
+     * fonts only have digits to build emojis like 1️⃣ from them. A visible glyph without colors, like the digits in fonts for text, means that the file only has the normal character.
      */
     private static boolean canHavePicture(@NotNull LoadedFace face, int codepoint) {
         if (!face.hasColorGlyphs()) return false;

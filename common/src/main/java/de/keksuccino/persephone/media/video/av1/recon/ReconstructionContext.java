@@ -24,7 +24,7 @@ public final class ReconstructionContext {
     /** Position of the superblock in units of 4 luma pixels. */
     public int superblockMiRow;
     public int superblockMiCol;
-    /** MiRowEnd, MiColStart and MiColEnd of the tile that the superblock belongs to. */
+    /** The tile of the superblock: the end of its rows, and the start and end of its columns (MiRowEnd, MiColStart and MiColEnd). In units of 4 luma pixels, both ends are exclusive. */
     public int tileMiRowEnd;
     public int tileMiColStart;
     public int tileMiColEnd;

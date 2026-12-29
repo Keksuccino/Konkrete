@@ -15,7 +15,18 @@ import de.keksuccino.persephone.media.video.vp9.header.CodecPrivate;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Creates the decoder that fits to a video.
+ * Creates the decoder that turns the packets of a video into pictures. Only for code that has to control the decoding on its own. {@link VideoReader} is much easier for single pictures, and
+ * {@link de.keksuccino.persephone.media.video.player.VideoPlayer} for playing videos.
+ * <pre>{@code
+ * try (Demuxer demuxer = Demuxers.open(source); VideoDecoder decoder = VideoDecoders.prepare(demuxer.getVideoTrack()).create()) {
+ *     demuxer.selectTracks(demuxer.getVideoTrack().track());
+ *     for (Packet packet = demuxer.readPacket(); packet != null; packet = demuxer.readPacket()) {
+ *         decoder.submit(packet.data(), packet.offset(), packet.size(), packet.timestampNanos());
+ *         // Use and release all pictures that decoder.poll() returns
+ *     }
+ *     // Use and release the last pictures, which decoder.await(timeout) returns
+ * }
+ * }</pre>
  */
 public final class VideoDecoders {
 
@@ -23,10 +34,12 @@ public final class VideoDecoders {
     }
 
     /**
-     * Checks the headers of a video.
+     * Checks if a video can get decoded, and returns what creates the decoders for it.
      *
-     * @return Creates decoders for the video. Every one of them starts at the beginning, or at any other key frame.
-     * @throws VideoFormatException If the video isn't supported, as far as the headers of the file tell it. Not all files do, so the decoder can still find something.
+     * @return Creates any number of decoders for the video. The first packet that each of them gets has to be a key frame, for example the first one of the video or the first one after a seek.
+     * @throws VideoFormatException If the headers of the file tell that the video isn't supported. Not all files tell everything there, so {@link VideoDecoder#submit(byte[], int, int, long)} can
+     *                              still throw the same problems later. The only exception is {@link Problem#HDR}: if only the video data tells it, the pictures get decoded without any
+     *                              exception, but have wrong colors. Check {@code hdr()} of {@link de.keksuccino.persephone.media.video.decoder.DecodedPicture#colors} for that.
      */
     @NotNull
     public static Factory prepare(@NotNull VideoTrackInfo track) throws VideoFormatException {
@@ -60,8 +73,11 @@ public final class VideoDecoders {
     }
 
     /**
-     * Lets Java compile the decoders in the background, so the first video doesn't start with a slow decoder. Takes a few seconds per codec and stops as soon as a real video gets decoded.
-     * Calling it again for the same codec does nothing.
+     * Lets Java compile the decoders in the background, so the first video doesn't start with a slow decoder. This returns immediately, but the work needs a few seconds of CPU time for every
+     * codec. So only call it when a video will most likely get played soon, for example while the game still loads.<br><br>
+     *
+     * The warm-up stops as soon as a real video gets decoded, and doesn't start while there is one. The next call for the codec starts it again then. For codecs that are ready already, nothing
+     * happens.
      *
      * @param codecs The most important one first. None for all of them.
      */
@@ -69,9 +85,16 @@ public final class VideoDecoders {
         DecoderWarmUp.start(codecs);
     }
 
+    /**
+     * Creates the decoders for one video, see {@link #prepare(VideoTrackInfo)}. They don't know anything about each other, so a new one can replace one that got closed, or several can decode
+     * different parts of the video at the same time.
+     */
     @FunctionalInterface
     public interface Factory {
 
+        /**
+         * Creates a new decoder. Always close it, because the threads of the decoders only end when all decoders are closed.
+         */
         @NotNull
         VideoDecoder create();
 

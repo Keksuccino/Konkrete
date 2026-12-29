@@ -37,10 +37,16 @@ public final class MouseDragInputEvent extends MouseInputEvent {
         return this.event.button();
     }
 
+    /**
+     * @return The horizontal distance since the last frame in GUI units, not since the button got pressed. Positive values go to the right.
+     */
     public double getDeltaX() {
         return this.deltaX;
     }
 
+    /**
+     * @return The vertical distance since the last frame in GUI units, not since the button got pressed. Positive values go down.
+     */
     public double getDeltaY() {
         return this.deltaY;
     }

@@ -52,7 +52,12 @@ public final class LookTargetTracker {
     }
 
     /**
+     * Starts to check after every tick what the player looks at. Only call this in the main thread of the client. The listener doesn't get told about what the player already looks at, but
+     * {@link #getBlock()} and {@link #getEntity()} already return it.
+     *
      * @param maxDistance In blocks, starting at the eyes.
+     * @param listener Runs in the main thread. If the player leaves the world, it gets NULL as new target.
+     * @return Keep this and call {@link #stop()} when nobody needs the tracker anymore. It runs until then, also after leaving the world.
      */
     @NotNull
     public static LookTargetTracker start(double maxDistance, @NotNull Listener listener) {
@@ -60,7 +65,7 @@ public final class LookTargetTracker {
     }
 
     /**
-     * Doesn't tell the listener about anything anymore, also not that the player stops looking at the current target.
+     * Stops the tracker for good. The listener doesn't get told about anything anymore, also not that the player stops looking at the current target.
      */
     public void stop() {
         this.stopped = true;

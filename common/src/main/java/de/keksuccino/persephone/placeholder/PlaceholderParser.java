@@ -30,12 +30,24 @@ import java.util.function.UnaryOperator;
  * {"placeholder":"some_id","params":{"first":"{"placeholder":"other_id"}","second":"some text"}}
  * }</pre>
  *
+ * <p><b>Only parse texts of your mod, the user and the modpack, never ones that other people wrote</b>, like chat messages, names of players and items, server descriptions or content from the web.
+ * All placeholders in them would run on the computer of the user, and some of them read files or the clipboard, or load links, so strangers could get private data. Insert such texts after parsing
+ * your own text, and don't parse the result again:</p>
+ * <pre>{@code
+ * String text = PlaceholderParser.replacePlaceholders(format).replace("%message%", message);
+ * }</pre>
+ *
+ * <p>If such a text has to be a part of the parsed one, escape it with {@link de.keksuccino.persephone.text.TextEscaper#escape(String, String) TextEscaper.escape(text, "\"$")}. That leaves visible
+ * backslashes in it. It also isn't safe in the parameters of placeholders that remove backslashes, like {@code json}.</p>
+ *
  * <p>There can be spaces, tabs and line breaks between the parts of a placeholder. Texts that have to fit in one line can use {@code %n%} as line break there. Inside of values, all of these stay the way they are.</p>
  *
  * <p>{@code "values"} works the same way as {@code "params"}, and {@linkplain Placeholder#getLegacyIdentifiers() legacy identifiers} the same way as normal ones, but new placeholders never get written like that.</p>
  *
- * <p>Works in every thread and on dedicated servers. Placeholders get added with {@link PlaceholderRegistry}, variables with {@link VariableReferences}, and code that reads
- * something right after changing it uses {@link FreshValuesScope}.</p>
+ * <p>Works in every thread and on dedicated servers. Values always come from the side that parses the text, and placeholders never know for which player a text is. So a server can't fill the values
+ * of a certain player into a text, and placeholders that only exist on the client, like {@code player_name}, stay in the text there.</p>
+ *
+ * <p>Placeholders get added with {@link PlaceholderRegistry}, variables with {@link VariableReferences}, and code that reads something right after changing it uses {@link FreshValuesScope}.</p>
  *
  * <p>All mods share one parser, so its settings count for the texts of all mods:</p>
  * <ul>
@@ -82,7 +94,13 @@ public final class PlaceholderParser {
     // ---------------------------------------- Parsing ----------------------------------------
 
     /**
-     * Replaces all placeholders and variables in the text. If it has any, {@code &} formatting codes get converted to {@code §} too.
+     * Replaces all placeholders and variables in the text, and converts its {@code &} formatting codes to {@code §}.
+     *
+     * <p><b>Never pass texts that other people wrote</b>, like chat messages, because all placeholders in them would run on the computer of the user. {@link PlaceholderParser} shows how to insert
+     * them.</p>
+     *
+     * <p>Texts without placeholders and without {@code $$} come back exactly as they are, so their {@code &} codes don't get converted. If these codes should always work, call
+     * {@link FormattingCodes#fromAmpersands(String)} on the result. That also converts codes in the values of variables, which normally stay as they are.</p>
      *
      * <p>Results get cached for a short time (see {@link #setCachingDuration}), so parsing the same text every frame is cheap. Texts that are different every time are expensive.
      * Always pass the same {@link String} instance if possible, which makes finding it in the cache a lot faster.</p>
@@ -128,10 +146,14 @@ public final class PlaceholderParser {
     }
 
     /**
-     * Shows what the text would look like right now, for example in an editor. Unlike {@link #replacePlaceholders(String)}, this never replaces placeholders that don't work where the game is right now, see
-     * {@link Placeholder#getAvailability()}. So users can see why something is missing, and nothing happens that could be slow or have side effects.
+     * Shows what the text would look like right now, for example in an editor. Unlike {@link #replacePlaceholders(String)}, this never replaces placeholders that don't work where the game is right
+     * now, see {@link Placeholder#getAvailability()}. They stay in the text, and the result has a list of them, so users can see why something is missing.
      *
-     * <p>Placeholders that parse their text again on their own do that like always, so the ones in there get replaced everywhere.</p>
+     * <p>All other placeholders really run, also the ones that load links or files. So wait until the user stops typing before you preview the new text, or the game tries to load every unfinished
+     * link.</p>
+     *
+     * <p>Some placeholders parse a text on their own while they get replaced, by calling {@link #replacePlaceholders(String)}. That is a normal parse, so it also replaces placeholders that don't work
+     * right now.</p>
      *
      * <p>Doesn't use cached results, so it's not as fast as the normal methods. Good enough for a few texts per frame, but not for whole lists. Only for the main thread.</p>
      */
@@ -207,8 +229,14 @@ public final class PlaceholderParser {
     }
 
     /**
-     * Makes every result the parser cached so far unusable, so every text gets parsed again the next time.
-     * For results that are wrong before their caching duration ends, like values read from things that didn't exist yet.
+     * Makes all cached results of the parser unusable, so every text gets parsed again the next time. Only needed if texts must not show old values until the
+     * {@linkplain #getCachingDuration() caching duration} is over, for example after something got loaded that placeholders couldn't find before.
+     *
+     * <ul>
+     *     <li>Files and content from the web stay loaded. {@link de.keksuccino.persephone.placeholder.placeholders.Placeholders#clearLoadedContent()} is for them.</li>
+     *     <li>To read a value right after changing it, use a {@link FreshValuesScope}, which only affects the current thread.</li>
+     *     <li>All mods share the cached results, so calling this every frame would make the texts of all mods expensive.</li>
+     * </ul>
      */
     public static void clearCachedResults() {
         PlaceholderResultCache.clearResults();
@@ -242,7 +270,11 @@ public final class PlaceholderParser {
 
     /**
      * Adds a listener for placeholders that can't get replaced because they only work in the main thread or on the client, for example to show an error to the user.
-     * Every placeholder only gets reported the first time. Runs in the thread that tried to replace the placeholder.
+     *
+     * <p>It runs in the thread that tried to replace the placeholder, which mostly isn't the main thread. So use {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to open a screen or
+     * dialog.</p>
+     *
+     * <p>Every placeholder only gets reported once until the game closes. Add the listener while the game starts, because it never hears about placeholders that got reported before.</p>
      */
     public static void addSkipListener(@NotNull Consumer<Placeholder> listener) {
         SKIP_LISTENERS.add(Objects.requireNonNull(listener));
@@ -299,9 +331,19 @@ public final class PlaceholderParser {
         return message;
     }
 
+    /**
+     * When a processor of {@link #addParsingProcessor} runs. Processors of both kinds also run on the values of parameters.
+     */
     public enum ParsingProcessorTiming {
 
+        /**
+         * Runs on every text that has no cached result, also on texts without placeholders. Placeholders that the processor adds get replaced too.
+         */
         BEFORE_REPLACING_PLACEHOLDERS,
+        /**
+         * Only runs on texts that had placeholders or variables in them, see {@link PlaceholderParser#containsPlaceholders(String)}. Placeholders that the processor adds to a text don't get replaced
+         * anymore.
+         */
         AFTER_REPLACING_PLACEHOLDERS
 
     }

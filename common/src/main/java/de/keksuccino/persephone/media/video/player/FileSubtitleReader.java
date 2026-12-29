@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Subtitles from an own file. All of them are in the renderer from the start, so there is nothing to read.
+ * Subtitles from a separate file. All of them are in the renderer from the start, so there is nothing to read.
  */
 record FileSubtitleReader(@NotNull SubtitleRenderer renderer) implements SubtitleReader {
 

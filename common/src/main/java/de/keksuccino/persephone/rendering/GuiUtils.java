@@ -22,7 +22,10 @@ public final class GuiUtils {
     }
 
     /**
-     * Unlike {@code Minecraft.getInstance().gui.screen()}, this also works while the game still starts. Resizing the window can run code of mods before {@link Minecraft#gui} exists.
+     * The screen that is open right now. NULL if there is none, like while the player plays, or if the game is still starting.
+     *
+     * <p>Use this instead of {@code Minecraft.getInstance().gui.screen()} in code that can run very early, for example when the window gets resized. {@link Minecraft#gui} can still be NULL there,
+     * which would crash the game.</p>
      */
     @Nullable
     public static Screen getScreen() {
@@ -31,7 +34,7 @@ public final class GuiUtils {
     }
 
     /**
-     * The overlay on top of the screen, like the loading screen. Also works while the game still starts, see {@link #getScreen()}.
+     * The overlay on top of the screen, like the loading screen. NULL if there is none, or if the game is still starting and {@link Minecraft#gui} doesn't exist yet.
      */
     @Nullable
     public static Overlay getOverlay() {
@@ -63,7 +66,11 @@ public final class GuiUtils {
     }
 
     /**
-     * Only changes which screen is the open one. Skips everything {@link Gui#setScreen(Screen)} does, so the old screen doesn't get closed and the new one doesn't get initialized.
+     * Swaps the open screen without anything else noticing it. This is only for code that shows a screen for a moment and then puts the old one back, and both have to be initialized already.
+     * Everything else has to use {@link Gui#setScreen(Screen)} or {@link #setScreenOrRestore(Screen)}.
+     *
+     * <p>Nothing of what {@code setScreen} does happens here. The old screen doesn't get closed. A new screen stays empty, because it doesn't get initialized, so it has no size and no widgets. The
+     * mouse doesn't get released for a screen, or grabbed again if there is none.</p>
      */
     public static void setScreenDirect(@Nullable Screen screen) {
         ((AccessorMixinGui)Minecraft.getInstance().gui).set_screen_Persephone(screen);

@@ -10,15 +10,21 @@ final class GlyphZone {
     static final int TOUCHED_X = 1;
     static final int TOUCHED_Y = 2;
 
-    /** Positions in units of the font. The twilight zone doesn't have them. */
+    /**
+     * Positions before scaling them: units of the font for a simple glyph, and 1/64 pixels for a composite one, see {@link PointInstructions#scale}. They are more exact than the original positions,
+     * which are rounded. The twilight zone doesn't use them.
+     */
     int[] unscaledX;
     int[] unscaledY;
-    /** Positions before running any instructions. */
+    /** Positions before running any instructions. In the twilight zone, it's where an instruction placed the point. */
     int[] originalX;
     int[] originalY;
     int[] x;
     int[] y;
-    /** In which directions instructions moved a point. The others follow them later. */
+    /**
+     * {@link #TOUCHED_X} and {@link #TOUCHED_Y} for the directions in which instructions moved a point. IUP moves the points without them later, so they fit to the touched ones, see
+     * {@link PointInstructions#interpolateUntouched}.
+     */
     byte[] touched;
     boolean[] onCurve;
     /** Including the 4 phantom points at the end of the zone of a glyph. */
@@ -55,7 +61,7 @@ final class GlyphZone {
     }
 
     /**
-     * Copies everything from another zone of the same size.
+     * Copies the points of another twilight zone with the same size. What only the zone of a glyph has, like its contours, doesn't get copied.
      */
     void copyFrom(GlyphZone other) {
         System.arraycopy(other.originalX, 0, this.originalX, 0, this.pointCount);

@@ -103,7 +103,8 @@ final class GlslPassState implements AutoCloseable {
     }
 
     /**
-     * What {@code iChannel0} to {@code iChannel3} show in the current frame. Can get changed.
+     * What {@code iChannel0} to {@code iChannel3} show in the current frame. This is the array of the pass itself and not a copy, because {@link GlslRenderer} has to fill it in every frame, before
+     * the uniforms get written and the pass renders. Until then, it contains NULL or the textures of the last frame.
      */
     @Nullable
     GlslTexture @NotNull [] getChannels() {

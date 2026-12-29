@@ -10,8 +10,9 @@ import java.util.Arrays;
  */
 final class KerningMachine extends StateMachine {
 
-    /** Formats of subtables. */
+    /** Formats of subtables. This one changes the distances of glyphs, depending on the ones around them. */
     static final int CONTEXTUAL = 1;
+    /** Puts marks on letters, with the points of {@link AnchorPoints}. */
     static final int ANCHORS = 4;
 
     /** The bits of the flags in the old format that have the place of the distances. */
@@ -24,6 +25,7 @@ final class KerningMachine extends StateMachine {
     private static final int STACK_SIZE = 8;
 
     private final AnchorPoints anchors;
+    /** Converts the distances of the table. Has to be set before {@link #run(int, StateTable, boolean, boolean, boolean)}. */
     OpenTypeFont font;
     private int format;
     private boolean extended;
@@ -40,7 +42,12 @@ final class KerningMachine extends StateMachine {
     }
 
     /**
-     * @param extended If it's a table of <code>kerx</code>.
+     * Goes through the text with one subtable. Before that, {@link #font} has to be set, and {@link StateMachine#startText} has to be called for the text.
+     *
+     * @param format {@link #CONTEXTUAL} or {@link #ANCHORS}.
+     * @param extended If it's a table of <code>kerx</code>. Otherwise, it's one of <code>kern</code>, which has an older format.
+     * @param crossStream If the distances go up and down instead of along the line. All glyphs need an attachment of {@link Attachments#cursive(int)} then, because the ones without it don't move.
+     * @param backwards If it starts at the last glyph of the buffer.
      */
     void run(int format, StateTable states, boolean extended, boolean crossStream, boolean backwards) {
         this.format = format;
@@ -64,7 +71,8 @@ final class KerningMachine extends StateMachine {
     }
 
     /**
-     * The list has the distances of the remembered glyphs, starting with the newest one. They stay remembered.
+     * Does what an entry of <code>kerx</code> says. With the flag {@link #MARK}, the current glyph gets remembered. The entry can also have a list of distances for the remembered glyphs: the first
+     * one is for the newest glyph, the next one for the glyph before it, and so on, until {@link #LAST} ends the list. The glyphs stay remembered.
      */
     private void kern(int entry, int flags) {
         if ((flags & MARK) != 0) {
@@ -88,7 +96,9 @@ final class KerningMachine extends StateMachine {
     }
 
     /**
-     * The same for the old format. The glyphs are forgotten afterwards, and an odd number ends the list.
+     * Does what an entry of the old <code>kern</code> table says. With the flag {@link #MARK}, the current glyph gets remembered. The flags also tell where a list of distances for the remembered
+     * glyphs is, starting with the newest glyph. An odd number is the last one of the list. Every glyph that got its distance gets forgotten. All of them get forgotten if there are more than
+     * {@link #STACK_SIZE}, or if the list could go over the end of the table.
      */
     private void kernOld(int flags) {
         if ((flags & MARK) != 0) {
@@ -113,6 +123,13 @@ final class KerningMachine extends StateMachine {
         }
     }
 
+    /**
+     * Moves a single glyph by a distance of the table. Along the line, its advance also changes, so everything on its right moves, too. Across the line, all glyphs on its right follow, because each one
+     * is attached to its left neighbor. {@link #RESET} takes a glyph out of that chain, so it goes back to the normal height.
+     *
+     * @param position The place of the glyph, counted like {@link #position}.
+     * @param value In units of the font.
+     */
     private void move(int position, int value) {
         if (position >= this.buffer.length) {
             return;
@@ -132,6 +149,10 @@ final class KerningMachine extends StateMachine {
         }
     }
 
+    /**
+     * Does what an entry with the format {@link #ANCHORS} says: moves the current glyph so that one of its points is at the same place as one of the remembered glyph. That's how marks get on their
+     * letters. With the flag {@link #MARK}, the current glyph gets remembered after that.
+     */
     private void attach(int entry, int flags, boolean atEnd) {
         int action = this.states.table.u16(entry + 4);
         if (this.mark >= 0 && action != NOTHING && !atEnd) {

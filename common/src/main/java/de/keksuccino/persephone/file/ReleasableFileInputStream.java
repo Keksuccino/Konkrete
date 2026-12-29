@@ -9,9 +9,12 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * A stream of a file that any thread can close, also while another thread reads from it, for example when a texture gets closed in the main thread while its loading thread still reads
- * the file. Closing waits for a read that runs right now, so once {@link #close()} returns, the file isn't open anymore and doesn't block programs on Windows from changing it.
- * All reads after that fail with an {@link IOException}.
+ * A stream of a file that any thread can close, also while another thread reads from it, for example when a texture gets closed in the main thread while its loading thread still
+ * reads the file. Closing waits for a read that runs right now, so once {@link #close()} returns, the file isn't open anymore and doesn't block programs on Windows from changing
+ * it. All reads after that fail with an {@link IOException}.
+ *
+ * <p>Has no buffer, so reading single bytes or numbers from it is very slow. Put a {@link java.io.BufferedInputStream} around it for that. Other threads can still close this
+ * stream then.</p>
  *
  * <p>Works for one reading thread at a time, like every stream. Interrupting that thread does nothing to the stream.</p>
  */

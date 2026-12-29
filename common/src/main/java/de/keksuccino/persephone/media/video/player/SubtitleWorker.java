@@ -39,7 +39,7 @@ final class SubtitleWorker {
     private static final long MAX_SKIPPED = 30_000_000L;
     /** How much of the subtitles behind the current position stays in memory, in microseconds. Jumping back this far never has to read anything. */
     private static final long KEPT_TIME = 120_000_000L;
-    /** More than one request has. */
+    /** How many moments {@link #drawnMoments} can have. Has to be more than one request has, otherwise finished moments would get forgotten and drawn again and again. */
     private static final int MAX_REMEMBERED_MOMENTS = 16;
 
     private final SubtitleSink sink;

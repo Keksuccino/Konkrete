@@ -6,10 +6,11 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * The first way to translate the code of a pass that compiles.
+ * The result of trying to compile all variants that {@link GlslTranslator} makes of the code of a pass: the first one that compiles, or the errors if none of them does.
  *
  * @param variant NULL if none of them compiles.
- * @param problems The errors of the best one, with the lines of the original code. The other ones only exist for a few special shaders, so their errors would just be confusing. Empty if there is a variant.
+ * @param problems Empty if there is a variant. Otherwise the errors of the first one, or the reason why the code has no variants, with the lines of the original code. The first variant
+ * is the most likely one. The other ones only exist for a few special shaders, so their errors would just be confusing.
  */
 record GlslSelection(@Nullable GlslVariant variant, @NotNull List<GlslProblem> problems) {
 

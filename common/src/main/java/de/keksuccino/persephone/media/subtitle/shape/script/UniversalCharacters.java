@@ -4,26 +4,35 @@ import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 import de.keksuccino.persephone.media.subtitle.shape.unicode.SyllabicData;
 
 /**
- * The categories of characters from the specification of the Universal Shaping Engine. It has one set of rules for all complex scripts that don't have rules of their own, with the properties of Unicode as the
- * only description of a script.
+ * The categories of characters from the specification of the Universal Shaping Engine. It has one set of rules for all complex scripts that don't have rules of their own, with the properties of
+ * Unicode as the only description of a script. Words like repha and halant are explained in the docs of the package {@link de.keksuccino.persephone.media.subtitle.shape.script script}.
  */
 final class UniversalCharacters {
 
     static final int OTHER = 0;
     static final int BASE = 1;
-    /** Characters like digits and dashes that can have marks. */
+    /** Characters like dashes and the non-breaking space that can have marks. */
     static final int GENERIC_BASE = 2;
+    /** Digits of Brahmi that can get connected. All other digits are a {@link #BASE}. */
     static final int NUMBER = 3;
+    /** Connects two digits of Brahmi. */
     static final int NUMBER_JOINER = 4;
     static final int NON_JOINER = 5;
+    /** A consonant at the start of a syllable that stands on top of the next one, without a halant between them. */
     static final int STACKED_CONSONANT = 6;
+    /** A consonant that stands below the base, as a character of its own. */
     static final int SUBJOINED = 7;
+    /** A visible sign that removes the vowel of a consonant. It can also connect the consonant with the next one. */
     static final int HALANT = 8;
     /** A halant that can also be part of a vowel. */
     static final int HALANT_VOWEL = 9;
+    /** An invisible sign that connects two consonants. */
     static final int STACKER = 10;
+    /** The {@link #STACKER} of the script Tai Tham. It has other rules, because it can also add consonants behind the vowel signs. */
     static final int SAKOT = 11;
+    /** The signs of Batak that remove the vowel of a consonant. They never connect it with the next one, so the syllable ends there. */
     static final int REORDERING_KILLER = 12;
+    /** The letter ra, and a few other letters, as a sign at the start of a syllable that has to move behind the base. It's a character of its own, or the font made it, see {@link UniversalShaper}. */
     static final int REPHA = 13;
     /** Marks for musical symbols. */
     static final int SYMBOL_ABOVE = 14;

@@ -28,6 +28,8 @@ public final class InputHook<E extends InputEvent> {
 
     /**
      * Registers a listener that runs before Minecraft and the open screen handle the input. It can take the input away from them with {@link InputEvent#consume()}.
+     *
+     * @return Needed to remove the listener again. It runs until {@link Listener#remove()} gets called, no matter which screen is open, so screens and widgets have to do that when they close.
      */
     @NotNull
     public Listener before(@NotNull Consumer<? super E> action) {
@@ -38,6 +40,7 @@ public final class InputHook<E extends InputEvent> {
      * Registers a listener that runs before Minecraft and the open screen handle the input. It can take the input away from them with {@link InputEvent#consume()}.
      *
      * @param priority listeners with a higher priority run first, which matters because nobody else gets an input that got consumed. The default is 0, and listeners with the same priority run in the order they got registered in.
+     * @return Needed to remove the listener again. It runs until {@link Listener#remove()} gets called, no matter which screen is open, so screens and widgets have to do that when they close.
      */
     @NotNull
     public Listener before(int priority, @NotNull Consumer<? super E> action) {
@@ -47,6 +50,8 @@ public final class InputHook<E extends InputEvent> {
     /**
      * Registers a listener that runs after Minecraft and the open screen handled the input. It doesn't run for input that got consumed by a listener or that another mod canceled.
      * The input can already have changed a lot at this point, for example the screen that got it can be closed.
+     *
+     * @return Needed to remove the listener again. It runs until {@link Listener#remove()} gets called, no matter which screen is open, so screens and widgets have to do that when they close.
      */
     @NotNull
     public Listener after(@NotNull Consumer<? super E> action) {
@@ -93,6 +98,10 @@ public final class InputHook<E extends InputEvent> {
         }
     }
 
+    /**
+     * A registered listener of an {@link InputHook}. Nothing removes it on its own, so keep this object to call {@link #remove()} when the listener isn't needed anymore. Until then, the hook also
+     * keeps everything in memory that the listener uses, like a closed screen.
+     */
     public static final class Listener {
 
         private final String hookName;
@@ -108,6 +117,9 @@ public final class InputHook<E extends InputEvent> {
             this.action = action;
         }
 
+        /**
+         * Stops the listener from getting any more input. Does nothing if it's already removed.
+         */
         public void remove() {
             synchronized (this.owner) {
                 this.owner.remove(this);

@@ -53,7 +53,7 @@ final class StyleTable {
     }
 
     /**
-     * Reads what comes after {@code Style:}. Fields that are missing at the end of the line are 0.
+     * Reads what comes after {@code Style:}. Fields that are missing have the values that a new {@link StyleBuilder} starts with, which is 0 for most of them, but 100 percent for the scale.
      */
     void readStyle(byte @NotNull [] data, int start, int end, @Nullable ScriptVersion version) {
         if (this.styles.size() >= MAX_STYLES) return;

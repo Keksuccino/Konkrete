@@ -34,7 +34,7 @@ public final class ModeInfoMap {
     static final int CELL_WIDTH_SHIFT = 24;
     /** 3 bits: base 2 logarithm of the height in units of 4 pixels. */
     static final int CELL_HEIGHT_SHIFT = 27;
-    /** has_newmv. */
+    /** If the block has a mode with at least one new motion vector, like NEWMV or NEAREST_NEWMV (has_newmv). */
     static final int CELL_NEW_MV = 1 << 30;
     /** If the block uses the global motion vector and is at least 8x8 pixels large. It's the sign bit. */
     static final int CELL_GLOBAL_MV = 1 << 31;
@@ -154,7 +154,11 @@ public final class ModeInfoMap {
         return this.tileStates[this.tileState(miRow, miCol) + TILE_NEXT_RECORD] - 1;
     }
 
-    /** Stores the mode info of a block after all of it got read. */
+    /**
+     * Stores the mode info of a block for later blocks, after all of it got read. It also saves the motion vectors for later frames ({@link MotionField#save}).<br>
+     * Has to get called exactly once for every block of a tile, in decoding order. Every call takes the next record, and {@link #lastRecord} has to be the block before the
+     * current one. Different tiles can call it at the same time.
+     */
     public void store(@NotNull Block block) {
         int miRow = block.miRow;
         int miCol = block.miCol;
@@ -215,28 +219,49 @@ public final class ModeInfoMap {
         return this.firstRecord(miRow, miCol) + (this.cell(miRow, miCol) & CELL_RECORD_MASK);
     }
 
-    /** RefFrames[ miRow ][ miCol ][ 0 ]. */
+    /**
+     * The first reference frame of the block at a position (RefFrames[ miRow ][ miCol ][ 0 ]). INTRA_FRAME for intra blocks and for intra block copy.<br>
+     * <b>Only for positions directly next to the current block and in the same tile.</b> Most others have values of an earlier block or frame, see the Javadoc of the class.
+     * Positions are in units of 4 luma pixels.
+     */
     public int refFrame0(int miRow, int miCol) {
         int references = this.cell(miRow, miCol) & CELL_INTER_REFERENCES_MASK;
         return (references != 0) ? (Integer.numberOfTrailingZeros(references) - CELL_REFERENCES_SHIFT) : Av1Constants.INTRA_FRAME;
     }
 
-    /** Mvs[ miRow ][ miCol ][ 0 ], packed. Undefined for intra blocks. */
+    /**
+     * The first motion vector of the block at a position (Mvs[ miRow ][ miCol ][ 0 ]). It's packed with {@link BlockCommands#packMv(int, int)}, and undefined for intra
+     * blocks.<br>
+     * <b>Only for positions directly next to the current block and in the same tile.</b> Most others have values of an earlier block or frame, see the Javadoc of the class.
+     * Positions are in units of 4 luma pixels.
+     */
     public int mv0(int miRow, int miCol) {
         return (int) this.mvs[this.record(miRow, miCol)];
     }
 
-    /** InterpFilters[ miRow ][ miCol ][ 0 ]. Undefined for intra blocks. */
+    /**
+     * The vertical interpolation filter of the block at a position (InterpFilters[ miRow ][ miCol ][ 0 ]). Undefined for intra blocks.<br>
+     * <b>Only for positions directly next to the current block and in the same tile.</b> Most others have values of an earlier block or frame, see the Javadoc of the class.
+     * Positions are in units of 4 luma pixels.
+     */
     public int interpFilterY(int miRow, int miCol) {
         return this.filters[this.record(miRow, miCol)] & 3;
     }
 
-    /** InterpFilters[ miRow ][ miCol ][ 1 ]. Undefined for intra blocks. */
+    /**
+     * The horizontal interpolation filter of the block at a position (InterpFilters[ miRow ][ miCol ][ 1 ]). Undefined for intra blocks.<br>
+     * <b>Only for positions directly next to the current block and in the same tile.</b> Most others have values of an earlier block or frame, see the Javadoc of the class.
+     * Positions are in units of 4 luma pixels.
+     */
     public int interpFilterX(int miRow, int miCol) {
         return this.filters[this.record(miRow, miCol)] >> 2;
     }
 
-    /** MiSizes[ miRow ][ miCol ]. */
+    /**
+     * The size of the block at a position (MiSizes[ miRow ][ miCol ]), as one of the BLOCK constants of {@link Av1Constants}.<br>
+     * <b>Only for positions directly next to the current block and in the same tile.</b> Most others have values of an earlier block or frame, see the Javadoc of the class.
+     * Positions are in units of 4 luma pixels.
+     */
     public int blockSize(int miRow, int miCol) {
         return SIZES[(this.cell(miRow, miCol) >> CELL_WIDTH_SHIFT) & 63];
     }

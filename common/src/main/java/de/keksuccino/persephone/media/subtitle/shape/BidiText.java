@@ -4,7 +4,16 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Finds out which parts of a text get read from right to left, with the Unicode Bidirectional Algorithm (UAX #9), and which script its characters have. Not thread-safe.
+ * Finds out which parts of a text get read from right to left, with the Unicode Bidirectional Algorithm (UAX #9), and which script its characters have. {@link TextShaper} needs both, because a run
+ * must have only one direction and one script. The order of the steps:
+ * <ol>
+ *     <li>{@link #resolveScripts(int[], int, int, Character.UnicodeScript[])} and {@link #getLevels(int[], int, int, boolean, boolean, byte[])} for complete paragraphs, before the text gets shaped.
+ *     Never split a paragraph into its lines before that, because the text behind a line break can decide about the direction of the text before it.</li>
+ *     <li>Then the runs get shaped, and the line breaks can be found.</li>
+ *     <li>{@link #reorder(int[], int, int, int, byte[], int[])} for every single line, because only the characters of the same line change their places.</li>
+ * </ol>
+ *
+ * Text without anything from right to left only needs the scripts, see {@link #hasRightToLeft(int[], int, int)}. The static methods are thread-safe, but the objects aren't.
  */
 public final class BidiText {
 
@@ -69,11 +78,13 @@ public final class BidiText {
     }
 
     /**
-     * Finds the level of every character of a paragraph. Characters with an odd level get read from right to left. Neighbors with the same level belong to the same run.
+     * Finds the level of every character of a paragraph. Characters with an even level get read from left to right, the ones with an odd level from right to left. Higher levels are parts inside of
+     * other parts, like a number in a Hebrew sentence. Neighbors with the same level belong to the same run.
      *
-     * @param automatic If the first letter decides about the direction of the paragraph. Otherwise it's left to right.
-     * @param brackets If brackets around text of the other direction match each other (rule N0).
-     * @param levels Uses the same indices as the text.
+     * @param automatic If the first letter decides about the direction of the paragraph. Otherwise it's left to right, and also if there are no letters.
+     * @param brackets If both brackets of a pair get the same direction, as the current version of the algorithm wants it (rule N0). Otherwise, they are like any other punctuation, so each of them
+     * can end up with another direction.
+     * @param levels Gets the levels. Uses the same indices as the text.
      * @return The level of the paragraph, 0 for left to right and 1 for right to left.
      */
     public int getLevels(int @NotNull [] codepoints, int start, int end, boolean automatic, boolean brackets, byte @NotNull [] levels) {
@@ -88,7 +99,7 @@ public final class BidiText {
      * Finds the order of the characters of one line from left to right (rules L1 and L2). The line must not cross the end of a paragraph.
      *
      * @param paragraphLevel The result of {@link #getLevels(int[], int, int, boolean, boolean, byte[])}. Spaces at the end of the line get this level.
-     * @param levels Gets changed at the end of the line.
+     * @param levels The levels that the same method found. They get changed at the end of the line, so use a copy if you need them again, for example for other line breaks.
      * @param order Gets the index of the first character from the left at start, of the second one behind it, and so on up to end.
      */
     public static void reorder(int @NotNull [] codepoints, int start, int end, int paragraphLevel, byte @NotNull [] levels, int @NotNull [] order) {

@@ -63,9 +63,9 @@ final class BlurRows {
     }
 
     /**
-     * Scales six rows of a mask down to one row with half of the height.
+     * Calculates one row of an image with half of the height, out of the six rows of a mask around it.
      *
-     * @param position The first pixel of the first row.
+     * @param position The first pixel of the first of these rows. For the next row of the result, it's two rows further down.
      */
     static void shrinkMask(byte[] source, int position, int stride, byte[] target, int targetPosition, int width) {
         for (int x = 0; x < width; x += 8) {
@@ -99,7 +99,9 @@ final class BlurRows {
     }
 
     /**
-     * Scales six rows down to one row with half of the height.
+     * Calculates one row of an image with half of the height, out of the six rows around it.
+     *
+     * @param position The first pixel of the first of these rows. For the next row of the result, it's two rows further down.
      */
     static void shrinkRows(byte[] source, int position, int stride, byte[] target, int targetPosition, int width) {
         for (int x = 0; x < (width * 2); x += 8) {
@@ -165,7 +167,9 @@ final class BlurRows {
     }
 
     /**
-     * Scales three rows up to two rows, with double of the height. They have the weights 5, 10, 1 for the first one, and 1, 10, 5 for the second one.
+     * Calculates two rows of an image with double of the height, out of the three rows around them. These have the weights 5, 10, 1 for the first one, and 1, 10, 5 for the second one.
+     *
+     * @param position The first pixel of the first of the three rows. For the next two rows of the result, it's one row further down.
      */
     static void expandRows(byte[] source, int position, int stride, byte[] target, int targetPosition, int targetStride, int width) {
         for (int x = 0; x < (width * 2); x += 8) {

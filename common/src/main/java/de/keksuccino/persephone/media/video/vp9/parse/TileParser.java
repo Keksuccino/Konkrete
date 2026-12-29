@@ -25,7 +25,7 @@ public final class TileParser {
     private static final int[] TX_PROBABILITIES = {0, Probabilities.TX_8X8, Probabilities.TX_16X16, Probabilities.TX_32X32};
     private static final int[] TX_COUNTS = {0, SymbolCounts.TX_8X8, SymbolCounts.TX_16X16, SymbolCounts.TX_32X32};
 
-    /** Also for the compressed header, which gets read before any tile. */
+    /** Reads the data for all parsers of a tile. It's only public because the compressed header of a frame gets read with it too, which happens before any tile. */
     @NotNull
     public final BoolDecoder decoder = new BoolDecoder();
     /** The symbols of the tile column. */
@@ -56,7 +56,8 @@ public final class TileParser {
     private int nextTileRow;
 
     /**
-     * Starts with the first tile of a tile column.
+     * Starts with the first tile of a tile column. The frame has to be {@link DecodingFrame#prepare prepared} already. After it, {@link #parseRow} has to get called for every superblock row of the
+     * frame, and then {@link #endTileColumn()}.
      */
     public void startTileColumn(@NotNull DecodingFrame frame, int tileColumn) {
         FrameHeader header = frame.header;
@@ -84,7 +85,8 @@ public final class TileParser {
     }
 
     /**
-     * Has to get called after the last row of a tile column.
+     * Adds the counts of the tile column to the ones of the frame. Has to get called after the last row, otherwise the frame adapts its probabilities in the wrong way, and later frames turn into
+     * garbage.
      */
     public void endTileColumn() {
         if (!this.header.hasFinalProbabilities()) this.frame.counts.add(this.symbolCounts);
@@ -101,7 +103,10 @@ public final class TileParser {
     }
 
     /**
-     * Parses the next superblock row of the tile column.
+     * Parses the next superblock row of the tile column, and goes on with the tile below it when the last one is over.
+     *
+     * @param output Gets overwritten.
+     * @throws IllegalStateException If the data is broken or ends too early. Broken data can also cause other exceptions, like reading outside of an array.
      */
     public void parseRow(@NotNull RowCommands output) {
         TileData tiles = this.frame.tiles;
@@ -130,9 +135,9 @@ public final class TileParser {
     }
 
     /**
-     * decode_partition.
+     * Parses a square of the picture, which is one block or gets split into smaller ones (decode_partition).
      *
-     * @param sizeLog2 Base 2 logarithm of the block size in units of 4 luma pixels, 4 for 64x64 to 1 for 8x8.
+     * @param sizeLog2 Base 2 logarithm of the size of the square in units of 4 luma pixels, 4 for 64x64 to 1 for 8x8.
      */
     private void parsePartition(int miRow, int miCol, int sizeLog2) {
         if ((miRow >= this.miRows) || (miCol >= this.miCols)) return;
@@ -176,7 +181,7 @@ public final class TileParser {
         }
     }
 
-    /** decode_block. */
+    /** Reads a block and writes it into the command stream (decode_block). */
     private void parseBlock(int miRow, int miCol, int size) {
         Block block = this.block;
         block.miRow = miRow;
@@ -205,7 +210,7 @@ public final class TileParser {
         this.contexts.finishBlock(block, this.header.segmentationEnabled ? this.segmentIds.segIdPredicted : 0);
     }
 
-    /** intra_frame_mode_info. */
+    /** Reads everything about a block in an intra frame except for its coefficients (intra_frame_mode_info). */
     private void readIntraFrameModeInfo() {
         Block block = this.block;
         block.segmentId = this.header.segmentationEnabled ? this.segmentIds.readIntra() : 0;
@@ -215,7 +220,7 @@ public final class TileParser {
         this.intraModes.readIntraFrame();
     }
 
-    /** inter_frame_mode_info. */
+    /** Reads everything about a block in a frame that isn't intra, except for its coefficients (inter_frame_mode_info). */
     private void readInterFrameModeInfo() {
         Block block = this.block;
         block.segmentId = this.header.segmentationEnabled ? this.segmentIds.readInter() : 0;
@@ -230,7 +235,7 @@ public final class TileParser {
         this.frame.motionVectors.store(block, this.miCols);
     }
 
-    /** read_skip. */
+    /** Reads if the block has no coefficients (read_skip). */
     private boolean readSkip() {
         if (this.header.isFeatureActive(this.block.segmentId, Vp9Constants.SEG_LVL_SKIP)) return true;
         int context = this.contexts.skipContext();
@@ -239,7 +244,7 @@ public final class TileParser {
         return skip != 0;
     }
 
-    /** read_is_inter. */
+    /** Reads if it's an inter block (read_is_inter). */
     private boolean readIsInter() {
         int segmentId = this.block.segmentId;
         if (this.header.isFeatureActive(segmentId, Vp9Constants.SEG_LVL_REF_FRAME)) return this.header.getFeatureData(segmentId, Vp9Constants.SEG_LVL_REF_FRAME) != Vp9Constants.INTRA_FRAME;
@@ -249,7 +254,11 @@ public final class TileParser {
         return isInter != 0;
     }
 
-    /** read_tx_size and get_uv_tx_size. */
+    /**
+     * Reads the transform size of the block, and calculates the one for chroma from it (read_tx_size and get_uv_tx_size).
+     *
+     * @param allowSelect False if the block always uses the largest size that the frame allows, even if other blocks have their own ones.
+     */
     private void readTxSize(boolean allowSelect) {
         Block block = this.block;
         int txMode = this.frame.compressedHeader.txMode;

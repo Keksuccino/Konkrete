@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
  * The sizes that belong to the complete font, out of the tables <code>head</code>, <code>hhea</code>, <code>OS/2</code>, <code>post</code> and <code>maxp</code>. All of them are units of the font.
  *
  * @param descent Depth below the baseline, normally positive.
+ * @param typoDescender Lower edge of the square that the characters get designed in, normally negative. See {@link OpenTypeFont#getTypoDescender()}.
  * @param underlinePosition Middle of the line, normally negative.
  * @param verticalAdvance For all glyphs if the font has no metrics for vertical text.
  * @param roundedScale If the instructions of the font for hinting only want sizes with whole pixels per em.

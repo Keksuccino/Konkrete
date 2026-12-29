@@ -1,9 +1,15 @@
 package de.keksuccino.persephone.markdown.style;
 
 /**
- * The colors that {@link MarkdownLook#NEUTRAL} follows, so texts with that look fit to the rest of a GUI. The methods get called in every frame, so a theme can change at any time.
+ * The colors of a GUI, so Markdown texts with {@link MarkdownLook#NEUTRAL} fit to everything around them. Implement it once and use it for all texts of the GUI:
  *
- * <p>All colors are ARGB. By default, they fit to dark backgrounds.</p>
+ * <pre>{@code
+ * renderer.applyLook(MarkdownLook.NEUTRAL).getStyle().setTheme(MyTheme.INSTANCE);
+ * }</pre>
+ *
+ * <p>The other looks have their own colors, so a theme changes nothing there. Only {@link #maxCornerRadius()} works for every style with {@link MarkdownStyle#smoothCorners}.</p>
+ *
+ * <p>The methods get called in every frame, so a theme can change at any time, but has to be fast. All colors are ARGB. By default, they fit to dark backgrounds.</p>
  */
 public interface MarkdownTheme {
 

@@ -21,7 +21,9 @@ import java.util.Map;
  *         .register(MyFileTypes.MODEL, BinaryModel::read);
  *
  * Model model = MODELS.read(file);
- * NativeFileDialog.openFile().filter(MODELS.getGroup()).show(result -> this.load(result.file()));
+ * NativeFileDialog.openFile().filter(MODELS.getGroup()).show(result -> {
+ *     if (result.file() != null) this.load(result.file());
+ * });
  * }</pre>
  *
  * <p>Can get used from every thread.</p>
@@ -79,7 +81,7 @@ public final class FileCodecs<T> {
     }
 
     /**
-     * Uses the codec that fits to the content of the file, see {@link FileTypeGroup#detect(Path)}.
+     * Reads a file with the codec that fits to its content, see {@link FileTypeGroup#detect(Path)}.
      *
      * @throws IOException If the file can't get read, or if there is no codec for it.
      */
@@ -100,10 +102,14 @@ public final class FileCodecs<T> {
     }
 
     /**
-     * Blocks, so don't call it in the main thread.
+     * Downloads a file and reads it with the codec that fits to its type. Blocks until that is done, so don't call it in the main thread. If the URL doesn't tell the type, this first asks the server,
+     * see {@link FileTypeGroup#detectWeb(String)}.
      *
-     * @throws IOException If the server doesn't answer or answers with an error, or if there is no codec for the file.
-     * @see FileTypeGroup#detectWeb(String)
+     * <p><b>Never use this for URLs that come from other players, servers or downloaded content</b>, because they could lead to the router or other devices of the user. For those, find the type like
+     * {@link FileTypeGroup#detectWeb(String)} describes it, and get its codec with {@link #get(FileType)}. Then send a {@link de.keksuccino.persephone.web.WebRequest} with
+     * {@link de.keksuccino.persephone.web.WebRequest#blockLocalAddresses()}, and give its stream to {@link FileCodec#read(java.io.InputStream)}.</p>
+     *
+     * @throws IOException If the server doesn't answer or answers with an error, if there is no codec for the file, or if the content isn't valid.
      */
     @NotNull
     public T readWeb(@NotNull String url) throws IOException {

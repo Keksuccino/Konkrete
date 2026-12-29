@@ -31,7 +31,15 @@ public final class LinkOpener {
     }
 
     /**
-     * @throws UnsafeUrlException If this is no web link or simple mail link.
+     * Opens a link in the browser or mail program of the user. Doesn't block.
+     *
+     * <p><b>The link opens right away, without asking the user.</b> So let the user confirm links that come from other players or servers first, for example with the
+     * {@link net.minecraft.client.gui.screens.ConfirmLinkScreen} of Minecraft.</p>
+     *
+     * <p>Without an exception, the system got told to open the link. Nobody finds out if that worked, Minecraft only logs it if it didn't.</p>
+     *
+     * @throws UnsafeUrlException If this is no web link or simple mail link. {@link #parse(String)} checks that without opening it.
+     * @throws IOException If this is a dedicated server.
      */
     public static void open(@NotNull String link) throws IOException {
         URI uri = parse(link);
@@ -46,7 +54,7 @@ public final class LinkOpener {
     }
 
     /**
-     * Like {@link #open(String)}, but only logs failures.
+     * Opens a link like {@link #open(String)}, but logs failures instead of throwing them. Also doesn't ask the user first.
      *
      * @return If the system got told to open the link.
      */
@@ -61,9 +69,9 @@ public final class LinkOpener {
     }
 
     /**
-     * Fixes small mistakes in the link, like {@link WebUrls#parse(String)} does.
+     * Checks a link without opening it, for example before showing it. Fixes small mistakes in it, like {@link WebUrls#parse(String)} does.
      *
-     * @return The link the way {@link #open(String)} opens it, or NULL if it isn't allowed. Good for checking links before showing them.
+     * @return The link the way {@link #open(String)} opens it, or NULL if it isn't allowed.
      */
     @Nullable
     public static URI parse(@Nullable String link) {

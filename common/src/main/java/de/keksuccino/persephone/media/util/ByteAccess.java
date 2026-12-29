@@ -6,9 +6,11 @@ import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
 
 /**
- * Reads and writes several bytes of a byte array at once, as one number. By default, the first byte is in the lowest bits of the number (little endian). That's how decoders and blurs work with 8, 4 or 2 pixels at the same time.
- * Many file formats need the opposite order.<br>
- * All accesses check the bounds of the array. Results always need a cast to the exact type, like {@code (long) LONGS.get(array, index)}, because Java takes the type of the access from it.
+ * Reads and writes several bytes of a byte array at once, as one number. By default, the first byte is in the lowest bits of the number (little endian). That's how decoders and blurs work with 8, 4
+ * or 2 pixels at the same time. Many file formats need the opposite order.<br>
+ * The index is always the position of the first byte, no matter how large the numbers are, and it doesn't have to be a multiple of their size. All accesses check the bounds of the array.<br>
+ * The types have to be exact, because Java takes the type of the access from them. So results always need a cast, like {@code (long) LONGS.get(array, index)}, and values for writing need the exact
+ * type too, like {@code SHORTS.set(array, index, (short) value)}.
  */
 @ApiStatus.Internal
 public final class ByteAccess {

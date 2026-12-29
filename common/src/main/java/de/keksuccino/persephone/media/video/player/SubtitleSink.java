@@ -11,7 +11,8 @@ interface SubtitleSink {
 
     /**
      * Shows the update as soon as its moment is there. All updates get applied in the order in which they come in, also the ones that are too late, because every one builds on the ones before.<br>
-     * Every moment that got drawn has an update, even if nothing changes, because the moments don't always come in the order of their time: a picture that is late can be older than the moment before it.
+     * Has to get called for every moment that got drawn, even if the update is empty. A late picture can come after the updates for a later picture are in the queue already. It needs them too, but
+     * they only get applied in time if there is an update for the late picture behind them.
      *
      * @param images The ones that the update got created with. Their pixels get copied before this returns.
      * @return False if there is no memory for the pixels at the moment. It's enough to try it again in the next frame then.

@@ -79,12 +79,19 @@ final class MarkdownFormatMarkers {
      *
      * <p>Italic text ends at an asterisk that has no second one behind it, but the parser reads asterisks in pairs as markers of bold text first.
      * This goes through the rows of asterisks the way the parser will: the pairs of a row open and close bold text, and only an asterisk
-     * that is left over ends the italic text. A pair that finds no later pair to close its bold text opens none, which leaves its second asterisk over.</p>
+     * that is left over ends the italic text. Examples:</p>
+     * <ul>
+     *     <li>{@code *a **b** c*}: The two pairs open and close bold text, so the last asterisk ends the italic text.</li>
+     *     <li>{@code *a **b}: No later pair closes the pair, so it opens no bold text, and its second asterisk ends the italic text.</li>
+     *     <li>{@code ***a** b*}: The first row opens bold and italic text together. The italic text can go on behind the bold text, and ends at the last
+     *     asterisk.</li>
+     *     <li>{@code **a *b** c*}: The single asterisk stands inside of bold text, and the next pair closes that bold text first. So the italic text has no
+     *     end, and the asterisk is text.</li>
+     * </ul>
      *
-     * <p>Italic text that has to end inside of the bold text it opens in has no end if the pair that closes that bold text comes first.</p>
-     *
-     * @param boldOpen If the italic text opens inside of bold text.
-     * @param insideOuterBold If the italic text has to end inside of that bold text.
+     * @param boldOpen If the asterisk stands inside of bold text, or in the same row as the pair that opened it, like in the last two examples.
+     * @param insideOuterBold If that bold text opened in front of the asterisk and not in the same row, like in the last example. The italic text has to end
+     *                        before the bold text does then.
      */
     boolean hasItalicAsteriskEnd(int fromIndex, boolean boldOpen, boolean insideOuterBold) {
         int[] asterisks = this.indexes[FormatMarker.ASTERISK.ordinal()];

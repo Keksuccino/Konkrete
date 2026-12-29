@@ -6,8 +6,14 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Reads the values of an Opus frame (RFC 6716, section 4.1). Most of them are stored with a range coder from the start of the frame on, and some raw bits come from its end backwards.<br><br>
  *
- * Frames may end anywhere. Everything behind their end is zero, like the specification wants it, so broken frames only give strange values and never an exception. The SILK and the CELT part of a frame
- * share one decoder, because the second one starts right where the first one ended.
+ * A range coder stores all values together as one very long number. Every value narrows down the range in which this number is, and the more likely a value is, the less it narrows the range. So
+ * likely values need less than one bit. This only works if the decoder knows exactly the same probabilities as the encoder.<br><br>
+ *
+ * <b>Every value has to be read, also the ones that nobody needs, in exactly the order and with the probabilities of the specification.</b> After a single mistake, all later values of the frame are
+ * garbage, and nothing throws an exception. To find such a mistake, compare {@link #getFinalRange()} with the one of the encoder or of another decoder.<br><br>
+ *
+ * Frames may end anywhere. Everything behind their end is zero, like the specification wants it, so broken frames only give strange values and never an exception. The SILK and the CELT part of a
+ * frame share one decoder, because the second one starts right where the first one ended.
  */
 @ApiStatus.Internal
 public final class RangeDecoder {
@@ -40,6 +46,9 @@ public final class RangeDecoder {
     /** The size of one step of the last {@link #readFrequency(int)}. */
     private int step;
 
+    /**
+     * Starts with a new frame. The data doesn't get copied, so it must not change while the frame gets read.
+     */
     public void start(byte @NotNull [] data, int offset, int size) {
         this.data = data;
         this.start = offset;
@@ -60,7 +69,8 @@ public final class RangeDecoder {
     }
 
     /**
-     * Section 4.1.2.1. The new range has to be at least 1.
+     * Reads more bytes until the range is large enough for the next value (section 4.1.2.1). Has to be called after everything that makes the range smaller. The range has to be at least 1, otherwise
+     * this never ends.
      */
     private void normalize() {
         while (Integer.compareUnsigned(this.range, MIN_RANGE) <= 0) {
@@ -97,7 +107,9 @@ public final class RangeDecoder {
     }
 
     /**
-     * Reads a flag that is true with a probability of 1 to 2 to the power of the parameter.
+     * Reads a flag that is true with a certain probability.
+     *
+     * @param logProbability The probability is 1 divided by 2 to the power of this: 50% for 1, 25% for 2, 12.5% for 3.
      */
     public boolean readFlag(int logProbability) {
         int size = this.range >>> logProbability;

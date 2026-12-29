@@ -41,7 +41,7 @@ public final class ProtectedPathException extends SecurityException {
         RENAME_ONLY("rename_only", "Nothing can get added to or removed from this directory"),
         /** The directory has something protected in it, like the game directory itself. */
         CONTAINS_PROTECTED("contains_protected", "The directory has protected files in it"),
-        /** The new file or directory would be a program or script. */
+        /** The file or directory has the name of a program or script, or an executable file would get new content. */
         PROGRAM("program", "The path would become a program or script"),
         /** {@link FileOpener} opened it a few seconds ago, and the system may still be busy with that. */
         RECENTLY_OPENED("recently_opened", "The path got opened a few seconds ago and can't change yet");

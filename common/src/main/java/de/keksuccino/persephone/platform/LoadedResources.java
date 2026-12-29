@@ -37,9 +37,11 @@ public final class LoadedResources {
     }
 
     /**
-     * Collects the locations in the background if nobody did that yet. The files of broken packs are missing, but don't stop the other ones.
+     * Returns the locations of all files. Collects them in the background if nobody did that since the last reload of the resources. The files of broken packs are missing, but don't stop the other
+     * ones.
      *
-     * @return Unmodifiable. Contains no {@code .mcmeta} files.
+     * @return Completes in a background thread, so continue with {@code thenAcceptAsync} and {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} for everything that touches the game.
+     *         The set can't get changed and contains no {@code .mcmeta} files.
      */
     @NotNull
     public static CompletableFuture<Set<Identifier>> loadLocations() {
@@ -47,7 +49,7 @@ public final class LoadedResources {
     }
 
     /**
-     * Like {@link #loadLocations()}, but waits for the result, so the game freezes for a moment if nobody asked for the locations since the last reload.
+     * Returns the locations of all files. Like {@link #loadLocations()}, but waits for the result, so the game freezes for a moment if nobody asked for the locations since the last reload.
      */
     @NotNull
     public static Set<Identifier> getLocations() {

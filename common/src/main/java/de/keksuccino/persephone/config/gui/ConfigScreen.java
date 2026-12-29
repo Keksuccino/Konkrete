@@ -50,15 +50,44 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
- * Reusable tabbed options UI for {@link ConfigValue} backed settings.
+ * A screen where players can change the options of a mod, sorted into tabs. Extend it and create the tabs in {@link #buildTabs()}:
  *
- * <p>Subclasses only need to create tabs in {@link #buildTabs()} and add controls with the provided
- * templates. Each template writes changes immediately, adds a reset button, handles narrow screens,
- * and refreshes its reset state.</p>
+ * <pre>{@code
+ * public class ExampleScreen extends ConfigScreen {
  *
- * <p>For options that are declared in a {@link de.keksuccino.persephone.config.options.ModOptions} class, {@link #createTab(OptionSection)}
- * and {@link #addOption(OptionsTab, Option)} find the fitting controls on their own. Only the translations are up to the mod. With the prefix {@code example.options},
- * an option with the key {@code corner} in the section {@code hud} uses these keys:</p>
+ *     private final ExampleOptions options;
+ *
+ *     public ExampleScreen(Screen parent, ExampleOptions options) {
+ *         super(parent, Component.translatable("example.options.title"), "example.options");
+ *         this.options = options;
+ *     }
+ *
+ *     @Override
+ *     protected List<OptionsTab> buildTabs() {
+ *         // Has all options of the section
+ *         OptionsTab hud = this.createTab(this.options.hud);
+ *         // Only has what gets added to it
+ *         OptionsTab general = this.createTab(Component.translatable("example.options.tab.general"));
+ *         this.addOption(general, this.options.maxMessages);
+ *         this.addPercentageSliderOption(general, this.options.strength, "example.options.strength", 0, 100);
+ *         return List.of(general, hud);
+ *     }
+ *
+ * }
+ *
+ * Minecraft.getInstance().gui.setScreen(new ExampleScreen(parent, options));
+ * }</pre>
+ *
+ * <p>Every method that adds an option creates a row with a control and a reset button. Changes get saved right away, and the rows also fit on narrow windows. There are two rules:</p>
+ * <ul>
+ *     <li>Only call these methods while {@code buildTabs()} runs, because the screen forgets everything from before and gets its layout right after it. They are public, so big screens can move their
+ *     tabs to separate classes.</li>
+ *     <li>All options need a default value for the reset button. Values from {@link de.keksuccino.persephone.config.JsonConfig#optional(String, Class)} have none, so opening the screen would
+ *     fail.</li>
+ * </ul>
+ *
+ * <p>For options that are declared in a {@link de.keksuccino.persephone.config.options.ModOptions} class, {@link #createTab(OptionSection)} and {@link #addOption(OptionsTab, Option)} find the fitting
+ * controls on their own. Only the translations are up to the mod. With the prefix {@code example.options}, an option with the key {@code corner} in the section {@code hud} uses these keys:</p>
  *
  * <ul>
  *     <li>{@code example.options.tab.hud} for the title of the tab</li>
@@ -67,22 +96,8 @@ import java.util.function.UnaryOperator;
  *     <li>{@code example.options.corner.top_left} for the value {@code TOP_LEFT}. Only enums and options with a list of allowed texts need this.</li>
  * </ul>
  *
- * <p>If the templates don't fit, {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)} turns any widget
- * into an option, and {@link OptionsTab#addChild(LayoutElement)} adds everything else, like headings or complete layouts.
- * All methods that build options are public, so big screens can move their tabs to separate classes.</p>
- *
- * <pre>{@code
- * @Override
- * protected List<OptionsTab> buildTabs() {
- *     // Has all options of the section
- *     OptionsTab hud = this.createTab(options.hud);
- *     // Only has what gets added to it
- *     OptionsTab general = this.createTab(Component.translatable("example.options.tab.general"));
- *     this.addOption(general, options.maxMessages);
- *     this.addPercentageSliderOption(general, options.strength, "example.options.strength", 0, 100);
- *     return List.of(general, hud);
- * }
- * }</pre>
+ * <p>If the standard controls don't fit, {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)} turns any widget into an option, and {@link OptionsTab#addChild(LayoutElement)}
+ * adds everything else, like headings or complete layouts.</p>
  */
 public abstract class ConfigScreen extends Screen {
 
@@ -131,7 +146,12 @@ public abstract class ConfigScreen extends Screen {
         this.translationPrefix = requireTranslationPrefix(translationPrefix);
     }
 
-    /** Creates and populates this screen's tabs in display order. */
+    /**
+     * Creates the tabs with all of their options, see {@link ConfigScreen} for an example. Only runs once when the screen opens, and not again when the window changes its size or when the player
+     * comes back to the same screen object. Call {@link #rebuildWidgets()} to run it again, for example because there are other options now.
+     *
+     * @return The tabs in the order players see them. The first one is selected at the start. With an empty list, opening the screen fails with an {@link IllegalStateException}.
+     */
     @NotNull
     protected abstract List<OptionsTab> buildTabs();
 
@@ -185,12 +205,20 @@ public abstract class ConfigScreen extends Screen {
         this.layout.addToFooter(Button.builder(CommonComponents.GUI_DONE, ignored -> this.onClose()).size(150, BUTTON_HEIGHT).build());
     }
 
+    /**
+     * Creates an empty tab. It only shows up if {@link #buildTabs()} returns it.
+     */
     @NotNull
     public OptionsTab createTab(@NotNull Component title) {
         return new OptionsTab(Objects.requireNonNull(title));
     }
 
-    /** Creates a tab with all options of a section, in the order of their declaration. See {@link #addOption(OptionsTab, Option)} for the supported types. */
+    /**
+     * Creates a tab with all options of a section, in the order of their declaration. It only shows up if {@link #buildTabs()} returns it. See {@link ConfigScreen} for the translation keys.
+     *
+     * @throws IllegalArgumentException If one of the options has a type without a standard control, for example a list. For such a section, use {@link #createTab(Component)} and add the options one
+     *         by one, the special ones with {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)}.
+     */
     @NotNull
     public OptionsTab createTab(@NotNull OptionSection section) {
         OptionsTab tab = this.createTab(Component.translatable(this.translationPrefix + ".tab." + section.getName()));
@@ -199,33 +227,59 @@ public abstract class ConfigScreen extends Screen {
     }
 
     /**
-     * Adds a declared option with the control that fits to its type and limits, see {@link #addOption(OptionsTab, Option, String)}. The translation key of the label is the prefix of this screen with the key of the option.
+     * Adds a declared option with the control that fits to its type and limits: a toggle for booleans, a cycle button for enums and lists of allowed values, a slider for ranges with steps, and an
+     * input field for all other numbers and texts.
+     *
+     * <p>The translation key of the label is the prefix of this screen with the key of the option, but without its section. If options of different sections have the same key and need different
+     * texts, use {@link #addOption(OptionsTab, Option, String)}.</p>
+     *
+     * @throws IllegalArgumentException If the option has another type, for example a list. Those need their own widget, see
+     *         {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)}.
      */
     public void addOption(@NotNull OptionsTab tab, @NotNull Option<?> option) {
         this.addOption(tab, option, this.translationPrefix + "." + option.getKey());
     }
 
     /**
-     * Adds a declared option with the control that fits to its type and limits: a toggle for booleans, a cycle button for enums and lists of allowed values, a slider for ranges with steps, and an input field for all other numbers and texts.
+     * Adds a declared option with the control that fits to its type and limits: a toggle for booleans, a cycle button for enums and lists of allowed values, a slider for ranges with steps, and an
+     * input field for all other numbers and texts.
      *
-     * @throws IllegalArgumentException If the option has another type. Those need their own widget, see {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)}.
+     * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value, except for input fields. The tooltip uses the same key with {@code .desc} at the end, and the names
+     *                     of enum values and allowed texts use it with the lowercase value, like {@code .top_left}.
+     * @throws IllegalArgumentException If the option has another type, for example a list. Those need their own widget, see
+     *         {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)}.
      */
     public void addOption(@NotNull OptionsTab tab, @NotNull Option<?> option, @NotNull String labelBaseKey) {
         OptionControls.add(this, tab, option, labelBaseKey);
     }
 
+    /**
+     * Adds a button that turns an option on and off.
+     *
+     * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value. The tooltip uses the same key with {@code .desc} at the end.
+     */
     public void addToggleOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Boolean> option, @NotNull String labelBaseKey) {
         this.addToggleOption(tab, option, labelBaseKey, NO_LAYOUT_ADJUSTMENTS);
     }
 
+    /**
+     * Adds a button that turns an option on and off, and changes the layout of its row.
+     *
+     * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value. The tooltip uses the same key with {@code .desc} at the end.
+     * @param settings Changes the layout of the whole row, for example with {@code settings -> settings.paddingTop(10)}.
+     */
     public void addToggleOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Boolean> option, @NotNull String labelBaseKey, @NotNull Consumer<LayoutSettings> settings) {
         Button button = this.buildToggleButton(option, labelBaseKey);
         this.addWidgetOption(tab, option, button, () -> button.setMessage(this.toggleMessage(option, labelBaseKey)), settings);
     }
 
     /**
-     * Adds a cycling option. The value produced by {@code messageFactory} should preferably use
-     * {@link #OPTION_VALUE_COLOR}, or {@link #DISABLED_OPTION_VALUE_COLOR} for a disabled-like state.
+     * Adds a button that switches to the next value with every click.
+     *
+     * @param nextValue Gets the current value and returns the next one. Has to start again after the last value.
+     * @param messageFactory Gets the value and returns the complete text of the button, so with the name of the option. It should have the value in {@link #OPTION_VALUE_COLOR}, or in
+     *                       {@link #DISABLED_OPTION_VALUE_COLOR} if the value turns something off.
+     * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
      */
     public <T> void addCycleOption(@NotNull OptionsTab tab, @NotNull ConfigValue<T> option, @NotNull UnaryOperator<T> nextValue, @NotNull Function<T, Component> messageFactory, @NotNull String descriptionKey) {
         Button button = this.buildCycleButton(option, nextValue, messageFactory, descriptionKey);
@@ -233,16 +287,22 @@ public abstract class ConfigScreen extends Screen {
     }
 
     /**
-     * Turns any widget into an option with standard sizing and a reset button. The widget has to store
-     * changed values itself and call {@link #updateOptionResetButtons()} afterwards.
+     * Turns any widget into an option with the standard width and a reset button. <b>The widget has to do two things by itself after every change:</b> store the value in the option, and then call
+     * {@link #updateOptionResetButtons()}. Otherwise, the reset button stays inactive.
      *
-     * @param refreshControl Makes the widget show the current config value. Gets called after a reset.
+     * @param refreshControl Makes the widget show the current value of the option. Gets called after a reset.
      */
     public void addWidgetOption(@NotNull OptionsTab tab, @NotNull ConfigValue<?> option, @NotNull AbstractWidget widget, @NotNull Runnable refreshControl) {
         this.addWidgetOption(tab, option, widget, refreshControl, NO_LAYOUT_ADJUSTMENTS);
     }
 
-    /** Turns any widget into an option with layout adjustments, standard sizing and a reset button. */
+    /**
+     * Turns any widget into an option with the standard width and a reset button, and changes the layout of its row. <b>The widget has to do two things by itself after every change:</b> store the
+     * value in the option, and then call {@link #updateOptionResetButtons()}. Otherwise, the reset button stays inactive.
+     *
+     * @param refreshControl Makes the widget show the current value of the option. Gets called after a reset.
+     * @param settings Changes the layout of the whole row, for example with {@code settings -> settings.paddingTop(10)}.
+     */
     public void addWidgetOption(@NotNull OptionsTab tab, @NotNull ConfigValue<?> option, @NotNull AbstractWidget widget, @NotNull Runnable refreshControl, @NotNull Consumer<LayoutSettings> settings) {
         Button resetButton = this.buildResetButton(option, widget::getMessage, refreshControl);
         this.primaryControls.add(widget);
@@ -250,46 +310,87 @@ public abstract class ConfigScreen extends Screen {
         tab.addChild(this.buildControlRowLayout(widget, resetButton), settings);
     }
 
-    /** Adds a whole-number slider. The range must divide evenly by the step. */
+    /**
+     * Adds a slider for whole numbers. The range must divide evenly by the step.
+     *
+     * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
+     * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
+     */
     @NotNull
     public ConfigSlider<Integer> addIntegerSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Integer> option, int minimum, int maximum, int step, @NotNull Function<Integer, Component> messageFactory, @NotNull String descriptionKey) {
         return this.addIntegerSliderOption(tab, option, minimum, maximum, step, messageFactory, descriptionKey, (slider, value) -> {
         });
     }
 
-    /** Adds a whole-number slider and invokes a callback after a changed value is stored. */
+    /**
+     * Adds a slider for whole numbers and calls something after every change of the player. The range must divide evenly by the step.
+     *
+     * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
+     * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
+     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
+     *                     to every change.
+     */
     @NotNull
     public ConfigSlider<Integer> addIntegerSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Integer> option, int minimum, int maximum, int step, @NotNull Function<Integer, Component> messageFactory, @NotNull String descriptionKey, @NotNull BiConsumer<ConfigSlider<Integer>, Integer> valueChanged) {
         return this.addSliderOption(tab, option, ConfigSlider.SliderRange.integers(minimum, maximum, step), messageFactory, descriptionKey, valueChanged);
     }
 
-    /** Adds a whole-percentage slider with a standard {@code label: value%} message. */
+    /**
+     * Adds a slider for whole percentages. It shows the value with a percent sign.
+     *
+     * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value. The tooltip uses the same key with {@code .desc} at the end.
+     */
     @NotNull
     public ConfigSlider<Integer> addPercentageSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Integer> option, @NotNull String labelBaseKey, int minimumPercentage, int maximumPercentage) {
         return this.addPercentageSliderOption(tab, option, labelBaseKey, minimumPercentage, maximumPercentage, (slider, value) -> {
         });
     }
 
-    /** Adds a whole-percentage slider and invokes a callback after a changed value is stored. */
+    /**
+     * Adds a slider for whole percentages and calls something after every change of the player. It shows the value with a percent sign.
+     *
+     * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value. The tooltip uses the same key with {@code .desc} at the end.
+     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
+     *                     to every change.
+     */
     @NotNull
     public ConfigSlider<Integer> addPercentageSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Integer> option, @NotNull String labelBaseKey, int minimumPercentage, int maximumPercentage, @NotNull BiConsumer<ConfigSlider<Integer>, Integer> valueChanged) {
         return this.addIntegerSliderOption(tab, option, minimumPercentage, maximumPercentage, 1, value -> Component.translatable(labelBaseKey, Component.translatable("persephone.config.percentage", value)), labelBaseKey + ".desc", valueChanged);
     }
 
-    /** Adds a stepped float slider. The range must divide evenly by the step. */
+    /**
+     * Adds a slider for decimal numbers. The range must divide evenly by the step.
+     *
+     * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
+     * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
+     */
     @NotNull
     public ConfigSlider<Float> addFloatSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Float> option, float minimum, float maximum, float step, @NotNull Function<Float, Component> messageFactory, @NotNull String descriptionKey) {
         return this.addFloatSliderOption(tab, option, minimum, maximum, step, messageFactory, descriptionKey, (slider, value) -> {
         });
     }
 
-    /** Adds a stepped float slider and invokes a callback after a changed value is stored. */
+    /**
+     * Adds a slider for decimal numbers and calls something after every change of the player. The range must divide evenly by the step.
+     *
+     * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
+     * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
+     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
+     *                     to every change.
+     */
     @NotNull
     public ConfigSlider<Float> addFloatSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Float> option, float minimum, float maximum, float step, @NotNull Function<Float, Component> messageFactory, @NotNull String descriptionKey, @NotNull BiConsumer<ConfigSlider<Float>, Float> valueChanged) {
         return this.addSliderOption(tab, option, ConfigSlider.SliderRange.floats(minimum, maximum, step), messageFactory, descriptionKey, valueChanged);
     }
 
-    /** Adds a slider with a custom range, for all value types and scales, and invokes a callback after a changed value is stored. */
+    /**
+     * Adds a slider with an own range, for all types of values and scales that the other slider methods don't cover.
+     *
+     * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
+     * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
+     * @param valueChanged Gets called after the player changed the value with the slider and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react
+     *                     to every change.
+     */
     @NotNull
     public <T> ConfigSlider<T> addSliderOption(@NotNull OptionsTab tab, @NotNull ConfigValue<T> option, @NotNull ConfigSlider.SliderRange<T> range, @NotNull Function<T, Component> messageFactory, @NotNull String descriptionKey, @NotNull BiConsumer<ConfigSlider<T>, T> valueChanged) {
         ConfigSlider<T> slider = new ConfigSlider<>(option, range, messageFactory, valueChanged, this::updateOptionResetButtons, this.getButtonWidth());
@@ -299,8 +400,11 @@ public abstract class ConfigScreen extends Screen {
     }
 
     /**
-     * Adds a float input field. Valid values are stored as the user types, while incomplete or
-     * invalid text stays editable without replacing the last valid value.
+     * Adds an input field for a decimal number of any size. Valid numbers get saved while the player types. Other text turns red, and the option keeps its last value.
+     *
+     * <p>Use {@link #addOption(OptionsTab, Option, String)} for options with a range. This field doesn't know the range, so it would replace numbers outside of it while the player still types.</p>
+     *
+     * @param labelBaseKey The translation key of the label, without a {@code %s}, because the value is in the input field. The tooltip uses the same key with {@code .desc} at the end.
      */
     @NotNull
     public EditBox addFloatInputOption(@NotNull OptionsTab tab, @NotNull ConfigValue<Float> option, @NotNull String labelBaseKey) {
@@ -309,8 +413,13 @@ public abstract class ConfigScreen extends Screen {
     }
 
     /**
-     * Adds a generic validated input field. Returning {@link Optional#empty()} keeps the current config
-     * value and marks the field invalid; returning a value stores it immediately.
+     * Adds an input field for any type of value. Valid values get saved while the player types. Text that isn't valid turns red, and the option keeps its last value.
+     *
+     * @param label The text next to the field. The narrator reads it too.
+     * @param formatter Turns the value into the text of the field, when the screen opens and after a reset.
+     * @param parser Turns the text of the field into a value every time it changes. {@link Optional#empty()} means that the text isn't valid. That also has to be the result for values the option
+     *               doesn't allow, like numbers outside of its range. Otherwise, the field replaces them with the closest allowed one while the player still types, so nobody could type 25 with a
+     *               minimum of 10.
      */
     @NotNull
     public <T> EditBox addInputOption(@NotNull OptionsTab tab, @NotNull ConfigValue<T> option, @NotNull Component label, @NotNull Tooltip tooltip, @NotNull Function<T, String> formatter, @NotNull Function<String, Optional<T>> parser) {
@@ -319,7 +428,16 @@ public abstract class ConfigScreen extends Screen {
     }
 
     /**
-     * Adds a generic validated input field and invokes a callback after a changed value is stored.
+     * Adds an input field for any type of value and calls something after every change of the player. Valid values get saved while the player types. Text that isn't valid turns red, and the option
+     * keeps its last value.
+     *
+     * @param label The text next to the field. The narrator reads it too.
+     * @param formatter Turns the value into the text of the field, when the screen opens and after a reset.
+     * @param parser Turns the text of the field into a value every time it changes. {@link Optional#empty()} means that the text isn't valid. That also has to be the result for values the option
+     *               doesn't allow, like numbers outside of its range. Otherwise, the field replaces them with the closest allowed one while the player still types, so nobody could type 25 with a
+     *               minimum of 10.
+     * @param valueChanged Gets called after the player changed the value in the field and it got saved. <b>The reset button doesn't call it</b>, so use {@link Option#onChange(Consumer)} to react to
+     *                     every change.
      */
     @NotNull
     public <T> EditBox addInputOption(@NotNull OptionsTab tab, @NotNull ConfigValue<T> option, @NotNull Component label, @NotNull Tooltip tooltip, @NotNull Function<T, String> formatter, @NotNull Function<String, Optional<T>> parser, @NotNull Consumer<T> valueChanged) {
@@ -367,6 +485,13 @@ public abstract class ConfigScreen extends Screen {
         return input;
     }
 
+    /**
+     * Adds a button that changes the key of a {@link KeyMapping}, like in Minecraft's own controls screen. So this changes no option of the mod, and the key gets saved in the {@code options.txt} of
+     * Minecraft.
+     *
+     * <p>After a click, the button waits for the next key or mouse button and uses it. Escape removes the key. If another keybind has the same key, the button gets brackets and its tooltip lists the
+     * others. Two keybinds that both still have their default key don't count for that.</p>
+     */
     public void addKeybindOption(@NotNull OptionsTab tab, @NotNull KeybindSetting setting) {
         Button keybindButton = this.buildKeybindButton(setting);
         Button resetButton = this.buildKeybindResetButton(setting);
@@ -374,6 +499,12 @@ public abstract class ConfigScreen extends Screen {
         tab.addChild(this.buildControlRowLayout(keybindButton, resetButton));
     }
 
+    /**
+     * Creates the button of {@link #addToggleOption(OptionsTab, ConfigValue, String)}, but doesn't add it to the screen. For own widgets that contain it, or to change the button before adding it with
+     * {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)}. {@link #toggleMessage} returns its text for a refresh.
+     *
+     * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value. The tooltip uses the same key with {@code .desc} at the end.
+     */
     @NotNull
     public Button buildToggleButton(@NotNull ConfigValue<Boolean> option, @NotNull String labelBaseKey) {
         Button button = Button.builder(this.toggleMessage(option, labelBaseKey), pressedButton -> {
@@ -385,8 +516,13 @@ public abstract class ConfigScreen extends Screen {
     }
 
     /**
-     * Builds a cycling button. The value produced by {@code messageFactory} should preferably use
-     * {@link #OPTION_VALUE_COLOR}, or {@link #DISABLED_OPTION_VALUE_COLOR} for a disabled-like state.
+     * Creates the button of {@link #addCycleOption}, but doesn't add it to the screen. For own widgets that contain it, or to change the button before adding it with
+     * {@link #addWidgetOption(OptionsTab, ConfigValue, AbstractWidget, Runnable)}.
+     *
+     * @param nextValue Gets the current value and returns the next one. Has to start again after the last value.
+     * @param messageFactory Gets the value and returns the complete text of the button, so with the name of the option. It should have the value in {@link #OPTION_VALUE_COLOR}, or in
+     *                       {@link #DISABLED_OPTION_VALUE_COLOR} if the value turns something off.
+     * @param descriptionKey The complete translation key of the tooltip. Nothing gets added to it.
      */
     @NotNull
     public <T> Button buildCycleButton(@NotNull ConfigValue<T> option, @NotNull UnaryOperator<T> nextValue, @NotNull Function<T, Component> messageFactory, @NotNull String descriptionKey) {
@@ -398,6 +534,13 @@ public abstract class ConfigScreen extends Screen {
         return button;
     }
 
+    /**
+     * Creates a button that changes an option back to its default. Only for completely own rows, because all methods that add an option already add this button. {@link #updateOptionResetButtons()}
+     * only knows buttons that are in {@link #optionControls}, all others are always active.
+     *
+     * @param optionName The name of the option for the narrator.
+     * @param refreshControl Makes the control show the current value of the option. Gets called after the reset.
+     */
     @NotNull
     public Button buildResetButton(@NotNull ConfigValue<?> option, @NotNull Supplier<Component> optionName, @NotNull Runnable refreshControl) {
         return Button.builder(Component.translatable("controls.reset"), ignored -> {
@@ -407,6 +550,11 @@ public abstract class ConfigScreen extends Screen {
         }).size(RESET_BUTTON_WIDTH, BUTTON_HEIGHT).createNarration(defaultNarrationSupplier -> Component.translatable("narrator.controls.reset", optionName.get())).build();
     }
 
+    /**
+     * Returns the text of a toggle button: the label with a green or red text for the current value.
+     *
+     * @param labelBaseKey The translation key of the label, which needs a {@code %s} for the value.
+     */
     @NotNull
     public Component toggleMessage(@NotNull ConfigValue<Boolean> option, @NotNull String labelBaseKey) {
         boolean enabled = option.getValue();
@@ -418,6 +566,10 @@ public abstract class ConfigScreen extends Screen {
         return tab != null && this.tabManager.getCurrentTab() == tab;
     }
 
+    /**
+     * Activates the reset buttons of all options that don't have their default value, and deactivates all others. The standard controls call this on their own. Own widgets have to call it after every
+     * change.
+     */
     public void updateOptionResetButtons() {
         for (OptionControl control : this.optionControls) {
             control.resetButton().active = !control.defaultState().getAsBoolean();
@@ -444,6 +596,9 @@ public abstract class ConfigScreen extends Screen {
         }
     }
 
+    /**
+     * The width of a whole option row, with the control, the gap and the reset button. See {@link #calculatePrimaryControlWidth(int)} for the control alone.
+     */
     public int getButtonWidth() {
         return Math.min(BUTTON_ROW_MAX_WIDTH, Math.max(RESET_BUTTON_WIDTH + CONTROL_GAP + 1, this.width - 40));
     }
@@ -584,6 +739,11 @@ public abstract class ConfigScreen extends Screen {
         return row;
     }
 
+    /**
+     * The width of the control in an option row, without the gap and the reset button.
+     *
+     * @param rowWidth See {@link #getButtonWidth()}.
+     */
     public static int calculatePrimaryControlWidth(int rowWidth) {
         return rowWidth - RESET_BUTTON_WIDTH - CONTROL_GAP;
     }
@@ -629,6 +789,13 @@ public abstract class ConfigScreen extends Screen {
         return prefix;
     }
 
+    /**
+     * A keybind that players can change in a {@link ConfigScreen}, see {@link ConfigScreen#addKeybindOption}.
+     *
+     * @param keyMapping Has to be registered in the game like every other keybind, otherwise its key doesn't get saved.
+     * @param labelKey The translation key of the button, which needs a {@code %s} for the name of the key.
+     * @param descriptionKey The complete translation key of the tooltip.
+     */
     public record KeybindSetting(@NotNull KeyMapping keyMapping, @NotNull String labelKey, @NotNull String descriptionKey) {
 
         public KeybindSetting {
@@ -675,6 +842,11 @@ public abstract class ConfigScreen extends Screen {
             this.optionsLayout.addChild(child);
         }
 
+        /**
+         * Adds a row with any content, like {@link #addChild(LayoutElement)}, and changes its layout.
+         *
+         * @param settings For example {@code settings -> settings.paddingTop(10)}.
+         */
         public void addChild(@NotNull LayoutElement child, @NotNull Consumer<LayoutSettings> settings) {
             this.optionsLayout.addChild(child, settings);
         }

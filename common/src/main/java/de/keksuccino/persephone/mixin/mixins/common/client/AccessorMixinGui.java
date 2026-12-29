@@ -9,7 +9,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface AccessorMixinGui {
 
     /**
-     * @reason Set the screen instance directly without the need to go through the normal {@link Gui#setScreen(Screen)}.
+     * @reason Only for {@link de.keksuccino.persephone.rendering.GuiUtils#setScreenDirect(Screen)}, use that one. The normal {@link Gui#setScreen(Screen)} would also close the old screen and
+     * initialize the new one.
      */
     @Accessor("screen") void set_screen_Persephone(Screen screen);
 

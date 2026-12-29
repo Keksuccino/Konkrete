@@ -74,13 +74,17 @@ final class LineSpectrumCodebook {
         return divisors;
     }
 
+    /**
+     * Reads the index of the rough vector for all LSFs (stage 1, section 4.2.7.5.1).
+     */
     int readStage1(@NotNull RangeDecoder range, boolean voiced) {
         return this.stage1[voiced ? 1 : 0].read(range);
     }
 
     /**
-     * Section 4.2.7.5.2.
+     * Reads one correction for every LSF (stage 2, section 4.2.7.5.2). {@link #decode(int, int[], int[])} calculates the LSFs out of them.
      *
+     * @param index What {@link #readStage1(RangeDecoder, boolean)} returned. The probabilities depend on it.
      * @param corrections Gets one value from -10 to 10 for every coefficient.
      */
     void readStage2(@NotNull RangeDecoder range, int index, int @NotNull [] corrections) {

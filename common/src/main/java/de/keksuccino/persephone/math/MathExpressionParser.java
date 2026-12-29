@@ -9,7 +9,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Reads the text of a {@link MathExpression} once from left to right. Numbers, constants and variables become steps right away. Operators, functions and opening brackets wait until all of their values are there.
+ * Reads the text of a {@link MathExpression} once from left to right and brings its parts into the order of {@link MathExpression#steps}. This is the shunting-yard algorithm: Numbers, constants and
+ * variables become steps right away. Operators, functions and opening brackets wait on a stack ({@link #waiting}) until all of their values are there.
  *
  * <p>Every part gets checked as soon as it gets read, so errors always know the exact position, and every waiting operation is sure to have its values when it becomes a step.</p>
  */

@@ -62,7 +62,12 @@ final class InterModeParser {
         this.vectors.startTile(header, miRowStart, miRowEnd, miColStart, miColEnd);
     }
 
-    /** The part of intra_frame_mode_info for blocks with intra block copy. */
+    /**
+     * Reads a block of an intra frame that copies an earlier part of the same frame (intra block copy, a part of intra_frame_mode_info). Only the motion vector is in the
+     * bitstream, everything else is fixed.
+     *
+     * @throws IllegalStateException If the motion vector points to pixels that can't be used, see {@link MotionVectorParser#readIntrabcMv()}.
+     */
     void readIntrabc() {
         Block block = this.block;
         this.start();
@@ -81,7 +86,11 @@ final class InterModeParser {
         this.vectors.readIntrabcMv();
     }
 
-    /** inter_block_mode_info. */
+    /**
+     * Reads everything about the prediction of a block that uses other frames (inter_block_mode_info): the reference frames, the motion vectors, and how the predictions get
+     * filtered and mixed. The results are in the shared {@link Block}, and for a local warp in the {@link MvPredictor}.<br>
+     * {@link Block#segmentId}, {@link Block#skipMode} and the position and size of the block have to be set before.
+     */
     void read() {
         Block block = this.block;
         this.start();
@@ -132,7 +141,7 @@ final class InterModeParser {
         }
     }
 
-    /** Reads RefMvIdx and then assign_mv for inter blocks. */
+    /** Reads which predicted motion vector the block uses (RefMvIdx), and then its motion vectors (assign_mv for inter blocks). */
     private void readVectors(boolean compound) {
         Block block = this.block;
         int mode0 = VECTOR_MODE_0[block.yMode - Av1Constants.NEARESTMV];
@@ -162,7 +171,10 @@ final class InterModeParser {
         return stack[(mode == NEAREST) ? 0 : refMvIdx];
     }
 
-    /** read_interintra_mode. */
+    /**
+     * Reads if the prediction gets mixed with an intra prediction from the pixels around the block, and how (read_interintra_mode). Only blocks from 8x8 to 32x32 with one
+     * reference frame can have that.
+     */
     private void readInterIntra(boolean compound) {
         Block block = this.block;
         block.interintra = false;
@@ -180,7 +192,10 @@ final class InterModeParser {
         }
     }
 
-    /** read_motion_mode. */
+    /**
+     * Reads how the block uses the motion of its neighbors (read_motion_mode): not at all (SIMPLE), blended with predictions that use their motion vectors (OBMC), or with a
+     * warp that gets estimated from them (LOCALWARP). Only blocks of at least 8x8 pixels with one reference frame and an inter block next to them have a choice.
+     */
     private void readMotionMode(boolean compound) {
         Block block = this.block;
         FrameHeader header = this.header;
@@ -200,7 +215,10 @@ final class InterModeParser {
         }
     }
 
-    /** read_compound_type. Inter-intra blocks already have their type. */
+    /**
+     * Reads how the two predictions of a compound block get mixed (read_compound_type): as average, with weights that depend on the distance of the reference frames, or with
+     * a mask. The mask is a wedge, or it depends on how different both predictions are. Inter-intra blocks already have their type.
+     */
     private void readCompoundType(boolean compound) {
         Block block = this.block;
         block.compGroupIdx = 0;
@@ -256,7 +274,10 @@ final class InterModeParser {
         block.interpFilterX = this.sequence.enableDualFilter ? this.readFilter(8, BlockContexts.FILTER_X_SHIFT) : block.interpFilterY;
     }
 
-    /** needs_interp_filter. */
+    /**
+     * If the interpolation filter of the block is in the bitstream (needs_interp_filter). That's not the case for skip mode, local warps, and blocks of at least 8x8 pixels
+     * that use the global motion, unless it's a pure translation.
+     */
     private boolean needsFilter() {
         Block block = this.block;
         if (block.skipMode || (block.motionMode == Av1Constants.LOCALWARP)) return false;
@@ -268,9 +289,10 @@ final class InterModeParser {
     }
 
     /**
-     * Reads interp_filter.
+     * Reads the interpolation filter for one direction (interp_filter).
      *
      * @param context 0 for the vertical filter, 8 for the horizontal one.
+     * @param shift Where the entries of the neighbors have the filter of this direction, {@link BlockContexts#FILTER_Y_SHIFT} or {@link BlockContexts#FILTER_X_SHIFT}.
      */
     private int readFilter(int context, int shift) {
         int refFrame = this.block.refFrame0;

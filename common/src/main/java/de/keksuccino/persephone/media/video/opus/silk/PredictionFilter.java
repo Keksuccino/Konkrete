@@ -68,6 +68,8 @@ final class PredictionFilter {
     private int inverseGain;
 
     /**
+     * Calculates the filter for a frame.
+     *
      * @param frequencies The stabilized frequencies (Q15).
      * @param order 10 or 16.
      * @param coefficients Gets the coefficients (Q12). All of them fit into 16 bits.
@@ -99,7 +101,8 @@ final class PredictionFilter {
     }
 
     /**
-     * The same for missing frames. The resonances get a bit wider, because a filter that isn't made for its input could ring for a very long time otherwise.
+     * Calculates the filter for a missing frame, with the same parameters as {@link #create(int[], int, int[])}. The resonances get a bit wider, because a filter that isn't made for its input could
+     * ring for a very long time otherwise. {@link #getInverseGain()} belongs to the changed filter after this.
      */
     void createDamped(int @NotNull [] frequencies, int order, int @NotNull [] coefficients) {
         this.create(frequencies, order, coefficients);

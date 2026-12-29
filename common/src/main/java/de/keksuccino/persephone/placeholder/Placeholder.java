@@ -17,7 +17,9 @@ import java.util.function.Function;
  *
  * <p>Simple placeholders only need a {@link SimplePlaceholder}, and {@link LocalizedPlaceholder} is the best base for classes. Register them once while the game starts:</p>
  * <pre>{@code
- * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", PlaceholderAvailability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", "")))).parameter("player", "Steve").build());
+ * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", PlaceholderAvailability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", "Steve"))))
+ *         .parameter("player", "Steve")
+ *         .build());
  * }</pre>
  *
  * <p>Placeholders get replaced every frame and in many threads, so everything here has to be fast and thread-safe, or limited to the main thread with {@link #canRunAsync()}.</p>
@@ -39,8 +41,22 @@ public abstract class Placeholder implements Describable {
     }
 
     /**
+     * Returns the text that replaces the placeholder. The parser calls this up to every frame for every different placeholder of a text, and in every thread that parses texts, unless
+     * {@link #canRunAsync()} returns false.
+     *
+     * <ul>
+     *     <li><b>Never wait for files, the web or a server in here</b>, or the game freezes until they answer. Load them in the background, for example with a
+     *     {@link de.keksuccino.persephone.placeholder.placeholders.PlaceholderFileCache} or a {@link de.keksuccino.persephone.web.WebCache}, and return an empty text until the value is there.</li>
+     *     <li>If there is no value right now, return an empty text, or {@code 0} if the result normally is a number, so calculations with it still work.</li>
+     *     <li>NULL is for placeholders that the user has to fix, for example because a parameter is invalid. The placeholder then stays in the text, where the user can see it. An exception does the
+     *     same and gets logged.</li>
+     *     <li><b>Escape texts that other people wrote</b>, like chat messages, names or content from the web, with
+     *     {@link de.keksuccino.persephone.text.TextEscaper#escape(String, String) TextEscaper.escape(text, "\"$")}. The parser also replaces the placeholders and variables in the result, so strangers
+     *     could run placeholders on the computer of the user otherwise. The backslashes stay visible in the text.</li>
+     * </ul>
+     *
      * @param dps The placeholder with its parameters, whose values already have their own placeholders replaced.
-     * @return The text that replaces the placeholder, which can contain placeholders again. NULL keeps the placeholder as it stands in the text, for example because its parameters are invalid.
+     * @return The text that replaces the placeholder, which can contain placeholders again. NULL keeps the placeholder as it stands in the text.
      */
     @Nullable
     public abstract String getReplacementFor(@NotNull DeserializedPlaceholderString dps);
@@ -67,7 +83,10 @@ public abstract class Placeholder implements Describable {
     }
 
     /**
-     * The placeholder with the default values of all its parameters, except for the hidden ones.
+     * The placeholder with the default values of all its parameters, except for the hidden ones. Parameters without a default value are empty. It's always the same, so use it for examples and
+     * documentation. If someone picks the placeholder from a list, use {@link #getInitialPlaceholderString()} instead.
+     *
+     * <p>{@link DeserializedPlaceholderString#toString()} returns the text of the placeholder.</p>
      *
      * @see Parameter#getDefaultValue()
      */
@@ -78,6 +97,8 @@ public abstract class Placeholder implements Describable {
 
     /**
      * What should get added to a text when someone picks this placeholder from a list. Like {@link #getDefaultPlaceholderString()}, but its values fit to what exists right now, for example the first server of the server list. Only for the main thread.
+     *
+     * <p>{@link DeserializedPlaceholderString#toString()} returns the text of the placeholder.</p>
      *
      * @see Parameter#getInitialValue()
      */
@@ -114,8 +135,10 @@ public abstract class Placeholder implements Describable {
     }
 
     /**
-     * Return false if the placeholder only works in the main thread, which is the render thread of the client, or the server thread of a dedicated server.
-     * All other threads then keep it as it stands in the text.
+     * If the placeholder works in every thread, which is true by default. <b>Return false if it reads anything from the world, the player, entities or screens</b>, because that is only safe in the
+     * main thread. All other threads then keep the placeholder as it stands in the text.
+     *
+     * <p>The main thread is the render thread of the client, or the server thread of a dedicated server. The server thread of a singleplayer world is not the main thread.</p>
      */
     public boolean canRunAsync() {
         return true;
@@ -130,8 +153,11 @@ public abstract class Placeholder implements Describable {
     }
 
     /**
-     * If the placeholder can get replaced right now, see {@link #canRunAsync()} and {@link #isClientOnly()}. The first time it can't, that gets logged and reported to the
-     * listeners of {@link PlaceholderParser#addSkipListener}. The parser calls this for every placeholder of every text.
+     * If the placeholder can get replaced in the current thread and on this side, see {@link #canRunAsync()} and {@link #isClientOnly()}. The parser calls this for every placeholder of every text, so
+     * only code that calls {@link #getReplacementFor} itself has to do it too.
+     *
+     * <p>Don't call this only to find out if the placeholder works. The first time it returns false, that gets logged and reported to the listeners of {@link PlaceholderParser#addSkipListener}, which
+     * can show an error to the user. {@link #isAvailable()} has no side effects, but doesn't check the thread.</p>
      */
     public boolean checkAsync() {
         boolean wrongSide = this.isOnWrongSide();

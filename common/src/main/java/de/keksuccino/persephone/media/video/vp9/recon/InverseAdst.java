@@ -14,7 +14,11 @@ final class InverseAdst {
     }
 
     /**
-     * Transforms up to four pairs of rows or columns. The parameters are the same as the ones of {@link InverseDct#transform}.
+     * Transforms up to four pairs of rows or columns. The parameters that aren't in here are the same as the ones of {@link InverseDct#transform}.
+     *
+     * @param sizeLog2 3 for 8 values, or 4 for 16 values. Everything else gets handled like 16 values, without an error. {@link InverseTransform4x4} has its own version for 4 values, and there is no
+     * ADST for 32.
+     * @param inputs Number of inputs that can be something else than zero, a power of two. This always reads at least 4 of them.
      */
     static void transform(long[] in, int i, long[] out, int o, int pairs, int sizeLog2, int inputs) {
         if (sizeLog2 == 3) {

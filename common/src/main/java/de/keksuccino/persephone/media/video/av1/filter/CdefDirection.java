@@ -5,7 +5,12 @@ import java.util.Arrays;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
- * The CDEF direction process (section 7.15.2 of the specification). One object per thread, because it has scratch memory.<br><br>
+ * Finds the direction that the edges in a block run along, so {@link CdefFilter} can filter along them (the CDEF direction process, section 7.15.2 of the specification).
+ * One object per thread, because it has scratch memory.<br><br>
+ *
+ * For each of the 8 directions, it adds up the pixels of every line that runs in this direction. The squares of these sums, multiplied with a weight for the length of the
+ * line, are the cost of the direction. The cost is high if the pixels on every line are similar, but the lines differ from each other. So unlike the name suggests, <b>the
+ * direction with the highest cost is the best one</b>.<br><br>
  *
  * It handles many blocks at once: every array has one int per block, and all loops go over the blocks. That's a lot faster than one block after the other, because the JIT
  * compiler turns such loops into vector instructions, as long as they use very few arrays. Every int holds two pixels or sums with 16 bits each.<br>
@@ -21,7 +26,7 @@ final class CdefDirection {
 
     /** The first columns of the ints in {@link #pixels}. The other pixel is 2 columns further. */
     private static final int[] PIXEL_COLUMNS = {0, 1, 4, 5};
-    /** The same for {@link #pairs}, in units of 2 columns. The other pair is the next one. */
+    /** The first columns of the ints in {@link #pairs}, in units of 2 columns. The other pair is the next one. */
     private static final int[] PAIR_COLUMNS = {0, 2};
     // Div_Table for the lines of a direction: from the first line, which is the shortest one, to the longest line in the middle. After that it's the same backwards.
     private static final int[] DIAGONAL_WEIGHTS = {840, 420, 280, 210, 168, 140, 120, 105};
@@ -43,10 +48,18 @@ final class CdefDirection {
     private final int[][] costs = new int[8][CAPACITY];
 
     /**
-     * Finds {@code var << 3 | yDir} of 8x8 blocks.
+     * Finds the directions of 8x8 blocks. The result of a block is an int with two values:
+     * <ul>
+     *     <li>The lowest 3 bits are the direction (yDir), which is the first index of {@link CdefSource#tapOffsets}. 0 goes from the bottom left to the top right, 2 is
+     *     horizontal, 4 goes from the top left to the bottom right, and 6 is vertical. The other ones are between them.</li>
+     *     <li>The bits above ({@code result >>> 3}) are the variance (var): how clear the direction is. It's 0 if there is none, for example in blocks with a single
+     *     color.</li>
+     * </ul>
      *
      * @param source The pixels, with {@link CdefSource#STRIDE} bytes between two rows.
      * @param positions Index of the first pixel of every block.
+     * @param count Number of blocks.
+     * @param results Gets the results, in the order of the positions.
      */
     void find(byte[] source, int[] positions, int count, int[] results) {
         for (int start = 0; start < count; start += CAPACITY) {
@@ -96,12 +109,15 @@ final class CdefDirection {
     }
 
     /**
-     * Calculates the cost of a direction where every row moves one step further to the right than the row above it. So the pixel in a column belongs to the line
-     * {@code row + column}.
+     * Calculates the cost of a direction with diagonal lines. All entries with the same {@code row + column} are on one line, so the lines go from the top right to the
+     * bottom left. An entry is one of the two values in an int of the input: a pixel or the sum of two pixels. So every kind of input has lines with another angle.
      *
-     * @param input Ints with the pixels of two columns, for every entry of {@code columns} and every row.
-     * @param distance Columns from the first to the second pixel of an int.
-     * @param flipped Uses the rows upside down, for the direction that goes the other way.
+     * @param input {@link #pixels}, {@link #pairs} or {@link #columnPairs}.
+     * @param columns The column of the first entry of every int, counted in entries.
+     * @param distance Columns from the first to the second entry of an int, counted in entries.
+     * @param flipped Uses the rows upside down, so the lines go from the top left to the bottom right.
+     * @param weights The factor of every line, from the shortest one to the longest one in the middle.
+     * @param cost Gets the cost of every block, old values get overwritten.
      */
     private void addLines(int[][][] input, int[] columns, int distance, boolean flipped, int[] weights, int[] cost, int count) {
         int lastRow = input[0].length - 1;
@@ -198,7 +214,7 @@ final class CdefDirection {
         }
     }
 
-    /** The same for two lines that are complete in the two halves of an int. */
+    /** {@code cost += line * line * weight} for two lines that are complete in the two halves of an int. */
     private static void addHalves(int[] lines, int[] cost, int weight, int count) {
         for (int i = 0; i < count; i++) {
             int first = lines[i] & LOW_HALF;

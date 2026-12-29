@@ -76,7 +76,8 @@ public final class TextFormatter {
     // ---------------------------------------- Numbers ----------------------------------------
 
     /**
-     * Formats a number like {@code 1,000,000}.
+     * Puts a comma between every three digits, like {@code 1,000,000}. Only for text that players don't see, like logs, because a comma means something else in many languages. Use
+     * {@link Translations#formatNumber(long)} for everything else.
      */
     @NotNull
     public static String groupDigits(long number) {

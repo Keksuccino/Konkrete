@@ -12,6 +12,9 @@ final class CompoundMvBuilder {
     private final int[] otherReferenceMvs = new int[4];
     private final int[] otherReferenceCounts = new int[2];
 
+    /**
+     * Forgets the motion vectors of the last block. Has to get called before the first {@link #add} of every block.
+     */
     void clear() {
         this.sameReferenceCounts[0] = 0;
         this.sameReferenceCounts[1] = 0;
@@ -20,10 +23,12 @@ final class CompoundMvBuilder {
     }
 
     /**
-     * Adds a motion vector of a neighbor block for one of the two reference frames of the block.
+     * Adds a motion vector of a neighbor block for one of the two reference frames of the block. There is only room for the first two with the same reference frame and the
+     * first two others, more get ignored. So the order of the calls matters. A third one with the same reference frame counts as one of the others.
      *
      * @param list 0 for the first and 1 for the second reference frame of the block.
      * @param sameReference If the neighbor uses the motion vector for the same reference frame.
+     * @param mv Packed. It already has to point into the direction of the reference frame of the block, see {@link MvPredictor#alignDirection}.
      */
     void add(int list, boolean sameReference, int mv) {
         int same = this.sameReferenceCounts[list];

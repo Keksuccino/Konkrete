@@ -29,7 +29,7 @@ interface Media extends Closeable {
 
     /**
      * @param track An audio track that can get played.
-     * @throws VideoFormatException If the headers of the codec are broken or say something that isn't supported.
+     * @throws de.keksuccino.persephone.media.video.VideoFormatException If the headers of the codec are broken or say something that isn't supported.
      */
     @NotNull
     AudioDecoder createAudioDecoder(@NotNull TrackInfo track) throws IOException;

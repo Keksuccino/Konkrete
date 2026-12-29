@@ -6,21 +6,32 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 
 /**
- * Glyphs in the PostScript format, out of the table <code>CFF </code> or its newer version <code>CFF2</code>.
+ * Glyphs in the PostScript format, out of the table <code>CFF </code> or its newer version <code>CFF2</code>.<br><br>
+ *
+ * Every glyph is a small program that draws its lines and curves, and {@link CharstringInterpreter} runs it. Programs share code in subroutines. The global ones are for all glyphs, the others only
+ * for a group of them, see {@link FontDict}.<br><br>
+ *
+ * The table consists of lists ({@link CffIndex}) and settings ({@link CffDict}). A few of them follow directly behind the header: names, the settings of the font (the top DICT), texts, and the global
+ * subroutines. <code>CFF2</code> has no names and no texts there. The settings contain the offsets of everything else, like the programs.
  */
 final class CffGlyphs implements GlyphShapes {
 
     static final double[] IDENTITY = {1.0D, 0.0D, 0.0D, 1.0D, 0.0D, 0.0D};
-    /** Names of glyphs in the standard encoding, which only accented characters without an own shape need: first code, count, and the number of the name of the first one. The numbers of the others follow. */
+    /**
+     * The names of the glyphs in the standard encoding of Adobe, as ranges with three numbers each: the first code, how many codes the range has, and the number of the name that belongs to the first
+     * code. The next codes have the next names. Only accented characters that are made of two other glyphs need this, because they contain the codes of these two.
+     */
     private static final int[] STANDARD_ENCODING = {32, 95, 1, 161, 15, 96, 177, 4, 111, 182, 8, 115, 191, 1, 123, 193, 8, 124, 202, 2, 132, 205, 4, 134, 225, 1, 138, 227, 1, 139, 232, 4, 140, 241, 1, 144, 245, 1, 145, 248, 4, 146};
 
     private final CffIndex programs;
     private final CffIndex globalSubroutines;
     /** Most fonts have one. Fonts for East Asian languages have several, and every glyph belongs to one of them. */
     private final FontDict[] fontDicts;
+    /** Tells for every glyph which of the {@link #fontDicts} it belongs to. Empty if there is only one. */
     private final FontTable fontDictSelect;
-    /** Empty for the predefined character sets, which nobody uses in OpenType fonts. */
+    /** The name of every glyph. Empty for the predefined character sets, which nobody uses in OpenType fonts. */
     private final FontTable charset;
+    /** See {@link #readVariationCounts(LazyTable, int)}. */
     private final int[] variationCounts;
     private final CharstringInterpreter interpreter = new CharstringInterpreter();
     private final Outline boundsOutline = new Outline();
@@ -68,7 +79,12 @@ final class CffGlyphs implements GlyphShapes {
     }
 
     /**
-     * Combines the matrices of the font and of one of its parts. They normally turn the units of the font into parts of the em square, but only what is different from that matters here.
+     * Calculates the matrix that turns the coordinates in the programs of the glyphs into units of the font. That's {@link #IDENTITY} for nearly all fonts, because their programs already use these
+     * units.
+     *
+     * @param top The matrix of the font, see {@link CffDict#getMatrix()}. It gets applied after the one of the group.
+     * @param part The matrix of a group of glyphs.
+     * @param units The units per em. The matrices of a font divide by them, and this undoes it.
      */
     private static double @NotNull [] scaleMatrix(double @Nullable [] top, double @Nullable [] part, double units) {
         double[] a = (part == null) ? top : part;
@@ -99,7 +115,10 @@ final class CffGlyphs implements GlyphShapes {
     }
 
     /**
-     * How many variations every value of a variable font has. The font has several lists of them.
+     * Reads how many extra numbers belong to every number of a glyph in a variable font. They tell how much it changes when the font gets bolder, wider and so on. These fonts always have their
+     * default look here, so the counts are only needed to skip the extra numbers.
+     *
+     * @return One count for every set of variations. The glyphs choose their set by its index. Empty for all other fonts.
      */
     private static int @NotNull [] readVariationCounts(@NotNull LazyTable table, int start) throws IOException {
         if (start <= 0) return new int[0];

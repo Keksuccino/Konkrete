@@ -301,7 +301,8 @@ class SubtitleWorkerTest {
     }
 
     /**
-     * That's not only the case for the next packets, but also for opening the subtitles and for going to a position that isn't there yet, like with a negative delay.
+     * Opening the subtitles, reading the next packets and going to another position all have to wait for the download without an error. The subtitles are 3 seconds ahead of the video here, like with
+     * a negative delay, so they need parts of the file that the video doesn't need yet.
      */
     @Test
     void subtitlesWaitForTheDownloadOfEverythingTheyNeed() {
@@ -330,7 +331,7 @@ class SubtitleWorkerTest {
     }
 
     /**
-     * The video notices the same problem a bit later and tells it, so nothing disappears before that.
+     * If the file of the video gets closed or can't get read anymore, the known lines stay visible and the subtitles don't report a problem. The video itself notices it a bit later and reports it.
      */
     @Test
     void knownLinesStayWhenTheRestCanNotGetRead() {

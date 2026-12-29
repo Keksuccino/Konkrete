@@ -54,6 +54,7 @@ final class GlyphLayout {
     @Nullable
     final float[] glyphY;
     final float[] glyphAdvances;
+    /** The style of every glyph as a number, see {@link TextContent#style(int)}. */
     final int[] glyphStyles;
     /** NULL if none of the glyphs has a shadow color of its own. */
     @Nullable
@@ -61,6 +62,7 @@ final class GlyphLayout {
 
     final Decoration[] decorations;
     final MinecraftRun[] minecraftRuns;
+    /** Colors that can change in every frame. The styles contain their index, so {@link TextContent#resolveColor} can look them up when the text gets drawn. */
     final TextColor[] dynamicColors;
     /** If the text can look different in every frame. */
     final boolean animated;
@@ -143,6 +145,13 @@ final class GlyphLayout {
     record MinecraftRun(int line, float x, @NotNull FormattedCharSequence text) {
     }
 
+    /**
+     * Collects the lines and glyphs of a layout. Everything that gets added belongs to the current line, until {@link #addLine} finishes it.
+     *
+     * <p>Text has to get shaped before its lines are known. So {@link TextShaper} first adds all glyphs of a paragraph to the current line. Then, it goes through the real lines: it moves the visible
+     * glyphs into the line with {@link #placeGlyph}, adds the decorations and the text for Minecraft's font, and finishes the line. At the end, {@link #removeGlyphs} removes what is left behind the
+     * visible glyphs. The {@link #carets} get written directly into their array.</p>
+     */
     static final class Builder {
 
         final float[] carets;
@@ -197,6 +206,12 @@ final class GlyphLayout {
             return index;
         }
 
+        /**
+         * Finishes the current line. Everything that gets added afterwards belongs to the next one.
+         *
+         * @param start the first codepoint of the line
+         * @param end where the visible text of the line ends
+         */
         void addLine(int start, int end, float width) {
             if (this.lineCount == this.lineStarts.length) {
                 int capacity = this.lineCount * 2;
@@ -219,7 +234,16 @@ final class GlyphLayout {
         }
 
         /**
-         * Adds a glyph to the line that comes next.
+         * Adds a glyph to the current line, which {@link #addLine} finishes.
+         *
+         * @param font the index from {@link #addFont}
+         * @param face the index of the file in its {@link FontFamily}
+         * @param variant how the glyph still has to get changed, see {@link FontFamily#synthesizedVariant}
+         * @param flags {@link #COLORED} or {@link #OBFUSCATED}, or 0
+         * @param y how far the glyph has to move down from the baseline
+         * @param codepointIndex the character the glyph belongs to
+         * @param style the number from {@link TextContent#style(int)}
+         * @param shadowColor 0 if the style has none
          */
         void addGlyph(int glyph, int font, int face, int variant, byte flags, float x, float y, float advance, int codepointIndex, int style, int shadowColor) {
             if (this.glyphCount == this.glyphs.length) this.growGlyphs();
@@ -265,7 +289,9 @@ final class GlyphLayout {
         }
 
         /**
-         * Copies a glyph to a place further in front, to close the gap that hidden glyphs leave behind, and puts it into the line that comes next.
+         * Copies a glyph to a place further in front, to close the gap that hidden glyphs leave behind, and puts it into the current line.
+         *
+         * @param distance how far the glyph moves to the right
          */
         void placeGlyph(int from, int to, float distance) {
             this.glyphs[to] = this.glyphs[from];
@@ -298,7 +324,10 @@ final class GlyphLayout {
         }
 
         /**
-         * Adds the only line of another layout to the end of the line that comes next.
+         * Adds the only line of another layout to the end of the current line, like the "…" of shortened text.
+         *
+         * @param x where the other line starts
+         * @param codepointIndex the character that all of its glyphs belong to
          */
         void append(@NotNull GlyphLayout layout, float x, int codepointIndex) {
             int[] fontIndexes = new int[layout.fonts.length];

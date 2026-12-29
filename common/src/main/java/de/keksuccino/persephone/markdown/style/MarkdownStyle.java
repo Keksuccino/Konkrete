@@ -26,15 +26,25 @@ import java.util.Objects;
 import java.util.function.ToIntFunction;
 
 /**
- * Everything that decides how Markdown text looks: every color, size, gap, shape and mode of a Markdown renderer.<br>
- * Each of these values is a {@link MarkdownStyleOption} with a getter and a setter of its own. The fields below hold the options by name,
- * and {@link #getOptions()} lists all of them, for code that handles them alike, like menus or saved data.<br><br>
+ * Everything about the look of a {@link de.keksuccino.persephone.markdown.MarkdownRenderer}: all of its colors, sizes, gaps, shapes and modes. Every renderer has its own style. Start with one of the
+ * {@linkplain MarkdownLook looks}, and change single options after that:
  *
- * A {@link MarkdownLook} is nothing but one value for every option. The three numbers or colors at the end of each line below are the values
- * the classic, the pixel and the neutral look give that option, in that order, and {@link #applyLook(MarkdownLook)} sets all of them.
- * A new style has the classic look.<br><br>
+ * <pre>{@code
+ * MarkdownStyle style = renderer.applyLook(MarkdownLook.PIXEL).getStyle();
+ * style.textColor.set(DrawableColor.WHITE);
+ * style.headline(1).scale.set(2.5F);
+ * style.listLevel(2).markerShape.set(MarkdownMarkerShape.DISC);
+ * }</pre>
  *
- * Sizes are in pixels of the text at its normal size. Which of them grow with the scale of the text is up to the renderer.
+ * <ul>
+ *     <li>Options can change at any time. The renderer notices that on its own, so there is nothing to call after it.</li>
+ *     <li>A new style has {@link MarkdownLook#CLASSIC}. {@link MarkdownStyleOption#getLookValue(MarkdownLook)} returns the value that an option has in a certain look.</li>
+ *     <li>Sizes are in GUI pixels, for a {@linkplain de.keksuccino.persephone.markdown.MarkdownRenderer#setTextScale(float) text scale} of 1. {@link #scaleSizesWithText} decides if they grow with
+ *     the text.</li>
+ *     <li>Colors are ARGB, but the colors of text ignore their alpha. How transparent text is always comes from {@link #textColor} and
+ *     {@link de.keksuccino.persephone.markdown.MarkdownRenderer#setOpacity(float)}. Backgrounds, lines, markers, list numbers and image captions do use the alpha of their color.</li>
+ *     <li>{@link #getOptions()} lists all options, for code that handles them all the same way, like menus and saved data.</li>
+ * </ul>
  */
 public final class MarkdownStyle {
 
@@ -64,6 +74,10 @@ public final class MarkdownStyle {
     private final Listener listener;
     @NotNull
     private MarkdownTheme theme = MarkdownTheme.DEFAULT;
+    /**
+     * All options, in the order of the fields. Every field that creates one ends with its values in the classic, the pixel and the neutral look, in this order.
+     * If there is a fourth number in front of these three, it's the {@linkplain FloatOption#getMinimum() minimum} of the option.
+     */
     private final List<MarkdownStyleOption<?>> options = new ArrayList<>();
     private final Map<String, MarkdownStyleOption<?>> optionsByKey = new HashMap<>();
     private final List<ColorOption> colorOptions = new ArrayList<>();
@@ -84,15 +98,18 @@ public final class MarkdownStyle {
      */
     public final FloatOption blockEdgeInset = this.size("block_edge_inset", Group.TEXT, Impact.DRAW, 1.0F, 0.0F, 0.0F);
     /**
-     * If the empty column of pixels the Minecraft font puts behind every letter is no part of a text where something hugs the text:
-     * underlines with a color of their own, the backgrounds of inline code and the columns of tables. Smooth fonts have no such column.
+     * If underlines, the backgrounds of inline code and the columns of tables end right behind the last letter. Otherwise, they end one pixel of the font later,
+     * because the Minecraft font has an empty column of pixels behind every letter. Only underlines with a color of their own can do that, see {@link #linkUnderlineColor}.
+     * Changes nothing for smooth fonts, because they don't have that column.
      */
     public final BooleanOption trimGlyphSpacing = this.bool("trim_glyph_spacing", Group.TEXT, Impact.LAYOUT, false, true, true);
     /**
      * If the corners of backgrounds and frames are smooth arcs, which never are rounder than {@link MarkdownTheme#maxCornerRadius()}. Otherwise a corner radius cuts a square of its size out of every corner, the way pixel art rounds corners.
      */
     public final BooleanOption smoothCorners = this.bool("smooth_corners", Group.TEXT, Impact.DRAW, false, false, true);
-    /** If text has a shadow. Text in a font that has {@linkplain MarkdownFont#supportsShadow() no shadows} never has one. */
+    /**
+     * If text has a shadow, and also pixel art like markers and callout icons. Code never has one, and fonts can have {@linkplain MarkdownFont#supportsShadow() no shadows} at all, like smooth fonts.
+     */
     public final BooleanOption textShadow = this.bool("text_shadow", Group.TEXT, Impact.DRAW, true, true, false);
     /** The space between the edges of the renderer and its text area. The outer 2 pixels can get clipped by containers like scroll areas, so it is never smaller. */
     public final FloatOption padding = this.size("padding", Group.TEXT, Impact.LAYOUT, 2.0F, 2.0F, 4.0F, 4.0F);
@@ -109,8 +126,10 @@ public final class MarkdownStyle {
     public final FloatOption paragraphSpaceAbove = this.size("paragraph_space_above", Group.TEXT, Impact.LAYOUT, 0.0F, 5.0F, 8.0F);
     public final FloatOption paragraphSpaceBelow = this.size("paragraph_space_below", Group.TEXT, Impact.LAYOUT, 0.0F, 5.0F, 8.0F);
     /**
-     * If the sizes of the style that the classic look keeps at a fixed size grow with the scale of the text, like everything else:
-     * the padding, the line spacing, the spaces around blocks, and the paddings and lines of headlines, quotes and tables.
+     * If the sizes of the style grow together with the text when {@link de.keksuccino.persephone.markdown.MarkdownRenderer#setTextScale(float)} makes it bigger or smaller.
+     * If this is off, like in the classic look, most of them stay the same at every text scale: the padding, the line spacing, the spaces above and below blocks, the corners, and the paddings and
+     * lines of headlines and tables.<br>
+     * All sizes of lists, the indent and the side padding of quotes, the paddings of code blocks, and separators always grow with the text, no matter what this option says.
      */
     public final BooleanOption scaleSizesWithText = this.bool("scale_sizes_with_text", Group.TEXT, Impact.LAYOUT, false, true, true);
     /**
@@ -145,7 +164,7 @@ public final class MarkdownStyle {
     public final FloatOption listTextOffset = this.size("list_text_offset", Group.LISTS, Impact.LAYOUT, 5.0F, 0.0F, 0.0F);
     /** The space between the marker of an item and its text. */
     public final FloatOption listMarkerGap = this.size("list_marker_gap", Group.LISTS, Impact.DRAW, 7.0F, 4.0F, 5.0F);
-    /** The width and height of the area a marker stands in, which a square marker fills. Pixel art markers are 5 pixels big and stand in the middle of it. */
+    /** The width and height of the area a marker stands in. Squares, discs and rings fill it. Pixel art and icons have their own size, see {@link MarkdownMarkerShape}, and stand in the middle of it. */
     public final FloatOption listMarkerSize = this.size("list_marker_size", Group.LISTS, Impact.DRAW, 3.0F, 5.0F, 4.0F);
     public final EnumOption<MarkdownMarkerAlignment> listMarkerAlignment = this.mode("list_marker_alignment", Group.LISTS, Impact.DRAW, MarkdownMarkerAlignment.X_HEIGHT, MarkdownMarkerAlignment.X_HEIGHT, MarkdownMarkerAlignment.X_HEIGHT);
     /** The space between two list items that follow each other. */
@@ -156,26 +175,30 @@ public final class MarkdownStyle {
     public final FloatOption listSpaceBelow = this.size("list_space_below", Group.LISTS, Impact.LAYOUT, 0.0F, 5.0F, 8.0F);
     /** The options of the three list levels. Deeper levels look like the third one. */
     private final ListLevel[] listLevels = {new ListLevel(1), new ListLevel(2), new ListLevel(3)};
-    /** The marker of list items that start with "+", which stands for things that got added. */
+    /** The marker of list items that start with "+", which stands for things that got added. Only works with {@link de.keksuccino.persephone.markdown.MarkdownExtensions#extendedListMarkers()}. */
     public final EnumOption<MarkdownMarkerShape> listPlusMarkerShape = this.mode("list_plus_marker_shape", Group.LISTS, Impact.DRAW, MarkdownMarkerShape.PLUS, MarkdownMarkerShape.PLUS, MarkdownMarkerShape.ICON_ADD);
     public final ColorOption listPlusMarkerColor = this.color("list_plus_marker_color", Group.LISTS, Impact.DRAW, rgb(85, 255, 85), rgb(134, 223, 108), this.theme(MarkdownTheme::successColor));
     /** When list items that start with "-" get the marker for things that got removed instead of the marker of their list level. */
     public final EnumOption<MarkdownRemovedMarkerMode> listMinusMarkerMode = this.mode("list_minus_marker_mode", Group.LISTS, Impact.DRAW, MarkdownRemovedMarkerMode.AUTOMATIC, MarkdownRemovedMarkerMode.AUTOMATIC, MarkdownRemovedMarkerMode.AUTOMATIC);
-    /** The marker of list items that start with "-", where it stands for things that got removed. */
+    /** The marker of list items that start with "-" and stand for things that got removed. {@link #listMinusMarkerMode} decides which items do that. */
     public final EnumOption<MarkdownMarkerShape> listMinusMarkerShape = this.mode("list_minus_marker_shape", Group.LISTS, Impact.DRAW, MarkdownMarkerShape.MINUS, MarkdownMarkerShape.MINUS, MarkdownMarkerShape.ICON_REMOVE);
     public final ColorOption listMinusMarkerColor = this.color("list_minus_marker_color", Group.LISTS, Impact.DRAW, rgb(255, 85, 85), rgb(255, 123, 107), this.theme(MarkdownTheme::errorColor));
-    /** The marker of list items that start with "~", which stands for things that got changed. */
+    /** The marker of list items that start with "~", which stands for things that got changed. Only works with {@link de.keksuccino.persephone.markdown.MarkdownExtensions#extendedListMarkers()}. */
     public final EnumOption<MarkdownMarkerShape> listTildeMarkerShape = this.mode("list_tilde_marker_shape", Group.LISTS, Impact.DRAW, MarkdownMarkerShape.WAVE, MarkdownMarkerShape.WAVE, MarkdownMarkerShape.ICON_EDIT);
     public final ColorOption listTildeMarkerColor = this.color("list_tilde_marker_color", Group.LISTS, Impact.DRAW, rgb(85, 255, 255), PIXEL_LINK, this.theme(MarkdownTheme::infoColor));
-    /** The marker of list items that start with "*", which stands for highlights. */
+    /** The marker of list items that start with "*", which stands for highlights. Only works with {@link de.keksuccino.persephone.markdown.MarkdownExtensions#extendedListMarkers()}. */
     public final EnumOption<MarkdownMarkerShape> listAsteriskMarkerShape = this.mode("list_asterisk_marker_shape", Group.LISTS, Impact.DRAW, MarkdownMarkerShape.STAR, MarkdownMarkerShape.STAR, MarkdownMarkerShape.ICON_STAR);
     public final ColorOption listAsteriskMarkerColor = this.color("list_asterisk_marker_color", Group.LISTS, Impact.DRAW, rgb(255, 170, 0), PIXEL_ACCENT, this.theme(MarkdownTheme::warningColor));
 
+    /** The color of the numbers of numbered list items, which only exist with {@link de.keksuccino.persephone.markdown.MarkdownExtensions#numberedLists()}. */
     public final ColorOption listNumberColor = this.color("list_number_color", Group.LISTS, Impact.DRAW, rgb(169, 169, 169), PIXEL_ACCENT, this.mutedThemeText());
     public final EnumOption<MarkdownNumberAlignment> listNumberAlignment = this.mode("list_number_alignment", Group.LISTS, Impact.DRAW, MarkdownNumberAlignment.RIGHT, MarkdownNumberAlignment.RIGHT, MarkdownNumberAlignment.RIGHT);
     /** What the text of numbered items gets indented by on top of the indent of other items, to make room for their numbers. */
     public final FloatOption listNumberIndent = this.size("list_number_indent", Group.LISTS, Impact.LAYOUT, 6.0F, 6.0F, 6.0F);
-    /** The space between the number of an item and its text. */
+    /**
+     * The space between the number of an item and its text. Only for {@link MarkdownNumberAlignment#RIGHT}. With {@link MarkdownNumberAlignment#LEFT}, this changes nothing, because numbers start where
+     * the markers of other items start.
+     */
     public final FloatOption listNumberGap = this.size("list_number_gap", Group.LISTS, Impact.DRAW, 3.0F, 3.0F, 4.0F);
 
     // ---------------------------------------------------------------- Links and text events
@@ -316,8 +339,12 @@ public final class MarkdownStyle {
 
     // ---------------------------------------------------------------- Images
 
+    /**
+     * How big images get drawn. {@link MarkdownImageScaling#WHOLE_MULTIPLE} makes small images bigger, but only if {@link #imageMaxScale} is at least 2. That's only the case in the pixel look,
+     * so the other looks need both options.
+     */
     public final EnumOption<MarkdownImageScaling> imageScaling = this.mode("image_scaling", Group.IMAGES, Impact.LAYOUT, MarkdownImageScaling.NATIVE, MarkdownImageScaling.WHOLE_MULTIPLE, MarkdownImageScaling.NATIVE);
-    /** The biggest factor an image gets enlarged by with {@link MarkdownImageScaling#WHOLE_MULTIPLE}. */
+    /** The biggest factor an image gets enlarged by with {@link MarkdownImageScaling#WHOLE_MULTIPLE}. Decimals get rounded down, so images keep their size with everything below 2. */
     public final FloatOption imageMaxScale = this.size("image_max_scale", Group.IMAGES, Impact.LAYOUT, 1.0F, 1.0F, 3.0F, 1.0F);
     public final EnumOption<MarkdownImageAlignment> imageAlignment = this.mode("image_alignment", Group.IMAGES, Impact.LAYOUT, MarkdownImageAlignment.TEXT, MarkdownImageAlignment.CENTER, MarkdownImageAlignment.TEXT);
     /** The thickness of each of the two lines of the frame around an image. 0 leaves the frame away. */
@@ -343,7 +370,7 @@ public final class MarkdownStyle {
     /** The shape in the middle of a {@link MarkdownSeparatorStyle#ORNAMENT} separator. */
     public final EnumOption<MarkdownMarkerShape> separatorOrnamentShape = this.mode("separator_ornament_shape", Group.SEPARATORS, Impact.DRAW, MarkdownMarkerShape.DIAMOND, MarkdownMarkerShape.DIAMOND, MarkdownMarkerShape.DISC);
     public final ColorOption separatorOrnamentColor = this.color("separator_ornament_color", Group.SEPARATORS, Impact.DRAW, rgb(169, 169, 169), PIXEL_ACCENT, this.theme(MarkdownTheme::accentColor));
-    /** The width and height of the area the ornament stands in. Pixel art ornaments are 5 pixels big and stand in the middle of it. */
+    /** The width and height of the ornament. Pixel art always is 5 by 5 pixels big, so it stands in the middle of an area with this size. */
     public final FloatOption separatorOrnamentSize = this.size("separator_ornament_size", Group.SEPARATORS, Impact.LAYOUT, 5.0F, 5.0F, 5.0F);
     /** The space between the ornament and the lines next to it. */
     public final FloatOption separatorOrnamentGap = this.size("separator_ornament_gap", Group.SEPARATORS, Impact.DRAW, 2.0F, 2.0F, 4.0F);
@@ -368,14 +395,16 @@ public final class MarkdownStyle {
     }
 
     /**
-     * Sets where the colors come from that follow a theme, which are the ones of {@link MarkdownLook#NEUTRAL}. The renderer reads them at the start of the next frame.
+     * Sets the theme that {@link MarkdownLook#NEUTRAL} takes its colors from. They change at the start of the next frame. The colors of the other looks don't come from a theme, so they stay the same.
+     * Applying a look doesn't change the theme.
      */
     public void setTheme(@NotNull MarkdownTheme theme) {
         this.theme = Objects.requireNonNull(theme);
     }
 
     /**
-     * Gives every option of the style the value the given look has for it.
+     * Sets every option to the value it has in the given look. That overwrites all changes to single options, so apply the look first and change options after that.
+     * The {@linkplain #getTheme() theme} stays.
      */
     public void applyLook(@NotNull MarkdownLook look) {
         this.look = Objects.requireNonNull(look);
@@ -439,8 +468,8 @@ public final class MarkdownStyle {
     }
 
     /**
-     * Reads the sources of all colors again that follow one, like the colors of the theme.<br>
-     * Has to run before the style gets drawn with, because the options keep the last colors of their sources.
+     * Updates all colors that follow something, like the ones that come from the theme.<br>
+     * <b>Never call this yourself.</b> The renderer does it at the start of every frame. If something else does it first, the renderer doesn't notice that colors changed, and text can keep its old color.
      *
      * @return What the changed colors make outdated, or NULL if no color changed.
      */
@@ -534,7 +563,7 @@ public final class MarkdownStyle {
     }
 
     /**
-     * The options of one headline level.
+     * The options of one headline level, see {@link MarkdownStyle#headline(int)}.
      */
     public final class Headline {
 
@@ -548,9 +577,15 @@ public final class MarkdownStyle {
         public final ColorOption decorationColor;
         /** The space between the text of the headline and the line below it. */
         public final FloatOption decorationOffset;
-        /** How thick the line or the dots of the decoration are. A line is never thinner than one screen pixel. */
+        /**
+         * How thick the line of the decoration is, or how big its dots are. At a GUI scale of 1, it's always at least 1. At higher GUI scales, values below 0.5 can be thinner than one screen pixel,
+         * so the line can disappear. Use {@link MarkdownHeadlineDecoration#NONE} to turn the decoration off, and not 0.
+         */
         public final FloatOption decorationThickness;
-        /** The space below the text of every render line of the headline, which is where an underline stands. */
+        /**
+         * The space below every line of the headline, also if it's too long for one line and wraps into multiple ones. {@link MarkdownHeadlineDecoration#UNDERLINE} draws its lines in there, so it needs
+         * enough space for {@link #decorationOffset} and {@link #decorationThickness} then.
+         */
         public final FloatOption linePadding;
         public final FloatOption spaceAbove;
         public final FloatOption spaceBelow;
@@ -572,7 +607,7 @@ public final class MarkdownStyle {
     }
 
     /**
-     * The options of one list level.
+     * The options of one list level, see {@link MarkdownStyle#listLevel(int)}.
      */
     public final class ListLevel {
 
@@ -590,7 +625,8 @@ public final class MarkdownStyle {
     }
 
     /**
-     * The options of one callout type.
+     * The options of one callout type, see {@link MarkdownStyle#callout(MarkdownCalloutType)}. Callouts only exist with {@link de.keksuccino.persephone.markdown.MarkdownExtensions#callouts()}, without it
+     * they are normal quotes.
      */
     public final class Callout {
 

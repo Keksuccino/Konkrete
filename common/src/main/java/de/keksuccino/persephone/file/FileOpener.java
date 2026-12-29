@@ -12,10 +12,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Opens files and directories with the default program of the system, but only if that can't start a program, see {@link FileTypeRules}.
- * Only works on the client.
+ * Opens files with the default program of the system, and directories in its file manager. Only works on the client. For web links, there is
+ * {@link de.keksuccino.persephone.web.LinkOpener}.
  *
- * <p>{@link PathProtection} keeps everything that got opened from changing for a few seconds, so nothing can replace it while the system is still busy with opening it.</p>
+ * <p><b>Only works for common images, audio, videos, simple text files and normal directories.</b> Everything else gets rejected, because many types can start a program. That
+ * also affects harmless ones like PDF, HTML, SVG and ZIP. {@link FileTypeRules#isOpenableFileName(String)} tells if a type works.</p>
+ *
+ * <p>For a few seconds, a {@link UserPathResolver} with a {@link PathProtection} doesn't allow changes to what just got opened, so nobody can replace it while the system is
+ * still busy with opening it. Code that uses {@link FileUtils} without such a resolver can still change it.</p>
  */
 public final class FileOpener {
 
@@ -25,9 +29,14 @@ public final class FileOpener {
     }
 
     /**
-     * Opens a file with its default program, or a directory in the file manager.
+     * Opens a file with its default program, or a directory in the file manager. Only works for types that are safe to open, like images and simple text files, see
+     * {@link FileTypeRules#isOpenableFileName(String)}.
      *
-     * @throws UnsafeFileException If opening it could start a program.
+     * <p>Returns before the file is open. Without an exception, the system got told to open it. Nobody finds out if that worked, Minecraft only logs it if it didn't.</p>
+     *
+     * @param path If it is a link, what it leads to gets checked and opened.
+     * @throws UnsafeFileException If this is no type that is known to be safe, even if the file is harmless, or if a directory is a program, like the apps of macOS.
+     * @throws IOException If the path doesn't exist, or if this is a dedicated server.
      */
     public static void open(@NotNull Path path) throws IOException {
         // Links get resolved first, so the checks see what really gets opened, and changing a link afterwards has no effect anymore
@@ -43,9 +52,10 @@ public final class FileOpener {
     }
 
     /**
-     * Like {@link #open(Path)}, but only logs failures.
+     * Opens a file with its default program, or a directory in the file manager, like {@link #open(Path)}, but only logs failures. It also only logs it if the type isn't safe
+     * to open.
      *
-     * @return If the system got told to open the file or directory.
+     * @return If the system got told to open the file or directory. That doesn't mean that it worked.
      */
     public static boolean openQuietly(@NotNull Path path) {
         try {
@@ -69,7 +79,7 @@ public final class FileOpener {
     }
 
     /**
-     * Thrown when opening a file or directory could start a program.
+     * Thrown when a file or directory doesn't get opened, because it isn't one of the types that are known to be safe. It can still be harmless.
      */
     public static final class UnsafeFileException extends FileSystemException {
 

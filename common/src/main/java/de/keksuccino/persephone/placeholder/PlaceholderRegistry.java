@@ -19,7 +19,14 @@ public final class PlaceholderRegistry {
     }
 
     /**
-     * Placeholders stay registered until the game closes. Texts that already got parsed find the new placeholder too.
+     * Makes a placeholder usable in the texts of all mods. Call this once for every placeholder while the game starts, for example in the initializer of your mod.
+     *
+     * <ul>
+     *     <li><b>Never register placeholders that use classes of the client on dedicated servers</b>, because these crash as soon as they load such a class. {@link Placeholder#isClientOnly()} doesn't
+     *     prevent that.</li>
+     *     <li>Placeholders stay registered until the game closes, so they can't get removed or replaced.</li>
+     *     <li>Texts that already got parsed find the new placeholder too.</li>
+     * </ul>
      *
      * @param modId The mod that adds the placeholder.
      * @throws IllegalArgumentException If the identifier has characters that aren't allowed, if the parameters aren't valid, or if the placeholder has no {@linkplain Placeholder#getAvailability() place where it works}.

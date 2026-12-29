@@ -16,13 +16,16 @@ import java.util.List;
 import java.util.zip.CRC32;
 
 /**
- * Reads GIF87a and GIF89a images block by block from a source. The source gets read once, from start to end.<br>
- * Frames only remember where their data (local color table and LZW sub-blocks) lies in the source and the CRC32 of that data, so parsing keeps no image data in memory,
- * no matter how big the file is. Frames read their data from the source again whenever they get decoded.<br><br>
+ * Reads GIF87a and GIF89a images block by block from a source. Normally, use {@link de.keksuccino.persephone.media.image.ImageFormat#readImage}, which works for all formats. This class is only for code
+ * that needs the details of a {@link GifImage}.<br><br>
+ *
+ * The source gets read once, from start to end. Frames only remember where their data (local color table and LZW sub-blocks) lies in the source and the CRC32 of that data, so parsing keeps no
+ * image data in memory, no matter how big the file is. Frames read their data from the source again whenever they get decoded.<br><br>
  *
  * Everything that has no defined meaning gets handled like browsers (Chromium, Firefox and Safari) do it:
  * <ul>
- *     <li>The canvas is the logical screen grown to also fit the first frame (the Chromium/wuffs policy), later frames get clipped to it.</li>
+ *     <li>The canvas has the size from the start of the file (the logical screen), but grows if the first frame doesn't fit into it, like in Chromium. Some programs write a size that is too small,
+ *     or even 0x0. Later frames get clipped to the canvas.</li>
  *     <li>Delays of 0 or 1 centiseconds, and frames without graphic control extension, become 100 ms.</li>
  *     <li>Frames get cleared to transparent for the "restore to background" disposal, never to the background color, and the undefined disposal 4 reverts like disposal 3.</li>
  *     <li>The first loop count of a NETSCAPE2.0 or ANIMEXTS1.0 extension counts repetitions, so a count of N plays N + 1 times. Images without one play once.</li>

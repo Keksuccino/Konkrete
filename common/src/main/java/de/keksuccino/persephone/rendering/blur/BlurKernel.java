@@ -3,15 +3,28 @@ package de.keksuccino.persephone.rendering.blur;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * How the blur reaches a radius: which level it gets sampled down to, and how strong the Gaussian on that level is.
+ * How the blur reaches a radius: how small the picture gets before it gets blurred, and how strong the blur is then.
  *
- * <p>Every level has half the resolution of the one above it and averages 4x4 of its texels. The deepest one gets a separable Gaussian, and the composite pass scales it up again with a cubic B-spline.
- * Each of these steps blurs by a known variance: 1.25 texels² of the source per downsample step, and 1/3 texels² of the deepest level for the B-spline. The Gaussian gets exactly the variance that is
- * left, so the blur gets stronger continuously with the radius, even where the number of levels changes.</p>
+ * <p>In full resolution, a big radius would be too expensive, because every pixel would have to read all of the pixels around it. So the blur has three steps, which {@link BlurPasses} runs on the
+ * GPU:</p>
+ * <ol>
+ *     <li><b>Scaling down:</b> The picture gets halved a few times. Every result is a level: level 1 has half the width and height of the framebuffer, level 2 a quarter, and so on. Every pixel of a
+ *     level (called texel, because the level is a texture) is the average of 4x4 texels of the level above.</li>
+ *     <li><b>Blurring:</b> The deepest level, which is the smallest one, gets blurred with a Gaussian. This happens once horizontally and once vertically, which looks the same as doing both at once,
+ *     but reads far fewer texels. The taps are how many texels it reads on each side of a pixel.</li>
+ *     <li><b>Scaling up:</b> The composite pass draws the result in full size again, and smooths it with a cubic B-spline, so nobody sees the big texels.</li>
+ * </ol>
+ *
+ * <p>Every step makes the picture blurrier, also the scaling. The variance (sigma²) measures how much, and the variances of steps that run after each other add up:</p>
+ * <ul>
+ *     <li>Every halving adds 1.25 texels² of the level it reads from.</li>
+ *     <li>Scaling up adds 1/3 texels² of the deepest level.</li>
+ *     <li>The Gaussian gets exactly what is still missing for the radius. That's why the blur gets stronger evenly with the radius, even where the number of levels changes.</li>
+ * </ul>
  *
  * @param level the deepest level, 1 has half the resolution of the framebuffer
  * @param sigma sigma of the Gaussian in texels of the deepest level, 0 if it needs no Gaussian
- * @param taps samples of the Gaussian per side
+ * @param taps how many texels the Gaussian reads on each side of a pixel
  * @param strength how much of the blur gets mixed over the sharp background, 0 if there is no blur at all
  */
 record BlurKernel(int level, float sigma, int taps, float strength) {

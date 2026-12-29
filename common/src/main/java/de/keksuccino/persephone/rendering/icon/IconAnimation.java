@@ -22,6 +22,12 @@ public final class IconAnimation {
     private final float durationMillis;
     private final Curve curve;
 
+    /**
+     * Creates an own animation. {@link IconAnimations} already has some for the most common cases.
+     *
+     * @param durationMillis how long it takes to play the animation once, in milliseconds. At least 1.
+     * @param curve how the icon looks at every moment of the animation, see {@link Curve#at(float)}
+     */
     public IconAnimation(float durationMillis, @NotNull Curve curve) {
         this.durationMillis = Math.max(1.0F, durationMillis);
         this.curve = Objects.requireNonNull(curve);
@@ -91,7 +97,12 @@ public final class IconAnimation {
     public interface Curve {
 
         /**
-         * @param progress from 0 to 1
+         * How the icon looks at one moment of the animation.
+         *
+         * <p>The curve should end with the normal look, because the icon goes back to it as soon as the time is over. If the curve ends with anything else, the icon jumps. To let an icon disappear,
+         * stop drawing it when {@link Player#isRunning()} is false.</p>
+         *
+         * @param progress from 0 at the start to 1 at the end of the animation
          */
         @NotNull
         IconTransform at(float progress);

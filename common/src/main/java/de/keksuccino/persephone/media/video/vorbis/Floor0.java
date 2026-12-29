@@ -71,7 +71,9 @@ final class Floor0 extends Floor {
     }
 
     /**
-     * Section 6.2.3.
+     * Fills the curve with the frequency response of the filter that the {@link #coefficients} describe (section 6.2.3).
+     *
+     * @param scale The amplitude from the packet, in dB.
      */
     private void calculateCurve(float @NotNull [] curve, @NotNull Bands bands, double scale) {
         double[] cosines = this.cosines;

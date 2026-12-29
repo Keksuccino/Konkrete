@@ -107,7 +107,8 @@ final class MediaTracks {
     }
 
     /**
-     * Not every file starts at 0, for example recordings of live streams. Returns when the first track starts in nanoseconds, or 0 if somebody wanted the file to start later.
+     * Not every file starts at 0, for example recordings of live streams. Returns when the first track starts in nanoseconds. If an edit list lets a track start with a pause, that's intended. Then
+     * this returns 0, so the pause stays.
      */
     private long findStartOffset() throws IOException {
         long start = this.findStart(this.list.getDefaultVideo().track());
@@ -164,6 +165,9 @@ final class MediaTracks {
     }
 
     /**
+     * Prepares a track for reading its samples. The times of its edit list already start at 0, so nobody has to subtract {@link #getStartOffset()} from them.<br>
+     * Every reader should have a {@link MediaTrack} of its own. The tables in it remember the place that got used last, so sharing one between readers at different positions would be slow.
+     *
      * @param info A track from the {@link #getList()} without a problem.
      */
     @NotNull

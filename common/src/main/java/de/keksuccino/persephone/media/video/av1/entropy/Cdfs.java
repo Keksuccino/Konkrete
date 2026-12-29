@@ -1,17 +1,30 @@
 package de.keksuccino.persephone.media.video.av1.entropy;
 
 /**
- * Where every adaptive CDF of the AV1 specification lives inside the CDF array of a {@link CdfContext}.<br>
- * For every CDF table there is the index of its first CDF and, as {@code _SIZE}, the distance between two CDFs of the table. A table with the contexts {@code [A][B]}
- * has the CDF of the contexts {@code a} and {@code b} at {@code TABLE + (a * B + b) * TABLE_SIZE}. The motion vector tables start with the contexts {@code [MvCtx][comp]}
- * ({@code [MvCtx]} for the joint type), like in the specification.<br>
+ * Where every CDF of the AV1 specification is inside of a {@link CdfContext}. A CDF is the table with the probabilities of all symbols that a value can have. Most values have
+ * several of them, and the context selects the right one (see the {@link de.keksuccino.persephone.media.video.av1.entropy package}).<br><br>
+ *
+ * This reads the intra mode of a block, which has 13 symbols:
+ * <pre>{@code
+ * int mode = decoder.symbol(Cdfs.Y_MODE + (context * Cdfs.Y_MODE_SIZE), 13);
+ * }</pre>
+ * The number of symbols and the contexts are in the Javadoc of every constant. Nothing checks them, and a wrong number or context makes everything after it in the tile
+ * wrong.<br><br>
+ *
+ * For every CDF table there is the index of its first CDF and, as {@code _SIZE}, the distance between two CDFs of the table. A table with the contexts {@code [A][B]} has the
+ * CDF of the contexts {@code a} and {@code b} at {@code TABLE + (a * B + b) * TABLE_SIZE}. The motion vector tables start with the contexts {@code [MvCtx][comp]}
+ * ({@code [MvCtx]} for the joint type), like in the specification: normal motion vectors or intra block copy, and row or column.<br>
  * All code outside of this package has to use these constants and never assume a layout.<br><br>
  *
- * A CDF with N symbols is stored as N - 1 inverse values (32768 - cdf[ i ]), three per long: value {@code i} has the 15 bits from bit {@code (i % 3) * 19} of the long
- * {@code i / 3}. Values after the last one are 0. The 4 bits above every value are 0 too, because {@link RangeDecoder} calculates with all three values at once and needs
- * the space.<br>
- * The adaptation counter (cdf[ N ], 0 to 32) is in the highest 7 bits of the first long, which are {@code 16 * (3 + min(log2(N), 2)) + counter}. This way the highest 3 bits
- * are always the adaptation rate.
+ * <b>Changing a table:</b> {@link DefaultCdfs} has the default values in the same order and with the same number of symbols, so both always have to change together. The
+ * constants of all tables behind it move too, just like {@link #LENGTH} and, for everything except coefficients, {@link #NON_COEFFICIENT_LENGTH}. {@link #INDEX_MASK} has to
+ * grow if there are ever more than 2048 longs.<br><br>
+ *
+ * <b>Format:</b> A CDF with N symbols is stored as N - 1 inverse values (32768 - cdf[ i ]), three per long: value {@code i} has the 15 bits from bit {@code (i % 3) * 19} of
+ * the long {@code i / 3}. Values after the last one are 0. The 4 bits above every value are 0 too, because {@link RangeDecoder} calculates with all three values at once and
+ * needs the space.<br>
+ * The adaptation counter (cdf[ N ], 0 to 32) counts how often the CDF got adapted, because the changes get smaller the more symbols it had. It's in the highest 7 bits of the
+ * first long, which are {@code 16 * (3 + min(log2(N), 2)) + counter}. This way the highest 3 bits are always the adaptation rate.
  */
 public final class Cdfs {
 
@@ -311,7 +324,7 @@ public final class Cdfs {
     public static final int NON_COEFFICIENT_LENGTH = 1153;
     /** The number of longs of a complete CDF context. */
     public static final int LENGTH = 2046;
-    /** Has all bits that an index of a CDF can have. */
+    /** Has all bits that an index below {@link #LENGTH} can have, so it never changes a valid index. {@link CoefficientReader} uses it to help the JIT compiler. */
     static final int INDEX_MASK = 2047;
 
     private Cdfs() {

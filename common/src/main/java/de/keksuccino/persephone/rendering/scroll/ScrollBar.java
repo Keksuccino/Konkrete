@@ -7,7 +7,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 
 /**
- * Knows how far something is scrolled in one direction, and lets the user change that by dragging a grabber. {@link ScrollArea} already has one for both directions.
+ * Knows how far something is scrolled in one direction, and lets the user change that by dragging a grabber. For lists, use a {@link ScrollArea}, which already has a bar for both directions and does
+ * everything below on its own.
  *
  * <pre>{@code
  * // In every frame, before the content gets rendered
@@ -16,6 +17,9 @@ import java.util.Objects;
  * float contentY = y - bar.getOffset();
  * bar.render(graphics, mouseX, mouseY);
  * }</pre>
+ *
+ * <p>The bar gets no input on its own. The screen or widget it belongs to has to call {@link #mousePressed(double, double)}, {@link #mouseDragged(double, double)} and {@link #mouseReleased()},
+ * otherwise nobody can drag the grabber. For the mouse wheel, it has to call {@link #scrollBy(float)}.</p>
  *
  * <p>The bar does nothing and is invisible while the content fits.</p>
  */
@@ -68,6 +72,8 @@ public final class ScrollBar {
     }
 
     /**
+     * Scrolls to a position, see {@link #getOffset()}.
+     *
      * @param offset gets limited to what is possible. Before the size of the content is known for the first time, this happens later.
      */
     public void setOffset(float offset) {
@@ -78,6 +84,9 @@ public final class ScrollBar {
         if (this.scrollListener != null) this.scrollListener.run();
     }
 
+    /**
+     * Scrolls further by a distance in GUI units, or back if it's negative. Stops at both ends of the content.
+     */
     public void scrollBy(float distance) {
         this.setOffset(this.offset + distance);
     }

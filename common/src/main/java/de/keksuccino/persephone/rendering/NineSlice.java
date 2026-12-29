@@ -11,10 +11,17 @@ import org.jetbrains.annotations.NotNull;
  * GuiTextures.blitNineSliced(graphics, PANEL_TEXTURE, PANEL_SLICE, x, y, width, height, -1);
  * }</pre>
  *
+ * <p>One pixel of the texture is one GUI unit on the screen, for the borders and for repeated parts. For textures with a higher resolution, use the size they should have in GUI units, and borders
+ * that belong to that size. So if a texture with 128x128 pixels should look like one with 32x32, only with more details, the example stays the same.</p>
+ *
  * <p>Borders that don't leave anything for the center of the texture get smaller, and borders that don't fit into the drawn area get cut off.</p>
  *
  * @param textureWidth the size of the whole texture
  * @param textureHeight the size of the whole texture
+ * @param top how thick the top border is, in the same unit as the size
+ * @param right how thick the right border is
+ * @param bottom how thick the bottom border is
+ * @param left how thick the left border is
  * @param stretched true to stretch the edges and the center, false to repeat them
  */
 public record NineSlice(int textureWidth, int textureHeight, int top, int right, int bottom, int left, boolean stretched) {
@@ -34,7 +41,14 @@ public record NineSlice(int textureWidth, int textureHeight, int top, int right,
     }
 
     /**
-     * Repeats the edges and the center, which keeps patterns sharp. Textures with a big center are faster, because every repetition is a piece of its own.
+     * Repeats the edges and the center to fill the area, which keeps patterns sharp. Textures with a big center are faster, because every repetition is a piece of its own.
+     *
+     * @param textureWidth the size of the whole texture. One pixel is one GUI unit on the screen, so for textures with a higher resolution, this is the size they should have in GUI units.
+     * @param textureHeight the size of the whole texture, in the same unit
+     * @param top how thick the top border is, in the same unit
+     * @param right how thick the right border is
+     * @param bottom how thick the bottom border is
+     * @param left how thick the left border is
      */
     @NotNull
     public static NineSlice tiled(int textureWidth, int textureHeight, int top, int right, int bottom, int left) {
@@ -42,7 +56,14 @@ public record NineSlice(int textureWidth, int textureHeight, int top, int right,
     }
 
     /**
-     * Stretches the edges and the center.
+     * Stretches the edges and the center to fill the area. This distorts patterns, so use {@link #tiled(int, int, int, int, int, int)} for textures that have one.
+     *
+     * @param textureWidth the size of the whole texture. One pixel is one GUI unit on the screen, so for textures with a higher resolution, this is the size they should have in GUI units.
+     * @param textureHeight the size of the whole texture, in the same unit
+     * @param top how thick the top border is, in the same unit
+     * @param right how thick the right border is
+     * @param bottom how thick the bottom border is
+     * @param left how thick the left border is
      */
     @NotNull
     public static NineSlice stretched(int textureWidth, int textureHeight, int top, int right, int bottom, int left) {

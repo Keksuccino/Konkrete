@@ -16,7 +16,10 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnknownNullability;
 
 /**
- * A VP9 frame that gets decoded. The tiles of the base class are whole tile columns, because the tiles below each other depend on each other.
+ * A VP9 frame that gets decoded. The {@link de.keksuccino.persephone.media.video.vp9 doc of the package} explains the steps.<br><br>
+ *
+ * What the base class calls a tile is a whole tile column in here, because a tile needs information about the blocks in the tile above it. So there is one parsing task per tile column, and the tile
+ * row is always 0. {@link #setTile} never gets called, {@link de.keksuccino.persephone.media.video.vp9.parse.TileParser} finds the data of the tiles in {@link DecodingFrame#tiles}.
  */
 final class Vp9FrameJob extends TiledFrameJob<Vp9Tools> {
 
@@ -25,10 +28,14 @@ final class Vp9FrameJob extends TiledFrameJob<Vp9Tools> {
      * together with the reconstruction of the one after it.
      */
     private static final int LAG = 2;
-    /** The filter for the next superblock row changes up to 7 rows of pixels in every plane, and a chroma row is as high as 2 luma rows. */
+    /**
+     * How many luma rows at the end of a superblock row can still change when the loop filter gets to the row below, so other frames must not read them yet. The filter changes up to 7 rows of pixels
+     * in every plane, and a chroma row is as high as 2 luma rows.
+     */
     private static final int UNFINISHED_ROWS = 16;
 
     final DecodingFrame frame = new DecodingFrame();
+    /** The start and the end of the only tile row, in superblocks. */
     private final int[] tileRowStarts = new int[2];
 
     Vp9FrameJob(@NotNull Vp9Decoder decoder, @NotNull RowCommandPool commandPool) {
@@ -36,7 +43,17 @@ final class Vp9FrameJob extends TiledFrameJob<Vp9Tools> {
     }
 
     /**
-     * Sets the job up for a new frame. The job takes over one reference to the picture and to every reference frame. {@link #setData} has to follow, and the states of the frame have to get set.
+     * Sets the job up for a new frame. After it, these steps have to follow in this order:
+     * <ol>
+     *     <li>Set {@link DecodingFrame#parseOnly} and {@link DecodingFrame#skipLoopFilter}. Nothing resets them, so they still have the values of an older frame.</li>
+     *     <li>Call {@link #setData}.</li>
+     *     <li>Pass {@link #frame} to {@link de.keksuccino.persephone.media.video.vp9.frame.FrameHistory#advance}.</li>
+     *     <li>Pass the job to {@link Vp9Decoder#startJob}, or to {@link Vp9Decoder#discardJob} if one of the steps failed. Otherwise, the frames after it wait for its results forever.</li>
+     * </ol>
+     *
+     * @param picture Gets the pixels. The job takes over one reference to it.
+     * @param references The reference frames, with {@link Vp9Constants#LAST_FRAME} to {@link Vp9Constants#ALTREF_FRAME} as index. All entries are NULL for intra frames. The array gets copied, and the
+     * job takes over one reference to every frame in it.
      */
     void start(@NotNull FrameHeader header, @NotNull Vp9Frame picture, @Nullable Vp9Frame @NotNull [] references) {
         this.frame.header = header;
@@ -49,7 +66,11 @@ final class Vp9FrameJob extends TiledFrameJob<Vp9Tools> {
     }
 
     /**
+     * Finds the tiles in the data of the frame. Needs {@link #start} first.
+     *
+     * @param data The array with the whole packet. It doesn't get copied, so it must not change until the job is over.
      * @param end Index of the first byte after the frame.
+     * @throws VideoFormatException If the sizes of the tiles don't fit to the data. The job has to get discarded then.
      */
     void setData(byte @NotNull [] data, int end) throws VideoFormatException {
         this.frame.tiles.parse(data, this.frame.header.compressedHeaderOffset + this.frame.header.compressedHeaderSize, end);

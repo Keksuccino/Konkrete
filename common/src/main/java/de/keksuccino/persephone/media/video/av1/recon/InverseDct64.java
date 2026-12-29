@@ -14,6 +14,7 @@ final class InverseDct64 {
     /**
      * Completes up to four pairs of rows or columns.
      *
+     * @param in The input of {@link InverseDct#transform}. The odd inputs start at {@code i + 128}.
      * @param out Has the DCT32 of the even inputs and gets the DCT64.
      * @param inputs Number of odd inputs that can be something else than zero, a power of two.
      */

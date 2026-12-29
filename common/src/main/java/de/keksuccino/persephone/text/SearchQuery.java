@@ -10,6 +10,10 @@ import java.util.function.Function;
 
 /**
  * The text of a search bar. Every word of it has to match, in any order, so {@code stone brick} finds "Mossy Bricks (Stone)". Ignores case and accents.
+ * <ul>
+ *     <li>{@link #matches(String...)} is for filtering a list that keeps its order. It can look into multiple texts of an entry, like its name and description, but doesn't allow typos.</li>
+ *     <li>{@link #rank(Collection, Function)} is for search results. It puts the best ones first and allows typos, but only looks into one text of every entry.</li>
+ * </ul>
  * Create it once per search and use it for all entries:
  *
  * <pre>{@code
@@ -48,7 +52,9 @@ public final class SearchQuery {
     }
 
     /**
-     * @param texts All texts of an entry, like its name and description. Every word has to be in at least one of them. NULL counts as empty text.
+     * Checks if an entry fits to the query, without allowing typos.
+     *
+     * @param texts All texts of the entry, like its name and description. Every word has to be in at least one of them. NULL counts as empty text.
      */
     public boolean matches(@Nullable String... texts) {
         for (String word : this.words) {
@@ -68,7 +74,8 @@ public final class SearchQuery {
     }
 
     /**
-     * Finds all matching entries and sorts them, with the best ones first. Also finds entries if the longer words have typos in them, but they come after all exact matches.
+     * Finds all matching entries and sorts them, with the best ones first. Words can have one typo from 4 letters on, and two from 8 letters on. Entries that only match because of that come after all
+     * exact matches.
      *
      * @param entries The entries to search in, which don't change.
      * @param toText Returns the text of an entry, usually its name. NULL counts as empty text.

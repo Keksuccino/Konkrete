@@ -5,14 +5,15 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
  * Helpers that work on several pixels at once, packed into one {@code long}. Most of them are for intra prediction.<br>
- * "Lanes" are the four 16-bit parts of a {@code long}. Eight pixels get split into the lanes of the even and the lanes of the odd pixels, because that needs no shuffling.
- * Sums and products of lanes may have negative parts in between, as long as every lane of the end result is between 0 and 65535.
+ * The first pixel is always in the lowest bits. That's the left one of a row and the top one of a column.<br>
+ * "Lanes" are the four 16-bit parts of a {@code long}. Eight pixels get split into the lanes of the even pixels (0, 2, 4 and 6) and the lanes of the odd ones (1, 3, 5 and 7), because that needs no
+ * shuffling. Sums and products of lanes may have negative parts in between, as long as every lane of the end result is between 0 and 65535.
  */
 public final class IntraLanes {
 
-    /** The even pixels of eight pixels. */
+    /** Mask for the pixels 0, 2, 4 and 6 of eight pixels. */
     public static final long EVEN = 0x00FF00FF00FF00FFL;
-    /** The odd pixels of eight pixels. */
+    /** Mask for the pixels 1, 3, 5 and 7 of eight pixels. */
     public static final long ODD = 0xFF00FF00FF00FF00L;
     /** Multiply with it to copy a number into all four lanes. */
     public static final long LANES = 0x0001000100010001L;
@@ -20,7 +21,7 @@ public final class IntraLanes {
     public static final long PIXELS = 0x0101010101010101L;
     /** The lower 7 bits of eight pixels. */
     private static final long LOW_BITS = 0x7F7F7F7F7F7F7F7FL;
-    /** The even lanes. */
+    /** Mask for the lanes 0 and 2. */
     public static final long EVEN_LANES = 0x0000FFFF0000FFFFL;
 
     private IntraLanes() {
@@ -43,7 +44,7 @@ public final class IntraLanes {
     }
 
     /**
-     * Reads four pixels of a column.
+     * Reads four pixels of a column, the top one into the lowest bits.
      */
     public static int getColumn4(byte[] pixels, int offset, int stride) {
         int offset2 = offset + (stride << 1);
@@ -51,14 +52,14 @@ public final class IntraLanes {
     }
 
     /**
-     * Reads eight pixels of a column.
+     * Reads eight pixels of a column, the top one into the lowest bits.
      */
     public static long getColumn8(byte[] pixels, int offset, int stride) {
         return (getColumn4(pixels, offset, stride) & 0xFFFFFFFFL) | ((long) getColumn4(pixels, offset + (stride << 2), stride) << 32);
     }
 
     /**
-     * Puts four pixels into the four lanes, in their normal order.
+     * Puts four pixels into the four lanes, in their normal order. So the first pixel is in the lowest lane.
      */
     public static long spread(int pixels) {
         long lanes = pixels & 0xFFFFFFFFL;

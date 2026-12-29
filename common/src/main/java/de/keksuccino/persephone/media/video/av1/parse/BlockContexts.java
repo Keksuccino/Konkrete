@@ -7,9 +7,18 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * What the syntax of a block needs to know about the blocks directly above and on the left. There is one entry per 4 luma pixels: for the row above as wide as the frame, for the
- * column on the left as high as a superblock. Most of it is packed into one int per entry, so a block only has to read and write a single value per position.<br>
- * Entries without an available block have default values that give the contexts of unavailable neighbors, so most contexts don't have to check AvailU and AvailL.
+ * What the syntax of a block needs to know about the blocks directly above and on the left, because they decide which probabilities its symbols have. There is one entry per 4
+ * luma pixels: for the row above as wide as the frame, for the column on the left as high as a superblock. Most of it is packed into one int per entry, so a block only has to
+ * read and write a single value per position.<br>
+ * Entries without an available block have default values that give the contexts of unavailable neighbors, so most contexts don't have to check AvailU and AvailL.<br><br>
+ *
+ * The methods have to get called in this order:
+ * <ol>
+ *     <li>{@link #startTile} for every tile.</li>
+ *     <li>{@link #startSuperblockRow()} for every superblock row, because there is nothing on the left side of the first block.</li>
+ *     <li>{@link #startBlock(int, int)} for every block, before anything of it gets read.</li>
+ *     <li>{@link #finishBlock(Block)} after everything of the block got read and written.</li>
+ * </ol>
  */
 final class BlockContexts {
 
@@ -35,7 +44,7 @@ final class BlockContexts {
     // 64 pixels, see get_above_tx_width
     private static final byte UNAVAILABLE_TX = 16;
 
-    /** The entries of the blocks above and on the left of the current block. */
+    /** The entries of the blocks above and on the left of the current block, set by {@link #startBlock(int, int)}. The SHIFT constants describe the bits. */
     int above;
     int left;
 
@@ -69,13 +78,18 @@ final class BlockContexts {
         Arrays.fill(this.leftSmoothChroma, (byte) 0);
     }
 
+    /**
+     * Loads the entries of the neighbors into {@link #above} and {@link #left}.
+     */
     void startBlock(int miRow, int miCol) {
         this.above = this.aboveInfo[miCol];
         this.left = this.leftInfo[miRow & 31];
     }
 
     /**
-     * Stores a block after all of it got read.
+     * Stores a block for the blocks below and on the right of it. It overwrites what the neighbors of the block left, so it has to come after everything that still needs
+     * them, like {@link CommandWriter#write}.<br>
+     * If the block has {@link Block#hasInterTxSizes}, {@link TransformSizeParser} has stored the transform sizes already, so they stay as they are.
      */
     void finishBlock(@NotNull Block block) {
         int column = block.miCol;
@@ -132,12 +146,19 @@ final class BlockContexts {
         return (mode >= Av1Constants.SMOOTH_PRED) && (mode <= Av1Constants.SMOOTH_H_PRED);
     }
 
-    /** get_filter_type for luma. */
+    /**
+     * If the luma pixels of the block above or on the left got predicted with a smooth intra mode (get_filter_type of the specification). The directional intra modes filter
+     * the pixels around the block in another way then.
+     */
     boolean hasSmoothNeighbor() {
         return isSmooth((this.above >>> MODE_SHIFT) & 31) || isSmooth((this.left >>> MODE_SHIFT) & 31);
     }
 
-    /** get_filter_type for the chroma planes. The block that the specification looks at is always the last one that had chroma at the position. */
+    /**
+     * If the chroma pixels above or on the left got predicted with a smooth intra mode (get_filter_type of the specification for the chroma planes). The directional intra
+     * modes filter the pixels around the block in another way then.<br>
+     * The block that counts is always the last one that had chroma at the position. Only works before {@link #finishBlock(Block)}, which overwrites it.
+     */
     boolean hasSmoothNeighborChroma(@NotNull Block block) {
         return (this.aboveSmoothChroma[block.miCol >> 1] | this.leftSmoothChroma[(block.miRow & 31) >> 1]) != 0;
     }

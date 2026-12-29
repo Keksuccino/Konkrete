@@ -80,11 +80,11 @@ final class GlyphRestorer {
     /** The positions of the points, and the lengths of the instructions. */
     private final Stream positions;
     private final Stream components;
-    /** One bit for every glyph with a bounding box, and then the boxes themselves. */
+    /** Where the bits start that tell for every glyph if its bounding box is stored. The boxes themselves come after them. */
     private final int boxBits;
     private final Stream boxes;
     private final Stream instructions;
-    /** One bit for every glyph with overlapping contours. -1 if there are none. */
+    /** Where the bits start that tell for every glyph if its contours overlap. -1 if the font doesn't have them. */
     private final int overlapBits;
 
     /** The points of the current glyph in the format of normal fonts. */

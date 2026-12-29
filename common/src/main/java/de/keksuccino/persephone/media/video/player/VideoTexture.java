@@ -18,8 +18,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Shows the pictures of a video as a normal texture, which everything in the game can draw through {@link #getLocation()}.<br><br>
  *
- * The thread of the video player hands over every picture with {@link #stage(DecodedPicture)}, which copies the pixels straight into memory that the GPU can read.
- * The render thread calls {@link #uploadStaged()} at the start of every frame, which only tells the GPU to copy and convert the latest picture and never waits for anything.
+ * Normally, the thread of the video player hands over every picture early enough with {@link #stage(DecodedPicture)}, which copies the pixels straight into memory that the GPU can read.
+ * The render thread calls {@link #uploadStaged()} right before the game renders a frame with the video. It tells the GPU to copy and convert the latest picture, and never waits for the GPU. It only has
+ * to copy the pixels on its own if there was no free memory for them before, like for the first picture.
  */
 final class VideoTexture implements AutoCloseable {
 
@@ -99,10 +100,11 @@ final class VideoTexture implements AutoCloseable {
     }
 
     /**
-     * Uploads the latest staged picture. Must get called on the render thread at the start of a frame, before the level and the GUI get rendered. It opens a render pass, so
-     * no other one may be open, and Iris changes how render passes work while the level gets rendered.
+     * Uploads the latest staged picture. Must get called on the render thread right before the game renders a frame, at {@link de.keksuccino.persephone.lifecycle.ClientHooks#RENDER_START}. That's
+     * after the GUI got collected, but before the level and the GUI get rendered. This opens a render pass, so no other one may be open, and Iris changes how render passes work while the level gets
+     * rendered.
      *
-     * @return If there was a new picture.
+     * @return False if there is no new picture, or if the GPU still needs all buffers. The picture stays staged then, so it can get tried again in the next frame.
      */
     boolean uploadStaged() {
         RenderSystem.assertOnRenderThread();
@@ -140,7 +142,8 @@ final class VideoTexture implements AutoCloseable {
     }
 
     /**
-     * Draws subtitles into the picture. Has to get called in every frame after {@link #uploadStaged()}, for the same reasons at the same time.
+     * Draws subtitles into the picture. Has to get called after every {@link #uploadStaged()}, because a new picture doesn't have the subtitles yet. This also opens a render pass, so the same rules
+     * count. Does nothing if there is no picture yet or if nothing changed.
      *
      * @param subtitles NULL for none.
      * @param changed If the subtitles look different than in the last call.

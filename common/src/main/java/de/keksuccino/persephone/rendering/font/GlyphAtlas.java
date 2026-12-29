@@ -247,6 +247,7 @@ final class GlyphAtlas {
             this.lastUsedNanos = nowNanos;
         }
 
+        /** Has to get called in every frame that draws something of the page, also if the mesh comes from a cache. Otherwise, the page gets freed while it's still visible. */
         void markUsed(long nowNanos) {
             this.lastUsedNanos = nowNanos;
         }

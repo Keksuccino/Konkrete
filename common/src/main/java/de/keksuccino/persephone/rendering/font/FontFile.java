@@ -21,9 +21,13 @@ import java.util.function.IntPredicate;
 import java.util.stream.Stream;
 
 /**
- * Where a {@link SmoothFont} gets one of its files from. Supports TTF, OTF and WOFF2 files, no matter what their names are. Creating one doesn't read anything yet, and two of them are equal if they have the same source.
+ * Where a {@link SmoothFont} gets one of its files from: the assets, the drive or anywhere else. Supports TTF, OTF and WOFF2 files, no matter what their names are.
  *
- * <p>Fonts that use the same object, or versions of it from {@link #onlyFor}, also share the loaded file. So keep big files that multiple fonts need in a constant.</p>
+ * <p>Creating one doesn't read or check anything yet. If the file is missing or broken when a font needs it, that gets logged, and the font uses its other files. But without its main file, all of its
+ * text gets drawn with Minecraft's font.</p>
+ *
+ * <p>Fonts that use the same object, or versions of it from {@link #onlyFor}, also share the loaded file. So keep big files that multiple fonts need in a constant. Two objects with the same source
+ * are equal, but don't share anything.</p>
  */
 public final class FontFile {
 
@@ -53,6 +57,9 @@ public final class FontFile {
         return create(location.toString(), () -> Minecraft.getInstance().getResourceManager().open(location));
     }
 
+    /**
+     * A font on the drive. If the file changes, that only shows up when the font loads again, for example after a resource reload or {@link SmoothFont#unload()}.
+     */
     @NotNull
     public static FontFile of(@NotNull Path file) {
         Path absolute = file.toAbsolutePath().normalize();
@@ -60,8 +67,11 @@ public final class FontFile {
     }
 
     /**
-     * @param name identifies the file and shows up in the log, so different files need different names
-     * @param opener gets called in a background thread most of the time, and again every time the font has to load again
+     * A font from anywhere else, for example from a ZIP file or the memory.
+     *
+     * @param name Identifies the file and shows up in the log. Different files need different names, because fonts ignore the second file with the same name.
+     * @param opener Has to return a new stream every time, because it gets called again whenever the file has to load again. The stream gets closed afterwards. Mostly gets called in a background
+     * thread, but it can also be the main thread. An exception means that the file can't get loaded.
      */
     @NotNull
     public static FontFile of(@NotNull String name, @NotNull IoSupplier<InputStream> opener) {
@@ -69,7 +79,10 @@ public final class FontFile {
     }
 
     /**
-     * Finds all TTF, OTF and WOFF2 files in a folder of the assets and its subfolders, sorted by path. Only works after Minecraft loaded its resources, so it's best used with {@link SmoothFont#builder(IoSupplier)}.
+     * Finds all TTF, OTF and WOFF2 files in a folder of the assets and its subfolders, sorted by path. Only works after Minecraft loaded its resources, so it's best used with
+     * {@link SmoothFont#builder(IoSupplier)}.
+     *
+     * @return empty if the folder doesn't exist
      */
     @NotNull
     public static List<FontFile> findAll(@NotNull Identifier folder) {
@@ -81,7 +94,10 @@ public final class FontFile {
     }
 
     /**
-     * Finds all TTF, OTF and WOFF2 files that are directly in a folder on the disk, sorted by name.
+     * Finds all TTF, OTF and WOFF2 files that are directly in a folder on the drive, sorted by name. {@link SmoothFont#builder(IoSupplier)} can call this every time the font loads, and also handles
+     * the exception.
+     *
+     * @throws IOException if the folder doesn't exist or can't get read
      */
     @NotNull
     public static List<FontFile> findAll(@NotNull Path folder) throws IOException {
@@ -96,8 +112,17 @@ public final class FontFile {
     }
 
     /**
-     * Only uses the file for characters of these scripts, and for characters that belong to no script, like symbols and punctuation. The font has to load all of its files to find out that none of them
-     * has a character, so this keeps it from loading big files for text they can't draw anyway.
+     * Returns a version of this file that a font only uses for characters of these scripts. Made for big fallbacks, like Chinese ones with several MB. To find out that none of its files has a
+     * character, a font has to load all of them, so a single unknown character would load the big files for nothing.
+     *
+     * <pre>{@code
+     * FontFile.of(location).onlyFor(UnicodeScript.HAN, UnicodeScript.HIRAGANA, UnicodeScript.KATAKANA);
+     * }</pre>
+     *
+     * <p>This object stays the same. Both versions are equal, so if a font gets both as fallbacks, only the first one counts.</p>
+     *
+     * @param scripts All scripts that should come from the file. The font never uses it for others, so this Japanese example doesn't draw Latin letters. Characters that belong to no script, like
+     * symbols and punctuation, always work.
      */
     @NotNull
     public FontFile onlyFor(@NotNull UnicodeScript... scripts) {

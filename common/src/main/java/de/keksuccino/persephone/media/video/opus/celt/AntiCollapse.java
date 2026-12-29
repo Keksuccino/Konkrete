@@ -11,7 +11,12 @@ final class AntiCollapse {
     }
 
     /**
+     * Fills the empty blocks of all bands with noise. Has to run after {@link EnergyEnvelope#readFinal(de.keksuccino.persephone.media.video.opus.RangeDecoder, FrameSettings, BitAllocation)}, because
+     * it needs the complete energies, but before they get applied to the spectra.
+     *
      * @param masks For every channel and band, a bit mask of the blocks that have any sound.
+     * @param spectra The normalized spectra. They get changed, and stay normalized.
+     * @param seed What {@link SpectrumDecoder#read} returned. With any other value, the noise would be different from the one of other decoders.
      */
     static void apply(@NotNull FrameSettings frame, @NotNull BitAllocation allocation, @NotNull EnergyEnvelope envelope, int @NotNull [] @NotNull [] masks, float @NotNull [] @NotNull [] spectra, int seed) {
         int blocks = frame.getBlocks();

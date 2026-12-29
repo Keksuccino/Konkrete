@@ -6,7 +6,13 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Film grain synthesis (section 7.18.3 of the specification). It only changes the frames that get shown, never the reference frames.
+ * Adds film grain to pictures (film grain synthesis, section 7.18.3 of the specification). The grain of a film is random noise, which can hardly be compressed. So the
+ * encoder can remove it and only describe how it looks, and the decoder adds similar noise at the end. It only changes the frames that get shown, never the reference
+ * frames.<br><br>
+ *
+ * Call {@link #prepare} once per picture, and then {@link #apply} for all of its rows, on as many threads as you want. The object can be used for any number of pictures, but
+ * <b>only prepare it for the next one when all rows of the last one are done</b>, because all threads read the same noise. Reusing it saves time, because the tables stay
+ * filled if the grain doesn't change much.
  */
 public final class FilmGrainSynthesizer {
 
@@ -18,7 +24,14 @@ public final class FilmGrainSynthesizer {
     /** Film grain is always for both chroma planes or for none of them. */
     private boolean hasChroma;
 
-    /** Generates the grain templates and scaling tables for a frame. Has to get called before {@link #apply}, which can run on several threads afterwards. */
+    /**
+     * Generates the noise for a picture. Has to get called before {@link #apply}.
+     *
+     * @param params The film grain of the picture. A header that shows an older frame again has the same grain as the header of that frame.
+     * @param monoChrome If the video only has luma pixels.
+     * @param identityMatrix If the planes are green, blue and red instead of YUV (matrix_coefficients is 0). With {@link FilmGrainParams#clipToRestrictedRange}, the highest
+     *                       value of the second and third plane is 235 then, instead of 240.
+     */
     public void prepare(@NotNull FilmGrainParams params, boolean monoChrome, boolean identityMatrix) {
         this.hasLuma = params.numYPoints > 0;
         this.hasChroma = !monoChrome && (params.chromaScalingFromLuma || (params.numCbPoints > 0));

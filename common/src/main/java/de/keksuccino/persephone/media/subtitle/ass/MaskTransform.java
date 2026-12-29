@@ -3,8 +3,8 @@ package de.keksuccino.persephone.media.subtitle.ass;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Where and how a shape gets drawn, rounded so much that it can't be seen, but that nearly equal ones become the same. That's what makes the masks of {@link GlyphMasks} reusable: a letter in the same line looks the same at all
- * places that have the same fraction of a pixel, and a sign that slowly moves or rotates doesn't need a new mask for every frame.<br><br>
+ * Where and how a shape gets drawn, rounded to steps of about 1/8 pixel. Nobody can see that, but nearly equal transforms become exactly equal by it, so they can share a mask in {@link GlyphMasks}: a
+ * letter in the same line looks the same at all places that have the same fraction of a pixel, and a sign that slowly moves or rotates doesn't need a new mask for every frame.<br><br>
  *
  * The matrix has 3x3 numbers, row by row: X and Y are the first two rows, and both get divided by the third one, the depth. It turns the units of the shape into 1/64 pixels. The box of all control points of the shape decides
  * about the precision: the error is the same number of pixels everywhere, so small shapes get by with fewer steps than large ones.

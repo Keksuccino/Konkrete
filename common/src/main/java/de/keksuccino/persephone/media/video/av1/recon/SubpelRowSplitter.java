@@ -8,7 +8,7 @@ package de.keksuccino.persephone.media.video.av1.recon;
  * So S + 2 has the result times 4, plus two bits that have to be dropped. Its higher byte is the one part, the lower byte without these two bits is the other one.<br><br>
  *
  * A row has {@link SubpelSums#ROW} longs: the higher parts of the even and odd pixels, then the lower parts of the even and odd pixels. If {@code second} isn't NULL, the filters also
- * process the strip on the right and write it there.
+ * process the strip on the right and write it there. The interfaces in {@link SubpelPredictor} explain all parameters.
  */
 final class SubpelRowSplitter {
 

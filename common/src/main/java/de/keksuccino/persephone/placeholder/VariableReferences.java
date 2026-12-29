@@ -34,6 +34,12 @@ public final class VariableReferences {
 
     // ---------------------------------------- Variables of All Mods ----------------------------------------
 
+    /**
+     * Adds variables that people can use as {@code $$name} in the texts of all mods. Call this once while the game starts.
+     *
+     * <p>If several sources have a variable with the same name, the source that got added first wins. New values of variables show up on their own, as soon as the
+     * {@linkplain PlaceholderParser#getCachingDuration() caching duration} of the parser is over.</p>
+     */
     public static void addSource(@NotNull VariableSource source) {
         Objects.requireNonNull(source);
         synchronized (SOURCES_LOCK) {
@@ -44,6 +50,11 @@ public final class VariableReferences {
         PlaceholderParser.clearCachedResults();
     }
 
+    /**
+     * Removes variables that got added with {@link #addSource(VariableSource)}. References to them stay in the texts as they are then.
+     *
+     * @param source Has to be the same object that got added, so keep it in a field if it's a lambda. Does nothing if it's unknown.
+     */
     public static void removeSource(@NotNull VariableSource source) {
         synchronized (SOURCES_LOCK) {
             VariableSource[] changed = Arrays.stream(sources.sources()).filter(other -> other != source).toArray(VariableSource[]::new);
@@ -54,7 +65,8 @@ public final class VariableReferences {
     }
 
     /**
-     * Replaces every reference to a variable of a mod with its value. Unknown references stay as they are.
+     * Replaces every reference to a variable of a mod with its value. Unknown references stay as they are. {@link PlaceholderParser} already does this for its texts, so
+     * this is only for texts that don't get parsed.
      */
     @NotNull
     public static String resolve(@NotNull String text) {
@@ -105,9 +117,11 @@ public final class VariableReferences {
     // ---------------------------------------- Own References ----------------------------------------
 
     /**
-     * Replaces every reference in the text that the lookup finds a name for.
+     * Replaces only the references that the lookup finds, and ignores the variables of mods. For own {@code $$} references, and for sources that override
+     * {@link VariableSource#resolve(String)}.
      *
-     * <p>Replacements are not searched for references again, and text that a reference kept as it is gets skipped completely.</p>
+     * <p>Replacements are not searched for references again. If the lookup finds a reference with NULL as replacement, its {@code $$} and its whole name stay in the
+     * text, and the search goes on behind the name.</p>
      *
      * @param lookup Gets asked for the reference at every {@code $$} that is not part of an earlier reference.
      */

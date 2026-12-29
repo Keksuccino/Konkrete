@@ -27,9 +27,10 @@ final class NoiseTable {
     /**
      * Fills the table, but skips all values that have the right entries already. Videos often change the grain only a bit from frame to frame.
      *
-     * @param scaling The scaling of every value.
-     * @param shift ScalingShift.
-     * @param addValue True to add the value to its noise, false to add 128 instead. The same table always has to use the same.
+     * @param scaling How strong the noise is for every value.
+     * @param shift Number of fractional bits of {@code scaling * sample} (ScalingShift).
+     * @param addValue True if the entries are finished pixels: the value plus its noise. False if they are only the noise plus 128, because the pixel isn't the value in
+     *                 the index. <b>Always pass the same for the same table.</b> It doesn't notice a change and keeps wrong entries then.
      * @param min Smallest entry.
      * @param max Largest entry.
      */
@@ -51,7 +52,8 @@ final class NoiseTable {
     }
 
     /**
-     * If the table has the entries for this scaling. Then another plane can use it too.
+     * If the table was filled with this scaling. Then another plane can use it too, as long as the other parameters of {@link #update} are also the same. This method
+     * doesn't check them.
      */
     boolean matches(int @NotNull [] scaling) {
         return Arrays.equals(this.scaling, scaling);

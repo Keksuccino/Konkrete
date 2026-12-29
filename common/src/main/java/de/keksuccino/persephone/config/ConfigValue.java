@@ -8,7 +8,19 @@ import java.util.Objects;
 import java.util.function.UnaryOperator;
 
 /**
- * A typed handle to one value in a {@link JsonConfig}. Reading it is fast enough for every frame. It can be read and changed from every thread.
+ * One value of a {@link JsonConfig}. Get one from {@link JsonConfig#option(String, Object)}, or from {@link JsonConfig#optional(String, Class)} if it has no default. Changes get saved right away.
+ * Reading the value is fast enough for every frame, and everything works in every thread.
+ *
+ * <p><b>Never modify the object that {@link #getValue()} returns</b>, for example a list. That saves nothing, and it can change the default value too, because both can be the same object. Set a
+ * changed copy instead:</p>
+ *
+ * <pre>{@code
+ * names.update(list -> {
+ *     List<String> changed = new ArrayList<>(list);
+ *     changed.add("Steve");
+ *     return changed;
+ * });
+ * }</pre>
  *
  * <p>Override {@link JsonConfig#createValue(JsonConfig.ValuePath, Type, Object, boolean)} to use an own subclass, for example to limit values or to react to changes.
  * {@link de.keksuccino.persephone.config.options.Option} already does both.</p>
@@ -33,9 +45,10 @@ public class ConfigValue<T> {
     }
 
     /**
-     * Gets the stored value or this option's declared default.
+     * Gets the current value, or the default if there is none. Never modify the returned object, for example a list, because that saves nothing and can change the default too. Use {@link #update}
+     * instead.
      *
-     * @throws IllegalStateException when called for an absent optional value
+     * @throws IllegalStateException If the value is {@link JsonConfig#optional(String, Class) optional} and nobody set it. Use {@link #getValueOrNull()} for these.
      */
     @NotNull
     public T getValue() {
@@ -46,7 +59,8 @@ public class ConfigValue<T> {
     }
 
     /**
-     * Gets the stored value without requiring this handle to have a declared default.
+     * Gets the current value, or {@code null} if it's {@link JsonConfig#optional(String, Class) optional} and nobody set it. Values with a default never return {@code null}, so {@link #getValue()} is
+     * enough for them. Never modify the returned object.
      */
     @Nullable
     public T getValueOrNull() {
@@ -55,7 +69,9 @@ public class ConfigValue<T> {
     }
 
     /**
-     * Gets the stored value or the supplied fallback without storing the fallback.
+     * Gets the current value, or the fallback if the value is {@link JsonConfig#optional(String, Class) optional} and nobody set it. The fallback doesn't get stored.
+     *
+     * <p>Values that got defined with a default never use the fallback. They return their own default instead.</p>
      */
     @NotNull
     public T getValueOrDefault(@NotNull T fallback) {
@@ -64,7 +80,16 @@ public class ConfigValue<T> {
     }
 
     /**
-     * Stores a value immediately. Passing {@code null} resets a defaulted option or removes an optional value.
+     * Changes the value and saves it right away, in the thread that calls this. The result isn't always the given value:
+     *
+     * <ul>
+     *     <li>If the file can't get written, that only gets logged, and the value goes back to the old one. An {@link de.keksuccino.persephone.config.options.Option} keeps the new one until the game
+     *     closes.</li>
+     *     <li>If the value has limits, a value that isn't allowed gets changed to an allowed one or ignored, see {@link #limitValue(Object)}.</li>
+     * </ul>
+     *
+     * @param value {@code null} sets the default value, or removes the value if it's {@link JsonConfig#optional(String, Class) optional}.
+     * @throws IllegalArgumentException If the value can't get stored as JSON, for example {@code NaN} and infinite numbers.
      */
     @NotNull
     public ConfigValue<T> setValue(@Nullable T value) {
@@ -81,7 +106,12 @@ public class ConfigValue<T> {
     }
 
     /**
-     * Atomically derives and stores a new value from the current value.
+     * Changes the value depending on the current one and saves it, for example {@code launches.update(count -> count + 1)}. Unlike with {@link #getValue()} and {@link #setValue(Object)}, no change of
+     * another thread can get lost in between.
+     *
+     * @param updater Gets the current value and returns the new one, but never {@code null}. For lists and similar objects, it has to return a changed copy and leave the given one as it is. The
+     *                config is locked while it runs, so waiting for other threads in here can freeze the game.
+     * @throws IllegalStateException If the value is {@link JsonConfig#optional(String, Class) optional} and nobody set it.
      */
     @NotNull
     public ConfigValue<T> update(@NotNull UnaryOperator<T> updater) {
@@ -90,9 +120,9 @@ public class ConfigValue<T> {
     }
 
     /**
-     * Restores and stores the declared default value.
+     * Changes the value back to its default and saves that.
      *
-     * @throws IllegalStateException when called for an optional value
+     * @throws IllegalStateException If the value is {@link JsonConfig#optional(String, Class) optional}, because it has no default.
      */
     @NotNull
     public ConfigValue<T> resetToDefault() {
@@ -101,7 +131,9 @@ public class ConfigValue<T> {
     }
 
     /**
-     * Removes the stored JSON property. A defaulted option will still resolve to its in-memory default.
+     * Deletes the value from the file. This is for {@link JsonConfig#optional(String, Class) optional} values, which are not set anymore after it.
+     *
+     * <p>Use {@link #resetToDefault()} for values with a default. They return their default after this, but it gets written into the file again at the next start or {@link JsonConfig#reload()}.</p>
      */
     @NotNull
     public ConfigValue<T> remove() {
@@ -109,6 +141,9 @@ public class ConfigValue<T> {
         return this;
     }
 
+    /**
+     * If an {@link JsonConfig#optional(String, Class) optional} value is set. This doesn't tell if somebody changed a value with a default, because it's also {@code true} if the default is stored.
+     */
     public boolean isPresent() {
         return this.storedValue != null;
     }
@@ -117,6 +152,9 @@ public class ConfigValue<T> {
         return this.hasDefaultValue;
     }
 
+    /**
+     * @throws IllegalStateException If the value is {@link JsonConfig#optional(String, Class) optional}, see {@link #hasDefaultValue()}.
+     */
     @NotNull
     public T getDefaultValue() {
         if (!this.hasDefaultValue) throw new IllegalStateException("Optional config value '" + this.getQualifiedKey() + "' has no default value.");
@@ -128,11 +166,17 @@ public class ConfigValue<T> {
         return this.path.getKey();
     }
 
+    /**
+     * @return The name of the section, or {@code null} for values outside of all sections.
+     */
     @Nullable
     public String getSection() {
         return this.path.getSection();
     }
 
+    /**
+     * The section and the key together, like {@code hud.opacity}, or only the key for values outside of all sections. Good for log messages.
+     */
     @NotNull
     public String getQualifiedKey() {
         return this.path.toString();

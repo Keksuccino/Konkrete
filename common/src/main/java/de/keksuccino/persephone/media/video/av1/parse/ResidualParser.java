@@ -17,7 +17,9 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 import static de.keksuccino.persephone.media.util.ByteAccess.SHORTS;
 
 /**
- * Reads the coefficients of blocks (sections 5.11.34 to 5.11.47 of the specification), dequantizes them and writes the transform blocks of the command stream.
+ * Reads the residual of blocks, the difference between the prediction and the real pixels (sections 5.11.34 to 5.11.47 of the specification). It's split into transform
+ * blocks, which are stored as coefficients. The parser dequantizes them and writes the transform blocks of the command stream.<br>
+ * Every block needs either {@link #parse} or {@link #skip}, because both set the contexts for the blocks after it.
  */
 final class ResidualParser {
 
@@ -31,8 +33,9 @@ final class ResidualParser {
     private static final byte[] LUMA_ALL_ZERO_CONTEXTS = {1, 2, 3, 2, 4, 5, 3, 5, 6};
 
     /**
-     * AboveLevelContext and AboveDcContext of every plane in one byte per unit of 4 pixels: level | dc category &lt;&lt; 6. Units outside of the frame never get written
-     * and stay 0, so the contexts can be calculated without looking at the edges of the frame.
+     * What transform blocks need to know about the ones above them to calculate their contexts (AboveLevelContext and AboveDcContext): one byte per unit of 4 pixels for every
+     * plane, in the format that {@link CoefficientReader#read} returns. Units outside of the frame never get written and stay 0, so the contexts can be calculated without
+     * looking at the edges of the frame.
      */
     private final byte[][] above = {new byte[0], new byte[0], new byte[0]};
     /** LeftLevelContext and LeftDcContext, in the same format. The index is the vertical position modulo 32. */
@@ -79,7 +82,10 @@ final class ResidualParser {
         }
     }
 
-    /** reset_block_context, for blocks that are skip. */
+    /**
+     * Has to get called instead of {@link #parse} for every block without a residual. Clears the contexts that the block leaves for later ones (reset_block_context),
+     * otherwise they would still have the values of an older block, and all symbols after that would be wrong.
+     */
     public void skip(@NotNull Block block) {
         int planes = block.hasChroma ? 3 : 1;
         for (int plane = 0; plane < planes; plane++) {
@@ -118,7 +124,7 @@ final class ResidualParser {
     }
 
     /**
-     * get_dc_quant and get_ac_quant of all planes.
+     * Looks up the quantizers of all planes for a quantizer index (get_dc_quant and get_ac_quant).
      */
     private void updateQuantizers(int qIndex) {
         FrameHeader header = this.header;
@@ -183,9 +189,11 @@ final class ResidualParser {
     }
 
     /**
-     * The parsing part of transform_block, and coeffs without the coefficients themselves.
+     * Reads a transform block and writes it into the command stream (the parsing part of transform_block, and coeffs): if it has any coefficients, then its type, and then the
+     * coefficients with the {@link CoefficientReader}. Does nothing for transform blocks that start outside of the frame, because they aren't in the bitstream.
      *
-     * @param x4 Position in the plane, in units of 4 pixels.
+     * @param x4 Horizontal position in the plane, in units of 4 pixels.
+     * @param y4 Vertical position in the plane, in units of 4 pixels.
      */
     private void parseTransformBlock(int plane, int x4, int y4, int txSize) {
         Block block = this.block;

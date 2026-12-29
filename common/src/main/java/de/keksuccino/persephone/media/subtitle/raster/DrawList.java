@@ -39,7 +39,8 @@ final class DrawList {
     }
 
     /**
-     * Adds an entry. Its visible rectangle must not be empty, and has to be inside of its masks, except for an inverse clip mask, which counts as empty outside.
+     * Adds an entry. Its visible rectangle must not be empty, and has to be completely inside of its mask and its clip mask, because {@link RegionDrawer} reads them without checking that. This also
+     * counts for an inverse clip mask: {@link Canvas} adds what is visible around it as entries without a clip mask.
      */
     void add(int left, int top, int right, int bottom, @Nullable Mask mask, int maskX, int maskY, int color, @Nullable Mask clip, int clipX, int clipY, boolean inverse) {
         int offset = this.reserve();

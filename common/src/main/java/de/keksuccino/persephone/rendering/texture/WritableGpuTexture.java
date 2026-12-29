@@ -21,9 +21,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A GPU texture that gets its pixels from the memory, but keeps no copy of them there. Good for images that never change and for everything that streams its pixels, like animations.
- * Use {@link DynamicGpuTexture} to change single pixels.
+ * Use {@link DynamicGpuTexture} to change single pixels, and {@link ImageTexture} for image files.
  *
- * <p>It's available in the texture manager from the moment it gets created until it gets closed. Only {@link #close()} works in every thread, everything else needs the main thread.</p>
+ * <p>It's available in the texture manager from the moment it gets created until it gets closed. Always close it, because nothing else frees its memory before the game exits. Only {@link #close()}
+ * works in every thread, everything else needs the main thread.</p>
  */
 public final class WritableGpuTexture implements ImageTarget {
 
@@ -41,19 +42,26 @@ public final class WritableGpuTexture implements ImageTarget {
     private volatile boolean closed;
 
     /**
-     * Repeats and doesn't smooth its pixels when it gets scaled, like normal textures of Minecraft.
+     * Creates an RGBA texture with 4 bytes per pixel. Its content is undefined until all of its pixels got written once with {@link #write(ByteBuffer, int, int, int, int)}.
      *
-     * @see #WritableGpuTexture(Identifier, int, int, GpuFormat, GpuSampler)
+     * <p>Like normal textures of Minecraft, its pixels stay sharp when it gets scaled, and it repeats if the drawn area of the texture is bigger than itself. For smooth scaling, use
+     * {@link #WritableGpuTexture(Identifier, int, int, GpuFormat, GpuSampler)}.</p>
+     *
+     * @param location Replaces what is there already. Another {@code WritableGpuTexture} or {@link DynamicGpuTexture} doesn't get closed by that, so close it yourself. Textures that Minecraft
+     * loaded from a file get closed.
+     * @throws IllegalArgumentException If the GPU doesn't support textures of this size.
      */
     public WritableGpuTexture(@NotNull Identifier location, int width, int height) {
         this(location, width, height, GpuFormat.RGBA8_UNORM, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
     }
 
     /**
-     * The content of the texture is undefined until all of its pixels got written once.
+     * Creates a texture. Its content is undefined until all of its pixels got written once with {@link #write(ByteBuffer, int, int, int, int)}.
      *
-     * @param location Replaces what is there already, but doesn't close it.
-     * @param sampler For example from {@link RenderSystem#getSamplerCache()}. Never gets closed by the texture.
+     * @param location Replaces what is there already. Another {@code WritableGpuTexture} or {@link DynamicGpuTexture} doesn't get closed by that, so close it yourself. Textures that Minecraft
+     * loaded from a file get closed.
+     * @param format How the pixels are stored, normally {@link GpuFormat#RGBA8_UNORM}.
+     * @param sampler How the texture gets scaled, for example {@code RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)} for smooth scaling. Never gets closed by the texture.
      * @throws IllegalArgumentException If the GPU doesn't support textures of this size.
      */
     public WritableGpuTexture(@NotNull Identifier location, int width, int height, @NotNull GpuFormat format, @NotNull GpuSampler sampler) {
@@ -87,9 +95,15 @@ public final class WritableGpuTexture implements ImageTarget {
     }
 
     /**
-     * Uploads pixels to a part of the texture. They get copied right away, so the buffer can get used for something else afterwards. Does nothing if the texture is closed.
+     * Uploads pixels to an area of the texture. They get copied right away, so the buffer can get used for something else afterwards. Does nothing if the texture is closed.
      *
-     * @param pixels A direct buffer. The pixels start at its position, row by row from top to bottom and without gaps. RGBA textures need the bytes in the order red, green, blue, alpha.
+     * <p>Only call this in the main thread, and never inside of a render pass, because Minecraft throws an exception there. Screens, the HUD and ticks are fine.</p>
+     *
+     * @param pixels A direct buffer with at least {@code width * height} pixels. They start at its position, row by row from top to bottom and without gaps. RGBA textures need the bytes in the
+     * order red, green, blue, alpha.
+     * @param x The left edge of the area. Must not be negative. Nothing checks this, not even Minecraft.
+     * @param y The top edge of the area. Must not be negative either.
+     * @throws IllegalArgumentException If the buffer has too few pixels, or if the area goes over the right or bottom edge of the texture.
      */
     @Override
     public void write(@NotNull ByteBuffer pixels, int x, int y, int width, int height) {

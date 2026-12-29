@@ -12,7 +12,11 @@ import org.jetbrains.annotations.NotNull;
 record FrameGeometry(int frameWidth, int frameHeight, double scaleX, double scaleY, int x, int y) {
 
     /**
-     * For the frame of a composition. If images start outside of it, which discs don't allow, its size is wrong. Their positions belong to the video then, like the ones of compositions without a size.
+     * Finds the frame of a composition. Normally, that's the size that the composition has. The frame gets the size of the video instead in two cases:
+     * <ul>
+     *     <li>The composition has no size.</li>
+     *     <li>Images start outside of its size, but inside of the video. Discs don't allow that, so the size is wrong.</li>
+     * </ul>
      *
      * @param canvas Its video must not have an empty area.
      */

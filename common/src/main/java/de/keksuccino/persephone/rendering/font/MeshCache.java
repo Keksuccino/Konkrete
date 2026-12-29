@@ -46,7 +46,12 @@ final class MeshCache {
     }
 
     /**
-     * Makes this the newest mesh of a text. Only keeps the older ones if they are visible in the current frame too, because all others are most likely outdated, for example because the text moves.
+     * Puts the older meshes of the same text behind this one. The caller has to store this one as the new start of the list afterwards, or the text gets built again in every frame.
+     *
+     * <p>Only keeps the older ones if they are visible in the current frame too, because all others are most likely outdated, for example because the text moves. If there are too many places, all of
+     * them get removed.</p>
+     *
+     * @param first the start of the list until now, NULL if there is none
      */
     void addTo(@Nullable MeshCache first) {
         MeshCache other = first;

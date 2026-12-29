@@ -51,7 +51,14 @@ public interface FileCodec<T> {
     }
 
     /**
-     * Blocks by default, so don't call it in the main thread, except if the codec says that it loads in the background. Uses {@link WebLimits#GENERAL} by default.
+     * Downloads a file and reads it. Blocks until that is done, so don't call it in the main thread, except if the codec says that it loads in the background.
+     *
+     * <p><b>Never use this for URLs that come from other players, servers or downloaded content</b>, because they could lead to the router or other devices of the user. Send a
+     * {@link de.keksuccino.persephone.web.WebRequest} with {@link de.keksuccino.persephone.web.WebRequest#blockLocalAddresses()} for those, and give its stream to {@link #read(InputStream)}.</p>
+     *
+     * <p>By default, the file can have up to 256 MB, and downloading it can take up to 5 minutes, see {@link WebLimits#GENERAL}.</p>
+     *
+     * @throws IOException If the server can't be reached, answers with an error or goes over the limits, or if the content isn't valid.
      */
     @NotNull
     default T readWeb(@NotNull String url) throws IOException {

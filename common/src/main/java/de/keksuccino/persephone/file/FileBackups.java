@@ -13,8 +13,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Creates numbered backups next to files and directories: {@code config_old.txt}, {@code config_old_1.txt}, {@code config_old_2.txt} and so on.
- * New backups always get a higher number than all existing ones, so the numbers show which backup is the newest.
+ * Creates numbered backups next to files and directories: {@code config_old.txt}, {@code config_old_1.txt}, {@code config_old_2.txt} and so on. For example before
+ * something changes or replaces a file of the user.
+ *
+ * <ul>
+ *     <li>New backups always get a higher number than all existing ones, so the numbers show which backup is the newest.</li>
+ *     <li>A backup is never incomplete, also if creating it fails or the game crashes.</li>
+ *     <li>Only {@link #createBackup(Path, int)} deletes old backups. The other methods keep all of them.</li>
+ * </ul>
  */
 public final class FileBackups {
 
@@ -24,9 +30,15 @@ public final class FileBackups {
     }
 
     /**
-     * Copies a file, or a directory with everything in it, to a new backup.
+     * Copies a file, or a directory with everything in it, to a new backup next to it. The original stays where it is.
+     *
+     * <p>Never deletes older backups. So for everything that can happen often, like at every start of the game, use {@link #createBackup(Path, int)}, otherwise the
+     * copies fill the drive.</p>
+     *
+     * <p>If the source is a link, the file or directory it leads to gets copied.</p>
      *
      * @return The path of the backup.
+     * @throws java.nio.file.NoSuchFileException If the source doesn't exist.
      */
     @NotNull
     public static Path createBackup(@NotNull Path source) throws IOException {
@@ -34,7 +46,17 @@ public final class FileBackups {
     }
 
     /**
-     * @param maxBackups How many backups to keep, including the new one. Permanently deletes the oldest backups if there are more, but only after the new one is complete.
+     * Copies a file, or a directory with everything in it, to a new backup next to it. After that, it permanently deletes the oldest backups if there are too many.
+     *
+     * <p><b>Every file next to the source with the name of a backup counts, also if the user created it</b>, for example {@code config_old.txt} or
+     * {@code config_old_3.txt} for {@code config.txt}. The ones with the lowest numbers get deleted first, starting with the one without a number. For a directory, only
+     * directories count.</p>
+     *
+     * <p>Old backups never get deleted before the new one is complete. If one of them can't get deleted, that only gets logged.</p>
+     *
+     * @param maxBackups How many backups to keep, including the new one. Has to be at least 1.
+     * @return The path of the new backup.
+     * @throws java.nio.file.NoSuchFileException If the source doesn't exist.
      * @see #createBackup(Path)
      */
     @NotNull
@@ -61,9 +83,14 @@ public final class FileBackups {
     }
 
     /**
-     * Renames the file or directory to a new backup, so its own path is free afterwards.
+     * Renames the file or directory to a new backup, so its own path is free afterwards. For replacing something with a completely new version. If the original should
+     * stay where it is, use {@link #createBackup(Path)}.
+     *
+     * <p>Never deletes older backups, so every call leaves one more behind. If the source is a link, only the link gets renamed, and what it leads to stays where it
+     * is.</p>
      *
      * @return The path of the backup.
+     * @throws java.nio.file.NoSuchFileException If the source doesn't exist.
      */
     @NotNull
     public static Path moveToBackup(@NotNull Path source) throws IOException {

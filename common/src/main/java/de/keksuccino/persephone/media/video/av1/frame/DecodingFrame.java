@@ -29,6 +29,10 @@ import org.jetbrains.annotations.Nullable;
 @ApiStatus.Internal
 public final class DecodingFrame {
 
+    /**
+     * The CDFs that all tiles of the frame start with. Every tile works with its own copy ({@link de.keksuccino.persephone.media.video.av1.parse.TileParser#cdfs}), so they
+     * don't change while the frame gets parsed. {@link #prepare()} doesn't set them.
+     */
     @NotNull
     public final CdfContext cdfs = new CdfContext();
     @NotNull
@@ -74,7 +78,10 @@ public final class DecodingFrame {
     public final byte[][] bottomLines = {new byte[0], new byte[0], new byte[0]};
 
     /**
-     * Sets up the frame for decoding, after {@link #header}, {@link #picture}, {@link #references} and {@link #previousSegmentIds} got set.
+     * Sets up everything except for {@link #cdfs}, after {@link #header}, {@link #picture}, {@link #references} and {@link #previousSegmentIds} got set. Has to get called
+     * once per frame before its first tile starts, because all other fields still have the values of an earlier frame until then.<br>
+     * If the frame uses the motion vectors of its reference frames ({@link FrameHeader#useRefFrameMvs}), they have to be parsed completely before this
+     * ({@link Av1Frame#parsed}).
      */
     public void prepare() {
         this.sequence = this.header.sequence;

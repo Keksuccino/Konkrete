@@ -11,11 +11,19 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
- * Decodes the compressed data of APNG frames row by row: reads it from the source of the image, inflates it, reverses the scanline filters, walks the seven Adam7 passes
- * of interlaced images and converts the pixels of all PNG color types and bit depths to 8-bit ABGR (the pixel layout of RGBA textures in memory).<br>
+ * Decodes the compressed data of APNG frames row by row to 8-bit ABGR pixels (the pixel layout of RGBA textures in memory).
  * Every decoded row goes straight to a {@link AnimatedFrameDecoder.RowConsumer}, so decoding a frame only needs two rows and a small read buffer of memory, no matter how big the frame is.<br><br>
  *
- * 16-bit samples get rounded to the nearest 8-bit value. tRNS colors of 16-bit images get compared with the full 16-bit samples, as the PNG specification says.
+ * Every row goes through these steps:
+ * <ol>
+ *     <li>{@link ApngFrameDataInput} reads the data from the source of the image, and the {@link Inflater} decompresses it.</li>
+ *     <li>{@link #unfilter} reverses the filter of the row. Most rows don't have the real bytes, but how much they differ from the pixels around them, because that compresses better.</li>
+ *     <li>{@code convertRow} converts the pixels, which can have all PNG color types and bit depths. 16-bit samples get rounded to the nearest 8-bit value. The transparent color of 16-bit images (tRNS)
+ *     gets compared with the full 16-bit samples, as the PNG specification says.</li>
+ * </ol>
+ * Interlaced images (Adam7) are split into seven passes, so other programs can show a rough version before everything is there. Every pass is a small image of its own, with pixels that lie up to
+ * 8 columns and 8 rows apart. The ADAM7 constants tell where a pass starts and how far its pixels are apart. All passes together have every pixel exactly once.<br><br>
+ *
  * Not thread-safe, every decoding thread needs its own instance.
  */
 final class ApngFrameDecoder implements AnimatedFrameDecoder {
@@ -24,8 +32,8 @@ final class ApngFrameDecoder implements AnimatedFrameDecoder {
     private static final int[] ADAM7_Y_START = {0, 0, 4, 0, 2, 0, 1};
     private static final int[] ADAM7_X_STEP = {8, 8, 4, 4, 2, 2, 1};
     private static final int[] ADAM7_Y_STEP = {8, 8, 8, 4, 4, 2, 2};
-    /** Reads 4 bytes R, G, B, A as one little-endian int, which is exactly the ABGR pixel. */
 
+    /** The FORMAT constants tell how a row gets converted, which depends on the color type and the bit depth. This one is for less than 8 bits per pixel, so a byte has several pixels. */
     private static final int FORMAT_LOOKUP_PACKED = 0;
     private static final int FORMAT_LOOKUP_BYTE = 1;
     private static final int FORMAT_GRAY_16 = 2;
@@ -146,7 +154,22 @@ final class ApngFrameDecoder implements AnimatedFrameDecoder {
     }
 
     /**
-     * Reverses the scanline filter of a row in place. The row data starts at index 1 of both arrays.
+     * Turns the filtered bytes of a row back into the real ones, in place. Every byte only has the difference to another value, and the filter type tells which one that is:
+     * <ul>
+     *     <li>0 (None): no difference, the bytes are the real ones already</li>
+     *     <li>1 (Sub): the byte of the pixel to the left</li>
+     *     <li>2 (Up): the byte above it in the previous row</li>
+     *     <li>3 (Average): the average of these two</li>
+     *     <li>4 (Paeth): one of the bytes to the left, above and to the upper left, see {@link #paeth(int, int, int)}</li>
+     * </ul>
+     * Bytes to the left of the first pixel count as 0.
+     *
+     * @param filterType The first byte of the row in the data.
+     * @param row The real data starts at index 1, because the filter type is at index 0.
+     * @param previousRow The row above, which has to be unfiltered already, or only zeros for the first row of a pass. Also starts at index 1.
+     * @param rowBytes How many bytes the row has without the filter type.
+     * @param distance How many bytes the same channel of the pixel to the left is away. That's the size of a pixel, but at least 1, also if a byte has several pixels.
+     * @throws IOException If the filter type doesn't exist.
      */
     static void unfilter(int filterType, byte @NotNull [] row, byte @NotNull [] previousRow, int rowBytes, int distance) throws IOException {
         switch (filterType) {
@@ -272,7 +295,8 @@ final class ApngFrameDecoder implements AnimatedFrameDecoder {
     }
 
     /**
-     * The Paeth predictor of the PNG specification, written so the JIT can compile it without branches.
+     * The Paeth predictor of the PNG specification: returns the one of the three bytes that is closest to {@code left + above - upperLeft}. If several are, left comes first, then above.
+     * Written so the JIT can compile it without branches.
      */
     private static int paeth(int left, int above, int upperLeft) {
         int towardsAbove = above - upperLeft;

@@ -14,7 +14,7 @@ import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 
 /**
- * Sends all requests and takes care of redirects and retries.
+ * Sends all requests and takes care of redirects and retries. This only is the inner part of {@link WebRequest}, which is what everything outside of this package has to use.
  */
 final class WebClient {
 
@@ -60,9 +60,10 @@ final class WebClient {
     // ---------------------------------------- Sending ----------------------------------------
 
     /**
-     * Sends the request, and tries it again if that makes sense.
+     * Sends the request, and tries it again if that makes sense. Blocks the calling thread until the reader is done.
      *
-     * @param reader Gets the answer, no matter which status it has, and has to close it. If the connection breaks while reading, everything starts again.
+     * @param reader Gets the answer in the same thread, no matter which status it has, and has to close it. If the connection breaks while reading, everything starts again.
+     * @throws IOException If there is no answer, or if the last try to read it failed.
      */
     static <T> T execute(@NotNull WebRequest request, @NotNull WebResponse.Reader<T> reader) throws IOException {
         WebOperation operation = (request.operation != null) ? request.operation : new WebOperation(request.limits.overallTimeout(), request.progress);

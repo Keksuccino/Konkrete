@@ -44,32 +44,45 @@ import java.util.function.DoubleSupplier;
  * Plays MP4, WebM and MKV videos with AV1, VP9 or VP8 pictures and Opus or Vorbis audio, completely in Java and without any other mod or native library:
  *
  * <pre>{@code
+ * // Store it in a field
  * VideoPlayer player = VideoPlayer.ofResource(Identifier.fromNamespaceAndPath("mymod", "videos/intro.webm"));
  * player.setLooping(true);
  * player.play();
- * // In every frame
+ * // In every frame that shows the video
  * player.render(graphics, 0, 0, screen.width, screen.height, VideoScaling.COVER);
  * // When nobody needs it anymore
  * player.close();
  * }</pre>
  *
  * <p>The video gets loaded in the background right after creating the player, which then shows its first picture. {@link #play()} starts it. All methods can get called by any thread, at any time and in
- * any order, except where something else is written: calls while the video still loads get done as soon as it's loaded, only the last one of many seeks counts, and calls after closing the player or
- * after an error do nothing. Several players can play at the same time. All times are seconds.</p>
+ * any order, except where something else is written: calls while the video still loads get done as soon as it's loaded, and only the last one of many seeks counts. After closing the player or after an
+ * error, starting the video or changing its position does nothing. Several players can play at the same time. All times are seconds.</p>
  *
- * <p>To show the video somewhere else than in the GUI, like in the world, render the texture of {@link #getTextureLocation()}. The player notices through these calls that somebody watches. Without them,
- * the video goes on, also its sound, loops and listeners, but after 2 seconds its pictures don't get decoded anymore. They are back in sync shortly after the next call. A player that didn't play for 30
- * seconds frees its decoders and their memory, and starts them again when they are needed.</p>
+ * <p>Three things are important for every player:</p>
+ * <ul>
+ *     <li><b>Call {@link #render(GuiGraphicsExtractor, float, float, float, float, VideoScaling) render} in every frame that shows the video</b>, also while there is no picture yet, because the
+ *     player only prepares pictures while somebody asks for them. To show the video somewhere else than in the GUI, like in the world, call {@link #getTextureLocation()} in every frame instead and
+ *     render that texture.</li>
+ *     <li><b>Keep a reference to the player</b>, for example in a field. If nothing references it anymore, it gets garbage collected at some point, and the video just stops.</li>
+ *     <li><b>{@link #close() Close} the player</b> when nobody needs it anymore, for example together with its screen. Otherwise, the video goes on with its sound, and its file and its threads stay
+ *     open. When the game closes, all players get closed on their own.</li>
+ * </ul>
  *
- * <p>Players have to get closed when nobody needs them anymore. When the game closes, all of them get closed on their own.</p>
+ * <p>A video that is missing, broken or not supported never throws an exception, because it gets loaded in the background. The player gets the state {@link VideoPlayerState#FAILED} instead and calls
+ * {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}, and {@link #getErrorMessage()} has a text for the user. A player that failed can't play anymore, but still has to get closed. A new
+ * attempt needs a new player.</p>
+ *
+ * <p>In frames that don't show the video, nothing has to get called. The video goes on, also its sound, loops and listeners, but after 2 seconds its pictures don't get decoded anymore. They are back
+ * in sync shortly after the next call. A player that didn't play for 30 seconds frees its decoders and their memory, and starts them again when they are needed.</p>
  *
  * <h2>Languages and Subtitles</h2>
- * <p>{@link #getTracks(TrackType)} lists the audio and subtitle tracks of a video with their languages, and {@link #setAudioTrack(TrackInfo)} and {@link #setSubtitleTrack(TrackInfo)} change them at any time, also while the
- * video plays. {@link TrackNames} has names for them that people can choose from. Subtitles can also come from an own file. By default, the video plays its main audio track without subtitles.</p>
+ * <p>{@link #getTracks(TrackType)} lists the audio and subtitle tracks of a video with their languages, as soon as the video is {@linkplain #isLoaded() loaded}. {@link #setAudioTrack(TrackInfo)} and
+ * {@link #setSubtitleTrack(TrackInfo)} change them at any time, also while the video plays. {@link TrackNames} has names for them that people can choose from. Subtitles can also come from a separate
+ * file. By default, the video plays its main audio track without subtitles.</p>
  *
  * <pre>{@code
  * player.setSubtitleFile(SubtitleFile.ofResource(Identifier.fromNamespaceAndPath("mymod", "videos/intro.ass")));
- * // As soon as the video is loaded
+ * // As soon as isLoaded() is true, for example when a VideoPlayerListener hears that the state isn't LOADING anymore
  * for (TrackInfo track : player.getTracks(TrackType.AUDIO)) {
  *     if (track.isPlayable() && "de".equals(track.language())) player.setAudioTrack(track);
  * }
@@ -80,7 +93,8 @@ import java.util.function.DoubleSupplier;
  *     <li><b>File:</b> MP4, WebM and MKV. The content of the file counts, not its name. The codecs inside matter just as much: most MP4 files use H.264 and AAC, which are not supported.</li>
  *     <li><b>Video:</b> AV1, VP9 and VP8 with 8-bit 4:2:0 colors and SDR. Not supported are other codecs like H.264 and H.265, 10-bit, 12-bit, 4:2:2, 4:4:4 and HDR. Transparent videos play without their transparency.</li>
  *     <li><b>Audio:</b> Opus and Vorbis with mono or stereo, but not other codecs like AAC and MP3, and no surround sound. The video plays without sound then, see {@link #getAudioProblem()}.</li>
- *     <li><b>Subtitles:</b> ASS, SSA, SRT and PGS (the images of Blu-ray discs), as tracks in MKV files or in own files. Not supported are subtitle tracks in MP4 files and other formats like VobSub and WebVTT.</li>
+ *     <li><b>Subtitles:</b> ASS, SSA, SRT and PGS (the images of Blu-ray discs), as tracks in MKV files or in separate files. Not supported are subtitle tracks in MP4 files and other formats like
+ *     VobSub and WebVTT.</li>
  *     <li><b>Size:</b> up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side.</li>
  * </ul>
  *
@@ -111,7 +125,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     // -------- Opening --------
 
     /**
-     * Plays a file from the drive. The file is open until the player gets closed.
+     * Plays a file from the drive. The file is open until the player gets closed or fails. If the file is missing or can't get played, nothing gets thrown here, see
+     * {@link #getErrorMessage()} and {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}.
      */
     @NotNull
     public static VideoPlayer ofFile(@NotNull Path file) {
@@ -119,7 +134,10 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Plays a video from a mod or resource pack, like {@code mymod:videos/intro.webm}. Works as soon as the game shows its loading screen, but not while mods get initialized.
+     * Plays a video from a mod or resource pack, like {@code mymod:videos/intro.webm}. Works as soon as the game shows its loading screen, but not while mods get initialized, because
+     * the resources aren't there yet. If the video is missing or can't get played, nothing gets thrown here, see {@link #getErrorMessage()} and
+     * {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}.<br>
+     * While the player is open, there is a temporary copy of the video on the drive, which needs as much space as the video itself.
      */
     @NotNull
     public static VideoPlayer ofResource(@NotNull Identifier location) {
@@ -129,9 +147,10 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Plays a video from the internet. It can have any size, and the download can take as long as it needs, see {@link WebLimits#VIDEO}.
-     *
-     * @see #ofUrl(String, WebLimits)
+     * Plays a video from the internet. It can have any size, and the download can take as long as it needs, see {@link WebLimits#VIDEO}. The URL has to lead directly to the video file, so the page of
+     * a video website doesn't work. If the video can't get loaded or played, nothing gets thrown here, see {@link #getErrorMessage()} and
+     * {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}.<br>
+     * {@link #ofUrl(String, WebLimits)} is for stricter limits, and also explains when the video starts and how much space it needs on the drive.
      */
     @NotNull
     public static VideoPlayer ofUrl(@NotNull String url) {
@@ -139,12 +158,18 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Plays a video from the internet. It starts as soon as enough of it is downloaded. The whole video gets downloaded as fast as possible, and only once, also if it loops.<br>
-     * Many MP4 files have their index at the end, so they can only start when everything is downloaded. Programs that make videos often have an option against that, called "fast start" or "web
-     * optimized" (<code>-movflags +faststart</code> in FFmpeg).<br>
-     * The video is on the drive while the player is open. If less than 2 GB are left there, it stops loading, and fails as soon as it gets to the missing part.
+     * Plays a video from the internet. It starts as soon as enough of it is downloaded. The whole video gets downloaded as fast as possible, and only once, also if it loops. The URL has to lead
+     * directly to the video file, so the page of a video website doesn't work.
      *
-     * @param limits The overall timeout is for the whole download, so it has to be long enough for slow connections.
+     * <p>Many MP4 files have their index at the end, so they can only start when everything is downloaded. Programs that make videos often have an option against that, called "fast start" or "web
+     * optimized" (<code>-movflags +faststart</code> in FFmpeg).</p>
+     *
+     * <p>The video is in a temporary file on the drive while the player is open. It stops loading before less than 2 GB are free there. If that happens, or if the download fails or reaches one of the
+     * limits, the part that is there already still plays. The player fails as soon as it gets to the missing part. Nothing gets thrown here, see {@link #getErrorMessage()} and
+     * {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}.</p>
+     *
+     * @param limits How big the video can be and how long the server can take, normally {@link WebLimits#VIDEO}. The overall timeout is for the whole download, so it has to be long enough for slow
+     *               connections.
      */
     @NotNull
     public static VideoPlayer ofUrl(@NotNull String url, @NotNull WebLimits limits) {
@@ -154,7 +179,13 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Plays a video from a stream that is open already. It gets closed by the player. Needs as much space on the drive as a {@linkplain #ofUrl(String, WebLimits) web video}.
+     * Plays a video from a stream that is open already. {@link #ofSource(ByteSource, String)} is better for everything that can read at any position, because nothing gets copied then.
+     *
+     * <p>The whole stream gets copied into a temporary file, no matter how much of the video gets watched. The video can already play in the meantime. Like a
+     * {@linkplain #ofUrl(String, WebLimits) web video}, it stops loading before less than 2 GB are free on the drive, and the player fails as soon as it gets to the missing part.</p>
+     *
+     * <p>The stream belongs to the player from now on, so don't use or close it anymore. The player closes it when everything is copied. After {@link #close()}, the stream gets closed as soon as its
+     * current read is done.</p>
      *
      * @param name Only for log messages.
      */
@@ -164,8 +195,13 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Plays a video from a stream that gets opened in the background, so opening it can take a while. That's also how to play web videos that need a special request. The stream gets read as fast as
-     * possible and closed by the player. Needs as much space on the drive as a {@linkplain #ofUrl(String, WebLimits) web video}.
+     * Plays a video from a stream that gets opened in the background, so opening it can take a while. That's also how to play web videos that need a special request. If the opener or the stream
+     * throws an exception, the player fails, see {@link #getErrorMessage()} and {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}.
+     *
+     * <p>The whole stream gets copied into a temporary file as fast as possible, no matter how much of the video gets watched. The video can already play in the meantime. Like a
+     * {@linkplain #ofUrl(String, WebLimits) web video}, it stops loading before less than 2 GB are free on the drive, and the player fails as soon as it gets to the missing part.</p>
+     *
+     * <p>The player closes the stream when everything is copied. After {@link #close()}, the stream gets closed as soon as its current read is done.</p>
      *
      * @param opener Only gets called once.
      * @param name Only for log messages.
@@ -176,8 +212,12 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Plays a video from any other source, like the memory. It gets closed by the player.
+     * Plays a video from anything that can read at any position, like an {@link de.keksuccino.persephone.media.video.container.ArrayByteSource ArrayByteSource} for a video in the memory. Nothing gets
+     * copied to the drive.
      *
+     * @param source Belongs to the player from now on and gets closed together with it, so every player needs its own source. If it still downloads the video, it has to implement
+     *               {@link ByteSource#available(long)}. Otherwise, the player doesn't notice that it has to wait: the picture and the sound don't stop together, and going to another position has to
+     *               wait too.
      * @param name Only for log messages.
      */
     @NotNull
@@ -187,7 +227,9 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
 
     /**
      * Makes the first video start faster and smoother, especially on slow computers. It needs a few seconds of CPU time in the background for every codec, so it should only get called when
-     * a video will most likely get played soon, for example while the game still loads. Calling it again for the same codec does nothing.
+     * a video will most likely get played soon, for example while the game still loads.<br>
+     * Real videos are more important. This does nothing while one of them uses a decoder, and stops as soon as one starts. Another call can try it again for the codecs that didn't get finished
+     * because of that. For all others, calling it again does nothing.
      *
      * @param codecs The codecs of the videos, the most important one first. None for all of them.
      */
@@ -236,21 +278,27 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Goes to exactly the given time. Can take a moment if the last key frame is far away.
+     * Goes to exactly the given time. Can take a moment if the last key frame is far away. A video that plays goes on from there. A video that doesn't play only shows
+     * the new picture and waits for {@link #play()}, also if it ended before.
+     *
+     * @param seconds Times outside of the video count as its start or its end.
      */
     public void seek(double seconds) {
         this.engine.seek(toMicros(seconds), true);
     }
 
     /**
-     * Goes to the last key frame before the given time, which is much faster than {@link #seek(double)}. Good for dragging a seek bar.
+     * Goes to the last key frame before the given time, which can be some seconds too early, but is much faster than {@link #seek(double)}. Good for dragging a seek bar. A video that plays goes on
+     * from there. A video that doesn't play only shows the new picture.
+     *
+     * @param seconds Times outside of the video count as its start or its end.
      */
     public void seekFast(double seconds) {
         this.engine.seek(toMicros(seconds), false);
     }
 
     /**
-     * Goes forward by the given time, or back if it's negative.
+     * Goes forward by the given time, or back if it's negative, but never further than the start or the end of the video. Goes to exactly this time, like {@link #seek(double)}.
      */
     public void seekBy(double seconds) {
         this.engine.seekBy(toMicros(seconds));
@@ -264,9 +312,9 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Also changes the pitch of the sound.
+     * Changes how fast the video plays. Also changes the pitch of the sound.
      *
-     * @param speed {@link #MIN_SPEED} to {@link #MAX_SPEED}, 1 is normal.
+     * @param speed {@link #MIN_SPEED} to {@link #MAX_SPEED}, 1 is normal. Other values get clamped.
      */
     public void setSpeed(double speed) {
         this.engine.setSpeed(Double.isNaN(speed) ? 1.0D : Math.clamp(speed, MIN_SPEED, MAX_SPEED));
@@ -299,9 +347,9 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     // -------- Sound --------
 
     /**
-     * The volume settings of Minecraft get applied on top of this, see {@link #setSoundSource(SoundSource)}.
+     * Changes the volume of the video. The volume settings of Minecraft get applied on top of this, see {@link #setSoundSource(SoundSource)}.
      *
-     * @param volume 0 to 1.
+     * @param volume 0 to 1. Other values get clamped.
      */
     public void setVolume(float volume) {
         this.soundVolume.volume = Float.isNaN(volume) ? 1.0F : Math.clamp(volume, 0.0F, 1.0F);
@@ -365,12 +413,16 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         return this.engine.getCompletedCycles();
     }
 
+    /**
+     * The current position in the video, in seconds. Starts at 0 again with every loop, and stays at the end after the video ended. Right after a seek, it already is the new position, even if the
+     * picture isn't there yet, see {@link #getPictureTime()}.
+     */
     public double getCurrentTime() {
         return this.engine.getTime() / MICROS_PER_SECOND;
     }
 
     /**
-     * Time of the picture that is on screen, or -1 if there is none yet. That's how to find out if the pictures keep up with {@link #getCurrentTime()}.
+     * Time of the picture that is on screen, in seconds, or -1 if there is none yet. That's how to find out if the pictures keep up with {@link #getCurrentTime()}.
      */
     public double getPictureTime() {
         long time = this.engine.getPictureTime();
@@ -378,7 +430,7 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Returns 0 as long as the duration isn't known. A few videos only tell it once they got played to their end.
+     * The duration of the video in seconds, or 0 as long as it isn't known. A few videos only tell it once they got played to their end.
      */
     public double getDuration() {
         return this.engine.getDuration() / MICROS_PER_SECOND;
@@ -387,7 +439,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     // -------- Video --------
 
     /**
-     * If the size and everything else about the video is known.
+     * If the size and the tracks of the video are known. The first picture can still be missing then, and the state is {@link VideoPlayerState#LOADING} until it's there.<br>
+     * This never gets true if the video fails before that. So code that waits for it also has to check {@link #getError()}.
      */
     public boolean isLoaded() {
         MediaInfo info = this.engine.info;
@@ -414,7 +467,7 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Returns 0 if it isn't known, or if the video has no fixed frame rate.
+     * The average frame rate. Returns 0 if the file doesn't tell it, which is normal for MKV and WebM files without a fixed frame rate.
      */
     public double getFramesPerSecond() {
         MediaInfo info = this.engine.info;
@@ -442,7 +495,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
      * Changes the language of the video, for example. A playing video doesn't stop for that, the old track can be heard until the new one is ready.
      *
      * @param track One of {@link #getTracks(TrackType)} that can get played, or NULL to not decode any sound. Use {@link #setMuted(boolean)} for turning the sound off for a moment.
-     * @throws IllegalArgumentException If the video has no audio track like this, or if it can't get played.
+     * @throws IllegalArgumentException If it's no audio track. Also if the video doesn't have this track or can't play it, but only if the video is loaded already. While it still loads, nothing gets
+     *                                  thrown for such a track, and the default one plays later.
      */
     public void setAudioTrack(@Nullable TrackInfo track) {
         if ((track != null) && (track.type() != TrackType.AUDIO)) throw new IllegalArgumentException("This is no audio track");
@@ -450,7 +504,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * If the video plays with sound, see {@link #getAudioProblem()}.
+     * If the video plays with sound, so {@link #getAudioTrack()} isn't NULL. Muting it or a volume of 0 doesn't matter. Normally false until the video is loaded, and always false after choosing NULL
+     * with {@link #setAudioTrack(TrackInfo)}, even if the file has sound. {@link #getTracks(TrackType)} tells what is in the file, and {@link #getAudioProblem()} why it doesn't play.
      */
     public boolean hasAudio() {
         return this.getAudioTrack() != null;
@@ -474,7 +529,7 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Like {@link #getError()}, but as a text for the user.
+     * Tells the user why the video can't get played, or NULL if there was no error. The exception itself is in {@link #getError()}.
      */
     @Nullable
     public Component getErrorMessage() {
@@ -488,7 +543,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
      * Shows subtitles of the video itself. By default, there are none. A player shows either a track or a file, so this replaces {@link #setSubtitleFile(SubtitleFile)}. If the video isn't loaded yet, they appear as soon as it is.
      *
      * @param track One of {@link #getTracks(TrackType)} that can get played, or NULL for no subtitles.
-     * @throws IllegalArgumentException If the video has no subtitle track like this, or if it can't get shown.
+     * @throws IllegalArgumentException If it's no subtitle track. Also if the video doesn't have this track or can't show it, but only if the video is loaded already. While it still loads, nothing
+     *                                  gets thrown for such a track, and there are no subtitles later.
      */
     public void setSubtitleTrack(@Nullable TrackInfo track) {
         if ((track != null) && (track.type() != TrackType.SUBTITLES)) throw new IllegalArgumentException("This is no subtitle track");
@@ -504,15 +560,19 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Shows subtitles from an own file.
+     * Shows subtitles from a separate file. A player shows either a track or a file, so this replaces {@link #setSubtitleTrack(TrackInfo)}.<br>
+     * The file gets loaded in the background once somebody watches the video. If it's missing or broken, nothing gets thrown here. The video has no subtitles then, and {@link #getSubtitleProblem()}
+     * tells why. Setting the file again tries it again.
      *
-     * @param file NULL for no subtitles.
-     * @see #setSubtitleTrack(TrackInfo)
+     * @param file NULL for no subtitles at all, so this also turns off a track of the video.
      */
     public void setSubtitleFile(@Nullable SubtitleFile file) {
         this.subtitles.setFile(file);
     }
 
+    /**
+     * Returns NULL if the video shows no subtitles, or the ones of a track. Also if the file couldn't get loaded, see {@link #getSubtitleProblem()}.
+     */
     @Nullable
     public SubtitleFile getSubtitleFile() {
         return this.subtitles.getFile();
@@ -525,10 +585,17 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         this.subtitles.setDelay(toMicros(seconds));
     }
 
+    /**
+     * In seconds, see {@link #setSubtitleDelay(double)}.
+     */
     public double getSubtitleDelay() {
         return this.subtitles.getDelay() / MICROS_PER_SECOND;
     }
 
+    /**
+     * Sets the look of simple subtitles, which fonts they can use, and if only translations of signs and similar things show up, see {@link SubtitleOptions}. Works at any time, also before the video is
+     * loaded. The subtitles get opened again in the background after every change, so don't change them in every frame.
+     */
     public void setSubtitleOptions(@NotNull SubtitleOptions options) {
         this.subtitles.setOptions(Objects.requireNonNull(options));
     }
@@ -539,8 +606,13 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Normally, {@link #render(GuiGraphicsExtractor, float, float, float, float, VideoScaling)} draws the subtitles above the video, as sharp as the screen allows it. Everything else that shows the video only uses its
-     * texture, for example in the world. With this, the subtitles are part of the texture instead, but they only have the resolution of the video then.
+     * Draws the subtitles into the texture of the video. Disabled by default, and can get changed at any time.
+     *
+     * <p><b>Enable this if the video gets shown with {@link #getTextureLocation()}</b>, for example in the world. Otherwise, there are no subtitles, because only
+     * {@link #render(GuiGraphicsExtractor, float, float, float, float, VideoScaling) render} draws them on its own.</p>
+     *
+     * <p>Leave it disabled if only {@code render} shows the video. It draws the subtitles above the video, as sharp as the screen allows it. In the texture, they only have the resolution of the
+     * video.</p>
      */
     public void setSubtitlesInTexture(boolean subtitlesInTexture) {
         this.subtitles.setInVideo(subtitlesInTexture);
@@ -562,15 +634,26 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     // -------- Rendering --------
 
     /**
-     * Renders the video in the GUI, or nothing as long as there is no picture. Like {@link #getTextureLocation()}, this has to get called for every frame, also while there is no picture yet.
+     * Renders the video with its subtitles in the GUI. Draws nothing as long as there is no picture or after closing the player. After an error, it still draws the last picture. Only for the main
+     * thread.
+     *
+     * <p><b>Has to get called in every frame that shows the video, also while there is no picture yet.</b> The player only prepares pictures while somebody asks for them, so waiting
+     * for the first one before calling this would take forever.</p>
+     *
+     * <p>For showing the video somewhere else than in the GUI, there is {@link #getTextureLocation()}.</p>
+     *
+     * @param x The left edge of the area for the video. Like all other sizes and positions here, it's in GUI units.
+     * @param scaling What happens if the area has other proportions than the video.
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, float width, float height, @NotNull VideoScaling scaling) {
         this.render(graphics, x, y, width, height, scaling, 0xFFFFFFFF);
     }
 
     /**
+     * Renders the video with its subtitles in the GUI, but changes its color or makes it transparent. Everything else is the same as for
+     * {@link #render(GuiGraphicsExtractor, float, float, float, float, VideoScaling) render}, so this also has to get called in every frame that shows the video, and only in the main thread.
+     *
      * @param color An ARGB color that gets multiplied with the pixels. White with a lower alpha makes the video transparent, for example to fade it in.
-     * @see #render(GuiGraphicsExtractor, float, float, float, float, VideoScaling)
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, float width, float height, @NotNull VideoScaling scaling, int color) {
         Identifier location = this.getTextureLocation();
@@ -601,10 +684,14 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Returns the location of the texture that shows the video, or NULL if there is no picture yet or if the player is closed. It never changes once it's there. After an error, the texture still shows the
-     * last picture.<br>
-     * Has to get called for every frame that shows the video, no matter where and also while it returns NULL, because that's how the player knows that somebody watches. The picture changes right before
-     * the game renders the frame.
+     * Returns the location of the texture that shows the video, for rendering it somewhere else than in the GUI, like in the world. NULL if there is no picture yet or if the player is closed. The
+     * location never changes once it's there. After an error, the texture still shows the last picture.
+     *
+     * <p><b>Has to get called in every frame that shows the video, also while it returns NULL.</b> That's how the player knows that somebody watches. Without a call, the texture doesn't get a new
+     * picture in this frame, and after 2 seconds, the pictures don't get decoded anymore. The picture changes right before the game renders the frame.</p>
+     *
+     * <p>Always render the whole texture with the proportions of {@link #getWidth()} and {@link #getHeight()}. The size of the texture itself can be different, because some videos have pixels that
+     * aren't square. The texture only has subtitles after enabling {@link #setSubtitlesInTexture(boolean)}.</p>
      */
     @Override
     @Nullable
@@ -634,7 +721,11 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     // -------- Listeners --------
 
     /**
-     * Players keep their listeners alive, but listeners don't keep players alive.
+     * Adds a listener that gets told what the player does. It doesn't miss anything if it gets added in the main thread right after creating the player. Later or in another thread, the video can be
+     * loaded or failed already, so also check {@link #getState()}.
+     *
+     * <p><b>Something still has to keep a reference to the player, a listener isn't enough.</b> If nothing references the player anymore, it gets garbage collected at some point. The video stops
+     * then, and the listener never hears anything again.</p>
      */
     public void addListener(@NotNull VideoPlayerListener listener) {
         this.listeners.add(Objects.requireNonNull(listener));
@@ -647,7 +738,9 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     // -------- Closing --------
 
     /**
-     * Closes the file of the video right away, so it can get moved or deleted. Everything else gets freed in the background. Closing it again does nothing.
+     * Stops the video for good and frees everything. Has to get called for every player that nobody needs anymore, also after an error. Otherwise, the video goes on with its sound, and its file and
+     * its threads stay open.<br>
+     * The file of the video gets closed right away, so it can get moved or deleted. Everything else gets freed in the background. Closing it again does nothing.
      */
     @Override
     public void close() {

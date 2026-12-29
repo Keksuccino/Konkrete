@@ -33,10 +33,17 @@ public final class MathExpression {
 
     private static final MathOperation[] OPERATIONS = MathOperation.values();
 
-    /** What to do, in this order. Numbers from 0 are indexes of {@link #OPERATIONS}. Negative ones put {@code ~step} on the stack, which is the index of a variable, or the one of a number after all variables. */
+    /**
+     * The expression in postfix order (also called reverse Polish notation), where every operation comes after its values: {@code 2 * (3 + 4)} becomes {@code 2 3 4 + *}. {@link #calculate} goes
+     * through it once from left to right. It puts values on a stack, and an operation replaces the last one or two values of the stack with its result.
+     *
+     * <p>A step of 0 or more is an operation, and its number is the index in {@link #OPERATIONS}. A negative step is a value, and {@code ~step} is its index: first come all variables, and after them
+     * all {@link #numbers}.</p>
+     */
     private final int[] steps;
     private final double[] numbers;
     private final int variableCount;
+    /** How many values are on the stack at once at most. */
     private final int stackSize;
     /** The result never changes without variables, so it only gets calculated once. */
     private final boolean constant;
@@ -62,7 +69,11 @@ public final class MathExpression {
     }
 
     /**
-     * @param variables The names of all variables the expression can use. They can have letters, digits, {@code _} and {@code .}, but can't start with a digit or dot, and can't be the name of a function or constant.
+     * Reads an expression, so {@link #evaluate(double...)} can calculate it. See {@link MathExpression} for everything it can contain. For text from users, always catch the exception, and also the
+     * {@link ArithmeticException} of {@code evaluate}.
+     *
+     * @param variables The names of all variables the expression can use. They can have letters, digits, {@code _} and {@code .}, but can't start with a digit or dot, and can't be the name of a
+     *                  function or constant.
      * @throws IllegalArgumentException If the expression or the name of a variable isn't valid. The message says what's wrong, and at which character of the expression.
      */
     @NotNull
@@ -71,11 +82,12 @@ public final class MathExpression {
     }
 
     /**
-     * Without variables, this only returns the result that already got calculated while parsing.
+     * Calculates the result with these values for the variables. Without variables, it only returns the result that already got calculated while parsing.
      *
      * @param variables The values of all variables, in the order {@link #parse(String, String...)} got their names.
-     * @return Can be infinite or {@code NaN}, for example for {@code sqrt(-1)}, but never is {@code -0.0}.
-     * @throws ArithmeticException If the expression divides by 0.
+     * @return Can be infinite or {@code NaN}, for example for {@code log(0)} and {@code sqrt(-1)}, but never is {@code -0.0}.
+     * @throws IllegalArgumentException If there are more or fewer values than variables.
+     * @throws ArithmeticException If the expression divides by 0, also with {@code %} and in {@code cot(0)}.
      */
     public double evaluate(double @NotNull ... variables) {
         if (variables.length != this.variableCount) throw new IllegalArgumentException("The expression needs " + this.variableCount + " variables, but got " + variables.length);

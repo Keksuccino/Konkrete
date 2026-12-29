@@ -9,7 +9,7 @@ final class MvMath {
     static final int PRECISION_HIGH = 0;
     static final int PRECISION_LOW = 1;
     static final int PRECISION_INTEGER = 2;
-    /** MAX_FRAME_DISTANCE. */
+    /** The largest distance between two frames that a motion vector can get scaled for (MAX_FRAME_DISTANCE). */
     static final int MAX_FRAME_DISTANCE = 31;
 
     /** Div_Mult: 1 / n with 14 fractional bits. */
@@ -29,7 +29,10 @@ final class MvMath {
     }
 
     /**
-     * The lower precision process (section 7.10.2.10).
+     * Rounds a packed motion vector to the precision that the frame allows (the lower precision process, section 7.10.2.10). Predicted motion vectors need that, because they
+     * can be more precise than the ones in the bitstream.
+     *
+     * @param precision One of the PRECISION constants. PRECISION_HIGH changes nothing.
      */
     static int lowerPrecision(int mv, int precision) {
         if (precision == PRECISION_HIGH) return mv;
@@ -65,7 +68,11 @@ final class MvMath {
     }
 
     /**
-     * The get MV projection process (section 7.9.3) for one component of a saved motion vector. These have 13 bits, so the product always fits into an int.
+     * Scales the row or the column of a saved motion vector to another distance between frames (the get MV projection process, section 7.9.3). The result is limited to -16383
+     * to 16383.
+     *
+     * @param component Has at most 12 bits and a sign, like everything in {@link MotionField}, so the product always fits into an int.
+     * @param factor The result of {@link #projectionFactor(int, int)}.
      */
     static int project(int component, int factor) {
         int scaled = round2Signed(component * factor, 14);

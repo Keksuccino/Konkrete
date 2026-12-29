@@ -18,7 +18,12 @@ public final class OptionSection extends ConfigSection {
     }
 
     /**
-     * Declares an option without limits and infers its type from the default value.
+     * Declares an option without limits in this section. Good for booleans, numbers, texts, enums and own classes. To add limits, use {@link #define(String, Object)}.
+     *
+     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value of the player can't get read anymore,
+     * or its entries have the wrong type. Use {@link #option(String, Type, Object)} for them.</p>
+     *
+     * @throws IllegalArgumentException If the key is blank or already declared in this section, or if the default can't get stored as JSON.
      */
     @NotNull
     @Override
@@ -27,7 +32,10 @@ public final class OptionSection extends ConfigSection {
     }
 
     /**
-     * Declares an option without limits and with an explicit type. Lists and other types with parameters need this, with a type from a Gson TypeToken.
+     * Declares an option without limits, but with a certain type in this section. Lists, maps and other types with parameters need this. To add limits, use {@link #define(String, Type, Object)}.
+     *
+     * @param type Comes from a Gson {@link com.google.gson.reflect.TypeToken}, like {@code new TypeToken<List<String>>() {}.getType()}.
+     * @throws IllegalArgumentException If the key is blank or already declared in this section, or if the default can't get stored as JSON.
      */
     @NotNull
     @Override
@@ -36,7 +44,12 @@ public final class OptionSection extends ConfigSection {
     }
 
     /**
-     * Starts to declare an option that has limits or got renamed.
+     * For options in this section that need limits or had another name in older versions of the mod. All other ones are easier with {@link #option(String, Object)}.
+     *
+     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value of the player can't get read anymore,
+     * or its entries have the wrong type. Use {@link #define(String, Type, Object)} for them.</p>
+     *
+     * @return A builder. The option doesn't exist before {@link OptionBuilder#create()} gets called on it.
      */
     @NotNull
     public <T> OptionBuilder<T> define(@NotNull String key, @NotNull T defaultValue) {
@@ -44,7 +57,11 @@ public final class OptionSection extends ConfigSection {
     }
 
     /**
-     * Starts to declare an option that has limits or got renamed, with an explicit type.
+     * For lists, maps and other types with parameters in this section that need limits or had another name in older versions of the mod. All other ones are easier with
+     * {@link #option(String, Type, Object)}.
+     *
+     * @param type Comes from a Gson {@link com.google.gson.reflect.TypeToken}, like {@code new TypeToken<List<String>>() {}.getType()}.
+     * @return A builder. The option doesn't exist before {@link OptionBuilder#create()} gets called on it.
      */
     @NotNull
     public <T> OptionBuilder<T> define(@NotNull String key, @NotNull Type type, @NotNull T defaultValue) {

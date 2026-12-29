@@ -9,15 +9,20 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 
 /**
- * The image formats that can get decoded. The content decides which one an image has, never its name or what a server says about it.
+ * The image formats that can get decoded, and the way to read images for code that needs their pixels. To show an image, use
+ * {@link de.keksuccino.persephone.rendering.texture.ImageTexture} instead, which does all of this in the background.
  *
  * <pre>{@code
+ * // Needs time, so never do this in the main thread
  * try (AnimatedImage image = ImageFormat.readImage(ImageSource.open(path), path.toString()); AnimatedImageCanvas canvas = new AnimatedImageCanvas(image)) {
  *     while (canvas.nextFrame()) {
- *         addFrame(canvas.getPixels(), canvas.getFrame().delayNanos());
+ *         // This is always the same array, so every frame needs a copy
+ *         addFrame(canvas.getPixels().clone(), canvas.getFrame().delayNanos());
  *     }
  * }
  * }</pre>
+ *
+ * <p>The content decides which format an image has, never its name or what a server says about it.</p>
  */
 public enum ImageFormat {
 
@@ -39,7 +44,8 @@ public enum ImageFormat {
     }
 
     /**
-     * Never closes the source.
+     * Finds out the format of an image by looking at its first bytes. The rest of the image can still be broken. Only needed to check the format, because
+     * {@link #readImage(ImageSource, String)} does this by itself. The source stays open and can still get used.
      *
      * @return NULL if the image has a format that is not supported, or isn't an image at all.
      */
@@ -65,10 +71,14 @@ public enum ImageFormat {
     }
 
     /**
-     * Finds out the format and reads the image.
+     * Finds out the format and reads everything about the image except its pixels. They only get decoded when someone needs them, for example with an
+     * {@link de.keksuccino.persephone.media.image.animated.AnimatedImageCanvas}. This reads the complete file, so never do it in the main thread.
      *
-     * @throws IOException If the format is not supported, or for the same reasons as {@link #read(ImageSource, String)}.
-     * @see #read(ImageSource, String)
+     * @param source Belongs to the image from now on, which closes it. If this fails, it gets closed right away.
+     * @param name Only for log messages.
+     * @return Has to get closed, because the source stays open until then.
+     * @throws IOException If the format is not supported, if the image is broken or too big, see {@link AnimatedImage#MAX_DIMENSION} and {@link AnimatedImage#MAX_PIXEL_COUNT}, or if
+     * reading it failed.
      */
     @NotNull
     public static AnimatedImage readImage(@NotNull ImageSource source, @NotNull String name) throws IOException {
@@ -84,11 +94,15 @@ public enum ImageFormat {
     }
 
     /**
-     * Reads everything about the image except its pixels, which only get decoded when someone needs them. This reads the complete file, so never do it in the main thread.
+     * Reads an image that has this format for sure, for example because {@link #detect(ImageSource)} returned it. In all other cases, use {@link #readImage(ImageSource, String)}, which finds
+     * out the format by itself.
+     *
+     * <p>Reads everything about the image except its pixels, which only get decoded when someone needs them. This reads the complete file, so never do it in the main thread.</p>
      *
      * @param source Belongs to the image from now on, which closes it. If this fails, it gets closed right away.
      * @param name Only for log messages.
-     * @throws IOException If the image is broken or too big, see {@link AnimatedImage#MAX_DIMENSION} and {@link AnimatedImage#MAX_PIXEL_COUNT}, or reading it failed.
+     * @return Has to get closed, because the source stays open until then.
+     * @throws IOException If the image is broken or too big, see {@link AnimatedImage#MAX_DIMENSION} and {@link AnimatedImage#MAX_PIXEL_COUNT}, or if reading it failed.
      */
     @NotNull
     public AnimatedImage read(@NotNull ImageSource source, @NotNull String name) throws IOException {

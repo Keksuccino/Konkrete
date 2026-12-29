@@ -5,7 +5,9 @@ import java.io.IOException;
 
 /**
  * An image that got read, but not decoded: its size, how often it plays, its frames, and where their compressed data is. So even huge animations only need a few bytes per frame in the memory.
- * The frames get decoded when they are needed, every time again.
+ * The frames get decoded when they are needed, every time again. {@link de.keksuccino.persephone.media.image.ImageFormat#readImage} creates it.
+ *
+ * <p><b>Always close the image</b>, because its file stays open until then. That's only not needed if an {@link AnimatedFrameStream} got the image, because the stream closes it.</p>
  *
  * <p>{@link AnimatedImageCanvas} is the easiest way to get the pixels, {@link AnimatedFrameStream} decodes them in the background while the image plays.
  * Images without an animation only have a single frame. So do animations that are broken before the end of their first frame.</p>
@@ -22,7 +24,9 @@ public interface AnimatedImage extends AutoCloseable {
     int MAX_FRAME_COUNT = 1 << 18;
 
     /**
-     * @throws IOException If an image with this size can't get decoded.
+     * Checks if an image with this size can get decoded, see {@link #MAX_DIMENSION} and {@link #MAX_PIXEL_COUNT}.
+     *
+     * @throws IOException If it can't.
      */
     static void checkSize(int width, int height) throws IOException {
         if ((width <= 0) || (height <= 0)) throw new IOException("The image has an invalid size: " + width + "x" + height);
@@ -47,7 +51,7 @@ public interface AnimatedImage extends AutoCloseable {
     int getNumPlays();
 
     /**
-     * Always at least 1.
+     * How many frames got found in the file, always at least 1. Broken pixels only get noticed while decoding, so it can happen that not all of these frames can get shown.
      */
     int getFrameCount();
 
@@ -55,7 +59,9 @@ public interface AnimatedImage extends AutoCloseable {
     AnimatedImageFrame getFrame(int index);
 
     /**
-     * Every thread that decodes frames needs its own decoder.
+     * Creates a decoder for the raw data of single frames. Most code should use {@link AnimatedImageCanvas} or {@link AnimatedFrameStream} instead, which also put the frames together.
+     *
+     * @return Has to get closed by the caller, which doesn't close the image. Every thread that decodes frames needs its own decoder.
      */
     @NotNull
     AnimatedFrameDecoder createFrameDecoder();

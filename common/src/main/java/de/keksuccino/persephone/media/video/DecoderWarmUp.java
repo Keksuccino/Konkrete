@@ -32,7 +32,7 @@ final class DecoderWarmUp {
     private static final long MAX_NANOS = 8_000_000_000L;
     private static final long WAIT_MILLIS = 1000L;
 
-    /** The codecs that don't need a warm-up anymore. */
+    /** The codecs whose warm-up waits, runs or is done. {@link #start(VideoCodec...)} ignores them. */
     private static final Set<VideoCodec> STARTED = EnumSet.noneOf(VideoCodec.class);
     private static final ArrayDeque<VideoCodec> WAITING = new ArrayDeque<>();
     private static boolean running;
@@ -41,8 +41,8 @@ final class DecoderWarmUp {
     }
 
     /**
-     * Starts the warm-up in the background, one codec after the other. It takes a few seconds per codec and stops as soon as a real video gets decoded. Only the first call for a codec does
-     * something.
+     * Starts the warm-up in the background, one codec after the other. It takes a few seconds per codec and stops as soon as a real video gets decoded. The next call for that
+     * codec starts it again then. A call for a codec whose warm-up waits, runs or is done does nothing.
      *
      * @param codecs The most important one first. None for all of them.
      */
@@ -63,7 +63,7 @@ final class DecoderWarmUp {
     }
 
     /**
-     * If a real video came in between, the next call for the codec starts the warm-up again.
+     * Lets the next {@link #start(VideoCodec...)} start the warm-up of a codec again, because a real video came in between.
      */
     private static synchronized void forget(VideoCodec codec) {
         STARTED.remove(codec);

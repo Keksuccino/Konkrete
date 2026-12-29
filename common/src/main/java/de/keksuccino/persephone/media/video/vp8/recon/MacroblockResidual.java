@@ -23,9 +23,9 @@ final class MacroblockResidual {
     private int blocks;
 
     /**
-     * Has to get called before the first block of a macroblock.
+     * Has to get called before {@link #addBlock} and {@link #addChroma}, once for every macroblock whose blocks get added one by one. That's the case for B_PRED. {@link #add} calls it on its own.
      *
-     * @param blocks See {@link MacroblockCommands}.
+     * @param blocks The bits of the blocks that have coefficients, see {@link MacroblockCommands}.
      */
     void start(int blocks) {
         this.blocks = blocks;
@@ -34,7 +34,7 @@ final class MacroblockResidual {
     }
 
     /**
-     * Adds the residual of a whole macroblock.
+     * Adds the residual of a whole macroblock, which has to be predicted completely before. Not for B_PRED, because the subblocks of these macroblocks need the finished pixels of each other.
      *
      * @param position Index of the bits of the blocks.
      * @return Index of the first int after the macroblock.
@@ -67,7 +67,7 @@ final class MacroblockResidual {
     }
 
     /**
-     * Adds the residual of the chroma blocks.
+     * Adds the residual of the chroma blocks. {@link #start} has to get called for the same macroblock before, otherwise this reads the coefficients of the wrong blocks.
      *
      * @param position Index of the first chroma coefficient.
      * @return Index of the first int after the macroblock.
@@ -86,7 +86,7 @@ final class MacroblockResidual {
     }
 
     /**
-     * Adds the residual of a 4x4 block that has coefficients in the stream.
+     * Adds the residual of a 4x4 block that has coefficients in the stream. {@link #start} has to get called for the same macroblock before.
      *
      * @param dc The DC coefficient if it comes from the Y2 block, otherwise 0.
      * @return Index of the first int after the block.

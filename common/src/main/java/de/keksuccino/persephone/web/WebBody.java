@@ -33,6 +33,9 @@ public final class WebBody {
     }
 
     /**
+     * Sends any data from the memory.
+     *
+     * @param data Doesn't get copied, so don't change it until the request is done.
      * @param contentType The type of the data, like {@code image/png}.
      */
     @NotNull
@@ -46,6 +49,9 @@ public final class WebBody {
     }
 
     /**
+     * Sends an object as JSON. Fields of it that are NULL are missing in the JSON. If the server needs a real {@code null}, use a {@link com.google.gson.JsonObject} with a
+     * {@link com.google.gson.JsonNull} in it.
+     *
      * @param value A {@link JsonElement}, or any object that Gson can turn into JSON. Text that is JSON already has to get sent with {@link #jsonText(String)}.
      */
     @NotNull
@@ -54,6 +60,9 @@ public final class WebBody {
         return jsonText((value instanceof JsonElement element) ? element.toString() : WebContent.GSON.toJson(value));
     }
 
+    /**
+     * Sends text that is JSON already. Doesn't check if it is valid.
+     */
     @NotNull
     public static WebBody jsonText(@NotNull String json) {
         return bytes(json.getBytes(StandardCharsets.UTF_8), "application/json");
@@ -69,7 +78,8 @@ public final class WebBody {
     }
 
     /**
-     * Sends a file without loading it into the memory. Its type depends on its extension.
+     * Sends a file without loading it into the memory. Its type depends on its extension. The file gets opened while sending the request, so it has to stay there until then, and a missing file
+     * makes the request fail.
      */
     @NotNull
     public static WebBody file(@NotNull Path file) {

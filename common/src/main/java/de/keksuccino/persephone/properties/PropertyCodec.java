@@ -37,19 +37,26 @@ public interface PropertyCodec<T> {
     PropertyCodec<Double> DOUBLE = of(text -> MathUtils.isDouble(text) ? Double.valueOf(text) : null);
 
     /**
+     * Turns saved text back into a value. <b>Must never throw an exception for text that isn't valid.</b> With NULL, the property goes back to its default value. With an exception, it keeps the value
+     * it has right now, and a {@link de.keksuccino.persephone.properties.types.ManualInputProperty} can throw the exception every time something reads its value.
+     *
      * @return NULL if the text is no valid value
      */
     @Nullable
     T decode(@NotNull String text);
 
     /**
+     * Turns a value into the text that gets saved.
+     *
      * @return NULL if the value shouldn't get saved
      */
     @Nullable
     String encode(@NotNull T value);
 
     /**
-     * @param decoder see {@link #decode(String)}
+     * Creates a codec out of two functions.
+     *
+     * @param decoder returns NULL for text that isn't valid and must not throw an exception, see {@link #decode(String)}
      * @param encoder see {@link #encode(Object)}
      */
     @NotNull
@@ -72,7 +79,8 @@ public interface PropertyCodec<T> {
     /**
      * For values whose {@link Object#toString()} is the text to save.
      *
-     * @param decoder see {@link #decode(String)}
+     * @param decoder returns NULL for text that isn't valid and must not throw an exception, see {@link #decode(String)}. So {@code MathUtils::tryParseInt} works, but {@code Integer::parseInt}
+     *                doesn't.
      */
     @NotNull
     static <T> PropertyCodec<T> of(@NotNull Function<String, T> decoder) {

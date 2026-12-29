@@ -55,6 +55,9 @@ public final class UrlBuilder {
 
     /**
      * Adds parts to the end of the path. A slash in a part gets escaped, so nothing in it can lead to another path.
+     *
+     * @param parts Every part is a single name without slashes, and must not be escaped yet, because it would get escaped twice.
+     * @throws IllegalArgumentException If a part is {@code .} or {@code ..}, because servers would treat it as a directory. Check text of users for that first.
      */
     @NotNull
     public UrlBuilder path(@NotNull String... parts) {

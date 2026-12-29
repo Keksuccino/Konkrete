@@ -5,8 +5,8 @@ import de.keksuccino.persephone.media.video.vp9.header.CompressedHeader;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The contexts of is_inter, comp_mode, comp_ref, single_ref_p1 and single_ref_p2 (section 9.3 of the specification). They only depend on the reference frames of the blocks above and on the left,
- * so all of them are in tables, with {@link BlockContexts#referenceIndex()} as index.
+ * The contexts of the symbols that tell which reference frames a block uses: is_inter, comp_mode, comp_ref, single_ref_p1 and single_ref_p2 (section 9.3 of the specification). They only depend on the
+ * reference frames of the blocks above and on the left, so all of them are in tables, with {@link BlockContexts#referenceIndex()} as index.
  */
 final class ReferenceContexts {
 
@@ -17,7 +17,7 @@ final class ReferenceContexts {
     static final byte[] IS_INTER = new byte[256];
     static final byte[] SINGLE_REF_P1 = new byte[256];
     static final byte[] SINGLE_REF_P2 = new byte[256];
-    /** For every CompFixedRef * 2 + its sign bias. */
+    /** One table for every fixed reference frame and its sign bias, at {@code CompFixedRef * 2 + sign bias}. */
     private static final byte[][] COMP_MODE = new byte[8][256];
     private static final byte[][] COMP_REF = new byte[8][256];
 

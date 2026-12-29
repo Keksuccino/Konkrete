@@ -23,7 +23,11 @@ public final class LastLevelTracker {
     }
 
     /**
-     * The level counts as joined as soon as the player starts to join it, no matter if that works.
+     * Returns the local world or server that the player joined last, also if that was before the game got restarted. A level counts as joined as soon as the player starts to join it, no matter if
+     * that works.
+     *
+     * <p><b>Call this once every time the game starts</b>, for example in the client initializer of the mod, even if nothing needs the result yet. The game only starts to save the last level after
+     * something asked for it, so without that, it can be unknown after a restart.</p>
      *
      * @return NULL if no level is known yet.
      */
@@ -33,7 +37,7 @@ public final class LastLevelTracker {
     }
 
     /**
-     * Normally, this happens on its own. Only needed to take over the last level from somewhere else.
+     * Changes the last level and saves it. Normally, this happens on its own when the player joins one. Only needed to take over the last level from somewhere else.
      */
     public static void set(@NotNull LastLevel level) {
         STORE.set(level);

@@ -15,10 +15,21 @@ final class InverseDct {
     }
 
     /**
-     * Transforms up to four pairs of rows or columns.
+     * Transforms up to four pairs of rows or columns. Input {@code n} of pair {@code p} is at {@code i + p + Lanes.INPUT_POSITIONS[sizeLog2][n]}, and output {@code n} is
+     * at {@code o + p + 4 * n}.<br><br>
      *
-     * @param inputs Number of inputs that can be something else than zero, a power of two. The shortest versions always read 4 of them, or 8 for DCT64. Nothing reads the
-     * inputs after that.
+     * DCT32 and DCT64 have two special rules. Nothing checks them, and a mistake only shows up as wrong pixels:
+     * <ul>
+     *     <li><b>The inputs aren't in their normal order.</b> {@link Lanes#INPUT_POSITIONS} puts the even ones in front of the odd ones, because the even half is a DCT of
+     *     half the size. For all smaller transforms, it's just {@code 4 * n}.</li>
+     *     <li><b>{@code in} and {@code out} can't be the same memory</b>, because the odd inputs get read after the first outputs are written.</li>
+     * </ul>
+     *
+     * @param pairs 1 to 4.
+     * @param sizeLog2 Base 2 logarithm of the number of values, 2 to 6 for DCT4 to DCT64. If {@code inputs} is 1, all outputs are the same, and 0 only writes the first
+     *                 one.
+     * @param inputs Number of inputs that can be something else than zero, a power of two. If it's below 4 (or 8 for DCT64), some versions still read up to 4 (or 8) inputs,
+     *               so the ones after the first {@code inputs} have to be zero there. Nothing reads the inputs after that.
      */
     static void transform(long[] in, int i, long[] out, int o, int pairs, int sizeLog2, int inputs) {
         if (inputs == 1) {

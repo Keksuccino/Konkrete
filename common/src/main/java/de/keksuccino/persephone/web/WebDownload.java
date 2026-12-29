@@ -13,16 +13,25 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 
 /**
- * Downloads a file to the drive.
+ * Downloads a file from the web to the drive. For content that is only needed in the memory, use a {@link WebRequest}, or a {@link WebCache} if it is needed again and again.
  *
  * <pre>{@code
- * WebDownload.of(url).to(file).checksum(Checksum.of(hash)).progress(progress).runAsync();
+ * WebDownload.of(url).to(file).checksum(Checksum.of(hash)).runAsync().whenCompleteAsync((result, failure) -> {
+ *     if (failure != null) {
+ *         LOGGER.error("Failed to download the file", failure);
+ *     } else {
+ *         this.useFile(result.file());
+ *     }
+ * }, ClientExecutor.INSTANCE);
  * }</pre>
  *
  * <ul>
+ *     <li>Every download needs a target, so either {@link #to(Path)} or {@link #intoDirectory(Path)}.</li>
+ *     <li>{@link #runAsync()} downloads in the background, {@link #run()} blocks until the file is there. Neither of them logs failures, so always handle them.</li>
  *     <li>The target file only appears when the download is complete and has the right checksum. Until then, the data goes to a hidden file next to it.</li>
  *     <li>If the connection breaks, the download continues where it stopped, if the server supports that.</li>
- *     <li>By default, there is no limit for the size and the overall time. Set one with {@link WebRequest#limits(WebLimits)} for URLs that aren't trusted.</li>
+ *     <li>By default, there is no limit for the size and the overall time. <b>URLs that come from other players, servers or downloaded content need more protection</b>: use {@link #of(WebRequest)}
+ *     for them, with {@link WebRequest#blockLocalAddresses()} and fitting {@link WebRequest#limits(WebLimits)}. Otherwise, they could reach other devices of the user or fill the drive.</li>
  * </ul>
  */
 public final class WebDownload {
@@ -51,14 +60,20 @@ public final class WebDownload {
         this.progress = request.progress;
     }
 
+    /**
+     * Creates a download, but doesn't start it yet. There is no limit for the size and the overall time, see {@link WebLimits#DOWNLOAD}. For URLs that aren't trusted, use {@link #of(WebRequest)}
+     * with own limits and {@link WebRequest#blockLocalAddresses()}.
+     */
     @NotNull
     public static WebDownload of(@NotNull String url) {
         return of(WebRequest.get(url).limits(WebLimits.DOWNLOAD));
     }
 
     /**
-     * For downloads that need more options, like a login. Remember to set {@link WebLimits#DOWNLOAD} or other limits, because the normal ones are too low for big files.
-     * Downloads use {@link WebRetry#DOWNLOAD} if the request has no other setting for that.
+     * Creates a download that needs more options, like a login, but doesn't start it yet. Remember to set {@link WebLimits#DOWNLOAD} or other limits, because the normal ones are too low for big
+     * files. Downloads use {@link WebRetry#DOWNLOAD} if the request has no other setting for that.
+     *
+     * @param request Gets copied, so changing it later has no effect. Only {@code GET} works for downloads, so another method and the body of the request get ignored.
      */
     @NotNull
     public static WebDownload of(@NotNull WebRequest request) {
@@ -68,6 +83,8 @@ public final class WebDownload {
     // ---------------------------------------- Options ----------------------------------------
 
     /**
+     * Sets the target file. Use {@link #intoDirectory(Path)} if the server should decide the name.
+     *
      * @param file The path of the file itself. Missing directories get created. If it is a link, the file it leads to gets replaced.
      */
     @NotNull
@@ -78,8 +95,12 @@ public final class WebDownload {
     }
 
     /**
-     * Uses the name that the server tells, or the one from the URL. It always is a valid file name and never leads out of the directory, but it can have any extension.
-     * Use {@link #onStart(StartListener)} to reject files that shouldn't end up there.
+     * Downloads into this directory, with the name that the server tells, or the one from the URL. It always is a valid file name and never leads out of the directory, but it can have any
+     * extension.
+     *
+     * <p><b>By default, this replaces a file with the same name, and the server decides which one that is.</b> So only use a directory that is made for these downloads, and never one with files of
+     * the user, like {@code mods} or {@code config}. {@link #onConflict(FileConflictStrategy)} with {@link FileConflictStrategy#RENAME} keeps both files, and {@link #onStart(StartListener)} can
+     * reject files that shouldn't end up there.</p>
      */
     @NotNull
     public WebDownload intoDirectory(@NotNull Path directory) {
@@ -98,7 +119,10 @@ public final class WebDownload {
     }
 
     /**
-     * Makes sure that the file is the right one. If the target file has this checksum already, nothing gets downloaded.
+     * Makes sure that the file is the right one. If the downloaded file has another checksum, it gets deleted, and the next one of the {@link #mirrors(String...)} gets tried. The download fails if
+     * there is none left, and an existing target file stays the way it is.
+     *
+     * <p>If the file of {@link #to(Path)} has this checksum already, nothing gets downloaded.</p>
      */
     @NotNull
     public WebDownload checksum(@NotNull Checksum checksum) {
@@ -108,9 +132,11 @@ public final class WebDownload {
     }
 
     /**
-     * Like {@link #checksum(Checksum)}, but gets it from a checksum file on a server.
+     * Makes sure that the file is the right one, like {@link #checksum(Checksum)}, but gets the checksum from a file on a server first. If that isn't possible, the download fails, also if there are
+     * {@link #mirrors(String...)}.
      *
-     * @param url The URL of the checksum file, which often is the URL of the download with {@code .sha256} at its end.
+     * @param url The URL of the checksum file, which often is the URL of the download with {@code .sha256} at its end. It can have the hashes of multiple files. The download then uses the one with
+     * the file name of its first URL.
      */
     @NotNull
     public WebDownload checksumFrom(@NotNull String url) {
@@ -129,7 +155,8 @@ public final class WebDownload {
     }
 
     /**
-     * If the download fails or the game closes, keeps what is there already, so running the same download again only loads the rest. Good for big files.
+     * If the download fails or the game closes, keeps what is there already, so running the same download again only loads the rest. Good for big files. Only works if the server tells the version of
+     * the file with an {@code ETag} or {@code Last-Modified} header, because the parts of two versions don't fit together. Otherwise, the download starts from the beginning.
      * Incomplete files that didn't get continued for two weeks get deleted by the next download into the same directory.
      */
     @NotNull
@@ -139,8 +166,8 @@ public final class WebDownload {
     }
 
     /**
-     * Only downloads the file if it is newer than the existing target file, if the server supports that. Only works well for files that always got downloaded with this option,
-     * because it also gives them the modification time they have on the server.
+     * Only downloads the file if it is newer than the existing target file, if the server supports that. Only works well for files that always got downloaded with this option, because it also gives
+     * them the modification time they have on the server.
      */
     @NotNull
     public WebDownload onlyIfNewer() {
@@ -149,7 +176,12 @@ public final class WebDownload {
     }
 
     /**
-     * @param listener Gets called right before the file gets written to the drive, and can still reject it.
+     * Checks the file before its data gets written to the drive, for example to reject wrong types or extensions.
+     *
+     * <p>Only runs again for one of the {@link #mirrors(String...)} if the target is a different one. So with {@link #to(Path)}, the file of a mirror doesn't get checked if the listener already
+     * accepted the one of an earlier URL. {@link #checksum(Checksum)} covers all of them.</p>
+     *
+     * @param listener Gets called in the thread of the download as soon as the server answered. Throws an exception to reject the file.
      */
     @NotNull
     public WebDownload onStart(@NotNull StartListener listener) {
@@ -158,7 +190,9 @@ public final class WebDownload {
     }
 
     /**
-     * @param progress Counts the downloaded bytes, and can cancel the download.
+     * Shows how far the download is, for example with a progress bar, and can stop it.
+     *
+     * @param progress Counts the downloaded bytes. Cancelling it stops the download, which then fails with a {@link CancellationException}.
      */
     @NotNull
     public WebDownload progress(@NotNull FileTaskProgress progress) {
@@ -169,7 +203,15 @@ public final class WebDownload {
     // ---------------------------------------- Running ----------------------------------------
 
     /**
-     * Like {@link #run()}, but runs in the background. Cancelling the returned task stops the download.
+     * Downloads the file in the background. Never blocks, so it is safe in the main thread.
+     *
+     * <ul>
+     *     <li>The result arrives in a background thread. Use methods like {@code thenAcceptAsync} with {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to continue in the main
+     *     thread.</li>
+     *     <li><b>Nobody logs failures</b>, so always handle them, for example with {@code whenCompleteAsync}. The same things can go wrong as in {@link #run()}.</li>
+     *     <li>Cancelling the returned task stops the download. That doesn't work with futures that got created from it, like the one that {@code thenAccept} returns.</li>
+     *     <li>Don't change the options of the download while it runs.</li>
+     * </ul>
      */
     @NotNull
     public BackgroundTask<Result> runAsync() {
@@ -177,10 +219,11 @@ public final class WebDownload {
     }
 
     /**
-     * Downloads the file and waits until it is complete.
+     * Downloads the file and blocks until it is complete. By default, that has no time limit, so never use this in the main thread. {@link #runAsync()} does the same in the background.
      *
      * @throws IOException If the download failed with all URLs. The target file didn't change then.
      * @throws CancellationException If the progress got cancelled.
+     * @throws IllegalStateException If the download has no target.
      */
     @NotNull
     public Result run() throws IOException {
@@ -190,7 +233,8 @@ public final class WebDownload {
 
     /**
      * @param file Where the file is now.
-     * @param downloaded FALSE if nothing had to get downloaded, because the right file was there already.
+     * @param downloaded FALSE if the existing file stayed: because it has the right checksum already, because the server has no newer one (see {@link #onlyIfNewer()}), or because of
+     * {@link FileConflictStrategy#SKIP}. In the last case, it can be any file, and not the one that should have been downloaded.
      */
     public record Result(@NotNull Path file, boolean downloaded) {
     }
@@ -199,7 +243,7 @@ public final class WebDownload {
     public interface StartListener {
 
         /**
-         * Runs in the thread of the download. Only gets called again if a mirror leads to another target.
+         * Runs in the thread of the download, before the first data gets written. Only gets called again if a mirror leads to another target.
          *
          * @param info What the server told about the file.
          * @param target Where the file is going to end up. It can still get another name if there is a file already and {@link #onConflict(FileConflictStrategy)} says to keep both.

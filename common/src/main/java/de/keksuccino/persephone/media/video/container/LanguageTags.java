@@ -36,8 +36,11 @@ public final class LanguageTags {
     }
 
     /**
+     * Turns the language code of a track into the shortest language tag for it, like "ger" and "deu" into "de". Everything behind the language stays, so "pt_BR" gets "pt-BR". Languages without a code
+     * with two letters keep the one with three.
+     *
      * @param code A code with three letters like "ger", or a language tag like "pt-BR".
-     * @return NULL if it doesn't stand for a language.
+     * @return NULL if it doesn't stand for a language, like "und" (undetermined).
      */
     @Nullable
     public static String normalize(@NotNull String code) {

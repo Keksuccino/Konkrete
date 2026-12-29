@@ -12,7 +12,9 @@ final class OldArabicEncoding {
     /** Where the characters are in the private area of Unicode. */
     private static final int SIMPLIFIED_AREA = 0xF100;
     private static final int TRADITIONAL_AREA = 0xF200;
-    /** First Unicode character, its position in the area, and how many characters follow in the same order. Sorted by the first one. */
+    /**
+     * First Unicode character of a range, its position in the area, and how many characters the range has, including the first one. The others follow in the same order. Sorted by the first character.
+     */
     private static final int[] SIMPLIFIED_CODES = {
             0x20, 0x20, 3, 0x25, 0x25, 1, 0x28, 0x28, 4, 0x2C, 0x5E, 1, 0x2D, 0x2D, 3, 0x30, 0xB0, 10, 0x3A, 0x3A, 2, 0x3D, 0x3D, 1, 0x3F, 0x3F, 1, 0x5B, 0x5B, 3, 0xAB, 0x23, 1, 0xBB, 0x24, 1,
             0xD7, 0x26, 1, 0xF7, 0x27, 1, 0x60C, 0x2C, 1, 0x61B, 0x3B, 1, 0x61F, 0x3F, 1, 0x621, 0xAD, 1, 0x622, 0x45, 1, 0x623, 0x43, 1, 0x624, 0xBB, 1, 0x625, 0x47, 1, 0x626, 0xBA, 1, 0x627, 0x41, 1,

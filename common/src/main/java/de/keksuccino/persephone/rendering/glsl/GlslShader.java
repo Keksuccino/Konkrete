@@ -41,8 +41,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * this.shader.close();
  * }</pre>
  *
- * <p>The code gets compiled the first time it gets rendered, which can take a moment. Broken code never crashes the game: the shader stays invisible and {@link #getErrors()} tells why.
- * Every shader has its own time and its own images of its buffers, so use one shader per place. Rendering the same one multiple times per frame makes it run faster.</p>
+ * <p>The code gets compiled the first time it gets rendered, which can take a moment. Broken code never crashes the game: the shader stays invisible and {@link #getErrors()} tells why.</p>
+ *
+ * <p><b>Render every {@code GlslShader} only once per frame, and create one for every place that shows it.</b> They can share the same {@link GlslCode}, which only gets compiled once for all of them.
+ * If the same shader gets rendered multiple times in a frame, its buffers and {@code iFrame} advance too fast, all places get the uniforms that were set last, and if the places have different sizes,
+ * the buffers lose their content all the time.</p>
  *
  * <p>Everything except {@link #close()} has to run in the main thread. All settings can get changed at any time without compiling the code again.</p>
  */
@@ -92,23 +95,31 @@ public final class GlslShader implements AutoCloseable {
     }
 
     /**
-     * Sets one of the textures for {@link GlslInput#TEXTURE_0} to {@link GlslInput#TEXTURE_3}. The shader never closes it.
+     * Sets one of the textures for {@link GlslInput#TEXTURE_0} to {@link GlslInput#TEXTURE_3}. Textures that are still loading show up as soon as they are ready. The shader never closes the texture.
      *
      * @param slot From 0 to 3.
+     * @param texture NULL to remove it. The shader sees the black and purple missing texture then.
+     * @throws IndexOutOfBoundsException If there is no such slot.
      */
     public void setTexture(int slot, @Nullable RenderableTexture texture) {
         this.textures.setSlot(slot, texture);
     }
 
     /**
-     * Sets the texture of a {@code uniform sampler2D} with an own name. The shader never closes it. Samplers without a texture show the same as {@code iChannel0}.
+     * Sets the texture of a {@code uniform sampler2D} with an own name. Textures that are still loading show up as soon as they are ready. The shader never closes the texture.
+     *
+     * @param sampler The name of the sampler in the code. Doesn't work for {@code iChannel0} to {@code iChannel3}, which show the {@link GlslInput}s of their pass.
+     * @param texture NULL to remove it. Samplers without a texture show the same as {@code iChannel0}.
      */
     public void setTexture(@NotNull String sampler, @Nullable RenderableTexture texture) {
         this.textures.setNamed(sampler, texture);
     }
 
     /**
-     * Sets the value of a uniform that the code declares. It stays until it gets changed, also with new code. Does nothing for uniforms that the code doesn't have, and never changes the ones of the {@link GlslEnvironment}.
+     * Sets the value of a uniform that the code declares, or that got added with {@link GlslEnvironment.Builder#uniform(String, String)}. The value stays until it gets changed or removed with
+     * {@link #removeUniform(String)}, also with new code.
+     *
+     * <p>Nothing happens if the code doesn't have the uniform. The built-in uniforms, like {@code iTime}, can't get changed.</p>
      *
      * @param values One number for {@code float}, two for {@code vec2} and so on. They get converted if the uniform has a different type, see {@link GlslUniform}.
      */
@@ -117,25 +128,30 @@ public final class GlslShader implements AutoCloseable {
     }
 
     /**
-     * Same as {@link #setUniform(String, float...)}, for {@code int}, {@code ivec2} and so on.
+     * Sets the value of an {@code int}, {@code ivec2} and so on. Works the same way as {@link #setUniform(String, float...)}.
      */
     public void setUniform(@NotNull String name, int... values) {
         this.uniforms.set(name, values);
     }
 
     /**
-     * Same as {@link #setUniform(String, float...)}, for {@code bool}.
+     * Sets the value of a {@code bool}. Works the same way as {@link #setUniform(String, float...)}.
      */
     public void setUniform(@NotNull String name, boolean value) {
         this.uniforms.set(name, new int[]{value ? 1 : 0});
     }
 
+    /**
+     * Forgets the value from {@link #setUniform}. The uniform still exists: the {@link GlslUniformSource} decides about its value again, and without a source, it's 0.
+     */
     public void removeUniform(@NotNull String name) {
         this.uniforms.remove(name);
     }
 
     /**
      * Asks the source in every frame for the values of all uniforms that got no value from {@link #setUniform}.
+     *
+     * @param source NULL to remove it. Uniforms without a value are 0 then.
      */
     public void setUniformSource(@Nullable GlslUniformSource source) {
         this.uniforms.setSource(source);
@@ -149,7 +165,10 @@ public final class GlslShader implements AutoCloseable {
     }
 
     /**
-     * Stops the time. The shader still gets rendered and still reacts to input.
+     * Stops the time, so {@code iTime} stands still and {@code iTimeDelta} is 0. The shader still gets rendered and still reacts to input.
+     *
+     * <p>This doesn't freeze shaders that work with buffers, like simulations. {@code iFrame} and the buffers still advance in every frame, so the code of the shader has to stop on its own when
+     * {@code iTimeDelta} is 0.</p>
      */
     public void setPaused(boolean paused) {
         this.paused = paused;
@@ -196,7 +215,10 @@ public final class GlslShader implements AutoCloseable {
     }
 
     /**
-     * What was wrong when the shader got rendered the last time. Empty if everything worked. Use {@link GlslCode#check()} to check code without rendering it.
+     * What was wrong when the GPU rendered the shader the last time. Empty if everything worked, or if it never got rendered.
+     *
+     * <p>{@code render} only collects the shader, and the GPU renders it later in the frame. So right after {@code render}, the errors still belong to the last frame, and the ones of new code show up
+     * one frame later. Use {@link GlslCode#check()} to check code right away and without rendering it.</p>
      */
     @NotNull
     public List<GlslError> getErrors() {
@@ -211,7 +233,7 @@ public final class GlslShader implements AutoCloseable {
     }
 
     /**
-     * Renders the shader without opacity and round corners.
+     * Renders the shader into the area, with full opacity and sharp corners. Has to get called in every frame that shows the shader.
      *
      * @see #render(GuiGraphicsExtractor, float, float, float, float, float, CornerRadii)
      */
@@ -220,9 +242,14 @@ public final class GlslShader implements AutoCloseable {
     }
 
     /**
-     * Renders the shader. The current pose and scissor apply, but shaders can't get rotated, so the area only moves and scales in rotated poses.
+     * Renders the shader into the area. Has to get called in every frame that shows the shader. The current pose and scissor apply, but shaders can't get rotated, so the area only moves and scales in
+     * rotated poses.
      *
-     * @param opacity From 0 to 1. Only works on its own for shaders with a {@code mainImage}, other ones have to use the opacity from the {@link GlslEnvironment}.
+     * <p>Buffers are as big as the area. If its size changes, also because of the pose or the GUI scale, they start again without content. So don't animate the size of shaders that need their
+     * buffers.</p>
+     *
+     * @param opacity From 0 to 1. Shaders with a {@code mainImage} fade on their own. Shaders with a {@code main} have to multiply their alpha with the uniform {@code mcOpacity}, which can have
+     * another prefix, see {@link GlslEnvironment}. Without {@linkplain GlslCode.Builder#blending(boolean) blending}, shaders can't fade.
      * @param cornerRadii In GUI units. The code gets compiled once more the first time it has round corners.
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, float width, float height, float opacity, @NotNull CornerRadii cornerRadii) {

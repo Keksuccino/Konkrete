@@ -5,8 +5,9 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Finds curves that run beside a curve with the distance of the border. That's not possible exactly, so a curve gets split until the error is small enough.<br><br>
  *
- * The distance between both curves, measured in the space where the border has a radius of 1, is a curve too. It should have a length of 1 everywhere (radial error) and a right angle to the direction of the source (angular error). Both can
- * be estimated with the control points of its products.<br><br>
+ * The offset from the source to its border, measured in the space where the border has a radius of 1, is a curve too. It should have a length of 1 everywhere (radial error) and a right angle to the
+ * direction of the source (angular error). The square of its length, and its products with the direction of the source, are curves again. A curve never leaves the area between its control points, so
+ * a few of these points are enough to estimate both errors, without going along the curve.<br><br>
  *
  * At the inside of a bend that is tighter than the radius, the border would go backwards. These parts get replaced by lines that stay inside of the shape.
  */
@@ -20,11 +21,18 @@ final class BorderCurves {
     private static final int DIRECTIONS = 14;
     private static final int NORMALS = 24;
 
-    /** What {@link #fitCubic} can find out about the border at the inside of a bend. */
+    /**
+     * The first of the flags that tell what {@link #fitCubic} found out about the border at the inside of a bend. This one means that the piece between both control points of the border goes
+     * forwards, measured along the sum of the directions at the start and the end.
+     */
     private static final int CROSSING = 1;
+    /** The piece from the start of the border to its first control point goes backwards, compared with the source. */
     private static final int BACKWARDS_AT_START = 2;
+    /** The piece from the second control point of the border to its end goes backwards, compared with the source. */
     private static final int BACKWARDS_AT_END = 4;
+    /** The second control point of the border is behind its start, seen in the direction that the source has at the start. */
     private static final int CLIPPED_AT_START = 8;
+    /** The first control point of the border is already ahead of its end, seen in the direction that the source has at the end. */
     private static final int CLIPPED_AT_END = 16;
 
     /**
@@ -61,7 +69,10 @@ final class BorderCurves {
     }
 
     /**
-     * Sets the direction from a point of the next curve to the one after it.
+     * Sets the direction from a point of the next curve to the one after it. It has to be turned by 90 degrees and divided by the radius before, so it points to the left side like the normals:
+     * {@code (y / radiusY, -x / radiusX)} for a difference of {@code (x, y)}.
+     *
+     * @param index The one of the first of both points. If they are at the same place at the start or the end of the curve, use the next point that isn't, because the normal needs a direction.
      */
     void setDirection(int index, double x, double y) {
         this.work[DIRECTIONS + (index * 2)] = x;
@@ -392,9 +403,9 @@ final class BorderCurves {
     /**
      * Finds the control points for a cubic curve beside a cubic curve. Both start and end with the same directions, so there is only one unknown number for each control point. They come from the best solution for the radial error.
      *
-     * @param required Which of the possible problems have to be checked. They only exist at the inside of a bend.
-     * @param expected Which of them have to be there.
-     * @return False if the error is too large, or the border has another shape than expected.
+     * @param required Which of the flags, like {@link #BACKWARDS_AT_START}, have to be checked. They only matter at the inside of a bend.
+     * @param expected Which of them have to be set. All others that get checked must not be.
+     * @return False if the error is too large, or the border has another shape than expected. Then the curve has to be split.
      */
     private boolean fitCubic(double cosine, double sine, double startDot, double endDot, double startCross, double endCross, int normals, int required, int expected) {
         double tangent = (startCross + endCross) / (startDot + endDot);

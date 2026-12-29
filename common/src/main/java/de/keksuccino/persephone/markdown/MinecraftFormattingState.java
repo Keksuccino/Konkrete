@@ -36,7 +36,7 @@ final class MinecraftFormattingState {
     }
 
     /**
-     * Only finds lower case codes, so names like "R&B" stay the way they are.
+     * Only finds lower case codes, so names like {@code R&B} stay the way they are.
      */
     @Nullable
     static ChatFormatting getAmpersandFormattingAt(@NotNull String text, int prefixIndex) {

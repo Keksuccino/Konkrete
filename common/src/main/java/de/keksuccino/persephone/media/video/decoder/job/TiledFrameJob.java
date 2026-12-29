@@ -9,18 +9,36 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * The steps that all codecs have in common. They overlap each other and run on several threads:
+ * The {@link FrameJob} that the decoders of all codecs extend. The codec only implements the single steps. This class makes tasks out of them, gives them to the threads in the right order, and lets
+ * them wait for the frames that they need. The {@link de.keksuccino.persephone.media.video.decoder.job package} describes the way of a frame through all classes.<br><br>
+ *
+ * The steps overlap each other and run on several threads:
  * <ol>
  *     <li>Preparing: sets up everything that depends on the frames before. Only this step waits until they are parsed.</li>
  *     <li>Parsing: one thread per tile reads the symbols and writes {@link RowCommands}. Codecs without tiles have a single one.</li>
  *     <li>Reconstruction: turns the commands into pixels, one superblock row per thread. A row stays a bit behind the row above it, see {@link RowProgress}.</li>
- *     <li>Loop filters, which are different for every codec. They can be a part of the reconstruction, or have their own tasks.</li>
+ *     <li>Loop filters, which are different for every codec.</li>
  * </ol>
- * The task of a row can filter the superblock at the left of the current one right after reconstructing the current one. With a lag of at least 2, the row above has filtered everything by then that
- * this needs, and nobody reads the unfiltered pixels anymore if the row below gets the last line of this row from a copy. That needs no synchronization at all, and the pixels are still in
- * the caches of the CPU.<br><br>
  *
- * A "superblock" is the largest block of the codec. Codecs with tiny blocks can use a group of neighbor blocks instead, it's just the unit that threads work with.
+ * There are two ways to run the loop filters:
+ * <ul>
+ *     <li><b>As a part of the reconstruction</b>, like VP8 and VP9: {@link #reconstruct} turns a superblock into pixels and then filters the one at the left of it. At the end of a row, it also
+ *     filters the last one. That needs no synchronization at all, and the pixels are still in the caches of the CPU. Three things are necessary for it:
+ *     <ul>
+ *         <li>The lag in {@link #begin} has to be at least 2. Only then, the row above has already filtered everything that the filter needs.</li>
+ *         <li>The last line of pixels of every superblock row has to get copied before a filter changes it. The intra prediction of the row below needs the unfiltered pixels, so it has to read that
+ *         copy.</li>
+ *         <li>{@link #finishRow} has to call {@link #publishRows}, with the number of pixel rows that the filter of the next row still changes.</li>
+ *     </ul></li>
+ *     <li><b>As tasks of their own</b>, like AV1: {@link #pickFilter} starts them, {@link #runFilter} does the work, and {@link #finishFilter} publishes the finished rows with
+ *     {@link #setFinishedRows}. {@link #isFiltered()} has to tell when all of them are done.</li>
+ * </ul>
+ *
+ * <b>Threads:</b> all methods that get the scratch objects of a thread ({@code tools}) run without the {@link DecoderThreads#lock lock}, and several of them at the same time. All others say if they
+ * get called with it.<br><br>
+ *
+ * A "superblock" is the largest block of the codec. Codecs with tiny blocks can use a group of neighbor blocks instead, it's just the unit that threads work with. A superblock row is a row of them
+ * through the whole frame, and a tile row is a row of tiles, which normally has several superblock rows.
  *
  * @param <T> The scratch objects of a thread.
  */
@@ -30,7 +48,7 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     private static final int PREPARE = 0;
     private static final int PARSE_TILE = 1;
     private static final int RECONSTRUCT_ROW = 2;
-    /** The tasks of the codec start with this number. */
+    /** The tasks that the codec starts in {@link #pickFilter} have to use this number or higher ones. All numbers below belong to this class. */
     protected static final int FIRST_FILTER_TASK = 3;
 
     @NotNull
@@ -69,11 +87,14 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     /**
      * Sets the job up for a new frame. {@link #setTile} has to follow for every tile, unless the codec finds the data of its tiles on its own in {@link #startTile}.
      *
-     * @param picture See {@link FrameJob#begin(VideoFrame, VideoFrame[])}.
-     * @param references Up to {@link RowCommands#REFERENCES} frames.
-     * @param tileColumnStarts The first superblock column of every tile column, and the end of the last one. The job only reads the array.
-     * @param tileRowStarts The same for the rows.
-     * @param lag How many superblocks the reconstruction of a row has to stay behind the row above, see {@link RowProgress#start}.
+     * @param picture The frame that gets decoded. The job takes over one reference to it.
+     * @param references Up to {@link RowCommands#REFERENCES} frames, with NULL for unused entries. {@link RowCommands#requiredRows} uses the same numbers for them. The job takes over one reference to
+     *                   every frame, and empties the array at the end.
+     * @param tileColumnStarts The first superblock column of every tile column, and the end of the last one. Worker threads read the array directly, so it must not change until the frame is over.
+     * @param tileColumns Number of tile columns. The array can be longer than needed.
+     * @param tileRowStarts The first superblock row of every tile row, and the end of the last one. Must not change either.
+     * @param tileRows Number of tile rows. The array can be longer than needed.
+     * @param lag How many superblocks the reconstruction of a row has to stay behind the row above, see {@link RowProgress#start}. At least 2 if {@link #reconstruct} also runs the loop filters.
      */
     protected final void begin(@NotNull VideoFrame picture, @Nullable VideoFrame @NotNull [] references, int @NotNull [] tileColumnStarts, int tileColumns, int @NotNull [] tileRowStarts, int tileRows, int lag) {
         this.begin(picture, references);
@@ -103,6 +124,8 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     }
 
     /**
+     * Sets the data of a tile. Has to get called after {@link #begin} and before the job gets started. The data isn't copied, so it must not change until the frame is over.
+     *
      * @param tile {@code tile row * tile columns + tile column}
      */
     protected final void setTile(int tile, byte @NotNull [] data, int offset, int size) {
@@ -126,17 +149,18 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     }
 
     /**
-     * If everything that preparing and parsing need from other frames is there. Gets called with the lock.
+     * If everything that preparing and parsing need from other frames is there, see {@link VideoFrame#parsed}. Gets called with the lock, over and over until it's true. If something will never be
+     * there because another frame failed, it can call {@link #cancel()} and return false.
      */
     protected abstract boolean canPrepare();
 
     /**
-     * Sets up everything that wasn't possible before {@link #canPrepare()}.
+     * Sets up everything that wasn't possible before {@link #canPrepare()}. Runs once per frame, and no other task of the frame runs at the same time.
      */
     protected abstract void prepare(@NotNull T tools);
 
     /**
-     * Gets called before the first row of a tile.
+     * Gets called before the first superblock row of a tile. The same thread parses the whole tile, while other threads can work on other tiles of the frame.
      *
      * @param data What {@link #setTile} got for the tile. Without that call, it's NULL and the other values mean nothing.
      */
@@ -150,7 +174,7 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     protected abstract void parseRow(@NotNull T tools, @NotNull RowCommands commands);
 
     /**
-     * Gets called after the last row of a tile.
+     * Gets called after the last superblock row of a tile, on the thread that parsed it.
      */
     protected void endTile(@NotNull T tools, int tileRow, int tileColumn) {
     }
@@ -162,63 +186,73 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     }
 
     /**
-     * Gets called when a thread starts with a superblock row or goes on with it.
+     * Gets called when a thread starts with a superblock row or goes on with it. That can be another thread than the one before, so everything that {@link #reconstruct} needs has to get set in the
+     * tools every time.
+     *
+     * @param row Superblock row in the frame.
+     * @param tileRow The tile row that it belongs to.
      */
     protected abstract void startRow(@NotNull T tools, int row, int tileRow);
 
     /**
-     * Turns the commands of a superblock into pixels.
+     * Turns the commands of a superblock into pixels. The row above is far enough, and so are the reference frames, see {@link RowCommands#requiredRows}.
      *
      * @param row Superblock row in the frame.
      * @param column Superblock column in the frame.
-     * @param index Number of the superblock in the commands.
+     * @param index Number of the superblock in the commands, see {@link RowCommands#superblockStarts}.
      */
     protected abstract void reconstruct(@NotNull T tools, int row, int column, int tileColumn, @NotNull RowCommands commands, int index);
 
     /**
-     * Gets called after the last superblock of a row.
+     * Gets called after the last superblock of a row, still as a part of its task. The row below can be reconstructed at the same time already. {@link RowProgress#isRowDone} only becomes true after
+     * this method.
      */
     protected void endRow(@NotNull T tools, int row) {
     }
 
     /**
-     * Gets called when a superblock row is reconstructed and {@link #reconstruction} knows it, with the lock.
+     * Gets called with the lock when a superblock row is reconstructed and {@link #reconstruction} knows it. If the loop filters are a part of the reconstruction, this has to call
+     * {@link #publishRows}. Codecs with own filter tasks don't need it, they publish their rows in {@link #finishFilter}.
      */
     protected void finishRow(int row) {
     }
 
     /**
-     * Gives the worker the next step of the loop filters if there is one that can start now, or anything else that is more important than reconstructing more superblocks. Gets called with
-     * the lock.
+     * Gives the worker the next step of the loop filters if there is one that can start now, or anything else that is more important than reconstructing more superblocks. Only for codecs with own
+     * tasks for that, which also have to override {@link #runFilter}, {@link #finishFilter} and {@link #isFiltered()}.<br>
+     * Gets called with the lock after the frame got prepared, very often and also when it's complete already.
+     *
+     * @return The result of {@link #assign} with {@link #FIRST_FILTER_TASK} or a higher number as task, or false if there is nothing to do right now.
      */
     protected boolean pickFilter(@NotNull DecoderWorker worker) {
         return false;
     }
 
     /**
-     * Does the work of a task of {@link #pickFilter}.
+     * Does the work of a task of {@link #pickFilter}, without the lock.
      *
-     * @return False if the task can't go on right now, so it has to get paused.
+     * @return False if the task can't go on right now, so it has to get paused. {@link #pauseFilter} has to be overridden then.
      */
     protected boolean runFilter(@NotNull T tools, int task, int index) {
         throw new IllegalStateException("There are no filter tasks");
     }
 
     /**
-     * Gets called when a task of {@link #pickFilter} is done, with the lock.
+     * Gets called with the lock when a task of {@link #pickFilter} is done. As soon as more rows are completely filtered, this has to call {@link #setFinishedRows}.
      */
     protected void finishFilter(int task, int index) {
     }
 
     /**
-     * Gets called when a task of {@link #pickFilter} has to get paused, with the lock.
+     * Gets called with the lock when a task of {@link #pickFilter} has to get paused, because {@link #runFilter} returned false. By default, that isn't possible and throws an exception.
      */
     protected void pauseFilter(int task, int index) {
         throw new IllegalStateException("The task can't get paused");
     }
 
     /**
-     * If the pixels of the whole frame are finished. Gets called with the lock.
+     * If the pixels of the whole frame are finished, including the loop filters. Gets called with the lock.<br>
+     * By default, that's the case when all rows are reconstructed. Codecs with own tasks for the filters have to override it, otherwise the frame counts as complete before these tasks ran.
      */
     protected boolean isFiltered() {
         return this.reconstruction.getFirstOpenRow() == this.reconstruction.getRows();
@@ -380,10 +414,11 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     }
 
     /**
-     * Publishes the finished pixels for {@link #finishRow}, if the loop filters are a part of the reconstruction.
+     * Tells the frames that use this one as a reference which rows they can read already. Only for codecs whose loop filters are a part of the reconstruction, and only in {@link #finishRow}. Without
+     * it, those frames would have to wait until this one is completely done. If a reference frame failed, this frame fails too.
      *
      * @param rowHeight The height of a superblock row in luma rows.
-     * @param unfinishedRows How many luma rows at the end of a superblock row can still change when the row below gets filtered.
+     * @param unfinishedRows How many luma rows at the end of a superblock row can still change when the row below gets filtered. 0 if the frame doesn't get filtered.
      */
     protected final void publishRows(int rowHeight, int unfinishedRows) {
         int rows = this.reconstruction.getFirstOpenRow();
@@ -395,7 +430,12 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     }
 
     /**
-     * Publishes that everything above a luma row is finished, and wakes up threads that wait for the picture if that was the last one. Needs the lock.
+     * Publishes that everything above a luma row is finished, so frames that use this one as a reference can read it. If that's the whole frame, it also wakes up the threads that wait for the
+     * picture.<br>
+     * Only call it in {@link #finishRow} or {@link #finishFilter}, because it uses {@link #fail()}: if one of the reference frames failed, the pixels of this frame are wrong too, so it fails and
+     * nothing gets published.
+     *
+     * @param rows Number of finished luma rows, or {@link VideoFrame#ALL_ROWS} if the whole frame is done.
      */
     protected final void setFinishedRows(int rows) {
         if (this.hasFailedReference()) {

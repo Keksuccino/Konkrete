@@ -8,15 +8,24 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Reads the coefficients of transform blocks that aren't all 0 (the second part of the coeffs syntax in section 5.11.39 of the AV1 specification) and dequantizes them. One
- * object per thread.<br><br>
+ * Reads the coefficients of transform blocks, the numbers that the difference between the prediction and the real pixels is stored as, and multiplies them with the quantizer
+ * (dequantizes them). That's the second part of the coeffs syntax in section 5.11.39 of the AV1 specification. One object per thread.<br><br>
  *
- * Most of the time of the whole parser goes into the loops here, so they work on local copies of the state of the {@link RangeDecoder}. They must not call any method that
- * the JIT compiler doesn't inline, not even in rare cases: a call inside of a loop makes it keep all these variables in memory instead of registers, which costs up to 25%.
+ * {@link #reset()} has to get called before every tile. Then three calls follow for every transform block that isn't all 0: {@link #readEndOfBlock}, {@link #read} and
+ * {@link #getCount()}.<br>
+ * The absolute value of a coefficient before it gets multiplied is called its level.<br><br>
+ *
+ * Most of the time of the whole parser goes into the loops here, so they work on local copies of the state of the {@link RangeDecoder}. They must not call any method that the
+ * JIT compiler doesn't inline, not even in rare cases: a call inside of a loop makes it keep all these variables in memory instead of registers, which costs up to 25%.<br>
+ * <b>That's why {@link #readLevels2D} and {@link #readSigns} contain copies of its code.</b> Every change to the arithmetic or the fields of the decoder has to be made here
+ * too.
  */
 public final class CoefficientReader {
 
-    /** The CDFs of eob_pt_16 to eob_pt_1024. Every table has the contexts [plane type][transform class], except for the last two, which only have the plane type. */
+    /**
+     * The CDFs for the position of the last coefficient (eob_pt_16 to eob_pt_1024), one table for every number of coefficients that a transform block can have. Every table
+     * has the contexts [plane type][transform class], except for the last two, which only have the plane type.
+     */
     private static final int[] EOB_CDFS = {
             Cdfs.EOB_PT_16, Cdfs.EOB_PT_32, Cdfs.EOB_PT_64, Cdfs.EOB_PT_128, Cdfs.EOB_PT_256, Cdfs.EOB_PT_512, Cdfs.EOB_PT_1024
     };
@@ -38,27 +47,36 @@ public final class CoefficientReader {
      * for the contexts of coeff_base (lowest 8 bits, 5 neighbors) and coeff_br (the bits above them, 3 neighbors). Always all 0 between two transform blocks.
      */
     private final char[] levels = new char[STRIDE * 36];
-    /** Scan table entry of every coefficient that isn't 0, in reading order. */
+    /**
+     * Scan table entries of all coefficients that aren't 0, in reading order, so the last coefficient of the block comes first. The very first coefficient of the block (DC)
+     * never has an entry, because {@link #read} handles it separately.
+     */
     private final int[] entries = new int[1024];
     /** The number of coefficients that the last {@link #read} call wrote. */
     private int count;
 
+    /**
+     * How many coefficients the last {@link #read} call wrote. That can be less than the result of {@link #readEndOfBlock}, because coefficients that are 0 get left out.
+     */
     public int getCount() {
         return this.count;
     }
 
     /**
-     * Has to get called before a tile, because an exception in the middle of a transform block could have left something behind.
+     * Throws away what an exception in the middle of a transform block could have left behind. Has to get called before every tile, otherwise the next blocks would use wrong
+     * contexts.
      */
     public void reset() {
         Arrays.fill(this.levels, (char) 0);
     }
 
     /**
-     * Reads eob, the number of coefficients up to the last one that isn't 0.
+     * Reads how many coefficients the transform block has, counted up to the last one that isn't 0 (eob of the specification). {@link #read} has to follow right after it.
      *
      * @param planeType 0 for luma, 1 for chroma.
-     * @param sizeContext txSzCtx of the specification.
+     * @param sizeContext Context for the transform size, 0 for 4x4 to 4 for 64x64 (txSzCtx of the specification). If the sides have different lengths, it's the average of the
+     *     squares with these sides, rounded up.
+     * @return 1 to 1024.
      */
     public int readEndOfBlock(@NotNull RangeDecoder decoder, int planeType, int txSize, int sizeContext, int txType) {
         int multiSize = Math.min(Av1Tables.TX_WIDTH_LOG2[txSize], 5) + Math.min(Av1Tables.TX_HEIGHT_LOG2[txSize], 5) - 4;
@@ -72,14 +90,21 @@ public final class CoefficientReader {
     }
 
     /**
-     * Reads all coefficients of a transform block and writes them in the format of the command stream: position &lt;&lt; 16 | (value &amp; 0xFFFF).
+     * Reads all coefficients of a transform block and writes the ones that aren't 0 in the format of the command stream: position &lt;&lt; 16 | (value &amp; 0xFFFF).
      *
-     * @param endOfBlock The result of {@link #readEndOfBlock}.
-     * @param dcSignContext Context of dc_sign.
+     * @param planeType 0 for luma, 1 for chroma.
+     * @param sizeContext Context for the transform size, the same as for {@link #readEndOfBlock}.
+     * @param endOfBlock What that method returned.
+     * @param dcSignContext Context for the sign of the first coefficient (dc_sign): 0 if the transform blocks above and on the left have as many positive as negative first
+     *     coefficients, 1 if there are more negative ones, 2 if there are more positive ones.
+     * @param dcQuantizer The factor for the first coefficient (DC).
+     * @param acQuantizer The factor for all other coefficients (AC).
      * @param matrices Quantizer matrices, or NULL if the block doesn't use one.
      * @param matrix Index of the first value of the matrix.
      * @param output Needs room for {@code endOfBlock} coefficients. {@link #getCount()} tells how many it got.
-     * @return culLevel | dcCategory &lt;&lt; 6.
+     * @param index Where the first coefficient gets written in {@code output}.
+     * @return What later transform blocks need to calculate their contexts: the lowest 6 bits are the sum of all levels, at most 63 (culLevel). The 2 bits above them are the
+     *     sign of the first coefficient: 0 if it's 0, 1 if it's negative, 2 if it's positive (dcCategory).
      */
     public int read(@NotNull RangeDecoder decoder, int planeType, int txSize, int sizeContext, int txType, int endOfBlock, int dcSignContext, int dcQuantizer, int acQuantizer, byte @Nullable [] matrices, int matrix, int @NotNull [] output, int index) {
         boolean is2D = txType < Av1Constants.V_DCT;
@@ -131,9 +156,9 @@ public final class CoefficientReader {
     }
 
     /**
-     * Reads coeff_br.
+     * Reads the rest of a level that is at least 3 (coeff_br).
      *
-     * @return The level, 3 to 15.
+     * @return The level, 3 to 15. With 15, a Golomb code follows later.
      */
     private static int readRange(RangeDecoder decoder, int cdf) {
         int level = 3;
@@ -146,7 +171,7 @@ public final class CoefficientReader {
     }
 
     /**
-     * Reads golomb_length_bit and golomb_data_bit.
+     * Reads the rest of a level that is at least 15 (golomb_length_bit and golomb_data_bit).
      *
      * @return The level.
      */
@@ -167,6 +192,8 @@ public final class CoefficientReader {
     }
 
     /**
+     * The context for {@link #readRange}.
+     *
      * @param sum The sum of 3 neighbors in {@link #levels}.
      */
     private static int rangeContext(int entry, int sum) {
@@ -174,6 +201,8 @@ public final class CoefficientReader {
     }
 
     /**
+     * The context for the first part of a level, 0 to 3 (coeff_base).
+     *
      * @param sum The sum of 5 neighbors in {@link #levels}.
      */
     private static int baseContext(int entry, int sum) {
@@ -182,7 +211,8 @@ public final class CoefficientReader {
     }
 
     /**
-     * Reads coeff_base and coeff_br of the coefficients {@code first} to 1 for the class TX_CLASS_2D, and adapts the CDFs.
+     * Reads the levels of the coefficients {@code first} to 1 (coeff_base and coeff_br) for the class TX_CLASS_2D, and adapts the CDFs.<br>
+     * For speed, it contains the code of {@link RangeDecoder#shortSymbol} and {@link RangeDecoder#renormalize} twice. If anything changes there, it has to change here too.
      *
      * @return The number of coefficients that aren't 0, including the last coefficient of the block. Their entries are in {@link #entries}.
      */
@@ -330,7 +360,9 @@ public final class CoefficientReader {
     }
 
     /**
-     * Reads the signs and the Golomb codes of all coefficients except for the first one, dequantizes them (section 7.12.3 of the specification) and writes them.
+     * Reads the signs and the Golomb codes of all coefficients except for the first one, dequantizes them (section 7.12.3 of the specification) and writes them.<br>
+     * For speed, it contains the code of {@link RangeDecoder#bit()}, {@link RangeDecoder#renormalize} and {@link #readGolomb}. If anything changes there, it has to change
+     * here too.
      *
      * @return The sum of the levels.
      */

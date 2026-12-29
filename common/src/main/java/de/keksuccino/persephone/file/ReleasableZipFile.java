@@ -19,13 +19,22 @@ import java.util.zip.ZipFile;
  * thread while another thread still loads its next frame.
  *
  * <pre>{@code
- * ReleasableZipFile zip = ReleasableZipFile.open(file);
- * ZipEntry entry = zip.getEntry("frames/1.png");
- * byte[] frame = zip.readEntry(entry, 16L * 1024L * 1024L);
+ * this.zip = ReleasableZipFile.open(file);
+ *
+ * // Later, in any thread
+ * ZipEntry entry = this.zip.getEntry("frames/1.png");
+ * if (entry == null) throw new FileNotFoundException("The frame is missing");
+ * byte[] frame = this.zip.readEntry(entry, 16L * 1024L * 1024L);
+ *
+ * // When the animation gets closed
+ * this.zip.close();
  * }</pre>
  *
- * <p>Closing waits for a read that runs right now, so once {@link #close()} returns, the file isn't open anymore and doesn't block programs on Windows from changing it. All reads after that fail
- * with an {@link IOException}. Java's own {@link ZipFile} throws a {@link NullPointerException} in that case.</p>
+ * <p><b>Whoever opens it has to close it</b>, otherwise the file stays open and blocks programs on Windows from changing it. {@link ZipUtils#readEntry(Path, String, long)} is easier for reading a
+ * single file once.</p>
+ *
+ * <p>Closing waits for a read that runs right now, so once {@link #close()} returns, the file isn't open anymore. All reads after that fail with an {@link IOException}. With Java's own
+ * {@link ZipFile}, it can also be an unchecked {@link IllegalStateException}, which nobody expects there.</p>
  */
 public final class ReleasableZipFile implements AutoCloseable {
 
@@ -44,6 +53,8 @@ public final class ReleasableZipFile implements AutoCloseable {
     }
 
     /**
+     * Opens a ZIP file. It has to get closed when nobody needs it anymore, otherwise the file stays open and blocks programs on Windows from changing it.
+     *
      * @throws ZipException If the file is damaged or no ZIP file.
      */
     @NotNull
@@ -52,7 +63,12 @@ public final class ReleasableZipFile implements AutoCloseable {
     }
 
     /**
-     * @return A mutable list with all files and directories in the ZIP file. Doesn't read from the drive, that happened when the ZIP file got opened.
+     * Lists everything in the ZIP file. Doesn't read from the drive, that happened when the ZIP file got opened.
+     *
+     * <p><b>Never use the names as paths on the drive without a check.</b> A ZIP file can have any names in it, like {@code ../../mods/evil.jar}, which lead out of the target directory.
+     * {@link PathUtils#resolveInside(Path, String)} checks that, and {@link ZipUtils#unzip(Path, Path)} already does it on its own.</p>
+     *
+     * @return A mutable list with all files and directories.
      */
     @NotNull
     public List<ZipEntry> getEntries() throws IOException {
@@ -63,8 +79,10 @@ public final class ReleasableZipFile implements AutoCloseable {
     }
 
     /**
-     * @param name The full path in the ZIP file, like {@code textures/image.png}.
-     * @return NULL if there is no such file.
+     * Finds a file or directory in the ZIP file.
+     *
+     * @param name The full path, written exactly like in the ZIP file, like {@code textures/image.png}.
+     * @return NULL if there is nothing with this name. Can also be a directory, even if the name has no {@code /} at the end, see {@link ZipEntry#isDirectory()}.
      */
     @Nullable
     public ZipEntry getEntry(@NotNull String name) throws IOException {
@@ -106,9 +124,12 @@ public final class ReleasableZipFile implements AutoCloseable {
     }
 
     /**
-     * Opens a file in the ZIP file, to unpack it while reading. Closing the ZIP file also closes the stream.
+     * Opens a file in the ZIP file, to unpack it while reading, for example because it is too big for the memory. Closing the ZIP file also closes the stream.
      *
-     * @return Fails at the end if the file is damaged. Has to get closed.
+     * <p><b>Has no size limit.</b> Small ZIP files can have gigantic content, so stop reading at some point if the ZIP file comes from an untrusted source. {@link #readEntry(ZipEntry, long)} has a
+     * limit.</p>
+     *
+     * @return Has to get closed. Reading fails at the end if the file is damaged.
      */
     @NotNull
     public InputStream openEntry(@NotNull ZipEntry entry) throws IOException {

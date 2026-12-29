@@ -44,13 +44,17 @@ public record DrawableColor(int argb) {
     /** On a color with this {@link #luminance()}, black and white text have the same contrast ratio, as defined by the WCAG. */
     private static final float EQUAL_CONTRAST_LUMINANCE = 0.1791F;
 
+    /**
+     * Creates a color from an ARGB integer, for example {@code 0xFFFF8800} for an opaque orange. The highest 8 bits are the alpha channel, so integers without them, like {@code 0xFF8800}, are
+     * invisible. Use {@link #ofRgb(int)} for those.
+     */
     @NotNull
     public static DrawableColor of(int argb) {
         return new DrawableColor(argb);
     }
 
     /**
-     * Ignores the highest 8 bits and makes the color opaque.
+     * Creates an opaque color from an integer without alpha, for example {@code 0xFF8800}. If the integer has an alpha channel, it gets ignored.
      */
     @NotNull
     public static DrawableColor ofRgb(int rgb) {

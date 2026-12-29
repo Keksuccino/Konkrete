@@ -138,7 +138,9 @@ public final class BlockCommands {
     }
 
     /**
-     * Packs a motion vector into an int, in units of 1/8 luma pixels.
+     * Packs a motion vector into an int: the row (vertical part) is in the upper 16 bits, the column (horizontal part) in the lower 16 bits, both signed and in units of 1/8
+     * luma pixels. Larger values lose their upper bits without an error. {@link #mvRow(int)} and {@link #mvColumn(int)} get them out again.<br>
+     * Many classes work with this format directly, for example {@link MvMath} and {@link MvPredictor}, so it can't be changed only here.
      */
     public static int packMv(int row, int column) {
         return (row << 16) | (column & 0xFFFF);

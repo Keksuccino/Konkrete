@@ -171,7 +171,8 @@ final class TextShaper {
     }
 
     /**
-     * Returns the character of a cluster that all others in it only change, which decides about the font of all of them.
+     * Returns the index of the main character of a cluster, like the letter that its accents or vowel points belong to. The style and the font of this character count for the whole cluster. It's the
+     * first character, or the last one in words from right to left that are {@linkplain #isMirrored() in reverse order}.
      */
     private int findBase(int cluster) {
         return (this.isMirrored() && this.clusterDirections[cluster]) ? (this.clusterEnds[cluster] - 1) : cluster;
@@ -195,7 +196,11 @@ final class TextShaper {
     }
 
     /**
-     * If something else than a word is on one of the sides, like a number, the punctuation that touches it stays there.
+     * Gives the spaces and the punctuation in a range the direction from right to left if there is a word in this direction next to them. If there is something else on the other side, like a number,
+     * the punctuation that touches it keeps its direction.
+     *
+     * @param afterWord if there is a word from right to left in front of the range
+     * @param beforeWord if there is a word from right to left behind the range
      */
     private void connectNeutrals(int start, int end, boolean afterWord, boolean beforeWord) {
         if (!afterWord && !beforeWord) return;
@@ -306,8 +311,8 @@ final class TextShaper {
     /**
      * Adds the glyphs of a range that a single file can draw.
      *
-     * @param needsPictures if nothing should happen when something of the text would be missing or invisible, because the font has no picture for all of it
-     * @return false if nothing happened
+     * @param needsPictures For colored emojis. If the file has no picture for a part of the range, nothing gets added.
+     * @return false if nothing got added, so the caller has to use another file or leave space for the range
      */
     private boolean shapeGlyphs(int start, int end, @NotNull SmoothFont font, @NotNull FontFamily family, int face, int variant, boolean needsPictures) {
         LoadedFace loaded = family.face(face);

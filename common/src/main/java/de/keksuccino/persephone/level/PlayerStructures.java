@@ -23,7 +23,12 @@ import java.util.concurrent.CompletableFuture;
  * }</pre>
  *
  * <p>The server only checks this for players whose game asks for it, which starts with the first call or listener. So there are no structures until the answer is there, see {@link #isKnown()}.
- * After leaving a structure, it still counts for one or two seconds, so walking along its border doesn't make it switch all the time.</p>
+ * It stops 10 seconds after the last call, and the next one starts from the beginning. So either call the methods again and again, like in every tick, or register a listener.</p>
+ *
+ * <p>Listeners keep the server busy for as long as they are registered, so only register them while something needs them, and remove them after that. A mod that always has one would make the server
+ * search for structures around every player with the mod, all the time.</p>
+ *
+ * <p>After leaving a structure, it still counts for one or two seconds, so walking along its border doesn't make it switch all the time.</p>
  */
 public final class PlayerStructures {
 
@@ -62,15 +67,23 @@ public final class PlayerStructures {
         return instances;
     }
 
+    /**
+     * Returns the structures for one definition of being in a structure. It's always the same object for the same precision, so there is no need to keep it.
+     */
     @NotNull
     public static PlayerStructures of(@NotNull StructurePrecision precision) {
         return INSTANCES.get(precision);
     }
 
     /**
-     * Asks the server for the IDs of all structures that exist there, also the ones of mods and data packs. They don't have to be anywhere in the world.
+     * Asks the server for the IDs of all structures that exist there, also the ones of mods and data packs. They don't have to be anywhere in the world. Works in every thread.
      *
-     * @return See {@link RequestType#send(Object)}.
+     * <p>Every call asks the server again, so keep the result. The server ignores a player who asks more than 5 times per second.</p>
+     *
+     * <p><b>Never wait for the result in the main thread</b> with {@code join()} or {@code get()}, because the answer arrives in that thread, so the game would freeze forever.</p>
+     *
+     * @return Completes in the main thread of the client. Fails because of a {@link de.keksuccino.persephone.networking.PacketRequestException} if the server doesn't answer within 5 seconds, or right
+     *         away if the server doesn't have Persephone or the player is in no world. See {@link RequestType#send(Object)} for more about that.
      */
     @NotNull
     public static CompletableFuture<List<Identifier>> fetchAll() {
@@ -78,9 +91,12 @@ public final class PlayerStructures {
     }
 
     /**
-     * Works in every thread.
+     * Returns the IDs of all structures the player is in. Works in every thread, and is fast enough for every frame.
      *
-     * @return The IDs of all structures the player is in. Empty if the server doesn't tell them. The set can't get changed.
+     * <p>The first call only asks the server, and returns nothing until the answer is there. So this only works for code that calls it again and again, or while there is a listener. After 10 seconds
+     * without a call or a listener, it starts from the beginning.</p>
+     *
+     * @return Empty if the player is in no structure, and as long as the server didn't tell, see {@link #isKnown()}. The set can't get changed.
      */
     @NotNull
     public Set<Identifier> get() {
@@ -90,7 +106,10 @@ public final class PlayerStructures {
     }
 
     /**
-     * Works in every thread.
+     * Checks if the player is in a structure. Works in every thread, and is fast enough for every frame.
+     *
+     * <p>The first call only asks the server, and returns FALSE until the answer is there, see {@link #isKnown()}. So this only works for code that calls it again and again, or while there is a
+     * listener. After 10 seconds without a call or a listener, it starts from the beginning.</p>
      *
      * @param structure For example {@code minecraft:mansion}.
      */
@@ -99,9 +118,11 @@ public final class PlayerStructures {
     }
 
     /**
-     * Works in every thread.
+     * Tells if the server already answered. Only then, an empty result of {@link #get()} really means that the player is in no structure. Works in every thread.
      *
-     * @return If the server already told in which structures the player is. Always FALSE on servers without Persephone.
+     * <p>Also asks the server like {@link #get()} does, so the first call always returns FALSE if nothing asked before.</p>
+     *
+     * @return Always FALSE on servers without Persephone, and while the player is in no world.
      */
     public boolean isKnown() {
         this.use();
@@ -109,7 +130,10 @@ public final class PlayerStructures {
     }
 
     /**
-     * Runs with the ID of every structure the player enters, also of the ones the player already is in when joining a world. {@link #get()} already returns the new state then.
+     * Runs with the ID of every structure the player enters. Also runs for the ones the player already is in when the first answer of the server comes, for example after joining a world.
+     * {@link #get()} already returns the new state then.
+     *
+     * <p>Remove the listeners when nobody needs them anymore, because the server has to search for structures as long as there are any.</p>
      */
     @NotNull
     public LevelHook<Identifier> entered() {
@@ -118,6 +142,8 @@ public final class PlayerStructures {
 
     /**
      * Runs with the ID of every structure the player leaves, but not when leaving the world. {@link #get()} already returns the new state then.
+     *
+     * <p>Remove the listeners when nobody needs them anymore, because the server has to search for structures as long as there are any.</p>
      */
     @NotNull
     public LevelHook<Identifier> left() {

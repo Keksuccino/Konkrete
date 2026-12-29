@@ -46,12 +46,20 @@ public final class DeblockInfo {
     }
 
     /**
-     * Adds a block. Has to get called for every block. For inter blocks that aren't skip, only the chroma transform size is valid, and {@link #addLumaTransform} gets called for
-     * all of their luma transform blocks afterwards.
+     * Adds the edges of a block. Has to get called for every block. There are three cases:
+     * <ul>
+     *     <li>Intra blocks: all luma transform blocks have the same size, and all of their edges get filtered. {@code innerEdges} is true, {@code variableTransforms} is
+     *     false.</li>
+     *     <li>Inter blocks with coefficients: the luma transform blocks can have different sizes, so they have to get added with {@link #addLumaTransform} afterwards. This
+     *     method only adds the chroma edges and ignores {@code txSize}. Both flags are true.</li>
+     *     <li>Inter blocks without coefficients (skip): only the edges of the block itself get filtered. Both flags are false.</li>
+     * </ul>
      *
-     * @param levels The levels of the block in the format of the command stream.
-     * @param innerEdges False if only the edges of the block itself get filtered, but not the transform edges inside of it (skip inter blocks).
-     * @param variableTransforms If the luma transform blocks get added with {@link #addLumaTransform}, so the luma transform size of the block gets ignored.
+     * @param miRow Position of the block, in units of 4 luma pixels.
+     * @param levels The levels of the block from {@link DeblockLevels#get}.
+     * @param hasChroma False for monochrome videos, and if the chroma pixels of the block belong to a later block.
+     * @param innerEdges If the edges between the transform blocks inside of the block get filtered too.
+     * @param variableTransforms If the luma transform blocks get added with {@link #addLumaTransform}.
      */
     public void addBlock(int miRow, int miCol, int blockSize, int levels, boolean hasChroma, int txSize, int chromaTxSize, boolean innerEdges, boolean variableTransforms) {
         if (!this.enabled) return;
@@ -70,7 +78,13 @@ public final class DeblockInfo {
         }
     }
 
-    /** Adds a luma transform block of an inter block that isn't skip. */
+    /**
+     * Adds the edges of a luma transform block. Only for inter blocks with coefficients, after {@link #addBlock} for the block itself. All luma transform blocks of the block
+     * have to get added, even the ones that have no coefficients.
+     *
+     * @param miRow Position of the transform block, in units of 4 luma pixels.
+     * @param levels The levels of the block from {@link DeblockLevels#get}.
+     */
     public void addLumaTransform(int miRow, int miCol, int txSize, int levels) {
         if (!this.enabled) return;
         int width = Av1Tables.TX_WIDTH[txSize] >> 2;

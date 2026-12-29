@@ -4,8 +4,8 @@ import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 
 /**
- * The feature <code>stch</code>: signs that are as wide as the word behind them, like the Syriac abbreviation mark, which is a line above it. The font splits the sign into tiles. The ones at odd places
- * can get repeated to fill the space, all others are there once.
+ * The feature <code>stch</code>: signs that are as wide as the word behind them, like the Syriac abbreviation mark, which is a line above it. The font splits the sign into tiles. Every second tile,
+ * starting with the second one, can get repeated to fill the space. All others are there once.
  */
 final class ArabicStretching {
 
@@ -37,6 +37,9 @@ final class ArabicStretching {
         return data == FIXED || data == REPEATING;
     }
 
+    /**
+     * Repeats the tiles until they are as wide as the word behind them, and moves them above it. Has to be called when all glyphs have their final positions.
+     */
     static void stretch(GlyphBuffer buffer, OpenTypeFont font) {
         for (int i = 0; i < buffer.length; i++) {
             if (isTile(buffer, i)) {

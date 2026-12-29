@@ -9,8 +9,32 @@ import java.util.function.BiFunction;
 import java.util.function.ToLongBiFunction;
 
 /**
- * A small concurrent cache with lock-free reads, exact entry/weight bounds and first-in-first-out eviction.
+ * Keeps results that are expensive to calculate and only depend on their key, so all threads can use them again. It
+ * never fills the memory, because it has a limit for the number of its entries and for their weight.
  *
+ * <pre>{@code
+ * // The weight of a pattern is the length of its text, plus 64 for its objects
+ * private final BoundedConcurrentCache<String, Pattern> patterns = new BoundedConcurrentCache<>(256, 262_144L, (regex, pattern) -> 64L + regex.length());
+ *
+ * Pattern pattern = this.patterns.get(regex);
+ * if (pattern == null) {
+ *     pattern = Pattern.compile(regex);
+ *     this.patterns.put(regex, pattern);
+ * }
+ * }</pre>
+ *
+ * <ul>
+ *     <li><b>Always allow more entries than there are different keys in one frame.</b> A full cache removes the entry
+ *     that got written first, and reading an entry doesn't keep it longer. Every frame mostly asks for the same keys in
+ *     the same order, so with too few entries or too little weight, each one is gone before it's needed again, and the
+ *     cache never helps.</li>
+ *     <li>Entries never expire. For values that get outdated or load in the background, use
+ *     {@link de.keksuccino.persephone.threading.RefreshingCache}.</li>
+ *     <li>If several threads miss the same key at the same time, each of them calculates the value. Use
+ *     {@link #putIfAbsent(Object, Object)} if all of them have to continue with the same instance.</li>
+ * </ul>
+ *
+ * <p><b>How it works inside</b></p>
  * <p>Reads only touch the {@link ConcurrentHashMap}. Every write is serialized by one lock, so the map, the eviction
  * queue and the weight total always change together. Apart from the entries it evicts, every write takes constant time.
  * Each entry is its own node in a doubly linked eviction queue, ordered from the oldest to the newest write. Writing a
@@ -23,8 +47,6 @@ import java.util.function.ToLongBiFunction;
  *     value of the same key, and refreshing the same keys over and over can never grow the queue. Never give a key a
  *     second node while it still has one.</li>
  * </ul>
- * <p>Cache misses may race and calculate the same value more than once, but publication and eviction remain safe and
- * bounded.</p>
  */
 public final class BoundedConcurrentCache<K, V> {
 
@@ -42,9 +64,12 @@ public final class BoundedConcurrentCache<K, V> {
     private long weightedSize;
 
     /**
-     * @param maximumEntries The maximum number of cached entries.
+     * @param maximumEntries The maximum number of cached entries. Has to be at least as high as the number of different
+     *                       keys in one frame, or the cache never helps.
      * @param maximumWeight The maximum total weight of all cached entries. Values heavier than this never get cached.
-     * @param weigher Calculates the weight of an entry. Weights below 1 count as 1.
+     * @param weigher Calculates the weight of an entry, in any unit that fits to the maximum weight. For texts, it's
+     *                mostly their length plus a fixed number for the objects of the entry, like 64. Weights below 1
+     *                count as 1.
      */
     public BoundedConcurrentCache(int maximumEntries, long maximumWeight, @NotNull ToLongBiFunction<? super K, ? super V> weigher) {
         if (maximumEntries <= 0) throw new IllegalArgumentException("maximumEntries must be positive");
@@ -54,6 +79,9 @@ public final class BoundedConcurrentCache<K, V> {
         this.weigher = Objects.requireNonNull(weigher);
     }
 
+    /**
+     * @return The cached value, or NULL if there is none. Reading a value doesn't keep it in the cache for longer.
+     */
     @Nullable
     public V get(@NotNull K key) {
         Node<K, V> node = this.entries.get(Objects.requireNonNull(key));

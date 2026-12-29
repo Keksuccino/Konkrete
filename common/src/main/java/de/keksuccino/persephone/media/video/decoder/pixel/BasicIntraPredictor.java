@@ -9,6 +9,13 @@ public final class BasicIntraPredictor {
     private BasicIntraPredictor() {
     }
 
+    /**
+     * Sets all pixels of a block to the same value.
+     *
+     * @param offset Index of the first pixel of the block.
+     * @param width 4, 8 or a multiple of 16.
+     * @param value 0 to 255.
+     */
     public static void fill(byte[] target, int offset, int stride, int width, int height, int value) {
         long pixels = value * IntraLanes.PIXELS;
         if (width == 4) {
@@ -30,7 +37,14 @@ public final class BasicIntraPredictor {
     }
 
     /**
-     * The value of all pixels of a block with DC_PRED.
+     * The value of all pixels of a block with DC_PRED: the average of the pixels above the block and on its left, or 128 if it has none of them. The width and the height have to be powers of two, and
+     * one of them can be up to 4 times as large as the other one.
+     *
+     * @param width At least 4.
+     * @param height At least 4.
+     * @param haveAbove If false, {@code above} doesn't get read.
+     * @param haveLeft If false, {@code left} doesn't get read.
+     * @return 0 to 255, for {@link #fill}.
      */
     public static int dc(int width, int height, byte[] above, int aboveOffset, byte[] left, int leftOffset, int leftStep, boolean haveAbove, boolean haveLeft) {
         int sum = 0;
@@ -70,6 +84,12 @@ public final class BasicIntraPredictor {
         return (int) ((sums * IntraLanes.LANES) >>> 48);
     }
 
+    /**
+     * V_PRED: fills every column of a block with the pixel above it.
+     *
+     * @param offset Index of the first pixel of the block.
+     * @param width 4 or a multiple of 8.
+     */
     public static void vertical(byte[] target, int offset, int stride, int width, int height, byte[] above, int aboveOffset) {
         if (width == 4) {
             int pixels = IntraLanes.getInt(above, aboveOffset);
@@ -86,6 +106,12 @@ public final class BasicIntraPredictor {
         }
     }
 
+    /**
+     * H_PRED: fills every row of a block with the pixel on its left.
+     *
+     * @param offset Index of the first pixel of the block.
+     * @param width 4 or a multiple of 8.
+     */
     public static void horizontal(byte[] target, int offset, int stride, int width, int height, byte[] left, int leftOffset, int leftStep) {
         if (width == 4) {
             for (int y = 0; y < height; y++, offset += stride, leftOffset += leftStep) {

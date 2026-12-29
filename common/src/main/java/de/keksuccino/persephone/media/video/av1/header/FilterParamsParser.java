@@ -7,12 +7,13 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Parses the parameters of the loop filter, CDEF and loop restoration (sections 5.9.11, 5.9.19 and 5.9.20 of the specification).
+ * Parses the parameters of the three filters that run over the decoded pixels: the deblocking filter (loop filter), CDEF and loop restoration (sections 5.9.11, 5.9.19 and
+ * 5.9.20 of the specification).
  */
 final class FilterParamsParser {
 
     private static final int[] DEFAULT_REF_DELTAS = {1, 0, 0, 0, -1, 0, -1, -1};
-    /** Remap_Lr_Type of the specification. */
+    /** The RESTORE constant for every value that lr_type can have in the bitstream (Remap_Lr_Type of the specification). */
     private static final int[] RESTORATION_TYPES = {Av1Constants.RESTORE_NONE, Av1Constants.RESTORE_SWITCHABLE, Av1Constants.RESTORE_WIENER, Av1Constants.RESTORE_SGRPROJ};
     private static final int MIN_RESTORATION_SIZE = 64;
     private static final int MIN_CDEF_DAMPING = 3;
@@ -21,7 +22,11 @@ final class FilterParamsParser {
     }
 
     /**
-     * @param previous The frame that primary_ref_frame points to, NULL for PRIMARY_REF_NONE.
+     * Reads the parameters of all filters into the header. Has to run after {@link QuantizerParamsParser#parse}, because the parameters of the filters aren't in the header if
+     * the frame is lossless ({@link FrameHeader#codedLossless} and {@link FrameHeader#allLossless}).
+     *
+     * @param previous The frame that primary_ref_frame points to, NULL for PRIMARY_REF_NONE. The deblocking deltas ({@link FrameHeader#loopFilterRefDeltas} and
+     *     {@link FrameHeader#loopFilterModeDeltas}) start with the ones of this frame, or with the defaults if it's NULL. Nothing else of it gets used.
      */
     static void parse(@NotNull BitReader bits, @NotNull FrameHeader header, @Nullable FrameHeader previous) throws VideoFormatException {
         SequenceHeader sequence = header.sequence;

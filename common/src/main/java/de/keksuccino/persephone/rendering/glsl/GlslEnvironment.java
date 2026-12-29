@@ -11,25 +11,35 @@ import java.util.regex.Pattern;
 /**
  * Everything the code of a shader can use without declaring it. Shaders are allowed to declare these uniforms anyway, but only with the same type.
  *
- * <p><b>Like on Shadertoy:</b> {@code iResolution}, {@code iTime}, {@code iTimeDelta}, {@code iFrame}, {@code iFrameRate}, {@code iMouse}, {@code iDate}, {@code iSampleRate},
- * {@code iChannelTime}, {@code iChannelResolution} and the samplers {@code iChannel0} to {@code iChannel3}. {@code iResolution} is the size of the area the shader gets rendered into.
- * The month in {@code iDate} goes from 1 to 12, on Shadertoy it starts with 0.</p>
+ * <p><b>Like on Shadertoy:</b> {@code iResolution}, {@code iTime}, {@code iTimeDelta}, {@code iFrame}, {@code iFrameRate}, {@code iMouse}, {@code iDate}, {@code iSampleRate}, {@code iChannelTime},
+ * {@code iChannelResolution} and the samplers {@code iChannel0} to {@code iChannel3}. {@code iResolution} is the size of the area the shader gets rendered into. The month in {@code iDate} goes from 1
+ * to 12, on Shadertoy it starts with 0. The position in {@code iMouse} also changes while no button is held, see {@link GlslShader#setMouseOnlyWhileHeld(boolean)}. {@code iSampleRate} is always
+ * 44100, and {@code iChannelTime} is always the same as {@code iTime}.</p>
  *
  * <p><b>With a prefix</b>, which is {@code mc} in the {@link #DEFAULT} environment. All positions and sizes are pixels of the window and start at the bottom left, if nothing else is mentioned:</p>
  *
  * <ul>
  * <li>{@code vec2 mcAreaSize}, {@code vec2 mcAreaPosition} (also called {@code mcAreaOffset}), {@code vec2 mcAreaTopLeft} (from the top left), {@code vec2 mcScreenSize}, {@code float mcGuiScale}</li>
  * <li>{@code vec4 mcMouse}: the position in the area in xy, and from 0 to 1 in zw. Can be outside of the area.</li>
- * <li>{@code vec2 mcMouseDelta}, {@code vec2 mcMouseScroll}: how much it changed since the last frame. {@code vec2 mcMouseScrollTotal}: everything that got scrolled so far.</li>
- * <li>{@code ivec4 mcMouseButtons}, {@code ivec4 mcMouseClickCount}, {@code ivec4 mcMouseReleaseCount}: for the left, right, middle and 4th button, 1 if it's pressed right now</li>
+ * <li>{@code vec2 mcMouseDelta}: how far the mouse moved since the last frame. Positive numbers are to the right and up.</li>
+ * <li>{@code vec2 mcMouseScroll}: how much got scrolled since the last frame, horizontally in x and vertically in y. {@code vec2 mcMouseScrollTotal}: everything that got scrolled so far</li>
+ * <li>{@code ivec4 mcMouseButtons}: 1 while a button is pressed, otherwise 0. The four numbers are the left, right, middle and 4th button.</li>
+ * <li>{@code ivec4 mcMouseClickCount}, {@code ivec4 mcMouseReleaseCount}: how often each of these buttons got pressed and released so far</li>
  * <li>{@code ivec4 mcKeyEvent}: the last key, its keycode (see {@link de.keksuccino.persephone.input.KeyInput} for the difference), its modifiers and what happened (0 = released, 1 = pressed,
- * 2 = repeated). Key and keycode are -1 before the first event. {@code int mcKeyEventCount}</li>
- * <li>{@code ivec4 mcCharEvent}: the last typed character in x, -1 before the first one. The other numbers are always 0. {@code int mcCharEventCount}</li>
- * <li>{@code ivec4 mcDateParts} (year, month from 1 to 12, day, day of the week), {@code ivec4 mcTimeParts} (hour, minute, second, millisecond), {@code int mcDayOfYear}, {@code int mcWeekOfYear},
- * {@code int mcUnixTimeSeconds}, {@code int mcUnixTimeMilliseconds} (only the milliseconds of the current second, the same as in {@code mcTimeParts})</li>
- * <li>{@code float mcPartialTick}, {@code float mcGameDeltaTicks}, {@code float mcRealtimeDeltaTicks}, {@code int mcInWorld}, {@code int mcIsPaused}</li>
+ * 2 = repeated). Key and keycode are -1 before the first event. {@code int mcKeyEventCount}: how many of these events there were so far</li>
+ * <li>{@code ivec4 mcCharEvent}: the last typed character in x, -1 before the first one. The other numbers are always 0. {@code int mcCharEventCount}: how many characters got typed so far</li>
+ * <li>{@code ivec4 mcDateParts} (year, month from 1 to 12, day, day of the week from 1 for Monday to 7 for Sunday), {@code ivec4 mcTimeParts} (hour, minute, second, millisecond),
+ * {@code int mcDayOfYear}, {@code int mcWeekOfYear} (the ISO week, which starts on Monday), {@code int mcUnixTimeSeconds}, {@code int mcUnixTimeMilliseconds} (only the milliseconds of the current
+ * second, the same as in {@code mcTimeParts})</li>
+ * <li>{@code float mcGameDeltaTicks}: how many ticks passed since the last frame. {@code float mcPartialTick} is the same number, and not the progress between two ticks.
+ * {@code float mcRealtimeDeltaTicks}: the same for 20 ticks per second, even if the game runs with another tick rate</li>
+ * <li>{@code int mcInWorld}, {@code int mcIsPaused}: 1 if the player is in a world and if the game is paused, otherwise 0</li>
  * <li>{@code float mcOpacity}: Shaders with a {@code main} have to multiply their alpha with it, for shaders with a {@code mainImage} this happens on its own.</li>
  * </ul>
+ *
+ * <p>Everything that counts "so far" counts since the start of the game and not since the shader exists. To find out if something just happened, the shader has to keep the last count in a buffer and
+ * compare it. Buffers can't store big numbers exactly, so only keep a part of it, like {@code mcKeyEventCount % 1000}. If the input is {@linkplain GlslShader#setInputEnabled(boolean) turned off}, the
+ * mouse stays at 0, 0 and all counts are 0.</p>
  *
  * <p>Shaders with a {@code main} also get {@code vec2 mcUv_Persephone}, which goes from 0 to 1 over the area. The second part of its name is the owner of the environment.</p>
  *

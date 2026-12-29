@@ -13,21 +13,30 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A font that stays sharp at every size, GUI scale and rotation, because every character gets drawn at exactly the size it has on the screen.
+ * A font that stays sharp at every size, GUI scale and rotation, because every character gets drawn at exactly the size it has on the screen. {@link SmoothTextRenderer} draws and measures text with
+ * it in a single call, and {@link SmoothText} is for text that people can click on, select or edit.
+ *
+ * <p>{@link SmoothFonts#NOTO_SANS} comes with Persephone and is the right font for most text. For a font with files of your own, create it once and keep it in a constant. That costs nothing until
+ * something uses it.</p>
  *
  * <pre>{@code
- * public static final SmoothFont TITLE_FONT = SmoothFont.builder(FontFile.of(Identifier.fromNamespaceAndPath("mymod", "font/title.ttf"))).build();
+ * public static final SmoothFont TITLE_FONT = SmoothFont.builder(FontFile.of(Identifier.fromNamespaceAndPath("mymod", "font/title.ttf"))).fallbackToNotoSans().build();
  *
  * SmoothTextRenderer.render(graphics, TITLE_FONT, "Hello!", x, y, 0xFFFFFFFF, 20.0F, true);
  * }</pre>
  *
- * <p>Persephone comes with a font for nearly all languages and for emojis: {@link SmoothFonts#NOTO_SANS}. Fonts with files of their own can use it for all characters these files don't have, see {@link Builder#fallbackToNotoSans()}.</p>
+ * <ul>
+ *     <li>Text sizes and metrics are in GUI units. Text with the size {@value TextSettings#DEFAULT_SIZE} is about as big as in Minecraft's font.</li>
+ *     <li>When something draws or measures text with the font for the first time, the game waits until the main file is loaded. {@link #preload()} avoids that.</li>
+ *     <li>Fonts free their memory if nothing used them for a few minutes and when resources reload, and load again when they are needed. Nothing has to close them.</li>
+ *     <li>Characters that none of the files have get drawn with Minecraft's pixelated font. {@link Builder#fallbackToNotoSans()} avoids that for most languages. If the main file can't get loaded,
+ *     Minecraft's font draws the whole text.</li>
+ *     <li>Fonts in the styles of components, like {@code minecraft:uniform}, get ignored, except if they are the {@link Builder#styleId(Identifier)} of another smooth font. That's how icons get into
+ *     text. If Minecraft's font draws the whole text, all of them work.</li>
+ * </ul>
  *
- * <p>Create every font once and keep it in a constant. That costs nothing until it draws or measures something for the first time. Fonts free their memory if nothing used them for a few minutes and when
- * resources reload, and load again when they are needed. Characters that none of the files have get drawn with Minecraft's font, and so does all text while the first file can't get loaded.
- * Fonts in the styles of components get ignored, except for icons and if Minecraft's font draws the whole text.</p>
- *
- * <p>Text sizes and metrics are in GUI units. Everything here except {@link #preload()} needs the main thread.</p>
+ * <p>Fonts can get created and preloaded in every thread. Everything else needs the main thread, except for {@link #getRevision()}. Nothing checks that, but other threads would break the caches of
+ * the font.</p>
  */
 public final class SmoothFont {
 
@@ -51,7 +60,10 @@ public final class SmoothFont {
     }
 
     /**
-     * @param fallbacks draw the characters that the files before them don't have. They only get loaded when some text needs them.
+     * Starts a new font with its files. {@link Builder#fallbackToNotoSans()} is the easiest way to also get the characters that they don't have.
+     *
+     * @param file The main file. It defines the metrics of the font, like the line height. If it can't get loaded, all text gets drawn with Minecraft's font, even if the fallbacks work.
+     * @param fallbacks Draw the characters that the files before them don't have, so the first file with a character wins. They only get loaded when some text needs them, and broken ones get skipped.
      */
     @NotNull
     public static Builder builder(@NotNull FontFile file, @NotNull FontFile... fallbacks) {
@@ -63,9 +75,13 @@ public final class SmoothFont {
     }
 
     /**
-     * For files that are only known when the font loads, like {@code () -> FontFile.findAll(folder)}. The first one is the main file, the others are its fallbacks.
+     * Starts a new font with files that are only known when it loads, like all fonts in a folder: {@code () -> FontFile.findAll(folder)}.
      *
-     * @param files gets asked every time the font loads
+     * <p>The first file is the main file, which defines the metrics of the font, like the line height. All others are its fallbacks. {@code findAll} sorts the files, so their names decide which one
+     * is the first.</p>
+     *
+     * @param files Gets called in the main thread every time the font loads, so it must not do slow work. If it returns an empty list or throws an exception, all text gets drawn with Minecraft's
+     * font. A font can have up to 256 files in total, all others get ignored.
      */
     @NotNull
     public static Builder builder(@NotNull IoSupplier<List<FontFile>> files) {
@@ -73,7 +89,15 @@ public final class SmoothFont {
     }
 
     /**
-     * Starts to load the font in the background, so it's ready when it gets used for the first time. Works in every thread and at any time, also while the game still starts.
+     * Starts to load the font in the background, so it's ready when it gets used for the first time. Otherwise, the game freezes for a moment then, because it has to wait for the main file. That's
+     * most visible with big files, and if the text appears in an animation.
+     *
+     * <p>Loads the main file and the ones that text in the current language needs, or all files with {@link Builder#backgroundLoading(boolean) backgroundLoading(false)}. The others still load when
+     * some text needs them.</p>
+     *
+     * <p>Call this shortly before the font is needed, because it gets freed again after 5 minutes without any use. If it's already loaded, this only keeps it in memory for longer.</p>
+     *
+     * <p>Works in every thread and at any time, also while the game still starts. The font loads as soon as the resources are there then.</p>
      */
     public void preload() {
         if (this.config != null) FontLifecycle.preload(this);
@@ -81,6 +105,9 @@ public final class SmoothFont {
 
     /**
      * Frees everything the font keeps in memory right now, except for files that other fonts use too. It loads again as soon as something uses it.
+     *
+     * <p>Nothing has to call this, because fonts free their memory on their own. It's only for files that changed on the drive, and to try it again right away if the font
+     * {@linkplain #hasFailed() failed to load}.</p>
      */
     public void unload() {
         this.failed = false;
@@ -93,14 +120,18 @@ public final class SmoothFont {
     }
 
     /**
-     * True if text gets drawn with Minecraft's pixelated font, because the main file can't get loaded or because this is {@link SmoothFonts#MINECRAFT}. Loads the font if that didn't happen yet.
+     * True if text gets drawn with Minecraft's pixelated font, because the main file can't get loaded or because this is {@link SmoothFonts#MINECRAFT}. Loads the main file and waits for it if that
+     * didn't happen yet. {@link #hasFailed()} never does that.
      */
     public boolean isMinecraftFont() {
         return this.family() == null;
     }
 
     /**
-     * True if the font tried to load its main file, but couldn't. Unlike {@link #isMinecraftFont()}, this never loads anything. Failed fonts try it again after the next resource reload.
+     * True if the font tried to load its main file, but couldn't, so Minecraft's font draws its text. Failed fonts try it again after the next resource reload, after {@link #unload()}, or if nothing
+     * used them for 5 minutes.
+     *
+     * <p>Unlike {@link #isMinecraftFont()}, this never loads anything. So it's also false as long as nothing drew or measured text with the font, even if its file is broken.</p>
      */
     public boolean hasFailed() {
         return this.failed;
@@ -114,7 +145,10 @@ public final class SmoothFont {
         return FontLifecycle.revision();
     }
 
-    /** The unit of all sizes and offsets in the {@link Builder}. */
+    /**
+     * The text size that the values of {@link Builder#lineHeight(float)}, {@link Builder#lineHeightOffset(float)} and {@link Builder#yOffset(float)} are meant for. Nothing else needs it. It isn't the
+     * size that text gets drawn with.
+     */
     public float getBaseSize() {
         return this.metrics().baseSize();
     }
@@ -129,12 +163,17 @@ public final class SmoothFont {
         return this.metrics().baseline(size);
     }
 
-    /** How far the font can reach above the baseline. Lines can start below that, so use {@link #getBaseline(float)} to position things. */
+    /**
+     * How far letters can reach above the baseline, like the main file says it. Use {@link #getBaseline(float)} to position something in a line, because this doesn't contain the
+     * {@link Builder#yOffset(float)}. {@link Builder#lineHeight(float)} also scales this value, although the letters keep their size.
+     */
     public float getAscent(float size) {
         return this.metrics().ascent(size);
     }
 
-    /** How far letters like "g" can reach below the baseline. */
+    /**
+     * How far letters like "g" can reach below the baseline, like the main file says it. {@link Builder#lineHeight(float)} also scales this value, although the letters keep their size.
+     */
     public float getDescent(float size) {
         return this.metrics().descent(size);
     }
@@ -231,9 +270,9 @@ public final class SmoothFont {
     }
 
     /**
-     * Gets called every few seconds while the font is loaded.
+     * Frees textures and emojis that nothing drew for a while, but keeps the files. Gets called every few seconds while the font is loaded.
      *
-     * @return if the font got used after the given moment
+     * @return false if nothing used the font after the given moment, so the caller has to {@linkplain #unload() unload} it
      */
     boolean cleanUp(long nowNanos, long usedAfterNanos) {
         if (this.family != null) this.family.cleanUp(nowNanos);
@@ -261,7 +300,10 @@ public final class SmoothFont {
     }
 
     /**
-     * All sizes and offsets are in units of the {@link #baseSize(float)} and grow together with the text. Everything is optional.
+     * Collects the files and the settings of a font. Everything is optional.
+     *
+     * <p>{@link #lineHeight(float)}, {@link #lineHeightOffset(float)} and {@link #yOffset(float)} are in GUI units for text with the {@link #baseSize(float)}, and get scaled for all other sizes. For
+     * example, the default base size is 32, so {@code yOffset(3.2F)} moves text with the size 32 down by 3.2 GUI units, and text with the size 10 by 1.</p>
      */
     public static final class Builder {
 
@@ -299,7 +341,12 @@ public final class SmoothFont {
         }
 
         /**
-         * Emojis use these files first, and everything else only uses them as last option. Supports color fonts with embedded images (CBDT, sbix) or colored shapes (COLR).
+         * Sets the files for emojis. Only needed for emojis with another look, because {@link #fallbackToNotoSans()} already has colored ones.
+         *
+         * <p>Emojis use these files first, and all other characters use them after the other files of this font. That's why emoji fonts belong in here and not into the fallbacks, where the black and
+         * white emojis of the files in front of them would win.</p>
+         *
+         * @param files can also be color fonts with embedded images (CBDT, sbix) or colored shapes (COLR)
          */
         @NotNull
         public Builder emojis(@NotNull FontFile... files) {
@@ -335,11 +382,22 @@ public final class SmoothFont {
         }
 
         /**
-         * Changes in which order the files get searched for a character while the game uses this language. For example, many characters look different in Japanese and Chinese, so the font for the language has to
-         * come first. If it isn't the first file of the list, but the second one, it gets loaded together with the main file.
+         * Changes in which order the files get searched for a character while the game uses a certain language. For example, many characters look different in Japanese and Chinese, so the file for
+         * the language has to come before the other one:
+         *
+         * <pre>{@code
+         * SmoothFont.builder(main, chinese, japanese).language("ja_jp", main, japanese).build();
+         * }</pre>
+         *
+         * <p>Keep the main file in the first place like here. Fonts for Chinese and Japanese also have Latin letters, so these would come from there otherwise, and look different than in all other
+         * languages.</p>
+         *
+         * <p>The first two files of the order get loaded together with the font, because nearly all text in the language needs them. The characters of all others can be empty space for a moment, see
+         * {@link #backgroundLoading(boolean)}.</p>
          *
          * @param language like in the options of Minecraft, for example {@code ja_jp}
-         * @param files all of them have to be files of this font. Files that are missing here come after them in their normal order.
+         * @param files Have to be normal files of this font, so none of the ones for emojis or bold and italic text. All others get ignored with a warning in the log. Files of the font that are
+         * missing here come after them in their normal order.
          */
         @NotNull
         public Builder language(@NotNull String language, @NotNull FontFile... files) {
@@ -348,11 +406,17 @@ public final class SmoothFont {
         }
 
         /**
-         * Draws all characters that the files of this font don't have with the ones of {@link SmoothFonts#NOTO_SANS}, which has nearly all languages, and emojis with colors. Its files only get used if none of the other ones
-         * has a character, no matter when this gets called: fallbacks, files for bold or italic text, emojis and the orders for languages always come first. Emojis that consist of multiple characters, like flags, only
-         * come from files with colors or from {@link #emojis}. The main file still defines all metrics, and without it, the font still can't get used. The letters of Noto Sans get as big as the ones of the main file.
+         * Draws all characters that the files of this font don't have with {@link SmoothFonts#NOTO_SANS}, which has most languages, and emojis with colors. Recommended for all fonts that show
+         * translations or text from users. Otherwise, missing characters get drawn with Minecraft's pixelated font, which stands out in smooth text.
          *
-         * <p>All files together are about 14 MB, and three times as much when they get unpacked, but only the ones that text really needs get loaded, and all fonts share them. Every further font only needs memory for the characters it draws.</p>
+         * <p>The files of this font always come first, no matter when this gets called. That includes fallbacks, emojis, files for bold or italic text, and the orders for languages. There is only one
+         * exception: files without colors never draw emojis that consist of multiple characters, like flags, except if they got added with {@link #emojis}.</p>
+         *
+         * <p>The main file still defines all metrics. If it can't get loaded, Minecraft's font draws the whole text, even with this option. The letters of Noto Sans get about as big as the ones of the
+         * main file.</p>
+         *
+         * <p>All files together are about 14 MB, and 37 MB when they get unpacked. But only the ones that text really needs get loaded, and all fonts share them, so every further font only needs
+         * memory for the characters it draws.</p>
          */
         @NotNull
         public Builder fallbackToNotoSans() {
@@ -361,7 +425,10 @@ public final class SmoothFont {
         }
 
         /**
-         * Only changes the unit of the other settings, not the size of the text. The default is 32.
+         * The text size that the values of {@link #lineHeight(float)}, {@link #lineHeightOffset(float)} and {@link #yOffset(float)} are meant for. They get scaled for all other sizes. Never changes
+         * the size of the text itself.
+         *
+         * @param baseSize in GUI units, at least 1. The default is 32.
          */
         @NotNull
         public Builder baseSize(float baseSize) {
@@ -370,7 +437,10 @@ public final class SmoothFont {
         }
 
         /**
-         * Scales the lines of the font to this height. The letters keep their size, and so do the lines below and through them. With 0, which is the default, the font decides.
+         * Gives the lines a fixed height, no matter what the main file says. The space above and below the baseline gets scaled for that, but letters, underlines and strikethroughs keep their size.
+         * {@link #lineHeightOffset(float)} is better for small corrections.
+         *
+         * @param lineHeight in GUI units for text with the {@link #baseSize(float)}, gets scaled for all other sizes. With 0, which is the default, the main file decides.
          */
         @NotNull
         public Builder lineHeight(float lineHeight) {
@@ -379,10 +449,13 @@ public final class SmoothFont {
         }
 
         /**
-         * Gets added to the line height, for fonts whose lines are too close to each other or too far away from each other.
+         * Adds space at the bottom of every line, or removes some if it's negative, for fonts whose lines are too close to each other or too far away from each other. Also works together with
+         * {@link #lineHeight(float)}, and gets added afterwards.
          *
-         * <p>A line needs enough space for all of its letters, from the top of "Å" to the bottom of "g". Otherwise, multiple lines run into each other, and so does everything that gets drawn below or behind a line, like the
-         * underlines and backgrounds in Markdown. So never use this to center a single line, {@link SmoothFont#getCenteredLineY(float, float)} does that for every font.</p>
+         * <p>A line needs enough space for all of its letters, from the top of "Å" to the bottom of "g". Otherwise, multiple lines run into each other, and so does everything that gets drawn below or
+         * behind a line, like the underlines and backgrounds in Markdown. So never use this to center a single line, {@link SmoothFont#getCenteredLineY(float, float)} does that for every font.</p>
+         *
+         * @param lineHeightOffset in GUI units for text with the {@link #baseSize(float)}, gets scaled for all other sizes
          */
         @NotNull
         public Builder lineHeightOffset(float lineHeightOffset) {
@@ -391,7 +464,9 @@ public final class SmoothFont {
         }
 
         /**
-         * Moves the text down inside of its line, or up if it's negative.
+         * Moves the text down inside of its lines, or up if it's negative. The height of the lines stays the same.
+         *
+         * @param yOffset in GUI units for text with the {@link #baseSize(float)}, gets scaled for all other sizes
          */
         @NotNull
         public Builder yOffset(float yOffset) {
@@ -419,8 +494,15 @@ public final class SmoothFont {
         }
 
         /**
-         * For icon fonts. Lets all other smooth fonts use this font for text whose style has this font ID, like with {@code Style.EMPTY.withFont(new FontDescription.Resource(id))}. This is how icons can be part of a text.<br>
-         * Minecraft's own font knows nothing about that. It only shows the same font if there is also a normal font definition for this ID in the assets.
+         * Lets the text of all other smooth fonts use this font for single parts, like icons. They need the ID as font in their style, for example with
+         * {@code Style.EMPTY.withFont(new FontDescription.Resource(id))}. For icons, {@link de.keksuccino.persephone.rendering.icon.IconFont} and
+         * {@link de.keksuccino.persephone.rendering.icon.Icon#toComponent()} already do all of that.
+         *
+         * <p>Only use this for fonts in constants, because the font stays registered until the game closes. The ID has to be unique. If another font uses the same one later, it replaces this
+         * font.</p>
+         *
+         * <p>Characters that this font doesn't have come from the font of the text. Text that Minecraft draws itself, like with {@code graphics.text}, knows nothing about the ID. It only shows the
+         * same font if there is also a normal font definition for it in the assets.</p>
          */
         @NotNull
         public Builder styleId(@NotNull Identifier id) {
@@ -429,7 +511,9 @@ public final class SmoothFont {
         }
 
         /**
-         * For icon fonts. Centers the characters on the letters next to them if they are part of text in another font, instead of putting them on the same baseline.
+         * Centers the characters on the upper case letters of the text around them, instead of putting them on the same baseline. Made for icons, and
+         * {@link de.keksuccino.persephone.rendering.icon.IconFont} already turns it on. Only has an effect if the font is a part of text in another font, which needs a {@link #styleId(Identifier)}.
+         * Off by default.
          */
         @NotNull
         public Builder centered(boolean centered) {

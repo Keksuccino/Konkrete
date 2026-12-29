@@ -19,7 +19,9 @@ final class MarkdownListMarkerPainter {
     }
 
     /**
-     * Returns how far the text of the list item the fragment starts gets indented, in pixels of text at its normal size.
+     * Returns how far the text of a list item gets indented, in pixels of text at its normal size.
+     *
+     * @param fragment Any fragment of the item.
      */
     static float getTextIndent(@NotNull MarkdownTextFragment fragment) {
         MarkdownStyle style = fragment.renderer.style;
@@ -114,7 +116,10 @@ final class MarkdownListMarkerPainter {
     }
 
     /**
-     * Returns where the number of the numbered list item starts that starts in the given line.
+     * Returns the X position of the number of a numbered list item. With {@link MarkdownNumberAlignment#RIGHT}, all numbers end right in front of the text. Otherwise, they all start where the markers
+     * of other items start. They still have more room, because the text of numbered items is further to the right.
+     *
+     * @param line A line that starts a numbered list item.
      */
     static float getNumberX(@NotNull MarkdownTextLine line) {
         MarkdownStyle style = line.renderer.style;
@@ -127,8 +132,10 @@ final class MarkdownListMarkerPainter {
     }
 
     /**
-     * Returns where the area of the marker of the list item starts that the given fragment starts.<br>
-     * The marker keeps its place in front of the text of the item, whatever else indents that text, like a quote the item is a part of.
+     * Returns the left edge of the square area for the marker of a list item. The area is always at the same distance in front of the text, no matter what else indents the text, like a quote around
+     * the item.
+     *
+     * @param fragment The first fragment of the item.
      */
     static float getMarkerX(@NotNull MarkdownTextFragment fragment) {
         MarkdownStyle style = fragment.renderer.style;

@@ -7,7 +7,7 @@ import de.keksuccino.persephone.media.subtitle.font.FontTable;
  */
 final class GlyphMatcher {
 
-    /** How a value describes a glyph: every glyph fits, it's the glyph itself, a class out of a class definition, or the offset of a coverage table. */
+    /** How a value describes a glyph: every glyph fits, it's the glyph itself, a class out of a class definition, or the offset of a coverage table. See {@link GlyphSets} for the last two. */
     static final int ANY = 0;
     static final int GLYPH = 1;
     static final int CLASS = 2;
@@ -138,9 +138,12 @@ final class GlyphMatcher {
      * Finds the next glyph that isn't ignored, if it fits.
      *
      * @param i The search starts behind this glyph.
+     * @param context If the glyph is only a condition in front of or behind the ones that get changed. Then it doesn't need the mask of the feature, and other rules decide which joiners get skipped,
+     * see {@link FeatureMap#MANUAL_JOINERS}.
      * @param syllable The syllable that it has to be in, or 0.
+     * @param mode What the value is: {@link #ANY}, {@link #GLYPH}, {@link #CLASS} or {@link #COVERAGE}.
      * @param classes The class definition, only for {@link #CLASS}.
-     * @return Its index, or -1 if there is none or if it doesn't fit.
+     * @return Its index, or -1 if there is none, if it doesn't fit, or if there was too much work already.
      */
     int next(int i, boolean context, int syllable, int mode, int classes, int value) {
         while (++i < this.buffer.length && this.spend(1)) {
@@ -159,7 +162,8 @@ final class GlyphMatcher {
     }
 
     /**
-     * Finds the glyph that every sequence starting at another glyph has at its second place.
+     * Finds the next glyph that a lookup sees behind another one, without comparing it with anything. It has to be the second glyph of every sequence that matches there, so all rules with another
+     * second glyph can be skipped.
      *
      * @return Its index, {@link #NOTHING} if there can't be a second one, or {@link #UNSURE} if it's invisible, so that some sequences could look through it and others not.
      */
@@ -174,7 +178,15 @@ final class GlyphMatcher {
     }
 
     /**
-     * The same as {@link #next(int, boolean, int, int, int, int)} in the other direction, through the glyphs that are done.
+     * Finds the glyph in front of another one that isn't ignored, if it fits. Goes through the glyphs that are done.
+     *
+     * @param i The search starts in front of this glyph.
+     * @param context If the glyph is only a condition in front of or behind the ones that get changed. Then it doesn't need the mask of the feature, and other rules decide which joiners get skipped,
+     * see {@link FeatureMap#MANUAL_JOINERS}.
+     * @param syllable The syllable that it has to be in, or 0.
+     * @param mode What the value is: {@link #ANY}, {@link #GLYPH}, {@link #CLASS} or {@link #COVERAGE}.
+     * @param classes The class definition, only for {@link #CLASS}.
+     * @return Its index, or -1 if there is none, if it doesn't fit, or if there was too much work already.
      */
     int previous(int i, boolean context, int syllable, int mode, int classes, int value) {
         while (--i >= 0 && this.spend(1)) {

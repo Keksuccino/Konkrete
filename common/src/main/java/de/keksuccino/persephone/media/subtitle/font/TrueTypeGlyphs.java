@@ -7,7 +7,9 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 
 /**
- * Glyphs in the TrueType format, out of the tables <code>glyf</code> and <code>loca</code>.
+ * Glyphs in the TrueType format. The table <code>glyf</code> has their data one after another, and <code>loca</code> tells where each of them starts.<br><br>
+ *
+ * A simple glyph has contours with points, see {@link GlyphPoints}. A composite glyph is made of other glyphs that get moved and scaled, its components. Most accented letters are like that.
  */
 final class TrueTypeGlyphs implements GlyphShapes {
 
@@ -104,8 +106,9 @@ final class TrueTypeGlyphs implements GlyphShapes {
     /**
      * From here on, all glyphs run their instructions. The ones with broken instructions keep their normal shape. If one of them runs too long, the font loses its instructions, so it can't slow down everything.
      *
-     * @param units How many units of the font are 1/64 pixels.
-     * @param top Upper edge of the glyphs for vertical text.
+     * @param units How many units of the font a length of 1/64 pixels has.
+     * @param top Upper edge of the glyphs for vertical text, in units of the font.
+     * @param bottom Their lower edge.
      */
     void setFitter(@NotNull GlyphFitter fitter, double units, int top, int bottom) {
         this.fitter = fitter;
@@ -119,10 +122,10 @@ final class TrueTypeGlyphs implements GlyphShapes {
     }
 
     /**
-     * Loads the points of a glyph in units of the font, at their final positions.
+     * Loads the points of a glyph into {@link #getPoints()}, in units of the font and at their final positions. They replace the ones of the glyph before.
      *
-     * @param fitted If the instructions get used.
-     * @return False if there is nothing to draw.
+     * @param fitted If the instructions get used. Without {@link #setFitter}, this doesn't matter.
+     * @return False if there is nothing to draw, or if the glyph is broken. The points aren't usable then. If the instructions got used, they can be the reason, so it can still work without them.
      */
     boolean loadGlyph(int glyph, boolean fitted) throws IOException {
         this.points.clear();
@@ -135,6 +138,9 @@ final class TrueTypeGlyphs implements GlyphShapes {
         return true;
     }
 
+    /**
+     * The points of the last glyph from {@link #loadGlyph(int, boolean)}. This is always the same object, and the next glyph overwrites it. {@link #getOutline(int, Outline)} does that too.
+     */
     @NotNull
     GlyphPoints getPoints() {
         return this.points;

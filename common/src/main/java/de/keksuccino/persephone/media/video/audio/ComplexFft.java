@@ -82,6 +82,11 @@ final class ComplexFft {
         }
     }
 
+    /**
+     * Calculates the FFT.
+     *
+     * @param work The points in the order of {@link #inputPositions}. They get replaced with the result.
+     */
     void transform(float @NotNull [] work) {
         int size = this.size;
         int block = this.firstBlock;

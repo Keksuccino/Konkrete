@@ -6,37 +6,62 @@ import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Motion vector prediction (section 7.10 of the specification) of one tile parser. The results are in the public fields until the next block.<br><br>
+ * Predicts the motion vectors of blocks (section 7.10 of the specification). Neighbor blocks often move in the same way. So this class collects their motion vectors and the
+ * ones of the {@link MotionField}, and sorts them by how much of the surroundings of the block uses them. The bitstream only has the number of one of these candidates, and
+ * sometimes a small difference to it. One object per tile parser.<br><br>
  *
- * A candidate is a long with Mv[ 0 ] in the lower and Mv[ 1 ] in the upper half, or 0 in the upper half for blocks with one reference frame. That way most of the code
- * works for both kinds of blocks.
+ * {@link #startTile} has to get called for every tile that has inter blocks or intra block copy. Then these methods follow for every such block:
+ * <ol>
+ *     <li>{@link #findMvStack(Block)} collects the candidates, and the contexts for reading the mode of the block.</li>
+ *     <li>{@link #hasOverlappableCandidates(Block)} and {@link #findWarpSamples(Block)} find out which motion modes the block can have. They are only needed if the block has
+ *     a choice.</li>
+ *     <li>{@link #estimateLocalWarp(Block)} calculates the warp if the block has the motion mode LOCALWARP.</li>
+ * </ol>
+ * The results are in the public fields until the next block.<br><br>
+ *
+ * A candidate is a long with Mv[ 0 ] in the lower and Mv[ 1 ] in the upper half, or 0 in the upper half for blocks with one reference frame. That way most of the code works
+ * for both kinds of blocks.
  */
 final class MvPredictor {
 
-    /** MAX_REF_MV_STACK_SIZE. */
+    /** The most candidates that a block can have (MAX_REF_MV_STACK_SIZE). */
     private static final int MAX_STACK_SIZE = 8;
-    /** MV_BORDER. */
+    /** How far away from the frame a candidate can point: 16 pixels, in units of 1/8 pixels (MV_BORDER). */
     private static final int MV_BORDER = 128;
     private static final long FIRST_MV_MASK = 0xFFFFFFFFL;
 
-    /** NumMvFound. */
+    /** The number of candidates in {@link #refStackMv0}, 0 to 8 (NumMvFound). */
     public int numMvFound;
-    /** NewMvContext, RefMvContext and ZeroMvContext. */
+    /** The contexts for reading the mode of the block (NewMvContext, RefMvContext and ZeroMvContext). */
     public int newMvContext;
     public int refMvContext;
     public int zeroMvContext;
-    /** RefStackMv[ idx ][ 0 ] and RefStackMv[ idx ][ 1 ], packed. */
+    /**
+     * The candidates for the first motion vector of the block (RefStackMv[ idx ][ 0 ]), the best one first, packed with {@link BlockCommands#packMv(int, int)}. The first
+     * {@link #numMvFound} entries are valid. The first two always are, because blocks with fewer candidates get the global motion vector there.
+     */
     public final int[] refStackMv0 = new int[10];
+    /**
+     * The candidates for the second motion vector of the block (RefStackMv[ idx ][ 1 ]). They belong to the ones in {@link #refStackMv0} with the same index. Only valid for
+     * blocks with two reference frames.
+     */
     public final int[] refStackMv1 = new int[10];
-    /** DrlCtxStack. */
+    /** For every candidate the context for reading if the block uses one of the candidates behind it (DrlCtxStack, for drl_mode). */
     public final int[] drlContexts = new int[10];
-    /** GlobalMvs[ 0 ] and GlobalMvs[ 1 ], packed. */
+    /**
+     * The motion vectors that the block gets from the global motion of its two reference frames, packed (GlobalMvs[ 0 ] and GlobalMvs[ 1 ]). The second one is only valid for
+     * blocks with two reference frames.
+     */
     public int globalMv0;
     public int globalMv1;
-    /** NumSamples, set by {@link #findWarpSamples(Block)}. */
+    /** How many neighbors {@link #findWarpSamples(Block)} found for a local warp, 0 to 8 (NumSamples). With 0, the block can't have one. */
     public int numSamples;
-    /** LocalValid and LocalWarpParams, set by {@link #estimateLocalWarp(Block)}. */
+    /** If {@link #estimateLocalWarp(Block)} found a usable warp for the block (LocalValid). */
     public boolean localValid;
+    /**
+     * The local warp of the block (LocalWarpParams), in the format that {@link FrameHeader#gmParams} has for AFFINE. Set by {@link #estimateLocalWarp(Block)}, and only valid
+     * if {@link #localValid} is true.
+     */
     public final int[] localWarpParams = new int[6];
 
     private final GlobalMvPredictor globalMvs = new GlobalMvPredictor();
@@ -131,7 +156,11 @@ final class MvPredictor {
         this.warpEstimator.startTile(frame, this.firstRecord);
     }
 
-    /** find_mv_stack for the reference frames of the block. Also used for intra block copy, with the reference frame INTRA_FRAME. */
+    /**
+     * Collects the predicted motion vectors for the reference frames of a block (find_mv_stack), and sets all public fields except for the ones of the local warp. Also used
+     * for intra block copy, with the reference frame INTRA_FRAME.<br>
+     * The position, the size, {@link Block#availU}, {@link Block#availL} and the reference frames of the block have to be set before.
+     */
     public void findMvStack(@NotNull Block block) {
         this.startBlock(block);
         int miRow = block.miRow;
@@ -243,7 +272,7 @@ final class MvPredictor {
     }
 
     /**
-     * The scan row and scan col processes (section 7.10.2.2 and 7.10.2.3).
+     * Adds the motion vectors of all blocks along a row or column that use the same reference frames (the scan row and scan col processes, section 7.10.2.2 and 7.10.2.3).
      *
      * @param position Index of the first cell.
      * @param increment Distance between two cells of the row or column.
@@ -270,7 +299,8 @@ final class MvPredictor {
     }
 
     /**
-     * The scan point process (section 7.10.2.4) for a cell that is decoded already.
+     * Adds the motion vectors of the block at a single cell if it uses the same reference frames (the scan point process, section 7.10.2.4). The cell has to be decoded
+     * already.
      *
      * @param above The cell above if there is only one block above and it's a candidate, otherwise 0. Large neighbors often are the block at the corner too.
      */
@@ -306,8 +336,8 @@ final class MvPredictor {
     }
 
     /**
-     * The search stack process and the compound search stack process (section 7.10.2.8 and 7.10.2.9). Motion vectors of the current frame never have more precision than
-     * the frame allows, so they don't need the lower precision process.
+     * Adds the motion vectors of a neighbor block to the stack (the search stack process and the compound search stack process, section 7.10.2.8 and 7.10.2.9). Motion vectors
+     * of the current frame never have more precision than the frame allows, so they don't need the lower precision process.
      *
      * @return The index of the candidate in the stack, see {@link #add(long, int)}.
      */
@@ -352,7 +382,8 @@ final class MvPredictor {
     }
 
     /**
-     * The temporal scan process (section 7.10.2.5). Positions are in units of 8 pixels here, because the motion field has one motion vector per 8x8 pixels.
+     * Adds the motion vectors that the {@link MotionField} has at the block and around it (the temporal scan process, section 7.10.2.5). Positions are in units of 8 pixels
+     * here, because the motion field has one motion vector per 8x8 pixels.
      */
     private void scanTemporal(int miRow, int miCol, int width4, int height4) {
         this.zeroMvContext = 1;
@@ -521,7 +552,10 @@ final class MvPredictor {
     }
 
     /**
-     * The part of the context and clamping process (section 7.10.2.14) for the stack.
+     * Copies the candidates into the public fields, and limits them so the block never points to a place that is more than 16 pixels away from the frame. That's the part of
+     * the context and clamping process (section 7.10.2.14) for the stack.
+     *
+     * @param numNearest How many candidates came from the direct neighbors. They are always in front of the others.
      */
     private void finishStack(@NotNull Block block, int numNearest) {
         int size = this.stackSize;
@@ -547,7 +581,11 @@ final class MvPredictor {
     }
 
     /**
-     * The part of the context and clamping process (section 7.10.2.14) for NewMvContext and RefMvContext.
+     * Calculates {@link #newMvContext} and {@link #refMvContext}. That's another part of the context and clamping process (section 7.10.2.14).
+     *
+     * @param closeMatches In how many directions (above and left) a direct neighbor uses the same reference frames, 0 to 2.
+     * @param totalMatches In how many directions any neighbor does, including the ones further away, 0 to 2.
+     * @param hasNewMv If one of these direct neighbors has {@link ModeInfoMap#CELL_NEW_MV}.
      */
     private void setContexts(int closeMatches, int totalMatches, boolean hasNewMv) {
         if (closeMatches == 0) {
@@ -562,7 +600,10 @@ final class MvPredictor {
         }
     }
 
-    /** has_overlappable_candidates. */
+    /**
+     * If any block directly above or on the left is an inter block (has_overlappable_candidates). Without one, the block can't use OBMC or a local warp, because both need the
+     * motion vectors of neighbors.
+     */
     public boolean hasOverlappableCandidates(@NotNull Block block) {
         if (block.availU) {
             int row = this.rowOffsets[block.miRow - 1];
@@ -588,7 +629,10 @@ final class MvPredictor {
         return false;
     }
 
-    /** find_warp_samples. */
+    /**
+     * Collects the neighbors that a local warp of the block can be estimated from (find_warp_samples), and sets {@link #numSamples}. The reference frame and {@link Block#mv0}
+     * have to be known already.
+     */
     public void findWarpSamples(@NotNull Block block) {
         int position = this.rowOffsets[block.miRow] + block.miCol;
         int rowAbove = block.availU ? (this.rowOffsets[block.miRow - 1] + block.miCol) : 0;
@@ -596,7 +640,10 @@ final class MvPredictor {
         this.numSamples = this.warpEstimator.numSamples;
     }
 
-    /** Warp estimation (section 7.11.3.8) with the samples of the last {@link #findWarpSamples(Block)} call and Mv[ 0 ] of the block, including the check of the shear parameters. */
+    /**
+     * Calculates the local warp of a block (warp estimation, section 7.11.3.8), and sets {@link #localValid} and {@link #localWarpParams}. {@link #findWarpSamples(Block)} has
+     * to run for the same block before this, because the warp comes from the neighbors that it found.
+     */
     public void estimateLocalWarp(@NotNull Block block) {
         this.warpEstimator.estimate(block, this.localWarpParams);
         this.localValid = this.warpEstimator.valid;

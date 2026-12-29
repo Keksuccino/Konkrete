@@ -13,8 +13,20 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Everything about a decoder that doesn't depend on the codec: the frames in the works, the pictures that wait to get returned, and the problems that the worker threads find.<br>
- * The codec reads the headers in {@link #decode}, sets up a {@link FrameJob} for every frame and hands it to the threads with {@link #startJob}.
+ * Everything about a decoder that doesn't depend on the codec: the frames in the works, the pictures that wait to get returned, and the problems that the worker threads find. The
+ * {@link de.keksuccino.persephone.media.video.decoder.job package} describes the way of a frame and the rules about threads.<br><br>
+ *
+ * The codec reads the headers in {@link #decode}. This has to happen for every frame:
+ * <ol>
+ *     <li>{@link #checkPendingPictures()} stops data that would need too much memory.</li>
+ *     <li>{@link #takeJob()} returns a {@link FrameJob}, or NULL if the decoder got closed. Then there is nothing left to do.</li>
+ *     <li>The codec sets up the job, retains the frame for its own reference slots, and creates an {@link OutputJob} if the frame gets shown, which also retains it.</li>
+ *     <li>{@link #startJob} hands the job to the threads, or {@link #discardJob} throws it away if something is wrong with the frame.</li>
+ *     <li>{@link #addOutput} adds the picture, if there is one. That can also happen before {@link #startJob}, only the order of the pictures matters.</li>
+ * </ol>
+ * All of these methods are only for the thread that uses the decoder. They take the {@link DecoderThreads#lock lock} on their own if they need it.
+ *
+ * @param <J> The job that decodes a frame of this codec.
  */
 public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecoder {
 
@@ -25,7 +37,10 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     private static final int MAX_PREPARED_OUTPUTS = 4;
     /** Far more pictures than any player lets wait. Without a limit, they would need a lot more memory than the few bytes of data that show the same frame again and again. */
     private static final int MAX_PENDING_PICTURES = 1000;
-    /** The same limit for large pictures. That's enough for about 40 pictures in 4K. A few kilobytes of data can contain hundreds of them, for example if they only have a single color. */
+    /**
+     * How much memory the pictures can use that nobody picked up yet, in bytes. That's the value that codecs normally pass to the constructor, and above it, {@link #checkPendingPictures()} refuses
+     * more frames. It's enough for about 40 pictures in 4K. A few kilobytes of data can contain hundreds of them, for example if they only have a single color.
+     */
     protected static final long MAX_PENDING_BYTES = 512L * 1024L * 1024L;
 
     @NotNull
@@ -64,7 +79,8 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     /**
-     * Makes the worker threads look for tasks of this decoder.
+     * Makes the worker threads look for tasks of this decoder. Has to be the last step of the constructor, because the threads can use the decoder right away. From then on, only {@link #close()}
+     * removes it from the threads again.
      */
     protected final void start() {
         this.threads.add(this);
@@ -73,15 +89,22 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     // For the codec
 
     /**
-     * Reads a packet and starts the jobs of its frames. The parameters are the ones of {@link #submit}. After an exception, {@link #restart()} gets called.
+     * Reads a packet and starts the jobs of its frames, see the description of this class. The parameters are the ones of {@link #submit}. Gets called by the thread that uses the decoder, without the
+     * lock.
+     *
+     * @throws VideoFormatException If the packet is broken or not supported. {@link #restart()} gets called then, also after a {@link RuntimeException}.
      */
     protected abstract void decode(byte @NotNull [] data, int offset, int size, long timestamp) throws VideoFormatException;
 
     /**
-     * Forgets all reference frames, so decoding can start again at the next key frame. Frames that already get decoded and pictures that wait for getting returned stay.
+     * Forgets all reference frames, so decoding can start again at the next key frame. Frames that already get decoded and pictures that wait for getting returned stay.<br>
+     * Gets called by the thread that uses the decoder, after a problem in {@link #decode} and when the decoder gets reset. A job that got taken but not started has to go to {@link #discardJob}.
      */
     protected abstract void restart();
 
+    /**
+     * Creates an empty job. {@link #takeJob()} calls it when there is no used one left, with the lock.
+     */
     @NotNull
     protected abstract J createJob();
 
@@ -96,7 +119,7 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     /**
-     * Waits until there is room for another frame.
+     * Waits until there is room for another frame, and returns a job for it. It can have been used before and still have the values of an older frame, so everything in it has to get set.
      *
      * @return A job that has to get passed to {@link #startJob} or {@link #discardJob}. NULL if the decoder got closed.
      */
@@ -126,7 +149,9 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     /**
-     * Hands a job that is completely set up to the worker threads.
+     * Hands a job that is completely set up to the worker threads.<br>
+     * <b>Don't touch the job or its frames anymore afterwards.</b> The threads can finish it before this method returns, and then its frames go back to the pool. So retain the frame before for
+     * everything else that needs it, like the reference slots and the {@link OutputJob}.
      */
     protected final void startJob(@NotNull J job) {
         this.threads.lock.lock();
@@ -139,7 +164,8 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     /**
-     * Throws a job away that is set up, but didn't get started.
+     * Throws a job away that is set up, but didn't get started. Also releases the frames that it took over in {@link FrameJob#begin}. Without that call before, a new job has no picture yet, and this
+     * throws a {@link NullPointerException}.
      */
     protected final void discardJob(@NotNull J job) {
         this.threads.lock.lock();
@@ -152,7 +178,8 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     /**
-     * Adds the next picture of the video. It gets returned once its frame is decoded.
+     * Adds the next picture of the video. The order of the calls is the order in which the pictures get returned, each of them once its frame is decoded. The output belongs to the decoder afterwards.
+     * If the decoder got closed, it gets cancelled right away.
      */
     protected final void addOutput(@NotNull OutputJob output) {
         this.threads.lock.lock();
@@ -169,7 +196,7 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     /**
-     * Throws a picture away that didn't get added.
+     * Throws a picture away that didn't get added with {@link #addOutput}, so its frame gets released.
      */
     protected final void discardOutput(@NotNull OutputJob output) {
         this.threads.lock.lock();
@@ -181,9 +208,10 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     /**
-     * Has to get called before every frame.
+     * Has to get called before every frame, also before ones that only show an older frame again.
      *
-     * @throws VideoFormatException If so many pictures wait to get returned that another one could need too much memory.
+     * @throws VideoFormatException If so many pictures wait to get returned that another one could need too much memory. That's the case from 1000 pictures on, or when they use the memory that got
+     *                              passed to the constructor.
      */
     protected final void checkPendingPictures() throws VideoFormatException {
         if (this.hasTooManyPendingPictures()) throw new VideoFormatException(VideoFormatException.Problem.BROKEN_DATA, this.codecName + " data has too many pictures");

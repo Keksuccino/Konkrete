@@ -6,7 +6,10 @@ import org.joml.Matrix3x2fc;
 import java.util.Arrays;
 
 /**
- * The area of a scissor in a rotated pose, as a convex polygon in GUI units. Shapes are immutable. See {@link ScissorShapes} for how they get used.
+ * The area of a scissor in a rotated pose, as a convex polygon. Shapes are immutable. See {@link ScissorShapes} for how they get used.
+ *
+ * <p>All coordinates are GUI units of the screen and start at the top left. The pose is already part of them, so don't apply it again. Render passes and fragment shaders use pixels that start at the
+ * bottom left, so everything has to get converted for them first.</p>
  *
  * <p>Edge {@code i} goes from corner {@code i} to the next one. {@code a * x + b * y + c} is the distance of a point to the edge in GUI units, which is positive on the inner side,
  * so shaders can cut their pixels to the shape with {@link #getEdgeA(int)}, {@link #getEdgeB(int)} and {@link #getEdgeC(int)}.</p>
@@ -134,6 +137,10 @@ public final class ScissorShape {
         return this.cornersX.length < 3;
     }
 
+    /**
+     * True if the point is inside of the shape. Points on an edge count as inside. The point has to be a position on the screen in GUI units, like the one of the mouse, and not one in the rotated
+     * pose.
+     */
     public boolean contains(double x, double y) {
         if (this.isEmpty()) return false;
         for (int i = 0; i < this.edgeA.length; i++) {
@@ -149,22 +156,37 @@ public final class ScissorShape {
         return this.cornersX.length;
     }
 
+    /**
+     * Where the corner is on the screen, in GUI units.
+     */
     public float getCornerX(int index) {
         return this.cornersX[index];
     }
 
+    /**
+     * Where the corner is on the screen, in GUI units.
+     */
     public float getCornerY(int index) {
         return this.cornersY[index];
     }
 
+    /**
+     * The {@code a} of the edge that goes from this corner to the next one. {@code a * x + b * y + c} is the distance of a point on the screen to the edge in GUI units, positive on the inner side.
+     */
     public float getEdgeA(int index) {
         return this.edgeA[index];
     }
 
+    /**
+     * The {@code b} of the edge that goes from this corner to the next one. {@code a * x + b * y + c} is the distance of a point on the screen to the edge in GUI units, positive on the inner side.
+     */
     public float getEdgeB(int index) {
         return this.edgeB[index];
     }
 
+    /**
+     * The {@code c} of the edge that goes from this corner to the next one. {@code a * x + b * y + c} is the distance of a point on the screen to the edge in GUI units, positive on the inner side.
+     */
     public float getEdgeC(int index) {
         return this.edgeC[index];
     }

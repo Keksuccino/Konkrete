@@ -341,8 +341,10 @@ final class WebExchange {
     }
 
     /**
-     * Checks all timeouts and decides when to do that the next time. If nobody waits for data right now, everyone who starts to do that after this check can't run into the timeout
-     * before the next one.
+     * Checks all timeouts and decides when to do that the next time.
+     *
+     * <p>If nobody waits for data right now, the next check comes after a full read timeout. A thread that starts to wait in the meantime can't be over the timeout by then. So no timeout gets
+     * missed, although reading never tells the thread of the checks anything.</p>
      */
     private void check() {
         if (this.finished) return;

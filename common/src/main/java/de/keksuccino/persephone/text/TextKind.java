@@ -1,10 +1,11 @@
 package de.keksuccino.persephone.text;
 
 /**
- * What a text renders, so editors can show the tools that fit to it.
+ * How a text gets shown or used later, so editors can offer fitting tools and highlighting. It's only a hint for them and changes nothing about the text.
  */
 public enum TextKind {
 
+    /** Text with Markdown, see {@link de.keksuccino.persephone.markdown.MarkdownParser} for its syntax. */
     MARKDOWN,
     /** Text with {@code &} or {@code §} codes, like the label of a button. */
     FORMATTING_CODES,

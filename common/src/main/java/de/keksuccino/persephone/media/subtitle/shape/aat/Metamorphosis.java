@@ -14,11 +14,13 @@ import java.util.List;
  */
 public final class Metamorphosis {
 
-    /** Bits of the coverage. The lowest byte is the type. */
+    /** Flags of a subtable, which are called coverage in the specification. The lowest byte is the type of the subtable. This one: it's only for vertical text. */
     private static final int VERTICAL = 0x80000000;
+    /** Goes through the glyphs from right to left on the screen. Together with {@link #LOGICAL}, from the end of the text to its start. */
     private static final int BACKWARDS = 0x40000000;
+    /** For horizontal and for vertical text, no matter if {@link #VERTICAL} is set. */
     private static final int BOTH_DIRECTIONS = 0x20000000;
-    /** The direction is the one of the text, and not the one on the screen. */
+    /** The direction of {@link #BACKWARDS} is the one of the text, and not the one on the screen. */
     private static final int LOGICAL = 0x10000000;
     /** The only type without states. */
     private static final int NONCONTEXTUAL = 4;
@@ -70,10 +72,12 @@ public final class Metamorphosis {
     }
 
     /**
+     * Reads the <code>morx</code> table.
+     *
      * @param table The <code>morx</code> table, or null if the font has none.
-     * @param features The <code>feat</code> table.
-     * @param languages The <code>ltag</code> table.
-     * @return Null if there is nothing that can be used, so that the font needs its other tables.
+     * @param features The <code>feat</code> table, which lists the features of the font and their settings, or null if the font has none.
+     * @param languages The <code>ltag</code> table, which lists the languages with forms of their own, or null if the font has none.
+     * @return Null if the font has no <code>morx</code> table, or one with an unknown version. Otherwise, the font never uses its <code>GSUB</code> table, even if nothing in this one can be used.
      */
     @Nullable
     public static Metamorphosis of(@Nullable FontTable table, @Nullable FontTable features, @Nullable FontTable languages) {
@@ -176,8 +180,12 @@ public final class Metamorphosis {
     }
 
     /**
-     * Changes the glyphs of a text. The ones that disappear become {@link GlyphBuffer#DELETED_GLYPH}, see {@link #hideDeletedGlyphs(GlyphBuffer, boolean)}.
+     * Changes the glyphs of a text. The ones that disappear stay in the buffer as {@link GlyphBuffer#DELETED_GLYPH}, because they still separate their neighbors.<br><br>
      *
+     * <b>{@link #hideDeletedGlyphs(GlyphBuffer, boolean)} always has to be called afterwards</b>, otherwise this number stays in the result, although the font has no such glyph. Between both,
+     * {@link de.keksuccino.persephone.media.subtitle.shape.opentype.LookupEngine#startRun} has to be called.
+     *
+     * @param flags The result of {@link #getFlags(boolean, boolean, String)}.
      * @param backwards If the glyphs in the buffer go from right to left.
      */
     public void apply(@NotNull GlyphBuffer buffer, int @NotNull [] flags, boolean backwards) {
@@ -216,9 +224,11 @@ public final class Metamorphosis {
     }
 
     /**
-     * Deleted glyphs still separate their neighbors in the tables of Apple, but <code>GPOS</code> must not see them. Has to happen after setting the properties of the glyphs, which need the characters.
+     * Gets rid of the glyphs that {@link #apply(GlyphBuffer, int[], boolean)} deleted. Has to be called after {@link de.keksuccino.persephone.media.subtitle.shape.opentype.LookupEngine#startRun},
+     * because that method can need the characters of all glyphs, and this one replaces some of them.
      *
-     * @param remove If they have to disappear right now. Otherwise, they become invisible.
+     * @param remove If they have to disappear right now, because <code>GPOS</code> must not see them. Otherwise, they stay as an invisible character until the end, because they still separate their
+     * neighbors in the tables of Apple.
      */
     public static void hideDeletedGlyphs(@NotNull GlyphBuffer buffer, boolean remove) {
         if (remove) {

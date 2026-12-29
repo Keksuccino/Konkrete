@@ -8,7 +8,15 @@ import java.io.IOException;
 
 /**
  * Everything of the file that is needed before playback starts: the EBML header, and the Info and Tracks elements of the segment. Only the start of the file gets read,
- * so a video can start to play while the rest of it still gets downloaded. The only exception are files that have their tracks at the end.
+ * so a video can start to play while the rest of it still gets downloaded. The only exception are files that have their tracks at the end.<br><br>
+ *
+ * It also converts the times of the file, which are ticks. The file tells how many nanoseconds one of them has, normally 1,000,000. Points in time and durations need different methods:
+ * <ul>
+ *     <li>A point in time is a timestamp in the file, in ticks. The video itself starts at 0, but the timestamps can start anywhere. {@link #toTime(long)} and {@link #toTimestamp(long)} take care of
+ *     that.</li>
+ *     <li>Durations are the same everywhere, so {@link #toNanos(long)} and {@link #toTicks(long)} only change the unit. Using them for a point in time looks right at first, and only gives wrong times
+ *     for files that don't start at 0.</li>
+ * </ul>
  */
 final class Segment {
 
@@ -32,6 +40,7 @@ final class Segment {
     private long cuesPosition = NOT_FOUND;
     private long infoPosition = NOT_FOUND;
     private long tracksPosition = NOT_FOUND;
+    /** How many nanoseconds one tick has. */
     private long timestampScale = DEFAULT_TIMESTAMP_SCALE;
     private double durationTicks;
     private boolean infoFound;
@@ -195,7 +204,7 @@ final class Segment {
     }
 
     /**
-     * Converts a duration that is stored in the file.
+     * Converts a duration from ticks to nanoseconds. For points in time, use {@link #toTime(long)}. Never gives more than about 73 years, so calculating with the result can't cause an overflow.
      */
     long toNanos(long ticks) {
         if (Math.abs(ticks) > MAX_NANOS / this.timestampScale) return (ticks < 0) ? -MAX_NANOS : MAX_NANOS;
@@ -203,28 +212,28 @@ final class Segment {
     }
 
     /**
-     * Converts a timestamp of the file to a time of the video in nanoseconds.
+     * Converts a point in time from a timestamp of the file, in ticks, to the time of the video, in nanoseconds.
      */
     long toTime(long timestamp) {
         return this.toNanos(timestamp - this.startTimestamp);
     }
 
     /**
-     * Converts a time of the video to the last timestamp of the file that isn't behind it.
+     * Converts a point in time from the time of the video, in nanoseconds, to a timestamp of the file, in ticks. If it's between two ticks, that's the one before it.
      */
     long toTimestamp(long timeNanos) {
         return Math.floorDiv(Math.max(-MAX_NANOS, Math.min(MAX_NANOS, timeNanos)), this.timestampScale) + this.startTimestamp;
     }
 
     /**
-     * Converts a duration to at least one tick.
+     * Converts a duration from nanoseconds to ticks, rounded down, but to at least one tick. For points in time, use {@link #toTimestamp(long)}.
      */
     long toTicks(long nanos) {
         return Math.max(1, nanos / this.timestampScale);
     }
 
     /**
-     * The timestamp that is the time 0 of the video.
+     * The timestamp that is the time 0 of the video, in ticks.
      */
     long getStartTimestamp() {
         return this.startTimestamp;

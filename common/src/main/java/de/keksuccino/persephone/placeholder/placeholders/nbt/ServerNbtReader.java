@@ -64,7 +64,11 @@ public final class ServerNbtReader {
     }
 
     /**
-     * Best to call while the game starts. Players without permission still can't use selectors with it, only the names and UUIDs of entities.
+     * Lets the placeholders of players without the permission for {@code /data get} read more than a part of their own data. If one of the rules allows a target, the player can read all data of it.
+     * Best to call while the game starts. Only has an effect on the server, or in singleplayer worlds.
+     *
+     * <p>Rules never allow selectors like {@code @e}, because these search through all entities. To read another entity, players without the permission always have to use the name of a player
+     * or a UUID.</p>
      */
     public static void addAccessRule(@NotNull NbtAccessRule rule) {
         ACCESS_RULES.add(Objects.requireNonNull(rule));

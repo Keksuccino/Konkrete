@@ -21,7 +21,10 @@ public final class CodecPrivate {
     }
 
     /**
-     * @throws VideoFormatException If the decoder doesn't support the video.
+     * Finds unsupported videos before anything gets decoded. Only knows what the data says, so the decoder can still find the same problems at the first key frame.
+     *
+     * @param codecPrivate Empty if the file doesn't have it, that's fine.
+     * @throws VideoFormatException If the decoder doesn't support the bit depth or the chroma format of the video.
      */
     public static void check(byte @NotNull [] codecPrivate) throws VideoFormatException {
         for (int i = 0; (i + 2) < codecPrivate.length; ) {

@@ -17,13 +17,23 @@ import java.util.Objects;
 import java.util.zip.CRC32;
 
 /**
- * Reads APNG and plain PNG images chunk by chunk from a source, as specified by the PNG and APNG specifications. The source gets read once, from start to end.<br>
- * Frames only remember which chunks of the source hold their compressed image data, so parsing keeps no image data in memory, no matter how big the file is.
- * Frames read their data from the source again whenever they get decoded.<br><br>
+ * Reads APNG and plain PNG images chunk by chunk from a source, as specified by the PNG and APNG specifications. Normally, use
+ * {@link de.keksuccino.persephone.media.image.ImageFormat#readImage}, which works for all formats. This class is only for code that needs the details of an {@link ApngImage}.<br><br>
  *
- * Chunk CRCs of all chunks that get interpreted are verified, image data chunks included. Problems in the animation chunks don't fail the whole image: the animation ends with the last
- * intact frame before the problem, or the image shows its default image if there is no intact frame. Truncated files keep all complete frames.
- * Ancillary chunks that don't affect the pixels (text, color profiles, etc.) get skipped.
+ * The source gets read once, from start to end. Frames only remember which chunks of the source hold their compressed image data, so parsing keeps no image data in memory, no matter how
+ * big the file is. Frames read their data from the source again whenever they get decoded.<br><br>
+ *
+ * Every chunk ends with a CRC, a checksum of its type and its data. What happens if it's wrong depends on the chunk:
+ * <ul>
+ *     <li>Header (IHDR) and palette (PLTE): reading the image fails.</li>
+ *     <li>Transparency (tRNS): the chunk gets ignored.</li>
+ *     <li>Animation (acTL, fcTL and fdAT): the animation ends there, see below.</li>
+ *     <li>Data of the default image (IDAT): reading the image only logs it. But decoding checks the CRC again and fails with an
+ *     {@link de.keksuccino.persephone.media.image.ImageSourceChangedException}, so the image can't get shown.</li>
+ *     <li>Chunks that don't affect the pixels (text, color profiles, etc.) get skipped without checking them.</li>
+ * </ul>
+ * Problems in the animation chunks don't fail the whole image: the animation ends with the last intact frame before the problem. If there is no intact frame, the image only shows its default
+ * image, which is what programs without support for APNG show. Truncated files keep all complete frames.
  */
 public final class ApngReader {
 

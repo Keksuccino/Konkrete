@@ -6,24 +6,27 @@ import de.keksuccino.persephone.media.video.av1.recon.WarpModel;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Collects the motion vectors of neighbor blocks (section 7.10.4 of the specification) and calculates a local warp from them (section 7.11.3.8). One object per tile parser.
+ * Calculates the local warp of a block. That's a prediction that can also turn and stretch the pixels, not only move them. The warp isn't in the bitstream, the decoder
+ * estimates it from the motion vectors of the neighbor blocks. One object per tile parser.<br>
+ * Two calls are needed per block, both after {@link Block#mv0} is known: {@link #findSamples} collects the neighbors (section 7.10.4 of the specification), and
+ * {@link #estimate} calculates the warp from them (section 7.11.3.8).
  */
 final class LocalWarpEstimator {
 
-    /** LEAST_SQUARES_SAMPLES_MAX. */
+    /** The most neighbors that can be used (LEAST_SQUARES_SAMPLES_MAX). */
     private static final int MAX_SAMPLES = 8;
-    /** LS_MV_MAX. */
+    /** Neighbors don't count if the row or the column of their motion vector differs this much from the one of the block, in units of 1/8 pixels (LS_MV_MAX). */
     private static final int MAX_MV_DIFFERENCE = 256;
     /** The value 1 of a warp parameter. */
     private static final int ONE = 1 << Av1Constants.WARPEDMODEL_PREC_BITS;
-    /** WARPEDMODEL_NONDIAGAFFINE_CLAMP. */
+    /** How far the four values of the matrix can be away from the ones without a warp (WARPEDMODEL_NONDIAGAFFINE_CLAMP). */
     private static final int MATRIX_LIMIT = 1 << 13;
-    /** WARPEDMODEL_TRANS_CLAMP. */
+    /** How large the translation of a warp can be (WARPEDMODEL_TRANS_CLAMP). */
     private static final int TRANSLATION_LIMIT = 1 << 23;
 
-    /** NumSamples. */
+    /** How many usable neighbors {@link #findSamples} found, 0 to 8 (NumSamples). With 0, the block can't have a local warp. */
     int numSamples;
-    /** LocalValid, including the check of the shear parameters. */
+    /** If the last {@link #estimate} call found a usable warp (LocalValid, including the check of the shear parameters). */
     boolean valid;
 
     /** Only checks the shear parameters. */
@@ -60,7 +63,9 @@ final class LocalWarpEstimator {
     }
 
     /**
-     * The find warp samples process (section 7.10.4).
+     * Collects the neighbor blocks that a local warp can be estimated from (the find warp samples process, section 7.10.4). These are the ones that only use the same
+     * reference frame and have a similar motion vector. If no motion vector is similar, the first neighbor with the same reference frame counts anyway. Sets
+     * {@link #numSamples}.
      *
      * @param position Index of the first cell of the block.
      * @param rowAbove Index of the cell above it.
@@ -115,7 +120,7 @@ final class LocalWarpEstimator {
     }
 
     /**
-     * The add sample process (section 7.10.4.2).
+     * Adds a neighbor block if it can be used (the add sample process, section 7.10.4.2).
      */
     private void addSample(int cell, int miRow, int miCol) {
         // Only blocks with the same reference frame and nothing else, so no compound and no inter-intra blocks
@@ -142,9 +147,11 @@ final class LocalWarpEstimator {
     }
 
     /**
-     * The warp estimation process (section 7.11.3.8): a least squares fit of the samples.
+     * Calculates the warp from the neighbors that {@link #findSamples} found for the same block, with a least squares fit (the warp estimation process, section 7.11.3.8).
+     * Sets {@link #valid}.
      *
-     * @param params LocalWarpParams.
+     * @param params Gets the result (LocalWarpParams): 6 values in the format that {@link de.keksuccino.persephone.media.video.av1.header.FrameHeader#gmParams} has for
+     *     AFFINE. If there is no usable warp, they mean nothing, and the block gets predicted without one.
      */
     void estimate(@NotNull Block block, int @NotNull [] params) {
         int centerY = center(block.miRow, block.height4);
@@ -194,7 +201,7 @@ final class LocalWarpEstimator {
         this.valid = this.model.set(params, 0);
     }
 
-    /** ls_product. */
+    /** What a pair of distances adds to the sums of the least squares fit (ls_product). */
     private static int product(int a, int b) {
         return ((a * b) >> 2) + (a + b);
     }

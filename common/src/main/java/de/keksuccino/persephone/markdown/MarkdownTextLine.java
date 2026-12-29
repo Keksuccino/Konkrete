@@ -47,7 +47,10 @@ final class MarkdownTextLine {
     }
 
     /**
-     * Has to get called when the line has all of its fragments.
+     * Connects the fragments with this line, finds out from them what kind of line it is, and measures it. Also marks which fragments start and end the line, because that changes their sizes.
+     *
+     * <p>Call this when the line has all of its fragments. If the layout split its last fragment because the text goes on in the next line, the next piece has to exist already. Otherwise, the piece
+     * in this line would count as the end of the whole text and get the wrong size.</p>
      */
     void prepare() {
         for (MarkdownTextFragment fragment : this.fragments) {

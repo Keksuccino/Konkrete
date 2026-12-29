@@ -99,7 +99,8 @@ public final class SyllabicData {
     }
 
     /**
-     * Unicode has a letter of its own for some combinations of a vowel letter and a vowel sign. The same written with two characters looks identical, but is wrong.
+     * If two characters must not follow each other, because together they look like a single letter that has a character of its own. The text is written wrong then, and the shapers put a dotted
+     * circle between both to show it.
      */
     public static boolean isDiscouraged(int first, int second) {
         int difference = second - first;

@@ -179,6 +179,8 @@ final class FileTreeOperations {
     }
 
     /**
+     * Moves everything in a directory one by one, and deletes the directory after it if nothing is left in it. If this fails in the middle, nothing gets moved back.
+     *
      * @param target An existing directory or a free path.
      */
     @NotNull

@@ -9,8 +9,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Reads the segment ids of blocks (sections 5.11.8, 5.11.9, 5.11.19 and 5.11.21 of the specification) and stores them in the segmentation map of the picture. Only used while
- * segmentation is enabled. If the frame doesn't update the map, the map of the picture doesn't get touched.
+ * Reads the segment ids of blocks (sections 5.11.8, 5.11.9, 5.11.19 and 5.11.21 of the specification). Every block can belong to one of up to 8 segments with their own
+ * settings, for example another quantizer. The ids get stored in the segmentation map of the picture
+ * ({@link de.keksuccino.persephone.media.video.av1.frame.Av1Frame#segmentIds}), because later blocks and frames predict their own ones from it.<br>
+ * Only used while segmentation is enabled. If the frame doesn't update the map, the map of the picture doesn't get touched.
  */
 final class SegmentIdParser {
 
@@ -62,13 +64,22 @@ final class SegmentIdParser {
         Arrays.fill(this.leftPredicted, (byte) 0);
     }
 
-    /** intra_segment_id. */
+    /**
+     * Reads {@link Block#segmentId} of a block in an intra frame (intra_segment_id). Has to get called once per block: before the skip flag gets read if
+     * {@link FrameHeader#segIdPreSkip} is true, otherwise directly after it.<br>
+     * <b>{@link Block#skip} has to be false as long as the flag isn't known</b>, because blocks with skip have no id in the bitstream and take over the one of their
+     * neighbors.
+     */
     void readIntra() {
         this.read();
         this.store();
     }
 
-    /** inter_segment_id( 1 ), before skip gets read. */
+    /**
+     * Reads {@link Block#segmentId} of a block in an inter frame, if it comes before the skip flag (inter_segment_id( 1 )). Has to get called for every block before the flag
+     * gets read, and {@link #readInterAfterSkip()} after it. <b>{@link Block#skip} has to be false</b>, because blocks with skip have no id in the bitstream.<br>
+     * If the id comes after the flag, it's 0 until then. If the frame doesn't update the segmentation map, it's the one that the previous map has at this place.
+     */
     void readInterBeforeSkip() {
         if (!this.updateMap) {
             this.block.segmentId = this.predict();
@@ -79,7 +90,10 @@ final class SegmentIdParser {
         }
     }
 
-    /** inter_segment_id( 0 ), after skip got read. */
+    /**
+     * Reads {@link Block#segmentId} of a block in an inter frame, if it comes after the skip flag (inter_segment_id( 0 )). Has to get called for every block directly after
+     * the flag got read. Does nothing if {@link #readInterBeforeSkip()} already found the final id.
+     */
     void readInterAfterSkip() {
         // Without an update of the map the result would be the same as before skip
         if (this.preSkip || !this.updateMap) return;
@@ -113,7 +127,7 @@ final class SegmentIdParser {
         BlockContexts.fill(this.leftPredicted, this.block.miRow & 31, this.block.height4, predicted);
     }
 
-    /** get_segment_id: the smallest id that the previous segmentation map has inside of the block. */
+    /** The smallest id that the previous segmentation map has inside of the block (get_segment_id), or 0 without a previous map. */
     private int predict() {
         byte[] previous = this.previousIds;
         if (previous == null) return 0;
@@ -130,7 +144,7 @@ final class SegmentIdParser {
         return id;
     }
 
-    /** read_segment_id. */
+    /** Reads the id of the block as the difference to the ids of its neighbors, or takes over one of them if the block is skip (read_segment_id). */
     private void read() {
         Block block = this.block;
         int position = (block.miRow * this.miCols) + block.miCol;

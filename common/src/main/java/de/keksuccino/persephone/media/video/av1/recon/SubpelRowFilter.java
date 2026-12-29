@@ -8,7 +8,9 @@ package de.keksuccino.persephone.media.video.av1.recon;
  *     <li>The filter of the specification is Round2(2 * S, 3), which is (S + 2) >> 2.</li>
  *     <li>Finished pixels are Round2(128 * ((S + 2) >> 2), 11), which is (S + 34) >> 6.</li>
  * </ul>
- * S is between -7140 and 23460, so it fits into a lane with a bias of 32768.
+ * S is between -7140 and 23460, so it fits into a lane with a bias of 32768.<br><br>
+ *
+ * The interfaces in {@link SubpelPredictor} explain the parameters.
  */
 final class SubpelRowFilter {
 

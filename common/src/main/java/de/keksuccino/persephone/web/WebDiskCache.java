@@ -30,10 +30,25 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Keeps web content on the drive, so it is there right away on the next launch, and also without an internet connection. Everything here blocks.
+ * Keeps web content on the drive, so it is there right away on the next launch, and also without an internet connection. There are two ways to use it:
  *
- * <p>Every URL has one file with the content and everything that is needed to ask the server if it is still up to date. The modification time of the file is the last time the server
- * confirmed that. Don't use this for answers that depend on a login, because the cache only looks at the URL.</p>
+ * <pre>{@code
+ * WebDiskCache diskCache = new WebDiskCache(directory, 50L * 1024L * 1024L);
+ *
+ * // For everything that gets shown or used again and again. The WebCache does everything in the background and never blocks.
+ * WebCache<String> cache = WebCache.builder(WebContent::text).diskCache(diskCache).build();
+ * String text = cache.get(url);
+ *
+ * // For content that is only needed once. Blocks, so never do this in the main thread.
+ * WebContent content = diskCache.fetch(WebRequest.get(url).limits(WebLimits.TEXT), Duration.ofDays(1L));
+ * }</pre>
+ *
+ * <p>All methods in here block, because they work with files, and {@link #fetch(WebRequest, Duration)} also waits for the server. Only creating the cache doesn't.</p>
+ *
+ * <p><b>Don't use this for answers that depend on a login</b>, because the cache only looks at the URL, so one account would get to see the content of another one.</p>
+ *
+ * <p>Every URL has one file with the content and everything that is needed to ask the server if it is still up to date. The modification time of the file is the last time the server confirmed
+ * that.</p>
  */
 public final class WebDiskCache {
 
@@ -62,11 +77,12 @@ public final class WebDiskCache {
     }
 
     /**
-     * Gets the content from the drive if it is new enough. Otherwise asks the server if there is something newer, and falls back to the content on the drive if that isn't possible.
+     * Gets the content from the drive if it is new enough. Otherwise asks the server if there is something newer, and falls back to the old content on the drive if that fails, for example without
+     * an internet connection. Blocks until all of that is done, so never use this in the main thread.
      *
      * @param request Has to be a normal {@code GET} request.
      * @param maxAge How long to use the content on the drive without asking the server. With {@link Duration#ZERO}, it always asks, but only downloads the content again if it changed.
-     * @throws IOException If there is nothing on the drive and the server can't be reached, or if the content doesn't exist on the server anymore.
+     * @throws IOException If there is nothing on the drive and loading it fails, if the content doesn't exist on the server anymore, or if the request got stopped.
      */
     @NotNull
     public WebContent fetch(@NotNull WebRequest request, @NotNull Duration maxAge) throws IOException {
@@ -113,9 +129,10 @@ public final class WebDiskCache {
     }
 
     /**
-     * Never connects to the server.
+     * Reads the content from the drive. Never connects to the server.
      *
-     * @return The content on the drive, no matter how old it is, or NULL if there is none.
+     * @param url The complete URL, including all parameters that got added with {@link WebRequest#query(String, Object)}, in the same order. Otherwise, this finds nothing.
+     * @return The content on the drive, no matter how old it is, or NULL if there is none or its file is broken.
      */
     @Nullable
     public WebContent read(@NotNull String url) {
@@ -162,16 +179,26 @@ public final class WebDiskCache {
 
     // ---------------------------------------- Cleaning up ----------------------------------------
 
+    /**
+     * Deletes the content of a URL from the drive. A {@link WebCache} can still have it in the memory.
+     *
+     * @param url The complete URL, including all parameters that got added with {@link WebRequest#query(String, Object)}, in the same order. Otherwise, nothing gets deleted.
+     */
     public void delete(@NotNull String url) {
         FileUtils.deleteQuietly(this.getFile(url));
     }
 
+    /**
+     * Deletes the content of all URLs from the drive. A {@link WebCache} can still have it in the memory.
+     */
     public void clear() {
         this.deleteFiles(Set.of());
     }
 
     /**
-     * Deletes everything except for the content of these URLs.
+     * Deletes everything except for the content of these URLs. Good for getting rid of content that nobody needs anymore.
+     *
+     * @param urls The complete URLs, including all parameters that got added with {@link WebRequest#query(String, Object)}, in the same order. Otherwise, their content gets deleted too.
      */
     public void retainOnly(@NotNull Collection<String> urls) {
         Set<Path> usedFiles = new HashSet<>();

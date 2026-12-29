@@ -28,9 +28,10 @@ final class InverseTransform {
     }
 
     /**
-     * Transforms a block and adds it to the prediction.
+     * Transforms a block and adds it to the prediction. Only for coefficients from {@code -LIMIT} to {@code LIMIT - 1}, see {@link #LIMIT}. Nothing checks that in here, larger ones just give wrong
+     * pixels. They need {@link #addHuge}.
      *
-     * @param coefficients Two longs per row: the first one has the columns 0 and 1, the second one 2 and 3. All of them are 0 afterwards.
+     * @param coefficients Two values per long, see {@link Lanes}, and two longs per row: the first one has the columns 0 and 1, the second one 2 and 3. All of them are 0 afterwards.
      */
     static void add(long[] coefficients, byte[] pixels, int offset, int stride) {
         // Columns

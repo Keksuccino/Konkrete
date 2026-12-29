@@ -7,10 +7,16 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Turns the coordinates and sizes of a script into pixels of the screen, for one script size and one canvas.<br><br>
  *
- * A script has its own coordinate system ({@code PlayResX} and {@code PlayResY}) that covers the video. Scripts often have another aspect ratio than their video. Then positions get stretched together with it, but text keeps its
- * shape. For that, everything horizontal first gets calculated in pixels that are as wide as they are high for the script, and the finished text gets stretched by {@link #aspect}.<br><br>
+ * A script has its own coordinate system ({@code PlayResX} and {@code PlayResY}) that covers the video. Two different things can stretch it:
+ * <ul>
+ *     <li><b>The script has another aspect ratio than its video.</b> Then positions and drawings get stretched, because the horizontal and the vertical {@link EventScale} are different. Text keeps
+ *     its shape, because its size only depends on the vertical one.</li>
+ *     <li><b>The pixels of the video aren't squares</b>, like on many DVDs. Then text also gets stretched together with the video. For that, everything horizontal first gets calculated without it,
+ *     and the finished text gets stretched by {@link #aspect}.</li>
+ * </ul>
  *
- * There are two kinds of events: placed ones, which have to fit to something in the video, and normal dialogue. Dialogue can use the bars around the video, and it stays completely visible when parts of the video are cut off.
+ * There are two kinds of events: placed ones, which have to fit to something in the video, and normal dialogue. Dialogue can use the bars around the video, and it stays completely visible when parts
+ * of the video are cut off.
  */
 final class ScreenGeometry {
 
@@ -33,7 +39,10 @@ final class ScreenGeometry {
      */
     final double layoutWidth;
     final double layoutHeight;
-    /** How much wider a finished text gets, because the script has another aspect ratio than its video. */
+    /**
+     * How much wider than high the pixels of the video are on the screen. 1 for normal videos, and also if neither the script nor the file of the video tells its size in pixels. The finished text
+     * gets stretched by it. The aspect ratio of the script has no influence on it.
+     */
     final double aspect;
     private final EventScale placedScale;
     private final EventScale dialogueScale;

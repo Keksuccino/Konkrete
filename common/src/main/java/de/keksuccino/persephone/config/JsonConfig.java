@@ -25,12 +25,37 @@ import java.util.Objects;
 import java.util.function.UnaryOperator;
 
 /**
- * A standalone, typed JSON store for configuration options and persistent data.
- * Values can live at the document root or inside named sections, and changes are saved immediately.
- * Saving re-reads the file and only writes the values this instance changed, so several instances can share one file and edits made to the file while the game runs are never reverted.
- * Values nobody defined stay in the file. If the file is damaged, it gets a backup before it gets replaced.
+ * Saves single values with a type in a JSON file, for example the last opened tab or the position of a window. Changed values get saved right away.
  *
- * <p>For the options of a mod, use {@link de.keksuccino.persephone.config.options.ModOptions}, which adds limits, listeners and renamed options.</p>
+ * <p>There are different classes for different things that have to be saved:</p>
+ * <ul>
+ *     <li><b>The options of a mod:</b> {@link de.keksuccino.persephone.config.options.ModOptions}. It's a {@code JsonConfig} with limits, listeners, renamed options and a config screen.</li>
+ *     <li><b>Everything else that a mod has only once:</b> this class.</li>
+ *     <li><b>Objects that can exist many times</b>, like waypoints or the elements of a layout: {@link de.keksuccino.persephone.properties.Property} for their settings, and
+ *     {@link de.keksuccino.persephone.properties.PropertiesParser} for the file. Nothing gets saved on its own there.</li>
+ * </ul>
+ *
+ * <pre>{@code
+ * private static final JsonConfig DATA = new JsonConfig(Services.PLATFORM.getConfigDirectory().resolve("mymod").resolve("data.json"));
+ * private static final ConfigValue<String> LAST_TAB = DATA.option("last_tab", "general");
+ * private static final ConfigValue<Integer> LAUNCHES = DATA.section("statistics").option("launches", 0);
+ *
+ * static {
+ *     // Only needed once after defining all values, so the file also has their defaults
+ *     DATA.save();
+ * }
+ *
+ * openTab(LAST_TAB.getValue());
+ * LAST_TAB.setValue("advanced");
+ * }</pre>
+ *
+ * <ul>
+ *     <li>Define every value only once and keep the object, for example in a constant. Defining the same key again throws an exception.</li>
+ *     <li>The file only gets read in the constructor. If someone edits it while the game runs, the values stay the same until {@link #reload()}.</li>
+ *     <li>Saving only writes the values that this object changed. So other edits in the file don't get lost, multiple objects can share one file, and values that nobody defined stay in it.</li>
+ *     <li>If the file is damaged, all values start with their defaults. The file stays like it is until something gets saved. Then it gets a backup next to it and gets replaced.</li>
+ *     <li>All methods work in every thread. The file gets written in the thread that changes a value, but reading values never has to wait for that.</li>
+ * </ul>
  */
 public class JsonConfig {
 
@@ -54,25 +79,49 @@ public class JsonConfig {
     private boolean migrationBlocked;
     private boolean migrationPending;
 
+    /**
+     * Creates a config without an old file, and reads its file right away. If the file doesn't exist yet, it gets created with its directories as soon as something gets saved.
+     */
     public JsonConfig(@NotNull File file) {
         this(Objects.requireNonNull(file).toPath(), null);
     }
 
+    /**
+     * Creates a config that replaces an old file of Konkrete's {@code Config} class, and reads its file right away.
+     *
+     * @param legacyFile The old file, or {@code null} if there is none. If the new file doesn't exist yet, the old one gets converted and <b>then deleted</b>, see
+     *                   {@link #JsonConfig(Path, Path, Gson)}.
+     */
     public JsonConfig(@NotNull File file, @Nullable File legacyFile) {
         this(Objects.requireNonNull(file).toPath(), legacyFile != null ? legacyFile.toPath() : null);
     }
 
+    /**
+     * Creates a config without an old file, and reads its file right away. If the file doesn't exist yet, it gets created with its directories as soon as something gets saved.
+     */
     public JsonConfig(@NotNull Path file) {
         this(file, null);
     }
 
+    /**
+     * Creates a config that replaces an old file of Konkrete's {@code Config} class, and reads its file right away.
+     *
+     * @param legacyFile The old file, or {@code null} if there is none. If the new file doesn't exist yet, the old one gets converted and <b>then deleted</b>, see
+     *                   {@link #JsonConfig(Path, Path, Gson)}.
+     */
     public JsonConfig(@NotNull Path file, @Nullable Path legacyFile) {
         this(file, legacyFile, DEFAULT_GSON);
     }
 
     /**
-     * Creates a config with its own Gson, for example to store types that need a type adapter.
-     * If an adapter stores strings, enums, booleans or numbers as another JSON type, also override {@link #isCompatibleJsonType(JsonElement, Type)}.
+     * Creates a config with its own Gson, for example to store types that need a type adapter. Reads the file right away.
+     *
+     * @param file Doesn't have to exist yet. It gets created with its directories as soon as something gets saved.
+     * @param legacyFile An old file of Konkrete's {@code Config} class, or {@code null} if the mod never used that class. If the new file doesn't exist yet, the values of the old one get converted
+     *                   right away, and its categories become sections. After that, <b>the old file gets deleted</b>, except if some of its lines couldn't get read. If it can't get read at all, this
+     *                   config doesn't save anything, so nothing of the old file gets lost.
+     * @param gson If one of its adapters stores strings, enums, booleans or numbers as another JSON type, also override {@link #isCompatibleJsonType(JsonElement, Type)}.
+     * @throws IllegalArgumentException If both paths are the same.
      */
     public JsonConfig(@NotNull Path file, @Nullable Path legacyFile, @NotNull Gson gson) {
         this.gson = Objects.requireNonNull(gson);
@@ -83,7 +132,12 @@ public class JsonConfig {
     }
 
     /**
-     * Creates a handle for a named section. Calling this method does not modify the document by itself.
+     * Returns a section, which groups values under a name in the file. The same key can exist in multiple sections. Define the values with the methods of the returned object, like
+     * {@link ConfigSection#option(String, Object)}.
+     *
+     * <p>The section only shows up in the file when it has a value. Calling this again with the same name is fine. It returns a new object, but for the same section with the same values.</p>
+     *
+     * @throws IllegalArgumentException If the name is blank.
      */
     @NotNull
     public ConfigSection section(@NotNull String name) {
@@ -91,7 +145,13 @@ public class JsonConfig {
     }
 
     /**
-     * Defines a root value and infers its stored type from its default value.
+     * Defines a value with a default, outside of all sections. Good for numbers, booleans, texts, enums and own classes. Call this only once for every key and keep the returned object.
+     *
+     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value can't get read anymore, or its
+     * entries have the wrong type. Use {@link #option(String, Type, Object)} for them.</p>
+     *
+     * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link #save()} or when any value changes.
+     * @throws IllegalArgumentException If the key is blank or already defined, or if the default can't get stored as JSON.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull T defaultValue) {
@@ -99,7 +159,18 @@ public class JsonConfig {
     }
 
     /**
-     * Defines a root value with an explicit type.
+     * Defines a value with a default and a certain type, outside of all sections. Lists, maps and other types with parameters need this, with a type from a Gson
+     * {@link com.google.gson.reflect.TypeToken}:
+     *
+     * <pre>{@code
+     * Type type = new TypeToken<List<String>>() {}.getType();
+     * ConfigValue<List<String>> names = config.option("names", type, List.of());
+     * }</pre>
+     *
+     * <p>Call this only once for every key and keep the returned object.</p>
+     *
+     * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link #save()} or when any value changes.
+     * @throws IllegalArgumentException If the key is blank or already defined, or if the default can't get stored as JSON.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull Type type, @NotNull T defaultValue) {
@@ -107,7 +178,12 @@ public class JsonConfig {
     }
 
     /**
-     * Defines an optional root value that is absent until explicitly set.
+     * Defines a value without a default, outside of all sections. Good for things that can be missing, like the last joined server.
+     *
+     * <p>While nobody set it, {@link ConfigValue#getValueOrNull()} returns {@code null}, {@link ConfigValue#getValueOrDefault(Object)} returns the given fallback, and {@link ConfigValue#getValue()}
+     * throws an exception. Setting it to {@code null} removes it again. Call this only once for every key and keep the returned object.</p>
+     *
+     * @throws IllegalArgumentException If the key is blank or already defined.
      */
     @NotNull
     public <T> ConfigValue<T> optional(@NotNull String key, @NotNull Class<T> type) {
@@ -115,7 +191,10 @@ public class JsonConfig {
     }
 
     /**
-     * Defines an optional root value with a parameterized or otherwise non-Class type.
+     * Defines a list, a map or another type with parameters as value without a default, outside of all sections. Everything else is the same as for {@link #optional(String, Class)}.
+     *
+     * @param type Comes from a Gson {@link com.google.gson.reflect.TypeToken}, see {@link #option(String, Type, Object)} for an example.
+     * @throws IllegalArgumentException If the key is blank or already defined.
      */
     @NotNull
     public <T> ConfigValue<T> optional(@NotNull String key, @NotNull Type type) {
@@ -139,10 +218,13 @@ public class JsonConfig {
     }
 
     /**
-     * Writes all pending changes. This is useful after declaring several defaults because individual declarations are batched in memory.
-     * Also gets called for every changed value. If it returns {@code false}, the change gets reverted, except if {@link #revertsFailedChanges()} says something else.
+     * Writes everything into the file that isn't in it yet. Call this once after defining all values, otherwise their defaults are not in the file until the first value changes. After that, nobody
+     * has to call it, because changed values get saved on their own. {@link de.keksuccino.persephone.config.options.ModOptions} never needs it.
      *
-     * <p>Overriding methods can delay saving by returning {@code true} without calling this method. All changes stay pending until it gets called.</p>
+     * <p>Subclasses can override this to save later: if they return {@code true} without calling this method, all changes stay pending until it gets called. It also runs for every changed value. If
+     * it returns {@code false} then, the value goes back to the old one, except if {@link #revertsFailedChanges()} says something else.</p>
+     *
+     * @return {@code true} if everything is in the file, also if there was nothing to write. {@code false} if writing failed, which gets logged. The changes stay pending then.
      */
     public synchronized boolean save() {
         return this.saveDocument();
@@ -172,7 +254,13 @@ public class JsonConfig {
     }
 
     /**
-     * Reloads the document and reapplies declared defaults for missing or invalid values.
+     * Reads the file again, for example after someone edited it. All {@link ConfigValue}s stay valid and return the new values, and {@link ConfigValue#onValueChanged} gets called for the ones that
+     * changed.
+     *
+     * <p>Changes that couldn't get saved are lost. Missing and invalid values go back to their default, which also gets written into the file. If the file is damaged, that happens with all values,
+     * but it gets a backup first.</p>
+     *
+     * @return {@code false} if an old Konkrete file couldn't get converted, or if writing the missing defaults failed.
      */
     public synchronized boolean reload() {
         this.values = new JsonObject();
@@ -270,7 +358,7 @@ public class JsonConfig {
     }
 
     /**
-     * Creates the handle for a newly defined value. Override this to use an own subclass of {@link ConfigValue}, for example to limit values or to react to changes.
+     * Creates the object for a newly defined value. Override this to use an own subclass of {@link ConfigValue}, for example to limit values or to react to changes.
      */
     @NotNull
     protected <T> ConfigValue<T> createValue(@NotNull ValuePath path, @NotNull Type type, @Nullable T defaultValue, boolean hasDefaultValue) {
@@ -283,7 +371,11 @@ public class JsonConfig {
     }
 
     /**
-     * Defines a value that a subclass created by itself, for its own ways to define values. All other ones use {@link #createValue}.
+     * Registers a value object that the subclass created by itself, and loads its value from the file. Only needed for own methods that define values with more than {@link #createValue} gets, like
+     * limits. To use an own class for {@link #option(String, Object)} and {@link #optional(String, Class)}, overriding {@code createValue} is enough.
+     *
+     * @return The same object.
+     * @throws IllegalArgumentException If the value belongs to another config, if its key is already defined, or if its default can't get stored as JSON.
      */
     @NotNull
     protected final synchronized <T, V extends ConfigValue<T>> V addValue(@NotNull V value) {
@@ -599,7 +691,7 @@ public class JsonConfig {
     }
 
     /**
-     * The place of a value in the document.
+     * The place of a value in the file: its section, if it has one, and its key.
      */
     public static final class ValuePath {
 
@@ -613,7 +705,8 @@ public class JsonConfig {
         }
 
         /**
-         * @param section The name of the section, or {@code null} for values at the document root.
+         * @param section The name of the section, or {@code null} for values outside of all sections.
+         * @throws IllegalArgumentException If the section or the key is blank.
          */
         @NotNull
         public static ValuePath of(@Nullable String section, @NotNull String key) {
@@ -621,7 +714,7 @@ public class JsonConfig {
         }
 
         /**
-         * @return The name of the section, or {@code null} for values at the document root.
+         * @return The name of the section, or {@code null} for values outside of all sections.
          */
         @Nullable
         public String getSection() {

@@ -25,6 +25,7 @@ import org.jetbrains.annotations.NotNull;
  * <p>Vanilla already has checks for some shortcuts, like {@link KeyEvent#isCopy()}.</p>
  *
  * @param keycode what the key means in the keyboard layout of the user, one of the {@code KEYCODE_} constants in {@link InputConstants} or of all keycodes in {@link org.lwjgl.sdl.SDLKeycode}. Not one of the {@code KEY_} constants.
+ * @param control if the modifier that shortcuts use has to be held, which is Command on macOS and Control on all other systems.
  */
 public record KeyShortcut(int keycode, boolean control, boolean shift, boolean alt) {
 
@@ -60,15 +61,20 @@ public record KeyShortcut(int keycode, boolean control, boolean shift, boolean a
     }
 
     /**
-     * Only matches if exactly the modifiers of this shortcut are held.
+     * Checks if the event belongs to this shortcut. Control (Command on macOS), Shift and Alt have to be held exactly like in the shortcut, so Ctrl + Shift + Z doesn't match Ctrl + Z. All other
+     * modifiers don't matter, like Caps Lock, Num Lock, the Windows key, or the real Control key on macOS.
+     *
+     * <p>Also matches the events that repeat while the keys are held, see {@link KeyEvent#repeat()}.</p>
      */
     public boolean matches(@NotNull KeyEvent event) {
         return this.matches(event.keycode(), event.modifiers());
     }
 
     /**
-     * Only matches if exactly the modifiers of this shortcut are held.
+     * Checks if the key and the modifiers belong to this shortcut. Control (Command on macOS), Shift and Alt have to be held exactly like in the shortcut, so Ctrl + Shift + Z doesn't match Ctrl + Z.
+     * All other modifiers don't matter, like Caps Lock, Num Lock, the Windows key, or the real Control key on macOS.
      *
+     * @param keycode what the pressed key means in the keyboard layout of the user, like {@link KeyEvent#keycode()}. Not its position on the keyboard.
      * @param modifiers the held modifiers as bit mask, see the {@code MOD_} constants in {@link InputConstants}.
      */
     public boolean matches(int keycode, int modifiers) {

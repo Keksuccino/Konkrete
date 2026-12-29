@@ -8,7 +8,10 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Decodes Opus audio (RFC 6716 with the corrections of RFC 8251), the packets of one audio track, to 16-bit samples with 48000 Hz. Not thread-safe.<br><br>
  *
- * Decoding can start with every packet. The first 80 ms can sound a bit different then, because frames depend on the ones before them.
+ * Decoding can start with every packet. The first 80 ms can sound a bit different then, because frames depend on the ones before them.<br><br>
+ *
+ * The gain of the header is applied already, but the samples of the pre-skip stay in, although they don't belong to the sound. The demuxers include them in the times of the packets, and whoever plays
+ * the samples cuts them off, see {@link OpusPackets#getPreSkip(byte[])}. Cutting them off in here too would remove a part of the sound.
  */
 public final class OpusDecoder implements AudioDecoder {
 

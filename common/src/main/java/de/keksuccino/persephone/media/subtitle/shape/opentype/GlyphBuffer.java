@@ -16,19 +16,22 @@ public final class GlyphBuffer {
     public static final int BASE = 0x02;
     public static final int LIGATURE = 0x04;
     public static final int MARK = 0x08;
-    /** What happened to a glyph: it came out of a substitution, a ligature or a multiple substitution. */
+    /** What happened to a glyph. This one: a lookup replaced it. */
     public static final int SUBSTITUTED = 0x10;
+    /** The glyph replaced several ones. */
     public static final int LIGATED = 0x20;
+    /** The glyph is one of several ones that replaced a single glyph. */
     public static final int MULTIPLIED = 0x40;
     private static final int HISTORY = SUBSTITUTED | LIGATED | MULTIPLIED;
     /** The class of a mark glyph out of the <code>GDEF</code> table. */
     public static final int MARK_CLASS_MASK = 0xFF00;
-    /** The highest bit of the ligature part: set for ligatures, and not set for marks on them. */
+    /** The bit between the number of a ligature and the component, see {@link #properties}. It's set for the ligature itself, and not set for the marks on it. */
     private static final int LIGATURE_BASE = 0x10;
 
     /** Flags in {@link #characters}. The lowest 5 bits are the general category. */
     private static final int CATEGORY_MASK = 0x1F;
     private static final int IGNORABLE = 0x20;
+    /** Together with {@link #IGNORABLE}, for invisible characters that lookups still have to see, see {@link #isHidden(int)}. */
     private static final int HIDDEN = 0x40;
     private static final int CONTINUATION = 0x80;
     private static final int NON_JOINER = 0x10000;
@@ -57,8 +60,15 @@ public final class GlyphBuffer {
     /** Which features are on for the glyph, see {@link FeatureMap}. */
     public int[] masks = new int[64];
     /**
-     * Bits 0 to 15: the class of the glyph and what happened to it. Bits 16 to 23: which ligature it belongs to. The upper 3 bits are the number of the ligature, or 0 if there is none. For the ligature
-     * itself, the lower 4 bits are the number of its components. For marks, they are the component that the mark belongs to, starting with 1. Bits 24 to 31: number of the syllable.
+     * What is known about the glyphs, apart from their characters:
+     * <ul>
+     *     <li>Bits 0 to 15: the class of the glyph and what happened to it, for example {@link #MARK} and {@link #SUBSTITUTED}.</li>
+     *     <li>Bits 16 to 19: the number of components if the glyph is a ligature. If it's a mark on a ligature, the component that the mark belongs to, starting with 1. If the glyph is one of several
+     *     ones that replaced a single glyph, its place in them, starting with 0.</li>
+     *     <li>Bit 20: if the glyph is the ligature itself.</li>
+     *     <li>Bits 21 to 23: the number of the ligature that the glyph is or belongs to, or 0 if there is none.</li>
+     *     <li>Bits 24 to 31: the number of the syllable.</li>
+     * </ul>
      */
     public int[] properties = new int[64];
     /** Bits 0 to 7: general category and flags. Bits 8 to 15: combining class, or something else for spaces. Bits 16 and 17: joiners. Bits 18 to 31 belong to the shapers of single scripts. */
@@ -67,7 +77,7 @@ public final class GlyphBuffer {
     public int[] advances = new int[64];
     public int[] offsetsX = new int[64];
     public int[] offsetsY = new int[64];
-    /** The distance to the glyph that this one is attached to, or 0. The lowest bit tells if it's connected like in handwriting (1) or a mark (0). */
+    /** Which other glyph this one is attached to, as a value of {@link Attachments#mark(int)} or {@link Attachments#cursive(int)}. 0 if it isn't attached. */
     public int[] attachments = new int[64];
     /** The characters around the run, which only decide about joined letters. The ones in front of it start with the nearest one. */
     public final int[] textBefore = new int[MAX_CONTEXT];
@@ -76,7 +86,7 @@ public final class GlyphBuffer {
     public int textBehindLength;
     /** If there ever was an invisible character, see {@link #isIgnorable(int)}. */
     public boolean hasIgnorables;
-    /** If any glyph has an attachment. */
+    /** If any glyph has an attachment. Has to be set together with {@link #attachments}, otherwise they don't have an effect. */
     public boolean hasAttachments;
     private int lastLigature;
 
@@ -220,6 +230,10 @@ public final class GlyphBuffer {
         return (this.characters[i] & IGNORABLE) != 0 && (this.properties[i] & SUBSTITUTED) == 0;
     }
 
+    /**
+     * If the character is invisible, but substitutions still have to see it, for example the variation selectors of Mongolian. So a rule only matches there if it contains the character. Lookups look
+     * through most other invisible characters, see {@link #isIgnorable(int)}.
+     */
     public boolean isHidden(int i) {
         return (this.characters[i] & HIDDEN) != 0;
     }
@@ -319,7 +333,8 @@ public final class GlyphBuffer {
     }
 
     /**
-     * The part of the ligature that a mark belongs to, starting with 1. 0 for the ligature itself, and for glyphs without one.
+     * The part of the ligature that a mark belongs to, starting with 1. If the glyph is one of several ones that replaced a single glyph, it's its place in them, starting with 0. For ligatures and
+     * all other glyphs, it's 0, too.
      */
     public int getLigatureComponent(int i) {
         return this.isLigatureBase(i) ? 0 : this.properties[i] >>> 16 & 0x0F;
@@ -354,6 +369,9 @@ public final class GlyphBuffer {
 
     // ---- Output
 
+    /**
+     * Starts a step that can change the number of glyphs, see {@link GlyphBuffer}. {@link #finishOutput()} has to follow.
+     */
     public void startOutput() {
         this.index = 0;
         this.outputLength = 0;
@@ -489,7 +507,11 @@ public final class GlyphBuffer {
     // ---- Clusters
 
     /**
-     * Makes the glyphs of a range one cluster, because it's not possible anymore to tell which character belongs to which glyph. Without an output, or for glyphs that are still to come.
+     * Makes the glyphs of a range one cluster, because it's not possible anymore to tell which character belongs to which glyph. They get the lowest cluster of the range. Neighbors with the same
+     * cluster as the first or the last glyph also get it.<br><br>
+     *
+     * Between {@link #startOutput()} and {@link #finishOutput()}, this only works for glyphs that are still to come, so from {@link #index} on. The ones that are done need
+     * {@link #mergeOutputClusters(int, int)}.
      */
     public void mergeClusters(int start, int end) {
         if (end - start < 2) {
@@ -516,7 +538,7 @@ public final class GlyphBuffer {
     }
 
     /**
-     * The same as {@link #mergeClusters(int, int)} for glyphs that are done.
+     * Makes glyphs one cluster that are already done, so the range has to be in front of {@link #outputLength}. Everything else is like in {@link #mergeClusters(int, int)}.
      */
     public void mergeOutputClusters(int start, int end) {
         if (end - start < 2) {
@@ -565,7 +587,10 @@ public final class GlyphBuffer {
     // ---- Order
 
     /**
-     * Moves one glyph to another place in front of it, and everything in between one place back. Without an output.
+     * Moves one glyph to another place in front of it, and everything in between one place back. Only for the time before there are positions, because they don't move along.<br><br>
+     *
+     * Between {@link #startOutput()} and {@link #finishOutput()}, both places have to be in front of {@link #outputLength}, or both from {@link #index} on, because old glyphs can be between these two
+     * parts.
      */
     public void rotate(int from, int to) {
         int codepoint = this.codepoints[from];
@@ -579,7 +604,10 @@ public final class GlyphBuffer {
     }
 
     /**
-     * Moves one glyph to another place behind it, and everything in between one place forward. Without an output.
+     * Moves one glyph to another place behind it, and everything in between one place forward. Only for the time before there are positions, because they don't move along.<br><br>
+     *
+     * Between {@link #startOutput()} and {@link #finishOutput()}, both places have to be in front of {@link #outputLength}, or both from {@link #index} on, because old glyphs can be between these two
+     * parts.
      */
     public void rotateForward(int from, int to) {
         int codepoint = this.codepoints[from];
@@ -640,6 +668,9 @@ public final class GlyphBuffer {
 
     // ---- Positions
 
+    /**
+     * Sets all positions to 0 and removes all attachments. Has to be called after the substitutions and before anything uses the positions, because their arrays don't grow before that.
+     */
     public void clearPositions() {
         if (this.advances.length < this.length) {
             int size = this.glyphs.length;
@@ -657,9 +688,14 @@ public final class GlyphBuffer {
     }
 
     /**
-     * Adds copies of a glyph behind it. The only way to add glyphs that have positions already.
+     * Adds copies of a glyph behind it. That also works for glyphs that have positions already, but there are some rules:
+     * <ul>
+     *     <li>The copies only get the vertical offset. Their advances and horizontal offsets are undefined, so the caller has to set them.</li>
+     *     <li>Attachments don't move along with their glyphs. So it's only possible before {@link #clearPositions()}, or after {@link Attachments#resolve(GlyphBuffer, boolean)}.</li>
+     *     <li>It doesn't work between {@link #startOutput()} and {@link #finishOutput()}.</li>
+     * </ul>
      *
-     * @return The number of copies, which is lower if there would be too many glyphs.
+     * @return The number of copies, which is lower or even 0 if there would be too many glyphs.
      */
     public int repeat(int i, int copies) {
         int count = Math.min(copies, MAX_LENGTH - this.length);

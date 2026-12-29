@@ -17,7 +17,7 @@ interface SubtitleReader extends Closeable {
     SubtitleRenderer getRenderer();
 
     /**
-     * Returns the next packet of a track inside of the video, or NULL if there are no more. Subtitles from an own file are completely in their renderer from the start, so they never have packets.
+     * Returns the next packet of a track inside of the video, or NULL if there are no more. Subtitles from a separate file are completely in their renderer from the start, so they never have packets.
      */
     @Nullable
     Packet read() throws IOException;

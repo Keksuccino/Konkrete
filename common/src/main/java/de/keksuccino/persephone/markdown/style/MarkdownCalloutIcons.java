@@ -8,7 +8,7 @@ public enum MarkdownCalloutIcons {
     NONE,
     /** Pixel art of 7 by 7 pixels. */
     PIXEL,
-    /** Smooth icons, as tall as a capital letter of the text. */
+    /** Smooth icons, a bit taller than a capital letter of the text. */
     SMOOTH
 
 }

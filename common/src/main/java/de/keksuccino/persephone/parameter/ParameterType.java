@@ -12,7 +12,17 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * What the value of a {@link Parameter} is, so editors can show a fitting control for it, and every value gets read the same way.
+ * What the value of a {@link Parameter} is. The type decides which control editors show for it, and which values {@link Parameter#isValid(String)} accepts.
+ *
+ * <p>It doesn't convert or reject anything, so the value still is a text and can be something that doesn't fit to the type. The code that reads it has to use the right method of
+ * {@link ParameterValues}:</p>
+ * <ul>
+ *     <li>{@link #INTEGER}: {@code getInt} or {@code getLong}</li>
+ *     <li>{@link #DECIMAL}: {@code getFloat} or {@code getDouble}</li>
+ *     <li>{@link #BOOLEAN}: {@code getBoolean}</li>
+ *     <li>{@link #CHOICE}: {@code getChoice}</li>
+ *     <li>All others: {@code getString}. If the text has a syntax of its own, like a {@link #BLOCK_POS}, the code also has to parse it.</li>
+ * </ul>
  */
 public enum ParameterType {
 

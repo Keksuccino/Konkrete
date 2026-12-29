@@ -30,9 +30,18 @@ public final class FileTypeGroup {
 
     /** All types in the {@link FileTypeRegistry}. */
     public static final FileTypeGroup ALL = of(Component.translatable("persephone.file_type.group.all"), FileTypeRegistry::getAll);
+    /**
+     * All image types in the {@link FileTypeRegistry}, also the ones that other mods added.
+     *
+     * <p><b>That doesn't mean that all of them can get loaded.</b> A file chooser with this group could offer files that don't work, so use {@link FileCodecs#getGroup()} or a group of your own for
+     * that.</p>
+     */
     public static final FileTypeGroup IMAGES = ofKind("images", MediaKind.IMAGE);
+    /** All audio types in the {@link FileTypeRegistry}, also the ones that other mods added. Not all of them can get loaded, so don't use it for file choosers, see {@link #IMAGES}. */
     public static final FileTypeGroup AUDIO = ofKind("audio", MediaKind.AUDIO);
+    /** All video types in the {@link FileTypeRegistry}, also the ones that other mods added. Not all of them can get loaded, so don't use it for file choosers, see {@link #IMAGES}. */
     public static final FileTypeGroup VIDEOS = ofKind("videos", MediaKind.VIDEO);
+    /** All types of text files in the {@link FileTypeRegistry}, like Markdown, JSON and config files, also the ones that other mods added. */
     public static final FileTypeGroup TEXT = ofKind("text", MediaKind.TEXT);
 
     private static final String PLAIN_TEXT_MIME_TYPE = "text/plain";
@@ -161,8 +170,14 @@ public final class FileTypeGroup {
     // ---------------------------------------- Content ----------------------------------------
 
     /**
-     * Finds out what the file really is by reading the start of it, so it also works for files with a wrong extension. The extension decides if the content fits to multiple types, like ZIP and JAR,
-     * or to none, like all kinds of text.
+     * Finds out the type of a file by reading the start of it, so it also works for files with a wrong extension. The extension decides if the content fits to multiple types, like ZIP and JAR, or to
+     * none, like all kinds of text.
+     *
+     * <p><b>This is no check that a file is valid.</b> If the content fits to no type of this group, the extension counts, even if the file has something completely different in it.
+     * {@link FileType#matchesContent(byte[])} tells if the content really fits to a type.</p>
+     *
+     * @return NULL if neither the content nor the extension fits to a type of this group.
+     * @throws IOException If the file doesn't exist or can't get read.
      */
     @Nullable
     public FileType detect(@NotNull Path file) throws IOException {
@@ -172,9 +187,12 @@ public final class FileTypeGroup {
     }
 
     /**
-     * Like {@link #detect(Path)}, but for a file in a resource pack, data pack or mod.
+     * Finds out the type of a file in a resource pack, data pack or mod, the same way as {@link #detect(Path)}. If its content fits to no type of this group, only the extension counts, so this is no
+     * check that the file is valid.
      *
      * @param resources On the client, that's {@code Minecraft.getInstance().getResourceManager()} for resource packs.
+     * @return NULL if neither the content nor the extension fits to a type of this group.
+     * @throws IOException If the file doesn't exist or can't get read.
      */
     @Nullable
     public FileType detect(@NotNull ResourceManager resources, @NotNull Identifier location) throws IOException {
@@ -192,8 +210,13 @@ public final class FileTypeGroup {
     }
 
     /**
-     * Asks the server for the type if the URL doesn't tell it. That blocks, so don't do this in the main thread.
+     * Finds out the type of a file on the web. If the URL doesn't tell it, this asks the server without downloading the file. That blocks for up to 10 seconds, so don't do this in the main thread.
      *
+     * <p><b>Never use this for URLs that come from other players, servers or downloaded content</b>, because they could lead to the router or other devices of the user. For those, use
+     * {@link RemoteFileInfo#fetch(de.keksuccino.persephone.web.WebRequest)} with {@link de.keksuccino.persephone.web.WebRequest#blockLocalAddresses()}, and give the result to
+     * {@link #findByMimeType(String)} and {@link #findByName(String)}.</p>
+     *
+     * @return NULL if neither the URL nor the answer of the server fits to a type of this group.
      * @throws IOException If the server has to get asked, but doesn't answer or answers with an error.
      */
     @Nullable

@@ -7,7 +7,13 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * segmentation_params (section 6.2.11 of the specification) and the features of the segments, which stay the same until a frame changes them, also while segmentation is off.
+ * Reads the settings of the segments (segmentation_params, section 6.2.11 of the specification).<br><br>
+ *
+ * A frame can put every block into one of 8 segments. A segment can have features, which are settings that only count for its blocks: its own quantizer, its own loop filter level, a fixed reference
+ * frame, or no coefficients at all. For example, that's how an encoder gives a part of the picture a better quality.<br><br>
+ *
+ * The features stay the same for later frames until one of them has new ones, which replace all old ones. That also counts if segmentation is off for some frames in between. So every parser needs its
+ * own object.
  */
 final class SegmentationParams {
 
@@ -21,7 +27,7 @@ final class SegmentationParams {
     private boolean absOrDeltaUpdate;
 
     /**
-     * The part of setup_past_independence for the segments.
+     * Removes all features (the part of setup_past_independence for the segments). Has to get called before {@link #parse} for every independent frame.
      */
     void reset() {
         this.clearFeatures();
@@ -33,6 +39,9 @@ final class SegmentationParams {
         Arrays.fill(this.featureData, (short) 0);
     }
 
+    /**
+     * Reads the settings, and writes them into the header together with the features that are still there from older frames.
+     */
     void parse(@NotNull BitReader bits, @NotNull FrameHeader header) throws VideoFormatException {
         header.segmentationEnabled = bits.readFlag();
         if (!header.segmentationEnabled) return;
@@ -49,7 +58,7 @@ final class SegmentationParams {
         System.arraycopy(this.featureData, 0, header.featureData, 0, this.featureData.length);
     }
 
-    /** read_prob. */
+    /** Reads probabilities that can be left out (read_prob). They are 255 then. */
     private static void readProbabilities(BitReader bits, byte[] probabilities, boolean present) throws VideoFormatException {
         for (int i = 0; i < probabilities.length; i++) {
             probabilities[i] = (byte) ((present && bits.readFlag()) ? bits.readBits(8) : MAX_PROB);

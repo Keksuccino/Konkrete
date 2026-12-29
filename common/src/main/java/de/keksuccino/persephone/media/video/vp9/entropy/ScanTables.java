@@ -3,26 +3,34 @@ package de.keksuccino.persephone.media.video.vp9.entropy;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
 
 /**
- * The scan orders of transform blocks (section 10.1 of the specification), together with everything else about a position that reading its token needs.<br><br>
+ * The scan orders of transform blocks (section 10.1 of the specification): the order in which the coefficients of a block are stored. It normally goes from the top left, where most of the large ones
+ * are, to the bottom right, where most of them are 0. That way, the data of a block can end early.<br><br>
  *
- * An entry has these bits:
+ * Every position in the order has one long, which also contains everything that {@link CoefficientReader} needs to find the context of the token:
  * <pre>
- * 0  - 9    position: row * size + column
- * 16 - 25   position of the first neighbor for the context of the token
+ * 0  - 9    position in the block: row * size + column
+ * 16 - 25   position of the first neighbor
  * 32 - 41   position of the second neighbor, can be the same as the first one
- * 48 - 63   index of the first context of the band in {@link SymbolCounts#coefficients} + 4
+ * 48 - 63   index of the first context of the band + 4, relative to the first context of the transform size, plane type and reference type
  * </pre>
- * The neighbors of the first entry have no meaning, its context comes from other blocks. For all others it's (1 + energy of the first neighbor + energy of the second one) &gt;&gt; 1. Contexts
- * are 8 entries apart from each other, and energies are stored multiplied by 4, so the sum of both energies and of the index in the table only needs {@link #SLOT_MASK} to be the index of the
- * context.
+ * A band is a range in the scan order that has its own contexts. The neighbors are two coefficients that got read before. If they are large, this one is most likely large too, so the context is
+ * {@code (1 + energy 1 + energy 2) >> 1}, with a number from 0 to 5 as energy for the rough size of a coefficient. The neighbors of the first entry have no meaning, because its context comes from
+ * other blocks.<br><br>
+ *
+ * The reader gets the index of the context in {@link SymbolCounts#coefficients} with a single calculation, where {@code table} is the first context of the transform size, plane type and reference
+ * type:
+ * <pre>{@code (table + (entry >>> BAND_SHIFT) + 4 * energy 1 + 4 * energy 2) & SLOT_MASK}</pre>
+ * Every context has 8 entries there. So 4 is half a context, which is why the 1 of the formula above is the + 4 in the table, and clearing the lowest 3 bits does the same as its shift. The reader
+ * stores the energies multiplied by 4 already.
  */
 final class ScanTables {
 
     static final int POSITION_MASK = 1023;
     static final int NEIGHBOR_1_SHIFT = 16;
     static final int NEIGHBOR_2_SHIFT = 32;
-    /** Unsigned shift needed. */
+    /** Needs no mask after the shift, because these are the highest bits. */
     static final int BAND_SHIFT = 48;
+    /** Clears the lowest bits of an index in {@link SymbolCounts#coefficients}, so it's the one of the first entry of a context. */
     static final int SLOT_MASK = -(1 << SymbolCounts.COEFFICIENT_SHIFT);
 
     private static final String DEFAULT_4X4 = "" +
@@ -87,8 +95,9 @@ final class ScanTables {
             "952 921 828 797 984 953 922 860 829 798 1016 985 954 923 892 861 830 799 1017 986 955 893 862 831 1018 987 894 863 1019 895 924 956 925 988 957 926 1020 989 958 927 1021 990 " +
             "959 1022 991 1023";
 
-    /** coefband_4x4. The larger sizes only have a different end of band 3 and 4. */
+    /** Where the bands 0 to 4 end in the scan order of 4x4 blocks (coefband_4x4). Everything after them is band 5. */
     private static final int[] BAND_ENDS_4X4 = {1, 3, 6, 10, 13};
+    /** The ends of the bands for all larger blocks, where only band 4 is longer than in {@link #BAND_ENDS_4X4}. */
     private static final int[] BAND_ENDS_8X8 = {1, 3, 6, 10, 21};
 
     // The transform types with ADST in only one direction use another order and another rule for the neighbors
@@ -103,7 +112,7 @@ final class ScanTables {
     }
 
     /**
-     * get_scan of the specification. Read-only.
+     * Returns the scan order for a transform size and type (get_scan of the specification), one entry per position in the format of the class doc. All threads share the arrays, so never change them.
      */
     static long[] get(int txSize, int txType) {
         return TABLES[(txSize * 4) + txType];

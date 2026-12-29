@@ -144,7 +144,7 @@ final class LineBreaker {
     }
 
     /**
-     * Korean isn't one of them, because it has spaces between its words.
+     * Returns if lines can break next to the character without a space, like in Chinese and Japanese. That's not the case for Korean, because it has spaces between its words.
      */
     private static boolean isBreakableScript(int codepoint) {
         if (codepoint < FIRST_CJK_CHARACTER) return false;

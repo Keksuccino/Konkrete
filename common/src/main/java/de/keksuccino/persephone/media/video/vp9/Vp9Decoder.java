@@ -17,7 +17,13 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Decodes VP9 video (profile 0: 8-bit 4:2:0) in pure Java.
+ * Decodes VP9 video in pure Java. Only supports profile 0 (8-bit 4:2:0). All other videos throw a {@link VideoFormatException} at their first key frame.<br><br>
+ *
+ * Normally, {@link de.keksuccino.persephone.media.video.VideoDecoders#prepare} is the right way to get a decoder for a video file. It finds most of the unsupported videos before anything gets
+ * decoded, also HDR videos, which would just have wrong colors in here. The constructors don't check anything.<br><br>
+ *
+ * {@link de.keksuccino.persephone.media.video.decoder.VideoDecoder} has an example for the use. The decoder needs one whole packet of the file at a time. When it starts in the middle of a video,
+ * there are normally no pictures until the next key frame, but also no exception. <b>Always close the decoder</b>, otherwise it keeps its memory and the shared worker threads until the game exits.
  */
 public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
 
@@ -36,21 +42,31 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     private final Superframe superframe = new Superframe();
     private final FrameHeaderParser headerParser = new FrameHeaderParser();
     private final FrameHistory history = new FrameHistory();
-    /** The reference slots. */
+    /**
+     * The reference slots: decoded frames that later frames can use as reference. The header of every frame tells which ones it uses, and which ones it replaces. Every slot holds its own reference to
+     * its frame ({@link Vp9Frame#retain()}). A slot is NULL until a frame gets stored in it, and again after {@link #restart()} or after a frame that would have replaced it, but misses its own
+     * reference frames.
+     */
     private final Vp9Frame[] slots = new Vp9Frame[Vp9Constants.NUM_REF_FRAMES];
     /** Size of the last key frame. */
     private int videoWidth;
     private int videoHeight;
-    /** The picture that the current packet shows. */
+    /** The picture that the current packet shows. NULL if there is none yet. */
     @Nullable
     private OutputJob output;
 
+    /**
+     * For videos without color information outside of the video data. If the file has some, use {@link #Vp9Decoder(ColorInfo)}.
+     */
     public Vp9Decoder() {
         this(ColorInfo.UNKNOWN);
     }
 
     /**
-     * @param fileColors The colors that the video file tells. The ones of the video data are more important.
+     * For videos with color information in the file.
+     *
+     * @param fileColors The colors from the file. Only their matrix gets used, and only if the video data doesn't have one. If both don't have it,
+     * {@link de.keksuccino.persephone.media.video.decoder.YuvMatrix} picks one by the height of the video.
      */
     public Vp9Decoder(@NotNull ColorInfo fileColors) {
         this(fileColors, MAX_PENDING_BYTES);
@@ -68,8 +84,13 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     }
 
     /**
-     * Reads a packet, which is a frame or several of them (a superframe). Most of the time, all except for the last one are hidden. If there are more pictures, they are layers of the same picture
-     * with different sizes, so only the last one gets shown.
+     * Reads a packet, which is a frame or several of them (a superframe), and starts to decode them. A packet never has more than one picture:
+     * <ul>
+     *     <li>Hidden frames only get decoded because other frames use them as reference. Most superframes have hidden frames and a shown one at the end.</li>
+     *     <li>If several frames are shown, they are layers of the same picture with different sizes, so only the last one becomes a picture.</li>
+     *     <li>If the last one has to be left out, because its reference frames are missing or the computer is too slow, there is no picture at all.</li>
+     * </ul>
+     * If a frame is broken, the rest of the packet gets lost, but not a picture that came before it.
      */
     @Override
     protected void decode(byte @NotNull [] data, int offset, int size, long timestamp) throws VideoFormatException {
@@ -154,7 +175,9 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     }
 
     /**
-     * The reference frame update process (section 8.10 of the specification).
+     * Stores a frame in all reference slots whose bit is set, and releases the frames that were in there (the reference frame update process, section 8.10 of the specification).
+     *
+     * @param slots One bit per slot, see {@link FrameHeader#refreshFrameFlags}.
      */
     private void updateSlots(int slots, Vp9Frame frame) {
         for (int i = 0; i < this.slots.length; i++) {

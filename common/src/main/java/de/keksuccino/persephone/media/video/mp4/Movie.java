@@ -132,7 +132,10 @@ final class Movie {
     }
 
     /**
-     * Returns NULL if there is no such track, or if it has none of the types above.
+     * Returns the track with this number, or NULL if {@link #getTracks()} doesn't have it. That's also the case for tracks of the file that are no video, audio or subtitles, or that only are there
+     * for other tracks.
+     *
+     * @param number The number that the track has in the file, see {@link TrackBox#getNumber()}. It's no index in the list.
      */
     @Nullable
     TrackBox findTrack(long number) {

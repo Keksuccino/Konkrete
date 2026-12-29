@@ -19,8 +19,10 @@ import java.util.function.ToLongFunction;
 
 /**
  * Lists, searches and sorts files.<br>
- * All lists are mutable and sorted by {@link NaturalOrder#IGNORE_CASE}. A missing directory gives an empty list, and subdirectories that can't get read
- * are skipped. Searches include linked files, but never go into linked subdirectories, so they can't end up in endless loops.
+ * All lists are mutable and sorted by {@link NaturalOrder#IGNORE_CASE}. Their paths start with the given directory, so they are only absolute if it is. A
+ * missing directory gives an empty list, and subdirectories that can't get read are skipped. Searches include linked files, but never go into linked
+ * subdirectories, so they can't end up in endless loops.<br>
+ * Everything reads from the drive in the thread that calls it, so use a background thread for searching big directories.
  */
 public final class FileFinder {
 
@@ -75,6 +77,8 @@ public final class FileFinder {
     }
 
     /**
+     * @param filter Only gets the paths of files. So unlike the filters of {@link FileUtils}, it can't leave out whole directories, and all subdirectories
+     *               always get searched.
      * @return The files in the directory and all its subdirectories that match the filter.
      */
     @NotNull
@@ -84,6 +88,8 @@ public final class FileFinder {
 
     /**
      * @param maxDepth How deep to search. 1 only searches in the directory itself, 2 also in its direct subdirectories, and so on.
+     * @param filter Only gets the paths of files. So unlike the filters of {@link FileUtils}, it can't leave out whole directories.
+     * @return The files in the directory and its subdirectories, down to the given depth, that match the filter.
      */
     @NotNull
     public static List<Path> findFiles(@NotNull Path directory, int maxDepth, @NotNull Predicate<Path> filter) throws IOException {
@@ -91,9 +97,10 @@ public final class FileFinder {
     }
 
     /**
-     * Searches the directory and all its subdirectories for a file, and stops at the first match.
+     * Searches the directory and all its subdirectories for a file, and stops at the first match. Never finds directories.
      *
-     * @param fileName The full name of the file, in any case.
+     * @param fileName The full name of the file with its extension. Upper and lower case don't matter.
+     * @return NULL if there is no such file. If multiple files have this name, it can be any of them, because the search isn't sorted.
      */
     @Nullable
     public static Path findFile(@NotNull Path directory, @NotNull String fileName) throws IOException {
@@ -113,10 +120,20 @@ public final class FileFinder {
         paths.sort(Comparator.comparing(PathUtils::getFileName, NaturalOrder.IGNORE_CASE));
     }
 
+    /**
+     * Sorts the given list by when the files got modified the last time. Reads that from the drive for every file, so don't call it in every frame. Files
+     * that can't get read, for example because they don't exist anymore, count as the oldest ones.
+     */
     public static void sortByLastModified(@NotNull List<Path> paths, boolean newestFirst) {
         sortByAttribute(paths, attributes -> attributes.lastModifiedTime().toMillis(), newestFirst);
     }
 
+    /**
+     * Sorts the given list by the size of the files. Reads that from the drive for every file, so don't call it in every frame. Files that can't get read,
+     * for example because they don't exist anymore, count as empty.
+     *
+     * <p>Sort directories separately, because this doesn't look at the size of their content. {@link FileUtils#getSize(Path)} measures that.</p>
+     */
     public static void sortBySize(@NotNull List<Path> paths, boolean largestFirst) {
         sortByAttribute(paths, BasicFileAttributes::size, largestFirst);
     }

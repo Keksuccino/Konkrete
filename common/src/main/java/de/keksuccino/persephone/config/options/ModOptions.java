@@ -26,6 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *     public final Option<Boolean> showWelcomeMessage = this.general.option("show_welcome_message", true);
  *     public final Option<String> welcomeMessage = this.general.define("welcome_message", "Hello!").limits(text -> text.isBlank() ? null : text).create();
  *     public final Option<Integer> maxMessages = this.general.define("max_messages", 100).range(1, 10_000).create();
+ *     // Lists and maps need their type, otherwise the saved value can't get read again
+ *     public final Option<List<String>> hiddenPlayers = this.general.option("hidden_players", new TypeToken<List<String>>() {}.getType(), List.of());
  *
  *     public final Option<Corner> corner = this.hud.option("corner", Corner.TOP_LEFT);
  *     // The step turns it into a slider in config screens
@@ -34,24 +36,29 @@ import java.util.concurrent.ConcurrentHashMap;
  *     public final Option<Integer> scale = this.hud.define("scale", 2).range(1, 8, 1).renamedFrom("general", "size").create();
  *
  *     public ExampleOptions(Path configDirectory) {
- *         // Older versions of the mod used the Config class of Konkrete, so the second file gets converted if it exists
+ *         // Older versions of the mod used the Config class of Konkrete, so the second file gets converted and then deleted if it exists
  *         super(configDirectory.resolve("examplemod").resolve("options.json"), configDirectory.resolve("examplemod").resolve("options.txt"));
  *     }
  *
  * }
  *
  * ExampleOptions options = new ExampleOptions(Services.PLATFORM.getConfigDirectory());
+ * // Listeners only get called for changes, so the loaded value has to be applied once
+ * hud.setOpacity(options.opacity.getValue());
  * options.opacity.onChange(ClientExecutor.INSTANCE, opacity -> hud.setOpacity(opacity));
  * options.opacity.setValue(0.5F);
  * }</pre>
  *
- * <p>Create only one instance and keep it. To read the file again, use {@link #reload()}, which keeps all listeners.
- * Use the ID of the mod in the path of the file, so it never is the file of another mod. The class also works on dedicated servers.</p>
+ * <p>Create only one instance and keep it. To read the file again, use {@link #reload()}, which keeps all listeners. Use the ID of the mod in the path of the file, so it never is the file of another
+ * mod. The class also works on dedicated servers.</p>
  *
- * <p>Changes get written to the file right away and in the thread that made them. If the file can't get written, for example because it is read-only, the options keep their new values until the game closes.</p>
+ * <p>Changes get written to the file right away and in the thread that made them. If the file can't get written, for example because it is read-only, the options keep their new values until the game
+ * closes.</p>
  *
- * <p>Options that don't exist in the class anymore stay in the file, so nobody loses them by trying out another version of the mod.
- * {@link de.keksuccino.persephone.config.gui.ConfigScreen} can show the options to players.</p>
+ * <p>Options that don't exist in the class anymore stay in the file, so nobody loses them by trying out another version of the mod. {@link de.keksuccino.persephone.config.gui.ConfigScreen} can show
+ * the options to players.</p>
+ *
+ * <p>This is only for options. {@link JsonConfig} has an overview of the right classes for everything else that has to be saved.</p>
  */
 public abstract class ModOptions extends JsonConfig {
 
@@ -60,20 +67,30 @@ public abstract class ModOptions extends JsonConfig {
 
     private final ChangeNotifier changeNotifier = new ChangeNotifier();
 
+    /**
+     * @param file Doesn't have to exist yet. It gets created with its directories when the first option gets declared.
+     */
     protected ModOptions(@NotNull Path file) {
         this(file, null);
     }
 
     /**
-     * @param legacyFile A file of Konkrete's {@code Config} class that gets converted if the new file doesn't exist yet. Its categories become the sections.
-     *                   Options get found by their key even if they had another category in the old file.
+     * For mods that used Konkrete's {@code Config} class before.
+     *
+     * @param file Doesn't have to exist yet. It gets created with its directories.
+     * @param legacyFile A file of Konkrete's {@code Config} class, or {@code null} if there is none. If the new file doesn't exist yet, the old one gets converted, and its categories become the
+     *                   sections. After that, <b>the old file gets deleted</b>, except if some of its lines couldn't get read. Options get found by their key even if they had another category in the
+     *                   old file.
      */
     protected ModOptions(@NotNull Path file, @Nullable Path legacyFile) {
         this(file, legacyFile, DEFAULT_GSON);
     }
 
     /**
-     * @param gson For options with types that need a type adapter, see {@link JsonConfig#JsonConfig(Path, Path, Gson)}.
+     * For options with types that need a type adapter.
+     *
+     * @param legacyFile A file of Konkrete's {@code Config} class that gets converted and <b>then deleted</b>, see {@link #ModOptions(Path, Path)}. {@code null} if there is none.
+     * @param gson See {@link JsonConfig#JsonConfig(Path, Path, Gson)}.
      */
     protected ModOptions(@NotNull Path file, @Nullable Path legacyFile, @NotNull Gson gson) {
         super(file, legacyFile, gson);
@@ -84,6 +101,10 @@ public abstract class ModOptions extends JsonConfig {
         }
     }
 
+    /**
+     * Returns a section, which groups related options under a name in the file. Declare the options with the methods of the returned object, like {@link OptionSection#option(String, Object)}. In a
+     * config screen, a section can be a tab.
+     */
     @NotNull
     @Override
     public OptionSection section(@NotNull String name) {
@@ -91,7 +112,12 @@ public abstract class ModOptions extends JsonConfig {
     }
 
     /**
-     * Declares an option without a section and without limits, and infers its type from the default value.
+     * Declares an option without limits, outside of all sections. Good for booleans, numbers, texts, enums and own classes. To add limits, use {@link #define(String, Object)}.
+     *
+     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value of the player can't get read anymore,
+     * or its entries have the wrong type. Use {@link #option(String, Type, Object)} for them.</p>
+     *
+     * @throws IllegalArgumentException If the key is blank or already declared, or if the default can't get stored as JSON.
      */
     @NotNull
     @Override
@@ -100,7 +126,11 @@ public abstract class ModOptions extends JsonConfig {
     }
 
     /**
-     * Declares an option without a section and without limits, and with an explicit type. Lists and other types with parameters need this, with a type from a Gson TypeToken.
+     * Declares an option without limits, but with a certain type, outside of all sections. Lists, maps and other types with parameters need this. To add limits, use
+     * {@link #define(String, Type, Object)}.
+     *
+     * @param type Comes from a Gson {@link com.google.gson.reflect.TypeToken}, like {@code new TypeToken<List<String>>() {}.getType()}.
+     * @throws IllegalArgumentException If the key is blank or already declared, or if the default can't get stored as JSON.
      */
     @NotNull
     @Override
@@ -109,7 +139,12 @@ public abstract class ModOptions extends JsonConfig {
     }
 
     /**
-     * Starts to declare an option without a section that has limits or got renamed.
+     * For options outside of all sections that need limits or had another name in older versions of the mod. All other ones are easier with {@link #option(String, Object)}.
+     *
+     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value of the player can't get read anymore,
+     * or its entries have the wrong type. Use {@link #define(String, Type, Object)} for them.</p>
+     *
+     * @return A builder. The option doesn't exist before {@link OptionBuilder#create()} gets called on it.
      */
     @NotNull
     public <T> OptionBuilder<T> define(@NotNull String key, @NotNull T defaultValue) {
@@ -117,7 +152,11 @@ public abstract class ModOptions extends JsonConfig {
     }
 
     /**
-     * Starts to declare an option without a section that has limits or got renamed, with an explicit type.
+     * For lists, maps and other types with parameters outside of all sections that need limits or had another name in older versions of the mod. All other ones are easier with
+     * {@link #option(String, Type, Object)}.
+     *
+     * @param type Comes from a Gson {@link com.google.gson.reflect.TypeToken}, like {@code new TypeToken<List<String>>() {}.getType()}.
+     * @return A builder. The option doesn't exist before {@link OptionBuilder#create()} gets called on it.
      */
     @NotNull
     public <T> OptionBuilder<T> define(@NotNull String key, @NotNull Type type, @NotNull T defaultValue) {
@@ -137,7 +176,9 @@ public abstract class ModOptions extends JsonConfig {
     }
 
     /**
-     * Reads the file again and tells the listeners which options changed. Changes that couldn't be saved are gone after that.
+     * Reads the file again, for example after someone edited it, and calls the listeners of all options that changed. Changes that couldn't get saved are gone after that.
+     *
+     * @return {@code false} if an old Konkrete file couldn't get converted, or if writing the defaults of missing options failed.
      */
     @Override
     public boolean reload() {

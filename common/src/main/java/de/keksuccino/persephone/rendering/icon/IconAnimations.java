@@ -21,7 +21,7 @@ public final class IconAnimations {
     public static final IconAnimation HOP = hop(400.0F, 0.25F, 0.6F, 0.12F, 2.5F);
     /** Gets bigger and goes back to its normal size. */
     public static final IconAnimation PULSE = pulse(350.0F, 1.2F);
-    /** Grows from nothing to its normal size, for icons that just appeared. */
+    /** Grows from nothing to its normal size, for icons that just appeared. Start it before the icon gets drawn for the first time, because the icon has its full size until then. */
     public static final IconAnimation POP_IN = popIn(300.0F);
     /** Turns quickly to the left and right, like a ringing bell. */
     public static final IconAnimation SHAKE = shake(450.0F, 14.0F, 3);

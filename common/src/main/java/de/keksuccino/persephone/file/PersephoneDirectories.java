@@ -14,7 +14,8 @@ public final class PersephoneDirectories {
     }
 
     /**
-     * For what has to be remembered until the next start of the game.
+     * For files that have to survive a restart of the game, like the last world or server that the player joined. Nothing ever deletes them automatically. {@link FileUtils} creates the directory when
+     * it writes the first file. What is only needed for a while belongs in {@link #getTempDirectory()}.
      */
     @NotNull
     public static Path getDataDirectory() {

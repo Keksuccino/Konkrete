@@ -24,9 +24,11 @@ public final class Rasterizer {
     /**
      * Calculates how much of every pixel is inside of an outline. The mask gets the size of the shape, as far as it's inside of the clip rectangle.
      *
-     * @param clipLeft Nothing outside of this rectangle gets drawn. What is visible doesn't depend on it. If the mask gets blurred, it has to be larger than the canvas by {@link Blur#getPadding(double)}.
+     * @param clipLeft Nothing outside of this rectangle gets drawn, and the pixels inside of it are the same as without it. Use the visible area for shapes that can get large, because the size of the
+     * mask is limited. If the mask gets blurred, the rectangle has to be larger than the canvas by {@link Blur#getPadding(double)}.
      * @param clipRight The first column that isn't visible anymore, like the bottom.
-     * @return False if there is nothing visible. The mask is empty then.
+     * @return False if nothing of the shape is inside of the clip rectangle, or if the shape is unreasonably large. That means coordinates from 4194304 on, or a mask with more than 67108864 pixels
+     * (8192 x 8192). The mask is empty then.
      */
     public boolean fill(@NotNull Outline outline, int clipLeft, int clipTop, int clipRight, int clipBottom, @NotNull Mask target) {
         target.clear();

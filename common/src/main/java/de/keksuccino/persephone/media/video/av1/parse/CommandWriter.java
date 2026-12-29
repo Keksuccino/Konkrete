@@ -49,9 +49,16 @@ final class CommandWriter {
     }
 
     /**
-     * Writes everything of a block except for its transform blocks.
+     * Writes everything of a block except for its transform blocks. It has a fixed place between the other steps:
+     * <ul>
+     *     <li>After everything else of the block got read, because the values come from the {@link Block}, the {@link PaletteParser} and the {@link MvPredictor}.</li>
+     *     <li>Before {@link BlockContexts#finishBlock(Block)}, because it still needs the neighbors.</li>
+     *     <li>Directly before {@link ResidualParser#parse} if the block isn't skip, because the transform blocks have to be right behind it in the command stream.</li>
+     * </ul>
      *
-     * @param deltaLf DeltaLF.
+     * @param output Also gets the rows of the reference frames that the block needs ({@link RowCommands#requiredRows}).
+     * @param deltaLf How much the blocks of the tile changed the deblocking levels until now (DeltaLF). Index 0 is for all of them, or with {@link FrameHeader#deltaLfMulti} 0
+     *     is for vertical luma edges, 1 for horizontal luma edges, 2 for U and 3 for V.
      */
     void write(@NotNull RowCommands output, int[] deltaLf) {
         Block block = this.block;
@@ -169,7 +176,7 @@ final class CommandWriter {
     }
 
     /**
-     * The neighbors for overlapped motion compensation, see section 7.11.3.9 of the specification.
+     * Writes the neighbors whose motion vectors also predict a part of the block (overlapped motion compensation, section 7.11.3.9 of the specification).
      */
     private int writeOverlappedNeighbors(int[] data, int position) {
         Block block = this.block;

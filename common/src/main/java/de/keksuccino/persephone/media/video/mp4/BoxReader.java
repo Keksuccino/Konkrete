@@ -8,7 +8,9 @@ import java.io.IOException;
 
 /**
  * Reads boxes (ISO/IEC 14496-12, section 4.2) at any position of a {@link ByteSource}. {@link #readBox(long, long)} reads the type and the size of a box. {@link #load(long, int)} reads the start of its
- * content, and the other methods then get the single fields out of it.
+ * content, and the other methods then get the single fields out of it.<br>
+ * <b>It only knows the last box and the last loaded fields.</b> Every new call replaces them, and all classes of the package share one reader. So save {@link #getDataEnd()} before reading the boxes
+ * inside of a box, and get all needed fields before anything else gets loaded.
  */
 final class BoxReader extends SourceReader {
 
@@ -101,6 +103,9 @@ final class BoxReader extends SourceReader {
         return this.fields[offset] & 0xFF;
     }
 
+    /**
+     * Unsigned, so 0 to 65535.
+     */
     int getShort(int offset) {
         return getShort(this.fields, offset);
     }
@@ -117,6 +122,9 @@ final class BoxReader extends SourceReader {
         return getLong(this.fields, offset);
     }
 
+    /**
+     * Unsigned, so 0 to 65535.
+     */
     static int getShort(byte @NotNull [] data, int offset) {
         return (short) ByteAccess.BIG_ENDIAN_SHORTS.get(data, offset) & 0xFFFF;
     }

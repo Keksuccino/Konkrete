@@ -61,25 +61,30 @@ public final class Memory {
     // ---------------------------------------- Computer ----------------------------------------
 
     /**
-     * Gets measured in the background, at most once per second, and only if someone asks for it.
+     * Tells how much memory the computer has. Never blocks, because it gets measured in the background, at most once per second, and only if someone asks for it.
      *
-     * @return How much memory the computer has. 0 until the first measurement is done, and if the system doesn't tell it.
+     * @return The size in bytes. 0 until the first measurement is done, so asking only once isn't enough. Also 0 if the system doesn't tell it.
      */
     public static long getSystemTotal() {
         return getSystemMemory().total();
     }
 
     /**
-     * Works like {@link #getSystemTotal()}.
+     * Tells how much memory of the computer all programs together need. {@link #getJvmUsed()} is the one for the game itself. Never blocks, because it gets measured in the background, at most once
+     * per second, and only if someone asks for it.
      *
-     * @return How much memory all programs together need. Doesn't include memory that the system only uses as cache, because it gets free as soon as a program needs it.
+     * @return The size in bytes. Doesn't include memory that the system only uses as cache, because it gets free as soon as a program needs it. 0 until the first measurement is done, so asking only
+     * once isn't enough. Also 0 if the system doesn't tell it.
      */
     public static long getSystemUsed() {
         return getSystemMemory().used();
     }
 
     /**
-     * Works like {@link #getSystemTotal()}.
+     * Tells how much of the memory of the computer is in use. {@link #getJvmUsage()} is the one for the game itself. Never blocks, because it gets measured in the background, at most once per
+     * second, and only if someone asks for it.
+     *
+     * @return From 0 (nothing) to 1 (everything). 0 until the first measurement is done, so asking only once isn't enough. Also 0 if the system doesn't tell it.
      */
     public static double getSystemUsage() {
         SystemMemory memory = getSystemMemory();

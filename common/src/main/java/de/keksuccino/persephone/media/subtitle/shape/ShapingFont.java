@@ -17,14 +17,19 @@ import java.util.List;
 final class ShapingFont {
 
     final OpenTypeFont font;
+    /** The <code>GDEF</code> table. Never null, it's empty if the font doesn't have it. */
     final GlyphDefinitions definitions;
-    /** Null if the font doesn't have the table. */
+    /** The <code>GSUB</code> table. Null if the font doesn't have it, or if its version is unknown. */
     final LayoutTable substitutions;
+    /** The <code>GPOS</code> table. Null if the font doesn't have it, or if its version is unknown. */
     final LayoutTable positions;
+    /** The pairs of the <code>kern</code> table. Null if the font doesn't have the table. */
     final KerningTable kerning;
-    /** The tables of Apple: <code>morx</code>, <code>kerx</code>, and the part of <code>kern</code> that isn't pairs. */
+    /** The <code>morx</code> table of Apple. Null if the font doesn't have it, or if its version is unknown. */
     final Metamorphosis metamorphosis;
+    /** The <code>kerx</code> table of Apple. Null if the font doesn't have it, or if its version is unknown. */
     final AppleKerning extendedKerning;
+    /** The part of the <code>kern</code> table that isn't pairs, but state tables of Apple. Null if there is none. */
     final AppleKerning stateKerning;
     /** What gets added to the advance of every letter. */
     final int tracking;

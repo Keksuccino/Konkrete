@@ -8,7 +8,10 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class ProbabilityAdaptation {
 
-    /** count_to_update_factor: MODE_MV_MAX_UPDATE_FACTOR * count / COUNT_SAT, with the number of symbols as index. */
+    /**
+     * How much the counts matter for everything except for coefficients, out of 256, with the number of counted symbols as index. All higher numbers use the last entry (count_to_update_factor:
+     * MODE_MV_MAX_UPDATE_FACTOR * count / COUNT_SAT).
+     */
     private static final int[] MODE_FACTORS = {0, 6, 12, 19, 25, 32, 38, 44, 51, 57, 64, 70, 76, 83, 89, 96, 102, 108, 115, 121, 128};
     private static final int COEF_COUNT_SAT = 24;
     private static final int COEF_MAX_UPDATE_FACTOR = 112;
@@ -29,9 +32,9 @@ public final class ProbabilityAdaptation {
     }
 
     /**
-     * The coefficient probability adaptation process.
+     * Adapts the probabilities of the coefficients (the coefficient probability adaptation process).
      *
-     * @param afterKeyFrame If the frame isn't intra, and the frame before it was a key frame.
+     * @param afterKeyFrame If the frame isn't intra, and the frame before it was a key frame. The counts matter more then.
      */
     public void adaptCoefficients(boolean afterKeyFrame) {
         int maxFactor = afterKeyFrame ? COEF_MAX_UPDATE_FACTOR_AFTER_KEY : COEF_MAX_UPDATE_FACTOR;
@@ -55,11 +58,11 @@ public final class ProbabilityAdaptation {
     }
 
     /**
-     * The non coefficient probability adaptation process, only for frames that aren't intra.
+     * Adapts all other probabilities (the non coefficient probability adaptation process), only for frames that aren't intra.
      *
      * @param interpFilter If the blocks have their own interpolation filters (interp_filter is SWITCHABLE).
      * @param txSize If the blocks have their own transform sizes (tx_mode is TX_MODE_SELECT).
-     * @param highPrecision allow_high_precision_mv.
+     * @param highPrecision If the motion vectors can have 1/8 pixels (allow_high_precision_mv).
      */
     public void adaptOthers(boolean interpFilter, boolean txSize, boolean highPrecision) {
         this.adaptBits(Probabilities.IS_INTER, SymbolCounts.IS_INTER, 4);
@@ -143,7 +146,12 @@ public final class ProbabilityAdaptation {
     }
 
     /**
-     * merge_prob. The counts of a frame are always far below the limit where the calculation needs 64 bits, except for the multiplication by 256.
+     * Calculates a new probability (merge_prob): the average of the one that the frame started with, and of how often the decision really was 0 in the frame. The counts of a frame are always far
+     * below the limit where the calculation needs 64 bits, except for the multiplication by 256.
+     *
+     * @param count0 How often the decision was 0.
+     * @param count1 How often it was 1.
+     * @param factor How much the counts matter for the average, out of 256. It gets larger with the number of counts, and is 0 without any.
      */
     private void merge(int index, int count0, int count1, int factor) {
         int total = count0 + count1;

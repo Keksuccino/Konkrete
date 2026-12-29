@@ -8,7 +8,9 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Reads EBML elements (RFC 8794) at any position of a {@link ByteSource}. {@link #readElement(long, long)} reads the ID and the size of an element, the other methods
- * then read its value.
+ * then read its value.<br>
+ * <b>There is always only one current element.</b> Every {@link #readElement(long, long)} and {@link #readChild(long, long)} replaces it, and all classes of the package share one reader. So save
+ * {@link #getDataEnd()} before reading the elements inside of an element, or before calling another class that uses the reader. Otherwise, nobody knows anymore where to go on.
  */
 final class EbmlReader extends SourceReader {
 

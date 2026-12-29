@@ -13,7 +13,9 @@ final class MediaTime {
     }
 
     /**
-     * Rounds down.
+     * Converts ticks to nanoseconds, rounded down. The result is limited to {@link #MAX_NANOS} in both directions.
+     *
+     * @param timeScale Ticks per second. Must not be 0, that throws an {@link ArithmeticException}.
      */
     static long toNanos(long ticks, long timeScale) {
         long seconds = Math.floorDiv(ticks, timeScale);
@@ -24,6 +26,9 @@ final class MediaTime {
 
     /**
      * Returns the last tick whose time in nanoseconds isn't larger than the given one. So looking for a time that comes from {@link #toNanos(long, long)} always finds the same tick again.
+     *
+     * @param timeScale Ticks per second. Has to be larger than 0.
+     * @return {@link Long#MAX_VALUE} for times that reach {@link #MAX_NANOS}, and {@link Long#MIN_VALUE} for the same limit in the other direction. Calculating with these two can cause an overflow.
      */
     static long toTicks(long nanos, long timeScale) {
         if (nanos >= MAX_NANOS) return Long.MAX_VALUE;

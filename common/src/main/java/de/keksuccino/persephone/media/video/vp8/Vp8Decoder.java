@@ -17,7 +17,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Decodes VP8 video (RFC 6386) in pure Java.
+ * Decodes VP8 video (RFC 6386) in pure Java, see {@link de.keksuccino.persephone.media.video.decoder.VideoDecoder} for how to use it.
+ * {@link de.keksuccino.persephone.media.video.VideoDecoders#prepare} normally creates it, and also takes care of the colors.<br><br>
+ *
+ * Every packet is exactly one frame without any headers of the file format, like the packets of WebM files.
  */
 public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
 
@@ -45,6 +48,9 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
     /** If no key frame came yet, because the decoder just started, moved to another position or found broken data. All other frames get dropped then. */
     private boolean starting = true;
 
+    /**
+     * For videos whose colors nobody knows. They get guessed from the height of every single picture then.
+     */
     public Vp8Decoder() {
         this(ColorInfo.UNKNOWN);
     }

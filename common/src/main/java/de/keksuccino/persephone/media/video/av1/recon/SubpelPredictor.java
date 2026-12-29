@@ -102,20 +102,56 @@ final class SubpelPredictor {
         }
     }
 
+    /**
+     * The methods of {@link SubpelRowFilter} and {@link SubpelColumnFilter}, which filter the pixels of a reference frame in one direction.
+     */
     private interface PixelFilter {
 
+        /**
+         * Filters one strip, so 8 pixels in width and any height. The output is either finished pixels or predictions.
+         *
+         * @param position Index of the whole-pixel position of the first pixel. The filter also reads the pixels around it that it needs.
+         * @param filter Index of the first coefficient in {@link SubpelFilters#COEFFICIENTS}, from {@link SubpelFilters#index}. Every method only works for one kind of filter, see
+         *               {@link SubpelFilters#kind}.
+         * @param target Gets finished pixels, and {@code lanes} doesn't get used then. NULL to write predictions into {@code lanes} instead.
+         * @param lane Index of the first long in {@code lanes}. Every row has two of them.
+         */
         void filter(byte[] source, int position, int stride, int height, int filter, byte[] target, int offset, int targetStride, long[] lanes, int lane);
 
     }
 
+    /**
+     * The methods of {@link SubpelRowSplitter}, the horizontal filters for blocks that also have a vertical one.
+     */
     private interface Splitter {
 
+        /**
+         * Filters one or two strips horizontally. The output is for a {@link LaneFilter}.
+         *
+         * @param position Index of the whole-pixel position of the first pixel in the first row that the vertical filter needs. That's {@link SubpelFilters#lead} rows above the
+         *                 block.
+         * @param height Number of rows, including the {@link SubpelFilters#extra} ones that only the vertical filter needs.
+         * @param filter Index of the first coefficient of the horizontal filter in {@link SubpelFilters#COEFFICIENTS}. Every method only works for one kind of filter.
+         * @param rows Gets {@link SubpelSums#ROW} longs per row.
+         * @param second Gets the same for the strip on the right. NULL if there is none.
+         */
         void split(byte[] source, int position, int stride, int height, int filter, long[] rows, long[] second);
 
     }
 
+    /**
+     * The methods of {@link SubpelLaneFilter}, the vertical filters that come after a {@link Splitter}.
+     */
     private interface LaneFilter {
 
+        /**
+         * Filters one strip vertically. {@link PredictionWriter#write} describes what the output is, depending on which of {@code target} and {@code lanes} are NULL.
+         *
+         * @param rows The output of a {@link Splitter}.
+         * @param height Height of the block, without the additional rows.
+         * @param filter Index of the first coefficient of the vertical filter in {@link SubpelFilters#COEFFICIENTS}. Every method only works for one kind of filter.
+         * @param lane Index of the first long in {@code lanes}. Every row has two of them.
+         */
         void filter(long[] rows, int height, int filter, byte[] target, int offset, int targetStride, long[] lanes, int lane);
 
     }

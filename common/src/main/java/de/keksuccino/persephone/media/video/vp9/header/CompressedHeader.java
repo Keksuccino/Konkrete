@@ -12,9 +12,12 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class CompressedHeader {
 
-    /** diff_update_prob gets read with this probability, and update_mv_prob too. */
+    /** The probability that a value stays the same, for diff_update_prob and update_mv_prob. It's this high because most of them do, so that needs nearly no data. */
     private static final int UPDATE_PROB = 252;
-    /** inv_map_table. */
+    /**
+     * inv_map_table: turns the code of a changed probability into the size of its step, see {@link #diffUpdateProbs}. The first 20 codes are some of the shortest ones, so they have coarse steps over
+     * the whole range. All steps between them follow after that.
+     */
     private static final byte[] INV_MAP_TABLE = DefaultProbabilities.parse("" +
             "7 20 33 46 59 72 85 98 111 124 137 150 163 176 189 202 215 228 241 254 1 2 3 4 5 6 8 9 10 11 12 13 14 15 16 17 18 19 21 22 23 24 25 26 27 28 29 30 31 32 34 35 36 37 38 " +
             "39 40 41 42 43 44 45 47 48 49 50 51 52 53 54 55 56 57 58 60 61 62 63 64 65 66 67 68 69 70 71 73 74 75 76 77 78 79 80 81 82 83 84 86 87 88 89 90 91 92 93 94 95 96 97 99 " +
@@ -24,11 +27,20 @@ public final class CompressedHeader {
             "236 237 238 239 240 242 243 244 245 246 247 248 249 250 251 252 253 253");
     private static final int MAX_PROB = 255;
 
-    /** tx_mode, see {@link Vp9Constants#TX_MODE_SELECT}. */
+    /**
+     * tx_mode, the transform sizes of the frame: 0 to 3 is the largest one that its blocks use, from {@link Vp9Constants#TX_4X4} to {@link Vp9Constants#TX_32X32}. With
+     * {@link Vp9Constants#TX_MODE_SELECT}, the blocks have their own size in the data.
+     */
     public int txMode;
-    /** reference_mode, see {@link Vp9Constants#SINGLE_REFERENCE}. */
+    /**
+     * reference_mode, how many reference frames inter blocks use: one ({@link Vp9Constants#SINGLE_REFERENCE}), two ({@link Vp9Constants#COMPOUND_REFERENCE}), or every block decides
+     * ({@link Vp9Constants#REFERENCE_MODE_SELECT}).
+     */
     public int referenceMode;
-    /** CompFixedRef and CompVarRef: the reference frames for blocks with two of them. One is always the fixed one, the other one is one of the two others. */
+    /**
+     * CompFixedRef and CompVarRef: the reference frames for blocks with two of them. One is always the fixed one, the other one is one of the two others. Not valid for intra frames, they still have
+     * the values of an older frame then.
+     */
     public int compFixedRef;
     public int compVarRef0;
     public int compVarRef1;
@@ -37,8 +49,13 @@ public final class CompressedHeader {
     private byte[] probabilities;
 
     /**
+     * Reads the header. Afterwards, the array has the final probabilities for all tiles of the frame.
+     *
      * @param decoder Gets started with the data of the header.
+     * @param data The array with the whole packet. The {@link FrameHeader} knows where the compressed header is.
      * @param probabilities The probabilities that the frame starts with, see {@link Probabilities}. They get changed.
+     * @throws IllegalStateException If the header is broken. It isn't a {@link de.keksuccino.persephone.media.video.VideoFormatException} because this runs on a worker thread. The user of the decoder
+     * gets one with the next data.
      */
     public void parse(@NotNull BoolDecoder decoder, byte @NotNull [] data, @NotNull FrameHeader header, byte @NotNull [] probabilities) {
         this.decoder = decoder;
@@ -64,7 +81,7 @@ public final class CompressedHeader {
         this.probabilities = null;
     }
 
-    /** read_tx_mode and tx_mode_probs. */
+    /** Reads the transform sizes of the frame, and the changes of their probabilities (read_tx_mode and tx_mode_probs). */
     private void readTxMode(FrameHeader header) {
         if (header.lossless) {
             this.txMode = Vp9Constants.ONLY_4X4;
@@ -94,7 +111,7 @@ public final class CompressedHeader {
     }
 
     /**
-     * setup_compound_reference_mode: the fixed reference frame is the one that is in another direction than the others.
+     * Finds out which reference frames blocks with two of them combine (setup_compound_reference_mode). The fixed reference frame is the one that is in another direction than the others.
      */
     private void setupCompoundReferences(FrameHeader header) {
         boolean[] signBias = header.refFrameSignBias;
@@ -113,7 +130,7 @@ public final class CompressedHeader {
         }
     }
 
-    /** frame_reference_mode and frame_reference_mode_probs. */
+    /** Reads if blocks can use two reference frames, and the changes of the probabilities for that (frame_reference_mode and frame_reference_mode_probs). */
     private void readReferenceMode(FrameHeader header) {
         boolean[] signBias = header.refFrameSignBias;
         boolean compoundAllowed = (signBias[Vp9Constants.GOLDEN_FRAME] != signBias[Vp9Constants.LAST_FRAME]) || (signBias[Vp9Constants.ALTREF_FRAME] != signBias[Vp9Constants.LAST_FRAME]);
@@ -123,7 +140,7 @@ public final class CompressedHeader {
         if (this.referenceMode != Vp9Constants.SINGLE_REFERENCE) this.diffUpdateProbs(Probabilities.COMP_REF, 5);
     }
 
-    /** mv_probs. */
+    /** Reads the changes of the probabilities for motion vectors (mv_probs). */
     private void readMvProbs(boolean highPrecision) {
         this.updateMvProbs(Probabilities.MV_JOINT, 3);
         // MV_SIGN, MV_CLASS, MV_CLASS0_BIT and MV_BITS
@@ -139,19 +156,26 @@ public final class CompressedHeader {
         }
     }
 
+    /**
+     * Reads the changes of some probabilities for motion vectors (update_mv_prob). Unlike {@link #diffUpdateProbs}, the data has the new values, without their lowest bit. That one is always 1.
+     */
     private void updateMvProbs(int index, int count) {
         for (int i = index; i < (index + count); i++) {
             if (this.decoder.flag(UPDATE_PROB)) this.probabilities[i] = (byte) ((this.decoder.literal(7) << 1) | 1);
         }
     }
 
+    /**
+     * Reads the changes of some probabilities (diff_update_prob). For every one of them, there is a bit that tells if it changes. If it does, {@link #readTermSubexp()} reads a code,
+     * {@link #INV_MAP_TABLE} turns it into the size of a step, and {@link #inverseRemap} applies the step to the old value.
+     */
     private void diffUpdateProbs(int index, int count) {
         for (int i = index; i < (index + count); i++) {
             if (this.decoder.flag(UPDATE_PROB)) this.probabilities[i] = (byte) inverseRemap(this.readTermSubexp(), this.probabilities[i] & 0xFF);
         }
     }
 
-    /** decode_term_subexp. */
+    /** Reads a code from 0 to 254, where small ones need fewer bits (decode_term_subexp). */
     private int readTermSubexp() {
         if (!this.decoder.flag()) return this.decoder.literal(4);
         if (!this.decoder.flag()) return this.decoder.literal(4) + 16;
@@ -161,7 +185,12 @@ public final class CompressedHeader {
         return (value << 1) - 1 + this.decoder.bit();
     }
 
-    /** inv_remap_prob. */
+    /**
+     * Calculates the new value of a changed probability, always 1 to 255 (inv_remap_prob). For old values above 128, everything is mirrored, so the steps always fit into the range.
+     *
+     * @param delta The code from {@link #readTermSubexp()}.
+     * @param probability The old value.
+     */
     private static int inverseRemap(int delta, int probability) {
         int value = INV_MAP_TABLE[delta] & 0xFF;
         int m = probability - 1;
@@ -169,7 +198,13 @@ public final class CompressedHeader {
         return MAX_PROB - inverseRecenter(value, MAX_PROB - 1 - m);
     }
 
-    /** inv_recenter_nonneg. */
+    /**
+     * Goes away from a number in small steps, alternately to both sides (inv_recenter_nonneg): 1 is one below it, 2 is one above it, 3 is two below it, and so on. Once there is nothing left below it,
+     * the step itself is the result.
+     *
+     * @param value The step.
+     * @param m The number, at least 0.
+     */
     private static int inverseRecenter(int value, int m) {
         if (value > (2 * m)) return value;
         return ((value & 1) != 0) ? (m - ((value + 1) >> 1)) : (m + (value >> 1));

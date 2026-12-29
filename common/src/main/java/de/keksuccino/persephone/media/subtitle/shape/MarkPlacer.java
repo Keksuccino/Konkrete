@@ -9,6 +9,9 @@ import java.util.BitSet;
  * Puts marks above, below and next to letters if the font has no <code>GPOS</code> table for that. Uses the sizes of the glyphs, and the combining classes of the characters, which tell where a mark
  * belongs. Not thread-safe.<br><br>
  *
+ * It works in two steps, and both have to be done: {@link #generalizeClasses(GlyphBuffer)} before the first substitution, and {@link #place(OpenTypeFont, BitSet, GlyphBuffer, boolean, boolean)} when
+ * everything else has its position. Without the first one, the marks of Hebrew, Arabic, Thai and some other scripts end up in the wrong places.<br><br>
+ *
  * The coordinates go up here, like in the font. A box has its upper edge as top, and height is negative.
  */
 final class MarkPlacer {
@@ -22,7 +25,10 @@ final class MarkPlacer {
     private OpenTypeFont font;
     private BitSet uprightGlyphs;
     private GlyphBuffer buffer;
-    /** Is the letter together with the marks that are already there. */
+    /**
+     * The box that the next mark goes next to: the letter, or one part of a ligature, together with the marks of the same combining class that it already has. For every other class, it starts again
+     * with only the letter.
+     */
     private int boxLeft;
     private int boxTop;
     private int boxWidth;
@@ -33,7 +39,8 @@ final class MarkPlacer {
     private int markHeight;
 
     /**
-     * Replaces the combining classes that belong to a single script with general ones, which tell the place of the mark. Has to happen while the characters are still known.
+     * Replaces the combining classes that belong to a single script with general ones, which tell the place of the mark. Has to be called after {@link GlyphMapper}, which sorts the marks by their old
+     * classes, and before the first substitution, because the characters aren't known anymore after that.
      */
     static void generalizeClasses(GlyphBuffer buffer) {
         for (int i = 0; i < buffer.length; i++) {
@@ -86,7 +93,7 @@ final class MarkPlacer {
     }
 
     /**
-     * Places all marks. All glyphs have their advances already.
+     * Places all marks. Has to be the last step, because it needs the final advances and offsets of the letters. {@link #generalizeClasses(GlyphBuffer)} must have been called for the same text.
      *
      * @param uprightGlyphs See {@link TextShaper#getAdvance(OpenTypeFont, BitSet, int)}.
      * @param backwards If the glyphs in the buffer go from right to left.

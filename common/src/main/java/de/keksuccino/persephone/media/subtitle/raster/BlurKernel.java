@@ -31,6 +31,8 @@ final class BlurKernel {
     private double variance = -1.0;
 
     /**
+     * Calculates everything for a blur. This costs nothing if the last blur was the same.
+     *
      * @param variance The square of the standard deviation in pixels.
      */
     void set(double variance) {
@@ -53,7 +55,10 @@ final class BlurKernel {
     }
 
     /**
-     * Only sets what the size of the blurred image depends on.
+     * Only calculates what {@link #getPadding()} and the other methods for sizes need, without the weights. Never filter anything with the kernel after this: the weights are the ones of an older blur
+     * or missing, and {@link #set(double)} with the same variance doesn't calculate them either, because it thinks that they are there.
+     *
+     * @param variance The square of the standard deviation in pixels.
      */
     void setSize(double variance) {
         this.variance = variance;

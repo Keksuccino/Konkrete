@@ -12,6 +12,8 @@ public final class PcmSamples {
     }
 
     /**
+     * Rounds a sample to 16 bits. NaN, which broken files can cause, becomes silence.
+     *
      * @param value -32768 to 32767. Everything outside gets cut off.
      */
     public static short toSample(float value) {

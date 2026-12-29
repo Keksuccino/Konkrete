@@ -38,6 +38,9 @@ public final class ServerGameruleReader {
     }
 
     /**
+     * Lets the placeholders of players without the permission for {@code /gamerule} show more game rules. Best to call while the game starts. Only has an effect on the server, or in singleplayer
+     * worlds.
+     *
      * @param rule Returns TRUE to let a player read a game rule. FALSE leaves the decision to the other rules. Gets called for every request, so this has to be fast.
      */
     public static void addAccessRule(@NotNull BiPredicate<ServerPlayer, GameRule<?>> rule) {

@@ -5,7 +5,8 @@ import org.jetbrains.annotations.NotNull;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
- * The Wiener filter of loop restoration (section 7.17.4 of the specification): a symmetric filter with 7 taps, first horizontally and then vertically.<br><br>
+ * The Wiener filter of loop restoration (section 7.17.4 of the specification): a symmetric filter with 7 taps, first horizontally and then vertically. Every pixel becomes a
+ * weighted sum of the pixels around it, and the weights (the taps) come from the video.<br><br>
  *
  * It calculates with four 16-bit lanes per {@code long}. Two of them hold 8 pixels, the first one the even pixels and the second one the odd pixels. The lanes of
  * intermediate rows are the values of the specification plus {@link #INTERMEDIATE_OFFSET}, so they are never negative (0 to 8191).<br><br>
@@ -22,7 +23,7 @@ final class WienerFilter {
     private static final long EVEN_SHORTS = 0x0000FFFF0000FFFFL;
     private static final long SIGNS = 0x8000800080008000L;
 
-    /** The variable "offset" of the specification. */
+    /** Gets added to all values between the two passes, so none of them is negative (the variable "offset" of the specification). */
     private static final int INTERMEDIATE_OFFSET = 2048;
     /** Rounding of the horizontal pass, plus the offset (which gets divided by 8 together with the sum). */
     private static final int HORIZONTAL_ROUNDING = 4 + (INTERMEDIATE_OFFSET << 3);
@@ -52,7 +53,9 @@ final class WienerFilter {
     private final int[] largeDifferences = new int[(RestorationRows.MAX_WIDTH / 8) + 1];
 
     /**
-     * @param unit The unit in the packed form of {@link RestorationInfo}.
+     * Filters the current unit of {@code rows} directly in the picture.
+     *
+     * @param unit The taps of the unit, in the packed form of {@link RestorationInfo}.
      */
     void filter(@NotNull RestorationRows rows, long unit) {
         int v0 = RestorationInfo.parameter(unit, 0);

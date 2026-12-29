@@ -28,6 +28,11 @@ final class Positionings {
         this.contexts = contexts;
     }
 
+    /**
+     * Prepares it for a new text.
+     *
+     * @param rightToLeft If the glyphs in the buffer go from right to left, see {@link LookupEngine#startRun}.
+     */
     void startRun(OpenTypeFont font, boolean rightToLeft) {
         this.font = font;
         this.rightToLeft = rightToLeft;

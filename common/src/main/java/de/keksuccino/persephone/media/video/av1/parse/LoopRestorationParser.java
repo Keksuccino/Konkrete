@@ -9,7 +9,8 @@ import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Reads the parameters of loop restoration units (sections 5.11.57 and 5.11.58 of the specification). They are part of the superblock that their top left corner is in.
+ * Reads the parameters of loop restoration units (sections 5.11.57 and 5.11.58 of the specification). Loop restoration is the last filter that runs over a frame, and a unit
+ * is a part of a plane with its own filter. The parameters are part of the superblock that the top left corner of the unit is in.
  */
 final class LoopRestorationParser {
 
@@ -60,7 +61,7 @@ final class LoopRestorationParser {
         this.restoration = null;
     }
 
-    /** read_lr: reads all units that start in a superblock. */
+    /** Reads the parameters of all units that start in a superblock (read_lr). */
     void readSuperblock(int miRow, int miCol) {
         FrameHeader header = this.header;
         for (int plane = 0; plane < this.planes; plane++) {
@@ -81,7 +82,12 @@ final class LoopRestorationParser {
         }
     }
 
-    /** read_lr_unit. */
+    /**
+     * Reads which filter a unit uses (none, Wiener or self-guided) and its parameters, and stores them in the {@link RestorationInfo} of the frame (read_lr_unit).
+     *
+     * @param row Row of the unit in the plane, counted in units and not in blocks. The same goes for {@code column}.
+     * @param frameType One of the RESTORE constants, from {@link FrameHeader#frameRestorationType}.
+     */
     private void readUnit(int plane, int row, int column, int frameType) {
         int type = switch (frameType) {
             case Av1Constants.RESTORE_WIENER -> this.decoder.bool(Cdfs.USE_WIENER) ? Av1Constants.RESTORE_WIENER : Av1Constants.RESTORE_NONE;
@@ -127,7 +133,14 @@ final class LoopRestorationParser {
         this.restoration.setSelfGuided(plane, row, column, set, xqd0, xqd1);
     }
 
-    /** decode_signed_subexp_with_ref_bool. */
+    /**
+     * Reads a signed number (decode_signed_subexp_with_ref_bool). The closer it is to {@code reference}, the fewer bits it needs.
+     *
+     * @param low The smallest possible number.
+     * @param high The largest possible number + 1.
+     * @param k How many bits the closest numbers need, see {@link #readSubexp}.
+     * @param reference The same parameter of the last unit in the tile that had this filter in this plane, or a fixed start value if there is none yet.
+     */
     private int readSignedSubexp(int low, int high, int k, int reference) {
         int max = high - low;
         reference -= low;
@@ -141,7 +154,11 @@ final class LoopRestorationParser {
         return ((value & 1) != 0) ? (reference - ((value + 1) >> 1)) : (reference + (value >> 1));
     }
 
-    /** decode_subexp_bool. */
+    /**
+     * Reads a number from 0 to {@code symbols - 1} (decode_subexp_bool). Small numbers need fewer bits.
+     *
+     * @param k The numbers are split into ranges that get larger and larger. This is how many bits a number inside of the first range has.
+     */
     private int readSubexp(int symbols, int k) {
         int start = 0;
         for (int i = 0; ; i++) {

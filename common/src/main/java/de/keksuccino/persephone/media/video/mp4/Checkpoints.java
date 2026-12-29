@@ -4,7 +4,10 @@ import java.util.Arrays;
 
 /**
  * Remembers some places of a list that only makes sense from its start on, because every entry adds something to the ones before it. So nobody has to go through the whole list again to get back to one of
- * its entries. No matter how long the list is, this never needs more than a few kilobytes: the more places there are, the larger is the distance between them.
+ * its entries. No matter how long the list is, this never needs more than a few kilobytes: the more places there are, the larger is the distance between them.<br><br>
+ *
+ * Every checkpoint stands for one entry of the list and has two numbers that it can get found by, the start and the value. For example, a {@link RunTable} has runs of samples as entries. The start is
+ * the first sample of a run there, and the value is its time. <b>Both numbers must never get smaller from one entry to the next one</b>, because the search depends on it.
  */
 final class Checkpoints {
 
@@ -24,10 +27,12 @@ final class Checkpoints {
     }
 
     /**
-     * Has to be called for every entry of the list, or at least for all multiples of the initial distance, in ascending order. Entries that are known already get ignored.
+     * Has to be called for every entry of the list, or at least for all multiples of the initial distance, in ascending order. If one of these is missing, all entries behind it get ignored. Entries
+     * that are known already get ignored too.
      *
-     * @param start What all entries before this one add up to, for example the number of samples.
-     * @param value Another sum of the same kind.
+     * @param entry Number of the entry in the list, starting with 0.
+     * @param start The number for {@link #findByStart(long)}.
+     * @param value The number for {@link #findByValue(long)}.
      */
     void add(int entry, long start, long value) {
         if (entry != this.size * this.distance) return;

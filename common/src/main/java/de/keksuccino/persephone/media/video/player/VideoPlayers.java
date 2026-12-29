@@ -50,14 +50,16 @@ public final class VideoPlayers {
     }
 
     /**
-     * The {@link System#nanoTime()} of the last frame that rendered while there was a player, which is when the players decided what to show. Only for the render thread.
+     * When the last update of all videos together started, as {@link System#nanoTime()}, or 0 if there was none yet. Updates only happen in frames in which there is a player, so this tells if
+     * {@link #getUpdateDurationNanos()} belongs to the current frame or is an old value. Only for the render thread.
      */
     public static long getUpdateStartNanos() {
         return updateStartNanos;
     }
 
     /**
-     * How many nanoseconds the render thread needed for all videos together in the last frame that rendered while there was a player. Only for the render thread.
+     * How many nanoseconds the render thread needed for the last update of all videos together, or 0 if there was none yet. Keeps its old value while there are no players, see
+     * {@link #getUpdateStartNanos()}. Only for the render thread.
      */
     public static long getUpdateDurationNanos() {
         return updateDurationNanos;

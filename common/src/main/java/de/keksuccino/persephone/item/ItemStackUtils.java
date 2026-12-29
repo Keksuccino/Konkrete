@@ -26,6 +26,11 @@ import java.util.concurrent.CompletableFuture;
  * ItemStack sword = ItemStackUtils.createDisplayStack(Items.DIAMOND_SWORD);
  * ItemStack enchanted = ItemStackUtils.parse("diamond_sword[enchantments={sharpness:5}]", null);
  * }</pre>
+ *
+ * <p>Never put stacks that got created without a world into inventories, files or packets, because parts of the item can be missing.</p>
+ *
+ * <p><b>Only use this class after all mods registered their items</b>, so never in the initializer of a mod. It only loads the data of the items once. Items that get registered later only have their
+ * name and their model then, until a world got loaded. See {@link #prepare()} for a good moment.</p>
  */
 public final class ItemStackUtils {
 
@@ -35,7 +40,11 @@ public final class ItemStackUtils {
     }
 
     /**
-     * Before a world got loaded for the first time, the first call takes about a quarter of a second, see {@link #prepare()}.
+     * Creates a stack with a single item for showing it in a GUI, also while no world is loaded.
+     *
+     * <p>Before a world got loaded for the first time, the first call takes about a quarter of a second. {@link #prepare()} does that work in the background.</p>
+     *
+     * @return {@link ItemStack#EMPTY} for air.
      */
     @NotNull
     public static ItemStack createDisplayStack(@NotNull Item item) {
@@ -43,7 +52,12 @@ public final class ItemStackUtils {
     }
 
     /**
-     * @see #createDisplayStack(Item)
+     * Creates a stack for showing it in a GUI, also while no world is loaded.
+     *
+     * <p>Before a world got loaded for the first time, the first call takes about a quarter of a second. {@link #prepare()} does that work in the background.</p>
+     *
+     * @param count The number that the stack shows.
+     * @return {@link ItemStack#EMPTY} for air.
      */
     @NotNull
     public static ItemStack createDisplayStack(@NotNull Item item, int count) {
@@ -61,7 +75,19 @@ public final class ItemStackUtils {
     }
 
     /**
-     * Loads everything in the background that is needed for items without a world. Good to call while the game starts, so the first item on the title screen doesn't make it stutter.
+     * Loads everything in the background that is needed for items without a world, so the first item on the title screen doesn't make the game stutter.
+     *
+     * <p><b>Never call this in the initializer of a mod</b>, but after all mods registered their items. The first {@link de.keksuccino.persephone.lifecycle.ClientHooks#RELOAD_START} is a good
+     * moment:</p>
+     *
+     * <pre>{@code
+     * ClientHooks.RELOAD_START.register(ItemStackUtils::prepare);
+     * }</pre>
+     *
+     * <p>The data only gets loaded once, even if that fails. Items that get registered later only have their name and their model until a world got loaded. If mods register items at the same time,
+     * the same can happen to all items.</p>
+     *
+     * @return Completes in a background thread. Also completes normally if something failed, which only gets logged.
      */
     @NotNull
     public static CompletableFuture<Void> prepare() {
@@ -72,9 +98,13 @@ public final class ItemStackUtils {
     }
 
     /**
-     * Reads an item like the {@code /give} command does, for example {@code minecraft:stick[custom_name="Magic Wand",enchantment_glint_override=true]}.
+     * Reads an item like the {@code /give} command does, for example {@code minecraft:stick[custom_name="Magic Wand",enchantment_glint_override=true]}. The text can't contain a count, so the stack
+     * always has a single item.
      *
-     * @param registries The registries of the current world. If NULL, only vanilla content works for things that worlds can change, like enchantments.
+     * <p>Every call reads the text again, so keep the stack instead of calling this in every frame.</p>
+     *
+     * @param registries The registries of the current world. If NULL, only vanilla content works for things that worlds can change, like enchantments. Loading that takes about a quarter of a second
+     *                   for the first time, which {@link #prepare()} can do before.
      * @throws CommandSyntaxException If the text is invalid or the item doesn't exist. The message tells players what's wrong.
      */
     @NotNull

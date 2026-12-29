@@ -3,8 +3,9 @@ package de.keksuccino.persephone.media.video.av1.recon;
 import java.util.Arrays;
 
 /**
- * BlockDecoded of the specification: which 4x4 blocks in and around the current superblock already have their final prediction, so intra prediction can use them as
- * neighbors. Positions are in units of 4 pixels of the plane, relative to the superblock.<br>
+ * Knows which 4x4 blocks in and around the current superblock are already reconstructed (BlockDecoded of the specification), so intra prediction can use their pixels. It
+ * only gets asked for the pixels at the top right and the bottom left of a block, because the order of the blocks decides if these already exist. Positions are in units
+ * of 4 pixels of the plane, relative to the superblock.<br>
  * U and V need their own flags, because intra blocks with several chroma transform blocks reconstruct all of U before they start with V.
  */
 final class DecodedBlocks {
@@ -23,11 +24,11 @@ final class DecodedBlocks {
     private final long[] rows = new long[ROWS * 3];
 
     /**
-     * clear_block_decoded_flags: prepares the object for a new superblock.
+     * Prepares the object for a new superblock (clear_block_decoded_flags of the specification). Has to get called before anything in the superblock gets reconstructed.
      *
      * @param size4 Width of a superblock in units of 4 luma pixels.
-     * @param miRowEnd MiRowEnd of the tile.
-     * @param miColEnd MiColEnd of the tile.
+     * @param miRowEnd Where the rows of the tile end, exclusive (MiRowEnd).
+     * @param miColEnd Where the columns of the tile end, exclusive (MiColEnd).
      */
     public void startSuperblock(int miRow, int miCol, int size4, int miRowEnd, int miColEnd) {
         this.startPlane(0, size4, miRowEnd - miRow, miColEnd - miCol);

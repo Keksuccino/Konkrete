@@ -12,7 +12,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One font of a TrueType or OpenType file. Doesn't change after reading it, apart from its caches, and can get used by several threads at the same time. All sizes and positions are units of the font.
+ * One font of a TrueType or OpenType file. It comes from a {@link FontSelection}, or from {@link #readAll(FontSource)}. Doesn't change after reading it, apart from its caches, and can get used by
+ * several threads at the same time.<br><br>
+ *
+ * A glyph is a shape with a number. {@link #getGlyph(int)} finds the one of a character, then {@link #getAdvance(int)} tells how much space it needs, and {@link #getOutline(int, Outline)} gives its
+ * shape. Glyph 0 stands for characters that the font doesn't have, and normally is a box.<br><br>
+ *
+ * All sizes and positions are units of the font, if nothing else is written there. Every font decides on its own how large a unit is: {@link #getUnitsPerEm()} tells how many of them the em square
+ * has, which is the square that its letters get designed in. For text in ASS files, multiply everything with <code>size / getLineHeight()</code> to get pixels.<br><br>
+ *
  * Broken or missing parts never cause exceptions: glyphs without readable data are empty, and tables that aren't there have default values.
  */
 @ApiStatus.Internal
@@ -92,7 +100,8 @@ public final class OpenTypeFont {
     }
 
     /**
-     * Another object for the same font of the same file, with caches of its own.
+     * Another object for the same font of the same file, with caches of its own. That's for the fonts of {@link SystemFonts}: their own objects stay in the memory until the game exits, so only copies
+     * of them are allowed to load anything. Doesn't read the file.
      */
     OpenTypeFont(@NotNull OpenTypeFont font) {
         this.directory = font.directory;
@@ -177,7 +186,7 @@ public final class OpenTypeFont {
     }
 
     /**
-     * How bold the font is, from 100 to 900. 400 is normal and 700 is bold.
+     * How bold the font is, normally from 100 to 900. 400 is normal and 700 is bold. Broken fonts can have any other positive number.
      */
     public int getWeight() {
         return this.weight;
@@ -246,7 +255,8 @@ public final class OpenTypeFont {
     }
 
     /**
-     * Size of the em square. Never 0. The size of text in ASS files doesn't depend on it, only on {@link #getAscent()} and {@link #getDescent()}.
+     * How many units of the font the em square has, which is the square that its letters get designed in. Often 1000 or 2048, and never 0. The size of text in ASS files doesn't depend on it, only on
+     * {@link #getAscent()} and {@link #getDescent()}.
      */
     public int getUnitsPerEm() {
         return this.getMetrics().unitsPerEm();
@@ -274,7 +284,11 @@ public final class OpenTypeFont {
     }
 
     /**
-     * <code>sTypoDescender</code> of the <code>OS/2</code> table, normally negative. 0 without that table. Glyphs of vertical text that get rotated sit on it.
+     * The lower edge of the square that the characters get designed in. It's relative to the baseline and below it, so this is normally negative. 0 if the font doesn't tell it. It comes from
+     * <code>sTypoDescender</code> of the <code>OS/2</code> table.<br><br>
+     *
+     * Only vertical text needs this: glyphs that lie on their side end here at the bottom, and not at the baseline. Don't mix it up with {@link #getDescent()}, which is normally positive and decides
+     * about the size of the text.
      */
     public int getTypoDescender() {
         return this.getMetrics().typoDescender();
@@ -319,7 +333,10 @@ public final class OpenTypeFont {
     }
 
     /**
-     * The glyph for a character that is followed by a variation selector, or 0 if the font has no special one for it. Then the selector does nothing.
+     * The glyph for a character together with the variation selector behind it. That's an invisible character that asks for a special shape, for example for the colorful version of an emoji, or for
+     * an old form of a Chinese character. The result can also be the normal glyph, if it already has the right shape.
+     *
+     * @return 0 if the font doesn't know the combination. Then the character has its normal glyph, see {@link #getGlyph(int)}.
      */
     public int getGlyph(int codepoint, int variationSelector) {
         return this.getCharacters().find(codepoint, variationSelector);
@@ -356,7 +373,7 @@ public final class OpenTypeFont {
     }
 
     /**
-     * How far the next glyph is away in horizontal text.
+     * How far the start of the next glyph is away in horizontal text, in units of the font. The layout of text needs {@link #getScaledAdvance(int)} instead.
      */
     public int getAdvance(int glyph) {
         return this.getAdvances().getAdvance(this.getAdvanceGlyph(glyph));
@@ -398,7 +415,8 @@ public final class OpenTypeFont {
     }
 
     /**
-     * How far the next glyph is away in vertical text. Positive.
+     * How far the next glyph is away in vertical text, in units of the font. The number is positive, although the text goes down. If the font has no sizes for vertical text, it's the same for all
+     * glyphs. The layout of text needs {@link #getScaledVerticalAdvance(int)} instead.
      */
     public int getVerticalAdvance(int glyph) {
         AdvanceTable advances = this.verticalAdvances;
@@ -423,21 +441,25 @@ public final class OpenTypeFont {
     }
 
     /**
-     * The advance of a glyph at the fixed size for the layout, in 1/64 pixels. It's rounded to whole pixels, which decides about the exact width of lines.
+     * How far the start of the next glyph is away in horizontal text, in 1/64 pixels at the fixed size for the layout, see {@link #scale(int)}. It's rounded to whole pixels, which decides about the
+     * exact width of lines.
      */
     public int getScaledAdvance(int glyph) {
         return this.getMetrics().scaleAdvance(this.getAdvance(glyph));
     }
 
     /**
-     * The advance for vertical text at the fixed size for the layout, in 1/64 pixels and rounded like {@link #getScaledAdvance(int)}.
+     * How far the next glyph is away in vertical text, in 1/64 pixels at the fixed size for the layout, see {@link #scale(int)}. It's positive, and rounded to whole pixels.
      */
     public int getScaledVerticalAdvance(int glyph) {
         return this.getMetrics().scaleAdvance(this.getVerticalAdvance(glyph));
     }
 
     /**
-     * Adds the shape of a glyph to an outline, in units of the font with Y going down and the baseline at 0. Hinting instructions get ignored.
+     * Adds the shape of a glyph to an outline, in units of the font with Y going down and the baseline at 0. What is in the outline already stays there. The caller has to apply the fake bold and
+     * italic of a {@link SelectedFont}, because they aren't part of the shape.<br><br>
+     *
+     * Hinting instructions get ignored, except for the few fonts whose characters are broken without them, see {@link StrokeFonts}.
      *
      * @return False if there is nothing to draw, for example for a space or a broken glyph.
      */
@@ -494,6 +516,7 @@ public final class OpenTypeFont {
      * Reads a complete table, for example <code>GSUB</code>. It doesn't get cached here, so keep it.
      *
      * @param tag 4 characters.
+     * @return NULL if the font doesn't have it, or if it can't get read.
      */
     @Nullable
     public synchronized FontTable getTable(@NotNull String tag) {

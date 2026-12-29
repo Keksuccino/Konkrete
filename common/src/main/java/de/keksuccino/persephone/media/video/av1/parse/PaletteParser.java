@@ -11,8 +11,9 @@ import java.util.Arrays;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
- * Reads the palettes and color maps of blocks (sections 5.11.46, 5.11.49 and 5.11.50 of the specification) and writes them into the command stream. Only used for frames that
- * allow screen content tools.
+ * Reads the palettes and color maps of blocks (sections 5.11.46, 5.11.49 and 5.11.50 of the specification) and writes them into the command stream. A block with a palette has
+ * a list of up to 8 colors, and the number of one of them for every pixel. That's good for the content of screens, like text, so it's only used for frames that allow screen
+ * content tools.
  */
 final class PaletteParser {
 
@@ -108,7 +109,11 @@ final class PaletteParser {
         return packed;
     }
 
-    /** palette_mode_info. */
+    /**
+     * Reads if a block has palettes for luma and chroma, and their colors (palette_mode_info). <b>{@link Block#paletteSizeY} and {@link Block#paletteSizeUV} have to be 0
+     * before this</b>, because they only get set if there is a palette.<br>
+     * The modes of the block have to be set already, and the caller has to check if the frame and the size of the block allow palettes.
+     */
     void readModeInfo() {
         Block block = this.block;
         int sizeContext = Av1Tables.BLOCK_WIDTH_4_LOG2[block.size] + Av1Tables.BLOCK_HEIGHT_4_LOG2[block.size] - 2;
@@ -221,7 +226,10 @@ final class PaletteParser {
         return (value < 2) ? 0 : (32 - Integer.numberOfLeadingZeros(value - 1));
     }
 
-    /** palette_tokens. */
+    /**
+     * Reads which color of the palettes every pixel has (palette_tokens). Has to get called for every block with a palette, after everything else about its prediction and
+     * before its transform sizes. The result stays in this object, {@link #writeLuma} and {@link #writeChroma} write it into the command stream.
+     */
     void readColorMaps() {
         Block block = this.block;
         int width = block.width4 * 4;

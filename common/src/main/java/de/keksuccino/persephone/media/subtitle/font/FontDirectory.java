@@ -10,8 +10,11 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
- * Where the tables of a font are in its file. Handles single fonts, collections ("ttcf") and compressed fonts for websites (WOFF 1.0). {@link Woff2FontSource} turns the
- * newer format for websites into one of these.
+ * Knows where the tables of a font are in its file. Everything in a font is in a table with a name of 4 characters, for example its names in <code>name</code> and the shapes of its glyphs in
+ * <code>glyf</code>. At the start of the font, there is a list of all tables with their positions and lengths, the directory.<br><br>
+ *
+ * Handles single fonts, collections ("ttcf") and compressed fonts for websites (WOFF 1.0). A collection has one directory for each of its fonts, and they can share tables. {@link Woff2FontSource}
+ * turns the newer format for websites into one of these.
  */
 final class FontDirectory {
 
@@ -58,12 +61,18 @@ final class FontDirectory {
         return new FontDirectory(source, 0L, 0);
     }
 
+    /**
+     * Turns the name of a table into the number that stands for it in the file.
+     *
+     * @param name Always 4 characters. Shorter names have spaces at the end, like {@code "cvt "}.
+     */
     static int tag(@NotNull String name) {
         return name.charAt(0) << 24 | name.charAt(1) << 16 | name.charAt(2) << 8 | name.charAt(3);
     }
 
     /**
-     * Opens the start of a file for {@link #readAll} and {@link #read(int, LazyTable)}, so everything that is close together needs only one read.
+     * Opens the complete file for {@link #readAll} and {@link #read(int, LazyTable)}, in small blocks. Everything that is close together needs only one read by that, and most fonts never need more
+     * than their directory and a few small tables.
      */
     @NotNull
     static LazyTable openHeaders(@NotNull FontSource source) throws IOException {

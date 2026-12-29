@@ -5,7 +5,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Where a sample of a track is.
  *
- * @param sample Number of the sample in the header of the file. All samples of the movie fragments are behind the ones in the header.
+ * @param sample Number of the sample in the header of the file, starting with 0. Only matters if the header describes it. All samples of the movie fragments are behind the ones in the header.
  * @param fragment Position of the movie fragment with the sample, or {@link #NO_FRAGMENT} if the header describes it.
  * @param fragmentTime When the first sample of the track in this fragment gets decoded, in ticks of the track. Only matters if the fragment itself doesn't tell it.
  * @param index See {@link FragmentReader#getIndex()}.

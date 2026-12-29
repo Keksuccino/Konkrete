@@ -3,7 +3,14 @@ package de.keksuccino.persephone.media.subtitle.shape.opentype;
 import de.keksuccino.persephone.media.subtitle.font.FontTable;
 
 /**
- * The two ways in which layout tables describe sets of glyphs: coverage tables and class definitions. Offset 0 stands for a missing table everywhere, because every table starts with a header.
+ * The two ways in which layout tables describe sets of glyphs:
+ * <ul>
+ *     <li>A coverage table is a sorted list of the glyphs that a subtable is for. The place of a glyph in it, starting with 0, is the coverage index. Subtables have their data for the single glyphs
+ *     in the same order, so the index tells where it is.</li>
+ *     <li>A class definition gives every glyph a number, so that a rule can be for a whole group of glyphs. All glyphs that aren't in it have the class 0.</li>
+ * </ul>
+ *
+ * Offset 0 stands for a missing table everywhere, because every table starts with a header.
  */
 final class GlyphSets {
 
@@ -20,7 +27,8 @@ final class GlyphSets {
     /**
      * Finds a glyph in a coverage table.
      *
-     * @return The coverage index, or -1 if the glyph isn't covered.
+     * @param coverage Where the table starts, or 0 if it's missing.
+     * @return The place of the glyph in the list, which is the index of its data in the subtable. -1 if it isn't in there.
      */
     static int getCoverageIndex(FontTable table, int coverage, int glyph) {
         if (coverage == 0) {
@@ -57,6 +65,8 @@ final class GlyphSets {
 
     /**
      * Finds the class of a glyph. All glyphs that aren't in the table have the class 0.
+     *
+     * @param definition Where the class definition starts, or 0 if it's missing.
      */
     static int getClass(FontTable table, int definition, int glyph) {
         if (definition == 0) {

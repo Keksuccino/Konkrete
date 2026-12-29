@@ -12,9 +12,13 @@ public final class PoseUtils {
     }
 
     /**
-     * Rotates and tilts everything that gets drawn from now on around the given center.
+     * Rotates and tilts everything that gets drawn from now on around the given center. The rotation comes first, and the tilt always goes around the axes that the pose had before, no matter how far
+     * the content is rotated.
      *
      * <p>The pose is 2D, so a tilt can't add a perspective. It compresses the content, as if the camera was infinitely far away. Use a {@link RotatedHitbox} to find out if the mouse is over something that got drawn like this.</p>
+     *
+     * <p>With a tilt of 90 degrees, nothing is visible. If only one of the tilts is between 90 and 270 degrees, the content shows its back. The GPU doesn't draw the back of fills, textures, text and
+     * icons, so they disappear. {@link de.keksuccino.persephone.rendering.shape.GuiShapes} and {@link de.keksuccino.persephone.rendering.blur.GuiBlur} stay visible.</p>
      *
      * @param rotation in degrees, clockwise
      * @param verticalTilt in degrees, around the X axis

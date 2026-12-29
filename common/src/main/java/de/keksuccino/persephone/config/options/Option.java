@@ -16,8 +16,8 @@ import java.util.function.UnaryOperator;
 /**
  * An option of a mod, declared in a {@link ModOptions} class. It always has a value, can have limits and tells listeners about changes.
  *
- * <p>Changed values apply and get saved right away. Values that are not allowed become the closest allowed one, or get ignored if there is none.
- * Never modify the object that {@link #getValue()} returns, for example a list. Set a changed copy of it instead.</p>
+ * <p>Changed values apply and get saved right away. Values that are not allowed become the closest allowed one, or get ignored if there is none. Never modify the object that {@link #getValue()}
+ * returns, for example a list, because that saves nothing and calls no listeners. Set a changed copy of it instead.</p>
  */
 public final class Option<T> extends ConfigValue<T> {
 
@@ -40,6 +40,9 @@ public final class Option<T> extends ConfigValue<T> {
     /**
      * Calls the listener with the new value after every change, also for changes that come from {@link ModOptions#reload()}.
      *
+     * <p><b>It doesn't get called for the current value.</b> If something depends on the option from the start, also apply {@link #getValue()} once. Setting the value that the option already has
+     * doesn't call it either.</p>
+     *
      * <p>It runs in the thread that changed the option, or in one that changes another option of the mod at the same time. If it needs a certain thread, use {@link #onChange(Executor, Consumer)}.
      * Things that don't exist for the whole game, like screens, have to remove their listeners when they are done.</p>
      */
@@ -49,7 +52,10 @@ public final class Option<T> extends ConfigValue<T> {
     }
 
     /**
-     * Like {@link #onChange(Consumer)}, but the listener runs in the executor, for example {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} for the main thread of the client.
+     * Calls the listener with the new value after every change, but in the given executor. <b>It doesn't get called for the current value</b>, so also apply {@link #getValue()} once if something
+     * depends on the option from the start. Everything else is the same as for {@link #onChange(Consumer)}.
+     *
+     * @param executor For example {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} for the main thread of the client.
      */
     @NotNull
     public Listener onChange(@NotNull Executor executor, @NotNull Consumer<? super T> action) {
@@ -71,7 +77,14 @@ public final class Option<T> extends ConfigValue<T> {
     }
 
     /**
+     * Changes the option, saves it right away in the thread that calls this, and then calls the listeners.
+     *
+     * <p>If the limits of the option don't allow the value, it becomes the closest allowed one, or gets ignored if there is none. So {@link #getValue()} can return something else after this. If the
+     * file can't get written, the option still keeps the new value until the game closes.</p>
+     *
      * @param value {@code null} resets the option to its default.
+     * @throws IllegalArgumentException If the value can't get stored as JSON. That happens with {@code NaN} and infinite numbers, so decimal numbers that get calculated should have a
+     *         {@link NumberRange}.
      */
     @NotNull
     @Override

@@ -14,8 +14,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
- * Slider widget used by {@link ConfigScreen}. Its {@link SliderRange} snaps mouse and keyboard input
- * to explicit steps before a value is stored, so the visual handle and config can never diverge.
+ * A slider that changes a {@link ConfigValue} and saves every step right away. {@link ConfigScreen#addSliderOption} and the other slider methods of {@link ConfigScreen} create one and add it to the
+ * screen.
+ *
+ * <p>Players can only select the steps of its {@link SliderRange}. If the value is between two steps or outside of the range, for example because someone edited the file, the slider shows the closest
+ * step. The config keeps its own value until the player moves the slider.</p>
  */
 public class ConfigSlider<T> extends AbstractSliderButton {
 
@@ -26,7 +29,9 @@ public class ConfigSlider<T> extends AbstractSliderButton {
     protected final Runnable controlsChanged;
 
     /**
-     * @param valueChanged Gets called after a changed value is stored.
+     * @param option Needs a default value.
+     * @param messageFactory Gets the value and returns the complete text of the slider, so with the name of the option.
+     * @param valueChanged Gets called after the player changed the value and it got saved, but not by {@link #refreshFromOption()}.
      * @param controlsChanged Gets called after every movement. In a {@link ConfigScreen}, this has to be {@link ConfigScreen#updateOptionResetButtons()}.
      */
     public ConfigSlider(@NotNull ConfigValue<T> option, @NotNull SliderRange<T> range, @NotNull Function<T, Component> messageFactory, @NotNull BiConsumer<ConfigSlider<T>, T> valueChanged, @NotNull Runnable controlsChanged, int width) {
@@ -91,7 +96,7 @@ public class ConfigSlider<T> extends AbstractSliderButton {
      */
     public interface SliderRange<T> {
 
-        /** A range of numbers that has steps. */
+        /** A range of numbers. It must have steps, otherwise this throws an {@link IllegalArgumentException}. */
         @NotNull
         static <T extends Number> SliderRange<T> of(@NotNull NumberRange<T> range) {
             return new NumberSliderRange<>(range);

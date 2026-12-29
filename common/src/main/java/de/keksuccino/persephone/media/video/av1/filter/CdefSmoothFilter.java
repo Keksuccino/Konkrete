@@ -6,8 +6,9 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
 
 /**
- * The CDEF filter process (section 7.15.3 of the specification) for blocks where constrain never changes a difference, because all of them are small. Then the filter is only
- * a weighted sum of pixels, which is a lot faster than the normal way ({@link CdefBatch}).
+ * The CDEF filter process (section 7.15.3 of the specification) for blocks where all differences between neighbors are so small that they count completely
+ * ({@link CdefTaps constrain} doesn't change them). Then the filter is only a weighted sum of pixels, which is a lot faster than the normal way ({@link CdefBatch}).
+ * {@link CdefFilter} explains the terms.
  */
 final class CdefSmoothFilter {
 

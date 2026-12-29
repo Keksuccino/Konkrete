@@ -15,7 +15,8 @@ interface MediaSource extends Closeable {
     /**
      * Opens the video. Can take long, for example while the start of a web video gets downloaded.
      *
-     * @param cancelled Readers that wait for data have to stop waiting and throw a {@link PacketReader.CancelledException} as soon as this returns true.
+     * @param cancelled Readers that wait for data have to stop waiting and throw a {@link PacketReader.CancelledException} as soon as this returns true. The source can hold its own lock while it
+     *                  calls this, so this must never take a lock, otherwise there can be a deadlock. Reading volatile fields is fine.
      */
     @NotNull
     Media open(@NotNull BooleanSupplier cancelled) throws IOException;
@@ -31,14 +32,16 @@ interface MediaSource extends Closeable {
 
     /**
      * If a reader waits right now for data that isn't there yet, like when a web video plays faster than it gets downloaded. Subtitles don't count, because
-     * nothing has to stop for them.
+     * nothing has to stop for them.<br>
+     * Gets called while the engine holds its lock, also by the render thread. So this must never read anything or wait for a download or a slow lock, otherwise the game freezes.
      */
     default boolean isStalled() {
         return false;
     }
 
     /**
-     * Makes readers that wait for data check again if they got cancelled.
+     * Makes readers that wait for data check again if they got cancelled.<br>
+     * Gets called while the engine or the {@link SubtitleWorker} holds its lock, also by the render thread. So this must never wait for a download or a slow lock, otherwise the game freezes.
      */
     default void wakeWaitingReaders() {
     }

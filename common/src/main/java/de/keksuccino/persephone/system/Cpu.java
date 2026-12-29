@@ -18,7 +18,10 @@ import java.util.concurrent.CompletableFuture;
  * The processor of the computer. Also works on dedicated servers. Nothing in here blocks, because everything that takes long happens in the background, and only if someone asks for it.
  *
  * <pre>{@code
+ * // Has to run regularly, for example in every frame, because the very first call always returns 0
  * long percent = Math.round(Cpu.getSystemUsage() * 100.0D);
+ *
+ * // Only has to run once
  * Cpu.loadDetails().thenAccept(details -> LOGGER.info("CPU: {}", details.description()));
  * }</pre>
  */
@@ -37,9 +40,12 @@ public final class Cpu {
     }
 
     /**
-     * How much all programs together use the CPU. Gets measured again after half a second, but only if someone asks for it, so the value is the one from the last time if that was longer ago.
+     * Tells how much all programs together use the CPU. Never blocks.
      *
-     * @return From 0 (nothing) to 1 (all cores are busy). 0 until the first measurement is done, and if the system doesn't tell the usage.
+     * <p><b>Call this regularly, for example in every frame or once per second.</b> Every call returns the result of the last measurement, and starts a new one in the background if that is older
+     * than half a second. So the very first call always returns 0, and the first call after a long break returns an old value.</p>
+     *
+     * @return From 0 (nothing) to 1 (all cores are busy). Also 0 for the first calls, because Java can need two measurements until it knows the usage, and if the system doesn't tell it.
      */
     public static double getSystemUsage() {
         Usage usage = USAGE.get(KEY);
@@ -47,7 +53,11 @@ public final class Cpu {
     }
 
     /**
-     * How much the game or server uses the CPU, with all of its mods. Works like {@link #getSystemUsage()}, so 1 also means that all cores are busy, not only one of them.
+     * Tells how much the game or server uses the CPU, with all of its mods. Never blocks. Also has to get called regularly, because every call returns the result of the last measurement and the
+     * very first one always returns 0, see {@link #getSystemUsage()}.
+     *
+     * @return From 0 (nothing) to 1, which means that the game keeps all cores busy, not only one of them. Also 0 for the first calls, because Java can need two measurements until it knows the usage,
+     * and if the system doesn't tell it.
      */
     public static double getJvmUsage() {
         Usage usage = USAGE.get(KEY);
@@ -55,9 +65,10 @@ public final class Cpu {
     }
 
     /**
-     * The first call starts loading the details.
+     * Gets the name, vendor and number of cores of the CPU. Never blocks, so call it again, for example in every frame, until the details are there. {@link #loadDetails()} is for code that only
+     * runs once.
      *
-     * @return NULL as long as the details are still loading, which can take a few seconds.
+     * @return NULL as long as the details are still loading, which can take a few seconds. The first call starts that.
      */
     @Nullable
     public static Details getDetails() {
@@ -65,7 +76,10 @@ public final class Cpu {
     }
 
     /**
-     * Like {@link #getDetails()}, but for code that has to wait for the details. Never fails.
+     * Loads the name, vendor and number of cores of the CPU in the background. For code that has to wait for the details, instead of asking for them in every frame with {@link #getDetails()}.
+     *
+     * @return Completes in a background thread, which can take a few seconds. Use methods like {@code thenAcceptAsync} with {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to
+     * continue in the main thread. Never fails, but the name and vendor can be empty and the number of physical cores can be 0 if the system doesn't tell them.
      */
     @NotNull
     public static CompletableFuture<Details> loadDetails() {

@@ -42,6 +42,9 @@ final class VanillaItemData {
 
     /**
      * Gives all items their components that have none yet. Never replaces the ones of a world, which always win, also if the world gets loaded after this.
+     *
+     * <p>Only the first call does something, even if it fails. So it must not run before all mods registered their items, because the ones that come later would stay without components until a world
+     * got loaded.</p>
      */
     static synchronized void bindComponents() {
         if (componentsBound) return;

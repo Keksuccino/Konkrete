@@ -6,8 +6,8 @@ import de.keksuccino.persephone.media.video.vp9.frame.DecodingFrame;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Calculates how many rows of the reference frames have to be finished before a superblock can get reconstructed ({@link RowCommands#requiredRows}). The results are never too small, but they can be
- * a few rows larger than needed.
+ * Calculates how many rows of the reference frames have to be finished before a superblock can get reconstructed ({@link RowCommands#requiredRows}). The results are never too small, but they can be a
+ * few rows larger than needed. For reference frames with another size than the frame, it's always the whole reference frame.
  */
 final class ReferenceRows {
 
@@ -29,6 +29,9 @@ final class ReferenceRows {
         }
     }
 
+    /**
+     * Sets the superblock that all calls of {@link #add} after this belong to.
+     */
     void startSuperblock(@NotNull RowCommands output, int superblock) {
         this.requiredRows = output.requiredRows;
         this.offset = superblock * RowCommands.REFERENCES;
@@ -38,8 +41,8 @@ final class ReferenceRows {
      * Adds the rows for the prediction of all planes.
      *
      * @param endRow The luma row after the last predicted one.
-     * @param isPart If the motion vector is only for a part of a block. The chroma planes use the average of all parts then. It never points further down than all of them together, but it can need a
-     *               filter even if none of them does.
+     * @param isPart If the motion vector is only for a part of a block. The chroma planes use the average of all parts then. The average never points further down than the part that points down the
+     * most, so adding every part is enough. But it can point between two pixels even if no part does, so this always adds the rows for the filter.
      */
     void add(int refFrame, int endRow, int mv, boolean isPart) {
         int mvRow = BlockCommands.mvRow(mv);

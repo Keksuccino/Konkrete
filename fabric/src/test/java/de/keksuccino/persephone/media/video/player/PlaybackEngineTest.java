@@ -113,7 +113,8 @@ class PlaybackEngineTest {
     }
 
     /**
-     * Its buffer is full with sound that is mostly over already when the worker thread goes on.
+     * The worker thread needs so long to fill the buffer of the new track that most of the sound in there is over already. It has to throw that away. Otherwise, the buffer stays full and the new
+     * track never takes over.
      */
     @Test
     void anAudioTrackThatNeedsLongToGetReadyStillTakesOver() {

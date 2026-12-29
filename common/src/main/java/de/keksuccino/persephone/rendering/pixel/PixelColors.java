@@ -13,7 +13,8 @@ public final class PixelColors {
     }
 
     /**
-     * Mixes all channels, including the alpha. Every channel gets mixed on its own, so invisible colors also change the result. {@link DrawableColor#blend(int, int, float)} avoids that.
+     * Mixes two colors, for example to fade from one to the other. Only use this for colors with the same alpha. To fade something from or to transparent, use
+     * {@link DrawableColor#blend(int, int, float)}. This method mixes every channel on its own, so the black of {@code 0x00000000} would make everything darker, although it's invisible.
      *
      * @param progress 0 is the first color, 1 is the second one.
      */

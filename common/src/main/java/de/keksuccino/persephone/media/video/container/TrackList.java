@@ -96,7 +96,8 @@ public final class TrackList {
     }
 
     /**
-     * Returns NULL if the file has no audio that can get played.
+     * The audio track that gets played if nobody chooses another one, see {@link Demuxer#getAudioTrack()}. Returns NULL if the best one can't get played or if the file has no audio.
+     * {@link #getAudio()} can still have others then, because tracks for special purposes never replace a normal one.
      */
     @Nullable
     public AudioTrackInfo getDefaultAudio() {
@@ -104,7 +105,7 @@ public final class TrackList {
     }
 
     /**
-     * Why the audio of the file can't get played, NULL if there is audio that works or no audio at all.
+     * Why there is no {@link #getDefaultAudio()} even though the file has audio. NULL if there is one, or if the file has no audio at all.
      */
     @Nullable
     public VideoFormatException getAudioProblem() {

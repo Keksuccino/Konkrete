@@ -7,10 +7,14 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Measures and draws the text of a {@link MarkdownRenderer}. There is one for Minecraft's font and one for smooth fonts, and mods can add their own ones.
+ * Measures and draws the text of a {@link MarkdownRenderer}. {@link #minecraft()} and {@link #smooth(SmoothFont, float)} are enough for nearly everything, but mods can also add their own ones.
  *
- * <p>All sizes are the ones of normal text. The renderer scales the pose for text that is bigger or smaller. Renderers compare fonts with {@link Object#equals(Object)} in every frame to notice when they
- * get another one, so a font that gets created again and again should be a record.</p>
+ * <p>Two things are important for own ones:</p>
+ * <ul>
+ *     <li>All sizes are the ones of normal text. The renderer scales the pose for text that is bigger or smaller.</li>
+ *     <li>If the font isn't equal to the one of the last frame, the renderer parses and measures the whole text again. A font that gets created again and again would cause that in every frame,
+ *     so make it a record.</li>
+ * </ul>
  */
 public interface MarkdownFont {
 
@@ -22,13 +26,21 @@ public interface MarkdownFont {
         return MinecraftMarkdownFont.DEFAULT;
     }
 
+    /**
+     * Like {@link #minecraft()}, but with the given object instead of the font of the game.
+     */
     @NotNull
     static MarkdownFont minecraft(@NotNull Font font) {
         return new MinecraftMarkdownFont(font);
     }
 
     /**
-     * @param size the size of normal text, see {@link de.keksuccino.persephone.rendering.font.TextSettings#DEFAULT_SIZE}
+     * A font with smooth letters instead of pixels, like {@link de.keksuccino.persephone.rendering.font.SmoothFonts#NOTO_SANS}. {@link de.keksuccino.persephone.markdown.style.MarkdownLook#NEUTRAL} is
+     * the look that is made for it.
+     *
+     * <p>Smooth text never has a shadow, no matter what the style says. The files of these fonts load in the background, so the size of the text can still change when they are done.</p>
+     *
+     * @param size the size of normal text in GUI units. {@link de.keksuccino.persephone.rendering.font.TextSettings#DEFAULT_SIZE} is about as big as Minecraft's font.
      */
     @NotNull
     static MarkdownFont smooth(@NotNull SmoothFont font, float size) {
@@ -46,8 +58,12 @@ public interface MarkdownFont {
     MarkdownFontMetrics getMetrics();
 
     /**
+     * Draws a text at its normal size.
+     *
+     * @param text Its style has the decorations, like bold and underlined, and also the color of everything that isn't normal text, like links and headlines.
      * @param y the top of the line
-     * @param color ARGB
+     * @param color ARGB, for all parts of the text without a color in their style. Its alpha counts for all parts, also for the ones with their own color, because that's how the text gets its
+     *              opacity.
      * @param shadow never true if {@link #supportsShadow()} isn't
      */
     void draw(@NotNull GuiGraphicsExtractor graphics, @NotNull Component text, float x, float y, int color, boolean shadow);
@@ -60,7 +76,8 @@ public interface MarkdownFont {
     }
 
     /**
-     * If the font in the style of a component changes how it gets drawn, like for Minecraft's font. Only then code gets the font that the style of the text has for it.
+     * If {@link net.minecraft.network.chat.Style#getFont()} of a text changes how it gets drawn, like it does for Minecraft's font. Return FALSE if everything gets drawn with the same letters. Code
+     * has the same font as the rest of the text then, and {@link de.keksuccino.persephone.markdown.style.MarkdownStyle#codeFont} does nothing.
      */
     default boolean supportsMinecraftFonts() {
         return true;

@@ -14,7 +14,10 @@ final class GlobalMvPredictor {
     private int precision;
     /** If the global motion of a reference frame is more than a translation, so its motion vector depends on the position of the block. */
     private final boolean[] warped = new boolean[8];
-    /** The motion vectors of all other reference frames. */
+    /**
+     * The motion vectors of all reference frames whose global motion is no warp, so they are the same for every block. 0 for reference frames without global motion. The
+     * entries of warped ones are never used.
+     */
     private final int[] constantMvs = new int[8];
 
     void startFrame(@NotNull FrameHeader header, int precision) {

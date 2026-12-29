@@ -52,7 +52,7 @@ final class Excitation {
     }
 
     /**
-     * Sections 4.2.7.8.1 and 4.2.7.8.2.
+     * Reads how many pulses every block has, and how many low bits its samples have in addition to them (sections 4.2.7.8.1 and 4.2.7.8.2).
      */
     private void readPulseCounts(@NotNull RangeDecoder range, boolean voiced, int blocks) {
         FrequencyTable first = ExcitationTables.PULSE_COUNT[ExcitationTables.RATE_LEVEL[voiced ? 1 : 0].read(range)];
@@ -88,7 +88,7 @@ final class Excitation {
     }
 
     /**
-     * Section 4.2.7.8.4.
+     * Appends more bits to all samples of a block. Loud signals have them, because their values are too large for pulses alone (section 4.2.7.8.4).
      */
     private void readLowBits(@NotNull RangeDecoder range, int position, int count) {
         for (int i = position; i < (position + BLOCK_LENGTH); i++) {
@@ -99,7 +99,7 @@ final class Excitation {
     }
 
     /**
-     * Section 4.2.7.8.5.
+     * Reads which samples of a block are negative (section 4.2.7.8.5). Samples that are 0 have no sign in the frame.
      */
     private void readSigns(@NotNull RangeDecoder range, int position, @NotNull FrequencyTable table) {
         for (int i = position; i < (position + BLOCK_LENGTH); i++) {

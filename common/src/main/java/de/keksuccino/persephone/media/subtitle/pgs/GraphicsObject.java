@@ -39,7 +39,9 @@ final class GraphicsObject {
     }
 
     /**
-     * The segment doesn't get copied. The length of the complete data that it contains isn't needed, because the end of the rows shows it too, also if a tool wrote a wrong length.
+     * Creates an image from its first segment, for which {@link #isStart} has to be true. If the image has more segments, {@link #append} adds them.<br>
+     * The data doesn't get copied, so the array of the segment must not change anymore. The segment also tells how long the complete data is, but that isn't needed. The end of the rows shows it too,
+     * also if a tool wrote a wrong length.
      */
     @NotNull
     static GraphicsObject start(@NotNull SegmentReader segment) {
@@ -47,7 +49,9 @@ final class GraphicsObject {
     }
 
     /**
-     * Returns the same image with the next part of its data.
+     * Returns the same image with the next part of its data.<br>
+     * Only call this for the newest version of an image, and only once. The new one can use the same array as this one, with the new data behind the old. So a second call for the same object would
+     * overwrite the data that the first one added.
      */
     @NotNull
     GraphicsObject append(@NotNull SegmentReader segment) {

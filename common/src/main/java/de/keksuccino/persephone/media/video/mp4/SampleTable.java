@@ -5,9 +5,11 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 
 /**
- * The samples of a track that are described by the Sample Table Box (stbl, ISO/IEC 14496-12, section 8.5). {@link #load(int)} goes to any of them, and the other methods then tell about it. Going through
- * them in ascending order is the fastest.<br>
- * This has no position that somebody else could rely on. What it remembers only makes the next call faster, so a failed read never changes anything.
+ * The samples of a track that are described by the Sample Table Box (stbl, ISO/IEC 14496-12, section 8.5). {@link #load(int)} goes to any of them, and the getters without a parameter then tell about
+ * it. Going through them in ascending order is the fastest.<br>
+ * <b>Get everything that's needed right after {@link #load(int)}</b>, and never expect that the current sample is still the same later. The {@link SampleReader} and the {@link SampleSearch} of a
+ * track share one table, and a search loads many other samples. Apart from that, everything that this remembers only makes the next call faster. So after a failed read, the same call can just get
+ * repeated.
  */
 final class SampleTable {
 
@@ -63,6 +65,7 @@ final class SampleTable {
     /**
      * Goes to a sample.
      *
+     * @param sample Number of the sample, starting with 0.
      * @return FALSE if there is no such sample, which is also the case if the tables contradict each other.
      */
     boolean load(int sample) throws IOException {

@@ -43,11 +43,14 @@ final class EditList {
     }
 
     /**
+     * Reads the entries of the box.
+     *
      * @param table The entries of the box, with {@link #ENTRY_SIZE} or {@link #LARGE_ENTRY_SIZE}.
-     * @param movieTimeScale The time scale for the durations of the edits. Everything else uses the one of the track.
+     * @param movieTimeScale The time scale of the movie. Only the durations of the edits use it.
+     * @param timeScale The time scale of the track.
      * @param mediaEnd Where the last sample ends in the media, or {@link #NO_END} if nobody knows it, because more samples can follow in movie fragments.
-     * @param endTolerance If the list ends less than this before the last sample does, everything gets played.
-     * @return An edit list without edits if the table doesn't play anything, see {@link #isEmpty()}.
+     * @param endTolerance If the list ends less than this before the last sample does, everything gets played. Always counts as at least one tick of the movie.
+     * @return An edit list without edits if the table doesn't play anything. Nearly all methods fail then, so check {@link #isEmpty()} first.
      */
     @NotNull
     static EditList read(@NotNull Table table, long movieTimeScale, long timeScale, long mediaEnd, long endTolerance) throws IOException {
@@ -118,6 +121,9 @@ final class EditList {
         return new EditList(this.starts, this.ends, Arrays.stream(this.times).map(time -> time - nanos).toArray());
     }
 
+    /**
+     * If there are no edits, so nothing gets played. Nearly all other methods throw an {@link ArrayIndexOutOfBoundsException} then.
+     */
     boolean isEmpty() {
         return this.starts.length == 0;
     }

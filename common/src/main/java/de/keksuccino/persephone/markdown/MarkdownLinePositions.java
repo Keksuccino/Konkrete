@@ -7,12 +7,24 @@ import java.util.List;
 import java.util.function.DoubleConsumer;
 
 /**
- * Tells where the lines of the text of a {@link MarkdownRenderer} are, for whatever scrolls the text to one of them.<br>
- * A position is how far the text has to move up for a line to be the first thing that shows of it: the distance from the top of the text
- * to the top of the line, without the room that stays above the line. That room is the padding of the text, like the first line has it above itself,
- * or the space between the line and the one in front of it if that is less, so nothing of the line in front of it shows.<br><br>
+ * For scrolling the text of a {@link MarkdownRenderer} to a line, a headline or a found text. {@link MarkdownRenderer#getLinePositions()} returns it.
  *
- * Nothing in here runs per frame. Everything walks the lines of the text, so it is for when something scrolls, not for while something renders.
+ * <pre>{@code
+ * ScrollArea area = scrollableRenderer.getScrollArea();
+ * area.updateLayout();
+ * MarkdownLinePositions positions = scrollableRenderer.getMarkdownRenderer().getLinePositions();
+ * area.getVerticalBar().setOffset((float) positions.find("Version 2.0"));
+ * }</pre>
+ *
+ * <p>A position is how far the text has to be scrolled so the line is at the top, with a small gap above it. It isn't a position on the screen, but the value for
+ * {@link de.keksuccino.persephone.rendering.scroll.ScrollBar#setOffset(float)} if the text is the first entry of the scroll area.</p>
+ *
+ * <ul>
+ *     <li>Call {@link de.keksuccino.persephone.rendering.scroll.ScrollArea#updateLayout()} first. It gives the text its width and finds out how far it can get
+ *     scrolled. Without it, both are wrong if the text just changed or never got rendered.</li>
+ *     <li>Don't keep positions for later. They change with the text, its width and its style, and when images finish loading.</li>
+ *     <li>All methods go through the lines of the text, so only call them when something should scroll and not in every frame.</li>
+ * </ul>
  */
 public final class MarkdownLinePositions {
 
@@ -25,10 +37,12 @@ public final class MarkdownLinePositions {
     }
 
     /**
-     * Hands the position of every line the text shows to the consumer, from the first one to the last one.
-     * A line of the text that wraps is as many lines as it shows as. Blank lines that take no space are none.
+     * Calls the consumer with the position of every line, from the top of the text to the bottom. For example, a button for the next headline can scroll to the
+     * first position that is bigger than {@link de.keksuccino.persephone.rendering.scroll.ScrollBar#getOffset()}.
      *
-     * @param headlinesOnly If only the lines of headlines count.
+     * <p>If a line wraps, every part of it has its own position. Blank lines that take no space are left out.</p>
+     *
+     * @param headlinesOnly If only headlines count. A long headline that wraps has several positions as well.
      */
     public void forEach(boolean headlinesOnly, @NotNull DoubleConsumer consumer) {
         this.renderer.refresh(false);
@@ -42,13 +56,17 @@ public final class MarkdownLinePositions {
     }
 
     /**
-     * Returns the position of a line of the text by its number, the way an editor numbers the lines of the text: every line break starts a new one,
-     * no matter how often a line wraps when it shows.<br>
-     * A line that shows nothing itself, like the one that opens a code block, is where the next line is. A line of a table is where the table is.
-     * A number behind the last line is the last line.
+     * Returns the position of the line with the given number. Every line break of the text starts a new line, no matter how often a line wraps.
+     *
+     * <ul>
+     *     <li>{@code %n%}, a typed {@code \n} and line breaks in the values of placeholders also count, so the numbers can differ from the ones in a text editor.</li>
+     *     <li>A line that shows nothing itself, like the one that opens a code block, has the position of the next line that shows something.</li>
+     *     <li>All lines of a table have the position of the table.</li>
+     *     <li>If the number is too high, it's the position of the last line.</li>
+     * </ul>
      *
      * @param lineNumber The number of the line, starting at 1.
-     * @return The position, or NaN if the text has no lines.
+     * @return The position, or NaN if the text has no lines. Scroll bars ignore NaN.
      */
     public double find(int lineNumber) {
         this.renderer.refresh(false);
@@ -65,12 +83,17 @@ public final class MarkdownLinePositions {
     }
 
     /**
-     * Returns the position of the first line that holds the given text, the way the line shows it: without what formats it, like the asterisks around bold text.
-     * Upper and lower case make no difference.<br>
-     * The text gets searched in the lines of the text as they got typed, so it gets found where a line wraps in the middle of it.
-     * The position is the one of the line the found text starts in. Text in a table is where the table is.
+     * Returns the position of the first line that contains the given text. Upper and lower case make no difference, and there is no way to find later matches.
      *
-     * @return The position, or NaN if no line holds the text.
+     * <ul>
+     *     <li>Search for what people see, so without format markers like the asterisks around bold text.</li>
+     *     <li>The line can wrap in the middle of the found text. The position is where the found text starts then. Text that goes over a line break or over two
+     *     cells of a table never gets found.</li>
+     *     <li>Text in a table has the position of the table.</li>
+     *     <li>The alternative texts of images, the labels of callouts, the numbers of list items and the targets of links don't get searched.</li>
+     * </ul>
+     *
+     * @return The position, or NaN if nothing got found or the given text is empty. Scroll bars ignore NaN.
      */
     public double find(@NotNull String text) {
         if (text.isEmpty()) return Double.NaN;

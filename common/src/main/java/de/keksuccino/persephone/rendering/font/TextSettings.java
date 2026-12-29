@@ -17,6 +17,7 @@ public final class TextSettings {
 
     /** Letters are about as big as the ones of Minecraft's font at this size. */
     public static final float DEFAULT_SIZE = 10.0F;
+    /** Text with the {@link #DEFAULT_SIZE} that starts at its X position, without a shadow and without any limits. */
     public static final TextSettings DEFAULT = builder().build();
 
     private final float size;
@@ -131,7 +132,10 @@ public final class TextSettings {
         }
 
         /**
-         * The default is {@value TextSettings#DEFAULT_SIZE}.
+         * The text size in GUI units. Letters are about as big as the ones of Minecraft's font with the default, which is {@value TextSettings#DEFAULT_SIZE}. It isn't the height of the letters or
+         * lines, {@link SmoothFont#getCapHeight(float)} and {@link SmoothFont#getLineHeight(float)} return these.
+         *
+         * @throws IllegalArgumentException if the size isn't bigger than 0
          */
         @NotNull
         public Builder size(float size) {
@@ -151,7 +155,7 @@ public final class TextSettings {
         }
 
         /**
-         * Gets added between two characters. Can be negative.
+         * Gets added between two characters, in GUI units. Can be negative. The default is 0.
          */
         @NotNull
         public Builder letterSpacing(float letterSpacing) {
@@ -160,7 +164,7 @@ public final class TextSettings {
         }
 
         /**
-         * Gets added between two lines. Can be negative. The default is 0, so the lines have the distance the font wants.
+         * Gets added between two lines, in GUI units. Can be negative. The default is 0, so the lines have the distance the font wants.
          */
         @NotNull
         public Builder lineSpacing(float lineSpacing) {
@@ -169,7 +173,10 @@ public final class TextSettings {
         }
 
         /**
-         * Lines that are wider than this get wrapped, at spaces if possible. 0 means that there is no limit, which is the default.
+         * Lines that are wider than this get wrapped, at spaces if possible. Every line has at least one character, even if that is wider.
+         *
+         * @param maxWidth In GUI units. 0 and negative values mean that there is no limit, so calculated widths have to stay above 0. Otherwise, the text suddenly is a single long line. The default
+         * is 0.
          */
         @NotNull
         public Builder maxWidth(float maxWidth) {
@@ -187,7 +194,8 @@ public final class TextSettings {
         }
 
         /**
-         * If line breaks in the text start new lines, which is the default. Otherwise, they are normal spaces.
+         * If line breaks in the text start new lines, which is the default. Otherwise, they are normal spaces. Text with a {@link #maxWidth(float)} still gets wrapped then, so also use
+         * {@link #maxLines(int)} with 1 for text that always has to stay in a single line.
          */
         @NotNull
         public Builder multiline(boolean multiline) {
@@ -205,7 +213,7 @@ public final class TextSettings {
         }
 
         /**
-         * Draws a shadow like the one of normal Minecraft text. Parts of a component with a shadow color in their style always have a shadow in that color.
+         * Draws a shadow like the one of normal Minecraft text. Off by default. Parts of a component with a shadow color in their style always have a shadow in that color.
          */
         @NotNull
         public Builder shadow(boolean shadow) {
@@ -214,10 +222,10 @@ public final class TextSettings {
         }
 
         /**
-         * Draws an outline around the letters. Emojis have none.
+         * Draws an outline around the letters. Colored emojis have none. The outline doesn't count for the measured size of the text, so leave some space for it.
          *
-         * @param width 0 for no outline
-         * @param color in the ARGB format
+         * @param width In GUI units, 0 for no outline. The outline of smooth letters never gets thicker than about 15 pixels of the screen.
+         * @param color in the ARGB format, gets more transparent together with the text
          */
         @NotNull
         public Builder outline(float width, int color) {

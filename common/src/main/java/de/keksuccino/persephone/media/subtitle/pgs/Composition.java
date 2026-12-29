@@ -15,7 +15,11 @@ import java.util.List;
  */
 record Composition(int width, int height, int palette, @NotNull List<Element> elements) {
 
-    /** The upper two bits of the state. */
+    /**
+     * Only has what changed, so the display sets before it are needed too.<br>
+     * This and the next three are the possible values of the upper two bits of the state. Their order is important, because {@link Timeline#findState} looks for a state that is at least as high as the
+     * wanted one.
+     */
     static final int NORMAL = 0;
     /** Contains everything that is needed to start decoding here, in the middle of an epoch. */
     static final int ACQUISITION_POINT = 1;
@@ -58,7 +62,8 @@ record Composition(int width, int height, int palette, @NotNull List<Element> el
     }
 
     /**
-     * Also works if the end of the segment is missing. If the state is missing too, it's a normal one.
+     * Reads if the display set of a composition needs the ones before it. The first one of a continued epoch counts as {@link #ACQUISITION_POINT}, because both contain everything. Also works if the end
+     * of the segment is missing. If the state is missing too, it's a normal one.
      *
      * @return {@link #NORMAL}, {@link #ACQUISITION_POINT} or {@link #EPOCH_START}.
      */

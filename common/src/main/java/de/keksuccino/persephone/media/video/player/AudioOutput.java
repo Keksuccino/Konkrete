@@ -3,7 +3,8 @@ package de.keksuccino.persephone.media.video.player;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Plays 16-bit samples that get queued in small buffers. Only used by the audio thread.
+ * Plays 16-bit samples that get queued in small buffers. Only one thread at a time uses it. Normally, that's the audio thread, but {@link #release()} also gets called by the thread that destroys the
+ * OpenAL context, see {@link AudioThread#releaseOutputs()}.
  */
 interface AudioOutput {
 
@@ -24,7 +25,10 @@ interface AudioOutput {
     int getFreeBuffers();
 
     /**
-     * @param frames Number of samples per channel, not more than {@link #getBufferFrames()}.
+     * Adds one buffer to the end of the queue. Only gets called while {@link #getFreeBuffers()} isn't 0.
+     *
+     * @param samples Interleaved if there are two channels: left, right, left, right. They have to get copied, because the caller uses the same array again for the next buffer.
+     * @param frames Number of samples per channel, not more than {@link #getBufferFrames()}. The array can be longer, but the rest of it doesn't belong to this buffer.
      */
     void queue(short @NotNull [] samples, int frames);
 

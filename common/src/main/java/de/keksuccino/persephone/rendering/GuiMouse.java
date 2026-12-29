@@ -18,8 +18,12 @@ import org.joml.Matrix3x2f;
  * graphics.pose().popMatrix();
  * }</pre>
  *
- * <p>All calls can be nested. While {@link GuiGraphicsExtractor#extractWithoutMouse(Runnable)} is active, the position always stays {@code -1}.
- * This only changes what gets drawn. Clicks have to get converted on their own, for example with a {@link de.keksuccino.persephone.rendering.transform.RotatedHitbox}.</p>
+ * <p>{@code extractInPose} is nearly always the right choice. {@code extractWithMouse} is only for code that calculates the position on its own. All calls can be nested. While
+ * {@link GuiGraphicsExtractor#extractWithoutMouse(Runnable)} is active, the position always stays {@code -1}.</p>
+ *
+ * <p>This only changes what gets drawn. Clicks still have their position on the screen, so they need the opposite of the pose. For the example, that's {@code (mouseX - x) / 0.5} and
+ * {@code (mouseY - y) / 0.5}. If the pose got rotated with {@link de.keksuccino.persephone.rendering.transform.PoseUtils}, use a
+ * {@link de.keksuccino.persephone.rendering.transform.RotatedHitbox}.</p>
  */
 public final class GuiMouse {
 
@@ -27,14 +31,18 @@ public final class GuiMouse {
     }
 
     /**
-     * Maps the mouse into the current pose, so everything in the action reacts to the mouse exactly where it shows up on the screen. This also applies to {@link GuiGraphicsExtractor#containsPointInScissor(int, int)}.
+     * Runs the action with the mouse mapped into the current pose, so everything in it reacts to the mouse exactly where it shows up on the screen. This also applies to tooltips and
+     * {@link GuiGraphicsExtractor#containsPointInScissor(int, int)}.
+     *
+     * <p>Move, scale and rotate the pose before this call. If the action changes the pose again, the mouse doesn't follow, so everything in the new pose needs another call inside of this one.</p>
      */
     public static void extractInPose(@NotNull GuiGraphicsExtractor graphics, @NotNull Runnable extraction) {
         extractInPose(graphics, ignored -> extraction.run());
     }
 
     /**
-     * Same as {@link #extractInPose(GuiGraphicsExtractor, Runnable)}, but for a single widget or screen.
+     * Draws a widget or screen with the mouse mapped into the current pose, so it reacts to the mouse exactly where it shows up on the screen. Move, scale and rotate the pose before this call, see
+     * {@link #extractInPose(GuiGraphicsExtractor, Runnable)}.
      */
     public static void extractInPose(@NotNull GuiGraphicsExtractor graphics, @NotNull Renderable renderable) {
         GuiMouseOverride outer = ((GuiMouseOverrideHolder)graphics).getMouseOverride_Persephone();
@@ -42,14 +50,29 @@ public final class GuiMouse {
     }
 
     /**
-     * Everything in the action sees the mouse at the given position.
+     * Runs the action with the mouse at the given position, for code that calculates the position on its own, like a window that shows a whole screen in it. If the mouse only has to follow the pose,
+     * use {@link #extractInPose(GuiGraphicsExtractor, Runnable)}.
+     *
+     * <p><b>In a moved or scaled pose, this call has to be inside of {@code extractInPose}.</b> Without it, the position counts as one of the screen, so tooltips show up in the wrong place, and
+     * widgets in a scissor may not react to the mouse at all:</p>
+     *
+     * <pre>{@code
+     * GuiMouse.extractInPose(graphics, () -> GuiMouse.extractWithMouse(graphics, localMouseX, localMouseY, this.screen));
+     * }</pre>
+     *
+     * @param mouseX in the coordinates of the pose of the surrounding {@code extractInPose}, or of the screen if there is none
+     * @param mouseY in the same coordinates as {@code mouseX}
      */
     public static void extractWithMouse(@NotNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, @NotNull Runnable extraction) {
         extractWithMouse(graphics, mouseX, mouseY, ignored -> extraction.run());
     }
 
     /**
-     * Same as {@link #extractWithMouse(GuiGraphicsExtractor, int, int, Runnable)}, but for a single widget or screen.
+     * Draws a widget or screen with the mouse at the given position. In a moved or scaled pose, this call has to be inside of {@link #extractInPose(GuiGraphicsExtractor, Runnable)}, or tooltips and
+     * scissors use the wrong place. See {@link #extractWithMouse(GuiGraphicsExtractor, int, int, Runnable)} for an example.
+     *
+     * @param mouseX in the coordinates of the pose of the surrounding {@code extractInPose}, or of the screen if there is none
+     * @param mouseY in the same coordinates as {@code mouseX}
      */
     public static void extractWithMouse(@NotNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, @NotNull Renderable renderable) {
         GuiMouseOverride outer = ((GuiMouseOverrideHolder)graphics).getMouseOverride_Persephone();

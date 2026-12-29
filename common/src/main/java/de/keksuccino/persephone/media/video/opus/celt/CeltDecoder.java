@@ -38,7 +38,7 @@ public final class CeltDecoder {
     private final PeriodicExtension extension = new PeriodicExtension();
     /** Samples since the last frame that wasn't missing. */
     private int missingSamples;
-    /** The current gap doesn't only have noise. */
+    /** If the current gap started with the repetition of the last tone. Otherwise, it only has noise. */
     private boolean periodic;
 
     /**
@@ -117,7 +117,7 @@ public final class CeltDecoder {
     }
 
     /**
-     * Section 4.3.6.
+     * Gives every band its real loudness by multiplying its shape with its amplitude (section 4.3.6). Everything that needs the normalized spectrum has to run before this.
      */
     private void applyEnergies() {
         FrameSettings frame = this.frame;

@@ -1,5 +1,6 @@
 /**
- * Turns the command stream of VP9 blocks into pixels. Only for the decoder, everything in here can change at any time.
+ * Turns the command stream of VP9 blocks ({@link de.keksuccino.persephone.media.video.vp9.parse.BlockCommands}) into pixels. The {@link de.keksuccino.persephone.media.video.vp9 main package} explains
+ * the terms. Only for the decoder, everything in here can change at any time.
  */
 @ApiStatus.Internal
 package de.keksuccino.persephone.media.video.vp9.recon;

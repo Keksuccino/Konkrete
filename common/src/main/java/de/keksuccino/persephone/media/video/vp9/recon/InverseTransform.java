@@ -6,10 +6,19 @@ import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
 
 /**
- * The inverse transforms (section 8.7 of the specification). One object per thread, because it has scratch memory.<br><br>
+ * The inverse transforms (section 8.7 of the specification). They turn the coefficients of a transform block into the residual, which is the difference between the prediction and the real pixels, and
+ * add it to the prediction. One object per thread, because it has scratch memory.<br><br>
  *
- * Most blocks have few coefficients, all of them near the top left corner. So everything here depends on the last row and column with coefficients: rows without any coefficient get skipped, and
- * the 1D transforms have shorter versions for inputs that end with zeros.<br><br>
+ * A block gets transformed in two steps, first all of its rows and then all columns of the result. There are three kinds of 1D transforms:
+ * <ul>
+ *     <li>The DCT, for most blocks ({@link InverseDct}).</li>
+ *     <li>The ADST, only for luma of intra blocks up to 16x16 ({@link InverseAdst}). The intra mode decides if the rows, the columns or both use it.</li>
+ *     <li>The Walsh-Hadamard transform, only for lossless frames ({@link InverseWalshHadamard}).</li>
+ * </ul>
+ * {@link InverseTransform4x4} has its own versions of the first two for the smallest blocks.<br><br>
+ *
+ * Most blocks have few coefficients, all of them near the top left corner. So everything here depends on the last row and column with coefficients: rows without any coefficient get skipped, and the
+ * 1D transforms have shorter versions for inputs that end with zeros.<br><br>
  *
  * Valid streams never leave the range of 16 bits inside of the transforms. The results for all others are undefined, so nothing checks that.
  */
@@ -77,7 +86,7 @@ final class InverseTransform {
         }
     }
 
-    /** Round2 */
+    /** Divides by a power of two and rounds to the nearest number (Round2). */
     private static int round(int value, int bits) {
         return (value + (1 << (bits - 1))) >> bits;
     }
@@ -167,7 +176,7 @@ final class InverseTransform {
      * Stores two transformed rows as input of the column transforms, which need two columns in every long instead of two rows.
      *
      * @param target0 Where the first row belongs in the first 8 columns of {@link #intermediate}.
-     * @param target1 The same for the second row.
+     * @param target1 Where the second row belongs there.
      */
     private void storeRows(int pair, int target0, int target1, int sizeLog2) {
         long[] transformed = this.transformed;

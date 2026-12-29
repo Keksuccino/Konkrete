@@ -8,7 +8,7 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
 
 /**
- * The CDEF filter process (section 7.15.3 of the specification) for many blocks with similar strengths at once.<br><br>
+ * Filters many blocks with similar strengths at once (the CDEF filter process, section 7.15.3 of the specification). {@link CdefFilter} explains the terms.<br><br>
  *
  * Every block has its own direction, so it needs pixels from different places. The batch first collects the differences between the pixels of a block and their neighbors,
  * and once it's full, it calculates one filter tap after the other for all of its blocks. See {@link CdefTaps} for why that's fast.
@@ -215,7 +215,7 @@ final class CdefBatch {
         }
     }
 
-    /** Cdef_Pri_Taps: 4 and 2 for even strengths, 3 and 3 for odd ones. */
+    /** Adds up the primary taps with their weights (Cdef_Pri_Taps): 4 and 2 for even strengths, 3 and 3 for odd ones. */
     private static void addPrimarySums(long[] near, long[] far, long[] evenStrengths, long[] doubledSums, long[] singleSums, int count) {
         for (int i = 0; i < count; i++) {
             // 2 * (2 * near + far) or 2 * (near + far) + near + far

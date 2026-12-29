@@ -44,8 +44,10 @@ import java.util.function.BiConsumer;
  *     <li>Channels and packets have to get registered while the game loads. Later, {@link Builder#build()} and all register methods throw an exception.</li>
  *     <li>Both sides tell each other that they have the mod right after the player joined. Before that, and if the other side doesn't have it, packets don't get sent. To send something as soon as
  *     possible, use {@link Builder#onPlayerReady(BiConsumer)} and {@link Builder#onServerReady(BiConsumer)}.</li>
- *     <li>Packets can be up to 8 MiB large as JSON. Large ones get split automatically. They arrive in the order they got sent in.</li>
- *     <li>Players can send 128 MiB at once, which refill with 16 MiB per second. The server ignores packets that are too much.</li>
+ *     <li>Packets arrive in the order they got sent in. They can be up to 8 MiB large as JSON, and large ones get split automatically. Larger ones don't get sent, which returns
+ *     {@link PacketSendResult#TOO_LARGE}. {@link Builder#maxBytesFromClients(int)} can lower that limit for clients.</li>
+ *     <li>The server protects itself from players that send too much. For each channel, a player can send 16 MiB per second on average, and up to 128 MiB in a short time. The server ignores everything
+ *     above that and only writes it into its log, so the client never notices it. Clients have no such limit for packets from the server.</li>
  *     <li>For questions with an answer, see {@link #request(String, Class, Class)}.</li>
  * </ul>
  */
@@ -97,7 +99,9 @@ public final class PacketChannel {
      * Starts to register a packet that the server sends to clients. Only does something after calling {@link PacketBuilder#register(Object)}.
      *
      * @param name Has to be unique for this direction and the same on both sides. Can't contain colons.
-     * @param packetClass A normal class or record that can get converted to JSON.
+     * @param packetClass The class of the packet, which also has to be unique for this direction. Best is a record with simple values like numbers, texts, lists and other records, because it gets
+     *                    converted to JSON with the normal rules of Gson. These rules don't know the types of Minecraft, like {@link net.minecraft.network.chat.Component}. Send those as text, or use
+     *                    {@link PacketBuilder#gson(com.google.gson.Gson)} or {@link PacketBuilder#codec(PacketCodec)}.
      */
     @NotNull
     public <T> PacketBuilder<T, ClientPacketHandler<T>> clientbound(@NotNull String name, @NotNull Class<T> packetClass) {
@@ -112,7 +116,9 @@ public final class PacketChannel {
      * Starts to register a packet that clients send to the server. Only does something after calling {@link PacketBuilder#register(Object)}.
      *
      * @param name Has to be unique for this direction and the same on both sides. Can't contain colons.
-     * @param packetClass A normal class or record that can get converted to JSON.
+     * @param packetClass The class of the packet, which also has to be unique for this direction. Best is a record with simple values like numbers, texts, lists and other records, because it gets
+     *                    converted to JSON with the normal rules of Gson. These rules don't know the types of Minecraft, like {@link net.minecraft.network.chat.Component}. Send those as text, or use
+     *                    {@link PacketBuilder#gson(com.google.gson.Gson)} or {@link PacketBuilder#codec(PacketCodec)}.
      */
     @NotNull
     public <T> PacketBuilder<T, ServerPacketHandler<T>> serverbound(@NotNull String name, @NotNull Class<T> packetClass) {
@@ -132,6 +138,8 @@ public final class PacketChannel {
      * BALANCE.send(new BalanceRequest()).thenAccept(answer -> showBalance(answer.balance()));
      * }</pre>
      *
+     * <p>Both classes get converted to JSON with the normal rules of Gson, which don't know the types of Minecraft. {@link RequestBuilder#codecs(PacketCodec, PacketCodec)} can change that.</p>
+     *
      * @param name Has to be unique for both directions and the same on both sides. Can't contain colons.
      */
     @NotNull
@@ -145,8 +153,10 @@ public final class PacketChannel {
     }
 
     /**
-     * Can get called in every thread. Does nothing on dedicated servers.
+     * Sends a packet from the client to the server it is connected to, also in singleplayer. Can get called in every thread. Does nothing on dedicated servers.
      *
+     * @param packet Its class has to be exactly the registered one, subclasses don't work.
+     * @return What happened to the packet. Not being connected or a server without the mod is no error, so most code can ignore this.
      * @throws IllegalArgumentException If the packet didn't get registered with {@link #serverbound(String, Class)}.
      */
     @NotNull
@@ -155,6 +165,10 @@ public final class PacketChannel {
     }
 
     /**
+     * Sends a packet from the server to the client of a player. Can get called in every thread.
+     *
+     * @param packet Its class has to be exactly the registered one, subclasses don't work.
+     * @return What happened to the packet. A player without the mod is no error, so most code can ignore this.
      * @throws IllegalArgumentException If the packet didn't get registered with {@link #clientbound(String, Class)}.
      */
     @NotNull
@@ -171,8 +185,12 @@ public final class PacketChannel {
     }
 
     /**
-     * Skips players that don't have the mod. Faster than calling {@link #sendToPlayer(ServerPlayer, Object)} for each player, because the packet only gets converted once.
+     * Sends a packet from the server to the clients of multiple players, and skips the ones that don't have the mod. Faster than calling {@link #sendToPlayer(ServerPlayer, Object)} for each player,
+     * because the packet only gets converted once.
      *
+     * @param players Must not change while this runs. The player lists of Minecraft can always change, so only use them in the main thread of the server. With a list of your own, this works in every
+     *                thread.
+     * @param packet Its class has to be exactly the registered one, subclasses don't work.
      * @return How many players got the packet.
      * @throws IllegalArgumentException If the packet didn't get registered with {@link #clientbound(String, Class)}.
      */
@@ -190,9 +208,11 @@ public final class PacketChannel {
     }
 
     /**
-     * Sends the packet to all players on the server that have the mod.
+     * Sends a packet from the server to the clients of all its players that have the mod. Only call this in the main thread of the server, because it goes through the player list.
      *
-     * @see #sendToPlayers(Iterable, Object)
+     * @param packet Its class has to be exactly the registered one, subclasses don't work.
+     * @return How many players got the packet.
+     * @throws IllegalArgumentException If the packet didn't get registered with {@link #clientbound(String, Class)}.
      */
     public int sendToAll(@NotNull MinecraftServer server, @NotNull Object packet) {
         return this.sendToPlayers(server.getPlayerList().getPlayers(), packet);
@@ -309,6 +329,12 @@ public final class PacketChannel {
 
         /**
          * Tells the other side that this side supports something, see {@link PacketPeer#hasFeature(String)}. Useful for things that depend on the settings of the mod and not on its version.
+         *
+         * <p>The features can't change anymore after {@link #build()}, so a changed setting only counts after the game got restarted. For settings that can change while the game runs, send a packet
+         * of your own in {@link #onServerReady(BiConsumer)} or {@link #onPlayerReady(BiConsumer)}, and again after every change.</p>
+         *
+         * @param feature 1 to 64 characters. A channel can have up to 64 different features.
+         * @throws IllegalArgumentException If the feature is too long or empty, or if there are too many.
          */
         @NotNull
         public Builder feature(@NotNull String feature) {
@@ -348,7 +374,13 @@ public final class PacketChannel {
         }
 
         /**
+         * Creates the channel and registers it. Only call this once for each mod, and share the channel, for example in a static field like in the example of {@link PacketChannel}.
+         *
+         * <p>This has to happen while the game loads, on clients and on dedicated servers. Static fields only get filled when something uses their class for the first time, so use the class in
+         * {@code onInitialize()} on Fabric or in the constructor of the {@code @Mod} class on NeoForge.</p>
+         *
          * @throws IllegalStateException If the game already finished loading.
+         * @throws IllegalArgumentException If the mod already has a channel.
          */
         @NotNull
         public PacketChannel build() {

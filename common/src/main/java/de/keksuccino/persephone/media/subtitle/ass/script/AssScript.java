@@ -6,7 +6,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Everything that a script contains. Made by {@link AssParser}. Only used by one thread at a time.
+ * Everything that a script contains. {@link AssParser} makes it out of a file or a track. Simple formats like SRT use the constructor and {@link #addText(byte[], long, long)}. Only used by one thread
+ * at a time.
  */
 public final class AssScript {
 
@@ -54,7 +55,8 @@ public final class AssScript {
     }
 
     /**
-     * Adds a packet of a video file, which contains one event. Does nothing if an event with the same position in the script exists already, or if the data is broken.
+     * Adds a packet of a video file, which contains one event. Only for scripts from {@link AssParser#parseHeader(byte[])}, because their head tells which fields the packets have. Does nothing if an
+     * event with the same position in the script exists already, or if the data is broken.
      *
      * @param time When the event starts, in milliseconds.
      * @param duration In milliseconds. 0 if it's unknown, then the event ends when the next one starts.
@@ -77,7 +79,8 @@ public final class AssScript {
     }
 
     /**
-     * Adds an event that only consists of a text. It gets the last style of the script, and is in front of all events that start before it. Does nothing if the same event exists already.
+     * Adds an event that only consists of a text, and is in front of all events that start before it. Only for scripts from the constructor with a style, which all of these events get. In a script
+     * from {@link AssParser}, the start of the text would count as the other fields of the event. Does nothing if the same event exists already.
      *
      * @param text UTF-8, with all tags that scripts can have.
      * @param time When the event starts, in milliseconds.

@@ -21,7 +21,7 @@ final class CompoundBlender {
     }
 
     /**
-     * COMPOUND_AVERAGE.
+     * Mixes two predictions, and both count the same (COMPOUND_AVERAGE).
      */
     static void average(long[] first, long[] second, byte[] target, int offset, int stride, int width, int height) {
         for (int x = 0; x < width; x += 8) {
@@ -31,7 +31,7 @@ final class CompoundBlender {
     }
 
     /**
-     * COMPOUND_AVERAGE for one strip.
+     * Mixes one strip of two predictions, and both count the same (COMPOUND_AVERAGE).
      *
      * @param firstLane Index of the first long of the strip in {@code first}.
      */
@@ -45,7 +45,7 @@ final class CompoundBlender {
     }
 
     /**
-     * COMPOUND_AVERAGE for one strip with whole pixels as the second prediction.
+     * Mixes one strip of a prediction with whole pixels from a reference frame, and both count the same (COMPOUND_AVERAGE).
      */
     static void averageStrip(long[] first, int lane, byte[] second, int secondPosition, int secondStride, byte[] target, int offset, int stride, int height) {
         for (int y = 0; y < height; y++) {
@@ -59,7 +59,7 @@ final class CompoundBlender {
     }
 
     /**
-     * COMPOUND_AVERAGE for whole pixels. Without filters it's (a + b + 1) >> 1.
+     * Mixes whole pixels from two reference frames, and both count the same (COMPOUND_AVERAGE). Without filters it's {@code (a + b + 1) >> 1}.
      */
     static void averagePixels(byte[] first, int firstPosition, int firstStride, byte[] second, int secondPosition, int secondStride, byte[] target, int offset, int stride, int width, int height) {
         for (int x = 0; x < width; x += 8) {
@@ -77,9 +77,9 @@ final class CompoundBlender {
     }
 
     /**
-     * COMPOUND_DISTANCE.
+     * Mixes two predictions. The one whose reference frame is closer in time counts more (COMPOUND_DISTANCE).
      *
-     * @param weight Weight of the first prediction (FwdWeight). Both weights together are 16.
+     * @param weight Weight of the first prediction in 1/16, from {@link InterFrameInfo#forwardWeights}. The second one gets the rest.
      */
     static void weighted(long[] first, long[] second, int weight, byte[] target, int offset, int stride, int width, int height) {
         int lane = 0;
@@ -102,9 +102,10 @@ final class CompoundBlender {
     }
 
     /**
-     * COMPOUND_WEDGE and COMPOUND_DIFFWTD.
+     * Mixes two predictions with another weight for every pixel. The mask comes from {@link InterMasks#wedge} for COMPOUND_WEDGE, and from {@link #createDifferenceMask} for
+     * COMPOUND_DIFFWTD.
      *
-     * @param mask The weights of the first prediction.
+     * @param mask The weights of the first prediction, one byte from 0 to 64 per pixel. The second one gets the rest up to 64.
      */
     static void masked(long[] first, long[] second, byte[] mask, int maskStride, byte[] target, int offset, int stride, int width, int height) {
         int lane = 0;
@@ -137,9 +138,11 @@ final class CompoundBlender {
     }
 
     /**
-     * The difference weight mask process (section 7.11.3.12 of the specification).
+     * Creates the mask for COMPOUND_DIFFWTD (the difference weight mask process, section 7.11.3.12 of the specification). The first prediction gets a weight of 38 where both
+     * are similar. The more they differ, the higher it is, up to 64.
      *
-     * @param inverse mask_type.
+     * @param inverse If the second prediction gets these weights instead of the first one (mask_type).
+     * @param mask Gets one byte per pixel, for {@link #masked(long[], long[], byte[], int, byte[], int, int, int, int)}.
      * @param width A multiple of 8.
      */
     static void createDifferenceMask(long[] first, long[] second, boolean inverse, byte[] mask, int maskStride, int width, int height) {

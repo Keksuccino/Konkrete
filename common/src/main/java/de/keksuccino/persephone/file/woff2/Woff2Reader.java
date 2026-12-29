@@ -43,7 +43,10 @@ public final class Woff2Reader {
     }
 
     /**
-     * Reads any font file. WOFF2 files get turned into normal ones, and all others stay like they are. The start of the file tells what it is, so its name doesn't matter.
+     * Reads a font file. WOFF2 files get turned into normal ones. All others stay like they are, and nobody checks if they really are fonts. That includes the older WOFF 1, which doesn't get
+     * unpacked. The start of the file tells what it is, so its name doesn't matter.<br><br>
+     *
+     * WOFF2 files can have up to 256 MB after unpacking. All others get read completely, no matter how large they are. The caller has to close the stream.
      */
     public static byte @NotNull [] readFont(@NotNull InputStream in) throws IOException {
         byte[] start = in.readNBytes(4);
@@ -51,9 +54,10 @@ public final class Woff2Reader {
     }
 
     /**
-     * Unpacks a WOFF2 file.
+     * Unpacks a WOFF2 file. The caller has to close the stream.
      *
      * @param maxSize the largest size of the unpacked data. It never needs much more memory than three times that, no matter what is in the file.
+     * @throws IOException if the file is no WOFF2 font, broken, or larger than allowed
      */
     public static byte @NotNull [] unpack(@NotNull InputStream in, int maxSize) throws IOException {
         if (!isWoff2(in.readNBytes(4))) throw new IOException("The file is no WOFF2 font");

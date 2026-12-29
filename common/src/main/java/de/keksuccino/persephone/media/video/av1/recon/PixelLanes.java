@@ -37,7 +37,8 @@ final class PixelLanes {
     /**
      * Rounds down, clips and writes the 8 pixels of a row of a strip.
      *
-     * @param even The even pixels in lanes with (pixel + 512) << shift, plus a fraction below 1 << shift. Pixel + 512 has to be below 2048.
+     * @param even The even pixels in lanes with {@code (pixel + 512) << shift}, plus a fraction below {@code 1 << shift}. Pixel + 512 has to be below 2048, or below 1024
+     *             with a shift of 6, because a lane only has 16 bits.
      * @param shift 0 to 6. It should be a constant, so the JIT compiler can simplify the method.
      */
     static void store(byte[] target, int offset, long even, long odd, int shift) {

@@ -14,7 +14,10 @@ final class ContextMap {
     static final int DISTANCE_CONTEXTS = 4;
     /** Size of a mode in {@link #LITERAL_CONTEXT_TABLE}: 256 values for the last byte, and then 256 for the one before. */
     static final int MODE_SIZE = 512;
-    /** For text, a quarter of the values for the last byte, if it's ASCII. */
+    /**
+     * For the mode for text: the value for every ASCII character as last byte. All values are multiples of 4, so they are stored divided by 4, as one hex digit each. It's the first half of
+     * {@code Lut0} in the RFC.
+     */
     private static final String TEXT_CONTEXTS = "000000000110010000000000000000002343353467338393BBBBBBBBBB886A733CDDDCDDDCDDDDDCDDDDDCDDDDD637333EFFFEFFFEFFFFFEFFFFFEFFFFF63730";
     /** The four ways to calculate the context of a literal. It's the value for the last byte, combined with the one for the byte before by a binary "or". */
     static final byte[] LITERAL_CONTEXT_TABLE = createLiteralContextTable();
@@ -22,7 +25,10 @@ final class ContextMap {
     int codeCount;
     /** The number of the prefix code for every block type and context. */
     private byte[] codes = new byte[0];
-    /** The same, but with the places where the tables of the codes start. */
+    /**
+     * Where the table of the prefix code starts in {@link PrefixCodes#table}, for every block type and context. The index is the type multiplied by the number of contexts, plus the context. Only
+     * valid after {@link #link}.
+     */
     int[] tables = new int[0];
     private int size;
     private final PrefixCodes code = new PrefixCodes();
@@ -69,7 +75,8 @@ final class ContextMap {
     }
 
     /**
-     * Has to be called after the prefix codes got read.
+     * Fills {@link #tables}, so the decoder doesn't have to look up the start of a table for every symbol. Has to be called after the prefix codes got read, because only then it's clear where their
+     * tables start.
      */
     void link(@NotNull PrefixCodes codes) {
         for (int i = 0; i < this.size; i++) {

@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.nio.channels.ClosedChannelException;
 
 /**
- * A video that is completely in memory. The array doesn't get copied.
+ * A video that is completely in memory. The array doesn't get copied, so it must not change as long as something reads from it.
  */
 public final class ArrayByteSource implements ByteSource {
 

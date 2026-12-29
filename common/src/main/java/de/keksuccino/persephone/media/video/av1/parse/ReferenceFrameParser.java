@@ -35,7 +35,11 @@ final class ReferenceFrameParser {
         this.header = header;
     }
 
-    /** read_ref_frames. */
+    /**
+     * Reads which one or two reference frames an inter block uses (read_ref_frames), and stores them in {@link Block#refFrame0} and {@link Block#refFrame1}. The second one is
+     * NONE for blocks with a single reference frame.<br>
+     * {@link Block#skipMode} and {@link Block#segmentId} have to be set before, because the reference frames of some blocks follow from them and aren't in the bitstream.
+     */
     void read() {
         Block block = this.block;
         FrameHeader header = this.header;
@@ -77,7 +81,9 @@ final class ReferenceFrameParser {
         return (this.counts >>> (refFrame * 4)) & 15;
     }
 
-    /** ref_count_ctx. */
+    /**
+     * The context for two counts (ref_count_ctx): 0 if the first one is lower, 1 if both are the same, 2 if the first one is higher.
+     */
     private static int compare(int count0, int count1) {
         return Integer.signum(count0 - count1) + 1;
     }
@@ -143,7 +149,7 @@ final class ReferenceFrameParser {
         return this.decoder.bool(Cdfs.UNI_COMP_REF + (((context * UNI_COMP_REF_COUNT) + n) * Cdfs.UNI_COMP_REF_SIZE));
     }
 
-    /** Compares how often a reference frame and the one after it get used. */
+    /** The context for how often the neighbors use a reference frame and the one after it: 0 if the first one is rarer, 1 if both are the same, 2 if it's more common. */
     private int compare(int refFrame) {
         return compare(this.count(refFrame), this.count(refFrame + 1));
     }

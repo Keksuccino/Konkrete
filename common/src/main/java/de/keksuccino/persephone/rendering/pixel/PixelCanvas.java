@@ -90,8 +90,8 @@ public final class PixelCanvas implements AutoCloseable {
     }
 
     /**
-     * All pixels, row by row, so the index of a pixel is {@code y * getWidth() + x}. Writing into the array is the fastest way to change many pixels, but the canvas only notices that with
-     * {@link #markDirty(int, int, int, int)}. A new size creates a new array.
+     * All pixels as ARGB without premultiplied alpha, row by row, so the index of a pixel is {@code y * getWidth() + x}. Writing into the array is the fastest way to change many pixels, but the canvas
+     * only notices that with {@link #markDirty(int, int, int, int)}. A new size creates a new array.
      */
     public int @NotNull [] getPixels() {
         return this.pixels;

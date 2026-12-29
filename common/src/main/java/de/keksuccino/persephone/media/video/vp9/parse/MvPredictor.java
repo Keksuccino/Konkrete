@@ -46,7 +46,7 @@ final class MvPredictor {
     private int miColStart;
     private int miColEnd;
 
-    /** The results of {@link #find}: RefListMv[ 0 ] and RefListMv[ 1 ]. */
+    /** The results of {@link #find}: the most likely motion vector, and the second most likely one (RefListMv[ 0 ] and RefListMv[ 1 ]). */
     int nearestMv;
     int nearMv;
     /** How many motion vectors the current search found. */
@@ -72,7 +72,7 @@ final class MvPredictor {
     }
 
     /**
-     * ModeContext: the context of inter_mode.
+     * The context of inter_mode (ModeContext). It depends on the modes of the two nearest neighbors.
      */
     int modeContext(@NotNull Block block) {
         int sum = 0;
@@ -85,10 +85,15 @@ final class MvPredictor {
     }
 
     /**
-     * find_mv_refs: sets {@link #nearestMv} and {@link #nearMv}.
+     * Finds the two most likely motion vectors of a block, and stores them in {@link #nearestMv} and {@link #nearMv} (find_mv_refs). It looks at 8 blocks around the block, and at the same position in
+     * the last frame. First it only takes motion vectors for the same reference frame, and if that isn't enough, also the ones for others.<br><br>
      *
+     * {@link #nearestMv} is the first motion vector that it finds, and {@link #nearMv} is the first one after it that is different. If there is none, they are 0. Both get {@link #clamp limited} at
+     * the end, so they can still be the same.
+     *
+     * @param refFrame The reference frame that the motion vectors are for, LAST_FRAME to ALTREF_FRAME.
      * @param part Number of the part of a block smaller than 8x8, or {@link #WHOLE_BLOCK}.
-     * @param nearestOnly If only {@link #nearestMv} matters. That's a lot faster.
+     * @param nearestOnly If only {@link #nearestMv} matters. That's a lot faster, but {@link #nearMv} is wrong then.
      */
     void find(@NotNull Block block, int refFrame, int part, boolean nearestOnly) {
         this.nearestMv = 0;
@@ -155,7 +160,7 @@ final class MvPredictor {
     }
 
     /**
-     * if_diff_ref_frame_add_mv.
+     * Adds the motion vectors of a block that belong to other reference frames (if_diff_ref_frame_add_mv).
      *
      * @return True if there are enough motion vectors.
      */
@@ -173,14 +178,14 @@ final class MvPredictor {
     }
 
     /**
-     * scale_mv: turns the motion vector around if both reference frames are in different directions.
+     * Makes a motion vector of one reference frame usable for another one (scale_mv): it gets turned around if both are in different directions.
      */
     private int scale(int mv, int from, int to) {
         return (this.signBias[from] == this.signBias[to]) ? mv : BlockCommands.packMv(-BlockCommands.mvRow(mv), -BlockCommands.mvColumn(mv));
     }
 
     /**
-     * add_mv_ref_list.
+     * Adds a motion vector to the results if it's a new one (add_mv_ref_list).
      *
      * @return The number of different motion vectors so far.
      */
@@ -196,14 +201,15 @@ final class MvPredictor {
     }
 
     /**
-     * is_inside. Only the edges of tile columns count, tile rows depend on each other.
+     * If a position belongs to the tile column, so there can be a block (is_inside). Only the edges of tile columns count, tile rows depend on each other.
      */
     private boolean isInside(int row, int column) {
         return (row >= 0) && (row < this.miRows) && (column >= this.miColStart) && (column < this.miColEnd);
     }
 
     /**
-     * clamp_mv_ref. Blocks that reach over the edge of the frame can get a motion vector that isn't 0 out of 0 here.
+     * Limits a motion vector, so the block that it points to is at most 16 pixels outside of the frame (clamp_mv_ref). If the block itself is further outside than that, even a motion vector of 0 gets
+     * changed.
      */
     private int clamp(Block block, int mv) {
         int top = -(block.miRow << 6) - MV_BORDER;

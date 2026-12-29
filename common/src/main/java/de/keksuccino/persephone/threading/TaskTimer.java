@@ -37,6 +37,8 @@ import java.util.function.Consumer;
  *     <li>No task starts anymore after the client started to close. Tasks that get added after that are cancelled from the beginning.</li>
  *     <li>If the executor rejects a task, the task gets cancelled.</li>
  * </ul>
+ *
+ * <p>See {@link BackgroundTask} for an overview of all classes for threads.</p>
  */
 public final class TaskTimer {
 
@@ -44,8 +46,10 @@ public final class TaskTimer {
     private static final ExecutorService BACKGROUND_THREADS = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("Persephone-Task-", 1L).factory());
 
     /**
-     * Every run gets its own virtual thread, so tasks can wait for files or the web without blocking others. Work that calculates for a long time or waits in native code needs its own pool instead,
-     * see {@link DaemonThreads#newPool}, because virtual threads share a few real ones.
+     * Runs tasks in background threads. Every run gets its own virtual thread, so tasks can wait for files or the web without blocking others. Work that calculates for a long time or waits in native
+     * code needs its own pool instead, see {@link DaemonThreads#newPool}, because virtual threads share a few real ones.
+     *
+     * <p>When the client closes, running tasks get interrupted, and the game doesn't wait for them. So saving important things at the end belongs into {@link ClientHooks#onShutdown}.</p>
      */
     public static final TaskTimer BACKGROUND = new TaskTimer(BACKGROUND_THREADS);
     /** Runs tasks in the main thread of the client with {@link ClientExecutor#INSTANCE}. Its tasks never run on dedicated servers. */

@@ -9,7 +9,10 @@ import org.joml.Matrix3x2f;
 /**
  * Fills areas of the GUI. In contrast to {@link GuiGraphicsExtractor#fill(int, int, int, int, int)}, the coordinates can have decimals.
  *
- * <p>Edges are hard, so a pixel either is completely filled or not at all. Colors are ARGB, see {@link DrawableColor#argb()}. Areas can have a negative size, which doesn't change how they look.</p>
+ * <p>Edges are hard, so a pixel either is completely filled or not at all. That's right for simple rectangles and pixel art. Use {@link de.keksuccino.persephone.rendering.shape.GuiShapes} for round
+ * corners, outlines, and everything that is rotated or moves by less than a pixel, because it has smooth edges.</p>
+ *
+ * <p>{@code x1, y1} and {@code x2, y2} are two opposite corners of the area, in any order. Colors are ARGB, see {@link DrawableColor#argb()}. {@link GuiShaderColor} doesn't tint them.</p>
  */
 public final class GuiFills {
 

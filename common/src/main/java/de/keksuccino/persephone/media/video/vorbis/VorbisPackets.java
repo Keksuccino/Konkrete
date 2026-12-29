@@ -46,9 +46,10 @@ public final class VorbisPackets {
     }
 
     /**
-     * Returns the block size of the packet before this one, as far as this one tells it. Long blocks have a flag for it, for short ones it's a guess that the one before is short too.
+     * Returns the block size of the packet before this one, as far as this one tells it. Long blocks have a flag for it, for short ones it's a guess that the one before
+     * is short too.
      *
-     * @param offset Start of a packet that has a {@link #getBlockSize(byte[], int, int)}.
+     * @param offset Start of a packet that isn't broken, so {@link #getBlockSize(byte[], int, int)} isn't 0.
      */
     public int getPreviousBlockSize(byte @NotNull [] data, int offset) {
         boolean longBlock = this.getBlockSize(data, offset, 1) == this.longBlockSize;
@@ -57,9 +58,10 @@ public final class VorbisPackets {
     }
 
     /**
-     * Returns how many samples per channel a packet has.
+     * Returns how many samples per channel a packet has. The first packet after the start and after a seek is an exception: the decoder gives no samples for it. Its
+     * length still counts for the times in a file.
      *
-     * @param previousBlockSize Block size of the packet before.
+     * @param previousBlockSize Block size of the packet before. If that one isn't known, {@link #getPreviousBlockSize(byte[], int)} has the best guess.
      */
     public static int getSamples(int previousBlockSize, int blockSize) {
         return (previousBlockSize + blockSize) / 4;

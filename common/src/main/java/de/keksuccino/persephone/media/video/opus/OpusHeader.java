@@ -15,14 +15,17 @@ final class OpusHeader {
 
     private static final int MAX_CHANNELS = 2;
     private static final byte[] SIGNATURE = { 'O', 'p', 'u', 's', 'H', 'e', 'a', 'd' };
+    /** Where the version is in the header, as offset in bytes. Values with more than one byte are little endian. */
     private static final int VERSION = 8;
+    /** Offset of the number of channels. */
     private static final int CHANNELS = 9;
-    /** 16 bits. */
+    /** Offset of the pre-skip (16 bits), see {@link OpusPackets#getPreSkip(byte[])}. */
     private static final int PRE_SKIP = 10;
-    /** 16 bits, signed. Decibels with 8 fractional bits. */
+    /** Offset of the gain (16 bits, signed). It's in decibels with 8 fractional bits. */
     private static final int OUTPUT_GAIN = 16;
+    /** Offset of the mapping family. 0 is normal mono or stereo. */
     private static final int MAPPING_FAMILY = 18;
-    /** Only there if the family isn't 0: the number of streams, the number of them that are stereo, and the decoded channel for every channel of the output. */
+    /** Offset of the channel mapping, if the family isn't 0: the number of streams, the number of them that are stereo, and the decoded channel for every channel of the output. */
     private static final int CHANNEL_MAPPING = 19;
 
     final int channels;
@@ -53,9 +56,10 @@ final class OpusHeader {
     }
 
     /**
-     * Section 5.1.1.
+     * Reads which decoded channel every channel of the output gets (RFC 7845, section 5.1.1). Only normal mono and stereo are supported, and mono for both channels of the output.
      *
      * @return The number of channels to decode. It's 1 if both channels of the output have the sound of the same mono stream.
+     * @throws VideoFormatException For everything else, like several streams in every packet, which is how surround sound gets stored.
      */
     private static int readMapping(byte @NotNull [] data, int channels) throws VideoFormatException {
         int streams = data[CHANNEL_MAPPING] & 0xFF;

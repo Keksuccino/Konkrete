@@ -15,6 +15,8 @@ import java.util.function.Function;
  *
  * alignment.set(alignment.getNext());
  * }</pre>
+ *
+ * <p>{@link #set(Object)} doesn't check if the value is one of the possible ones. A wrong one even gets saved, but loads as the default value.</p>
  */
 public class CycleProperty<T> extends Property<T> {
 

@@ -94,7 +94,7 @@ public final class SuperblockReconstructor {
 
     /**
      * Marks the transform blocks of an inter block as decoded, like transform_block of the specification does it. Transform blocks that start outside of the frame don't get marked,
-     * so blocks at the edges of the frame can't get marked as a whole. The luma transform blocks of blocks that aren't skip get marked while their residual gets added.
+     * so blocks at the edges of the frame can't get marked as a whole. The luma transform blocks of blocks with coefficients get marked while their residual gets added.
      */
     private static void markInterBlock(ReconstructionContext context, FrameHeader header, int miRow, int miCol, int blockSize, boolean chroma, boolean skip, int txSize, int chromaTxSize) {
         int width4 = Av1Tables.BLOCK_WIDTH_4[blockSize];

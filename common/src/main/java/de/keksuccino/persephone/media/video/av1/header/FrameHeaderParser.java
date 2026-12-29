@@ -10,7 +10,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Parses frame headers (section 5.9 of the specification). Every decoder needs its own parser.
+ * Parses frame headers (section 5.9 of the specification).<br>
+ * Every decoder needs its own parser, because it remembers which reference slots aren't valid anymore. Every header can change that, so <b>all frame headers have to go
+ * through it in the order of the video</b>, also the ones of frames that don't get decoded. After a jump to another position it can go on without a reset.
  */
 @ApiStatus.Internal
 public final class FrameHeaderParser {
@@ -29,7 +31,8 @@ public final class FrameHeaderParser {
 
     /**
      * Parses the payload of a frame header OBU, or the start of the payload of a frame OBU.<br>
-     * With show_existing_frame, the returned header only has the elements that belong to it and the film grain of the shown frame. Everything else is in the header of that frame.
+     * With show_existing_frame, the returned header only has the elements that belong to it and the film grain of the shown frame. Everything else is in the header of that
+     * frame.
      *
      * @param references The headers of the frames in the 8 reference slots, NULL for empty slots.
      * @throws MissingReferenceException If the header needs a reference slot that is empty.
@@ -53,7 +56,7 @@ public final class FrameHeaderParser {
     }
 
     /**
-     * Array index of the first byte after the latest parsed header. In a frame OBU, the tile group starts there.
+     * Array index of the first byte after the header that {@link #parse} read last. In a frame OBU, the tile group starts there.
      */
     public int getEndOffset() {
         return this.endOffset;
@@ -72,7 +75,8 @@ public final class FrameHeaderParser {
     }
 
     /**
-     * uncompressed_header of the specification without show_existing_frame.
+     * Reads the header of a new frame (uncompressed_header of the specification without show_existing_frame). The order of the steps can't change: it's the one of the
+     * bitstream, and later steps need fields that earlier ones set.
      */
     private void parseNewFrame(@NotNull BitReader bits, @NotNull FrameHeader header, @Nullable FrameHeader @NotNull [] references) throws VideoFormatException {
         SequenceHeader sequence = header.sequence;

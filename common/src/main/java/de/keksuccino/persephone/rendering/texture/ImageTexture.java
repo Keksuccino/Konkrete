@@ -33,12 +33,14 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 /**
- * Any image as texture: PNG, JPEG, BMP, and also GIF and APNG with their animations. It gets loaded in the background, and its content decides which format it has.
+ * Loads an image and shows it as a texture: PNG, JPEG, BMP, and also GIF and APNG with their animations. Use it for all images that Minecraft can't show by itself, like files of the user, images
+ * from the internet and animations. The image gets loaded in the background, and its content decides which format it has.
  *
  * <pre>{@code
+ * // Once, for example in the constructor of a screen
  * ImageTexture texture = ImageTexture.ofUrl("https://example.com/cat.gif").smooth().load();
  *
- * // In every frame
+ * // In every frame, also while the image is still loading
  * Identifier location = texture.getTextureLocation();
  * if (location != null) graphics.blit(GuiPipeline.TEXTURED, location, x, y, 0.0F, 0.0F, width, height, width, height);
  *
@@ -46,11 +48,22 @@ import java.util.function.LongSupplier;
  * texture.close();
  * }</pre>
  *
+ * <p><b>Load an image once, keep the object, and always close it.</b> Every {@link Builder#load()} loads the image again and creates another texture. If nobody closes it, the memory on the GPU and
+ * the file of an animation stay in use until the game exits.</p>
+ *
  * <ul>
+ *     <li>Nothing throws an exception if an image can't get loaded. {@link #getTextureLocation()} keeps returning NULL then, and {@link #getState()} and {@link #getFailure()} tell what happened.</li>
  *     <li>Animations play in real time, but only while something renders them by calling {@link #getTextureLocation()}. After a break, they go on with the frame that was visible.</li>
  *     <li>Only the next few frames of an animation are in the memory, so even long ones don't need much.</li>
- *     <li>Animations from files read them while they play. If the file changes, they stop at the visible frame. Closing the texture closes the file right away, so it can get moved after that.</li>
+ *     <li>Animations from files read them while they play. If the file changes, they stop at the visible frame. Closing the texture also closes the file right away.</li>
  *     <li>Only {@link #getTextureLocation()} needs the main thread, everything else works in every thread.</li>
+ * </ul>
+ *
+ * <p>Other classes are better for some things:</p>
+ * <ul>
+ *     <li>Normal PNG textures of a mod or a resource pack need no class at all. Their location can get drawn directly, and they change together with the resource packs.</li>
+ *     <li>{@link DynamicGpuTexture} is for images that code paints or changes.</li>
+ *     <li>{@link ImageFormat} is for code that needs the pixels of an image and no texture.</li>
  * </ul>
  */
 public final class ImageTexture implements RenderableTexture, Playable, AutoCloseable {
@@ -119,6 +132,9 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
 
     // ---------------------------------------- Sources ----------------------------------------
 
+    /**
+     * An image on the drive. Animations keep the file open and read it while they play, so they stop if its content changes. Renaming and deleting it is fine.
+     */
     @NotNull
     public static Builder ofFile(@NotNull Path file) {
         Objects.requireNonNull(file);
@@ -126,7 +142,11 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * An image from the mod or a resource pack. It stays the same if the resource packs change, so load it again then.
+     * An image from a mod or a resource pack. Only needed for GIF, APNG, JPEG and BMP, or to control the playback. Normal PNG textures can get drawn directly with their location.
+     *
+     * <p>The image stays the same if the resource packs change, so load it again then, for example with {@link ClientHooks#RELOAD_FINISH}.</p>
+     *
+     * @param location With the complete path and the file extension, like {@code mymod:textures/gui/cat.gif}.
      */
     @NotNull
     public static Builder ofResource(@NotNull Identifier location) {
@@ -135,13 +155,19 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * Use {@link #ofRequest(WebRequest)} with {@link WebRequest#blockLocalAddresses()} for URLs that come from other players or servers.
+     * An image from the internet. If the URL comes from another player or a server, use {@link #ofRequest(WebRequest)} with {@link WebRequest#blockLocalAddresses()} instead. Otherwise, it could
+     * lead to the computer or the network of the user.
      */
     @NotNull
     public static Builder ofUrl(@NotNull String url) {
         return ofRequest(WebRequest.get(url));
     }
 
+    /**
+     * An image from the internet, for requests that need more than a URL, for example {@link WebRequest#blockLocalAddresses()} or a login.
+     *
+     * @param request Gets copied, so changing it later has no effect.
+     */
     @NotNull
     public static Builder ofRequest(@NotNull WebRequest request) {
         WebRequest ownRequest = request.copy();
@@ -149,7 +175,8 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * Reads the stream in the background and closes it.
+     * Reads an image from a stream in the background, and closes the stream. {@link Builder#load()} only works once here, because the stream is empty after that. Without calling it, nobody closes
+     * the stream.
      *
      * @param name Only for log messages.
      */
@@ -160,10 +187,11 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * For everything else, like images in the memory with {@link ImageSource#of(byte[])}.
+     * An image from any other place. For an image that is in the memory already, that's {@code ImageTexture.ofSource("cat", () -> ImageSource.of(bytes))}.
      *
      * @param name Only for log messages.
-     * @param opener Gets called in a background thread, which gets interrupted if the texture gets closed before the image is loaded. The texture closes the source.
+     * @param opener Gets called in a background thread for every {@link Builder#load()}, and has to return a new source every time, because the texture closes it. The thread gets interrupted if
+     * the texture gets closed before the image is loaded.
      */
     @NotNull
     public static Builder ofSource(@NotNull String name, @NotNull Callable<ImageSource> opener) {
@@ -260,9 +288,13 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * For code that has to wait until the size of the image is known. To continue in the main thread, use {@code whenLoaded().thenAcceptAsync(texture -> ..., ClientExecutor.INSTANCE)}.
+     * For code that has to wait until the size of the image is known. Rendering doesn't need this. The first frame can still take a moment then, so {@link #getTextureLocation()} can still return
+     * NULL.
      *
-     * @return Fails if the image can't get loaded, or if the texture gets closed before that.
+     * <p>To continue in the main thread, use {@code whenLoaded().thenAcceptAsync(texture -> ..., ClientExecutor.INSTANCE)}. With {@code thenAccept}, the code normally runs in the background thread
+     * that loaded the image.</p>
+     *
+     * @return Completes when the state changes to {@link State#READY}. Fails if the image can't get loaded, or if the texture gets closed before that.
      */
     @NotNull
     public CompletableFuture<ImageTexture> whenLoaded() {
@@ -270,7 +302,7 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * Why the image can't get shown, or NULL if the state isn't {@link State#FAILED}.
+     * Why the image can't get shown, see {@link State#FAILED}. NULL if nothing failed. It already got logged.
      */
     @Nullable
     public Throwable getFailure() {
@@ -280,10 +312,13 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     // ---------------------------------------- Rendering ----------------------------------------
 
     /**
-     * Shows the next frame of the animation if it's time for it. This uploads pixels to the GPU, so never call it inside of a render pass. Everything that collects what should get rendered,
-     * like screens and the HUD, is fine.
+     * Returns the location to draw the texture with, for example with {@code graphics.blit(...)}. Also shows the next frame of the animation if it's time for it. So call this in every frame that
+     * shows the texture, also while it returns NULL. With a location from an earlier frame, the animation would stand still.
      *
-     * @return NULL if the image isn't loaded yet, can't get loaded or is closed.
+     * <p><b>Only call this in the main thread, and never inside of a render pass.</b> It uploads pixels to the GPU, which fails there, and then the state is {@link State#FAILED} for good.
+     * Everything that collects what should get rendered, like screens and the HUD, is fine.</p>
+     *
+     * @return NULL if there is nothing to draw: until the image is loaded and its first frame is decoded, if that failed, and after closing the texture.
      */
     @Override
     @Nullable
@@ -354,7 +389,10 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     // ---------------------------------------- Playback ----------------------------------------
 
     /**
-     * Starts again from the beginning if the animation is over.
+     * Starts the animation or continues after a pause. Only needed after {@link #pause()}, {@link #stop()} or {@link Builder#stopped()}, because all other animations start by themselves.
+     *
+     * <p>Starts again from the beginning if the animation is over. So don't call this in every frame without checking {@link #isFinished()} first. Otherwise, an animation that should only play once
+     * would never end.</p>
      */
     @Override
     public void play() {
@@ -362,7 +400,9 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * Also true while the image still gets loaded. Images without an animation count as played once as soon as they got rendered for the first time.
+     * If the animation plays, or will do so as soon as the image is loaded. False while it's paused or stopped, when it's over, and if the image can't get shown.
+     *
+     * <p>Images without an animation count as played once as soon as they got rendered for the first time, so this is false from then on.</p>
      */
     @Override
     public boolean isPlaying() {
@@ -396,12 +436,21 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
     }
 
     /**
-     * If the animation played as often as it should.
+     * If the animation is over, because it played as often as it should, or because its file changed and it can't go on. Images without an animation are finished as soon as they got rendered for
+     * the first time.
+     *
+     * <p>When waiting for this, also check {@link #getState()}. It stays false if the image can't get loaded, if the animation plays forever, and as long as nothing renders the texture.
+     * {@link #play()}, {@link #restart()} and {@link #stop()} set it back to false.</p>
      */
     public boolean isFinished() {
         return this.playback.isFinished();
     }
 
+    /**
+     * How many times the animation played until the end. Every loop counts. Starts at 0 again after {@link #stop()}, {@link #restart()}, and {@link #play()} if the animation was over.
+     *
+     * <p>Images without an animation count as played once as soon as they got rendered for the first time.</p>
+     */
     @Override
     public int getCompletedPlayCycles() {
         return this.playback.getCompletedPlays();
@@ -429,12 +478,21 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
         this.loaded.cancel(false);
     }
 
+    /**
+     * If an {@link ImageTexture} is still loading, is ready for rendering, failed or got closed.
+     */
     public enum State {
 
+        /** The image gets loaded in the background. Its size is still 0. */
         LOADING,
-        /** The size is known. The first frame can still take a moment. */
+        /** The image is loaded and its size is known. The first frame can still take a moment, and {@link #getTextureLocation()} returns NULL until then. */
         READY,
+        /**
+         * The image can't get shown, see {@link #getFailure()}. Can also happen after {@link #READY}, for example if the first frame turns out to be broken. Nothing tries it again, so close the
+         * texture and load a new one for that.
+         */
         FAILED,
+        /** Someone called {@link #close()}. The texture can't get used again. */
         CLOSED
 
     }
@@ -496,6 +554,9 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
 
     }
 
+    /**
+     * How an image gets loaded and played. Nothing happens before {@link #load()}. By default, an image isn't {@link #smooth()}, and an animation starts by itself and plays as often as its file says.
+     */
     public static final class Builder {
 
         private final String name;
@@ -521,7 +582,8 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
         }
 
         /**
-         * Blends the pixels when the image gets scaled, which is better for everything that isn't pixel art. Images that are not smooth can get repeated by rendering an area that is bigger than them.
+         * Blends the pixels when the image gets scaled, which is better for everything that isn't pixel art. Without this, all pixels stay sharp, and the image repeats if the drawn area of the
+         * texture is bigger than the image.
          */
         @NotNull
         public Builder smooth() {
@@ -530,7 +592,9 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
         }
 
         /**
-         * How often the animation plays, no matter what the image says. {@link AnimatedImage#INFINITE_PLAYS} for an animation that never ends.
+         * How often the animation plays, no matter what its file says.
+         *
+         * @param plays {@link AnimatedImage#INFINITE_PLAYS} for an animation that never ends.
          */
         @NotNull
         public Builder plays(int plays) {
@@ -548,6 +612,9 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
             return this;
         }
 
+        /**
+         * Sets who gets told when the animation starts and ends. There is only one listener, so this replaces the one before.
+         */
         @NotNull
         public Builder listener(@NotNull ImageTextureListener listener) {
             this.listener = Objects.requireNonNull(listener);
@@ -555,7 +622,8 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
         }
 
         /**
-         * Where images that don't come from a file go if they are bigger than 1 MB. They get deleted when the texture gets closed, or when the game crashes. By default, this is a hidden directory in the game directory.
+         * Where images from the internet, resources and streams go if they are bigger than 1 MB. Their files get deleted when the texture gets closed, on most systems also if the game crashes.
+         * Normally, nobody has to change this. The default is {@link PersephoneDirectories#getTempDirectory()}.
          *
          * @param directory Gets created if it doesn't exist.
          */
@@ -575,7 +643,9 @@ public final class ImageTexture implements RenderableTexture, Playable, AutoClos
         }
 
         /**
-         * Starts loading the image in the background. If that fails, the reason goes to the log and to {@link ImageTexture#getFailure()}.
+         * Starts loading the image in the background and returns right away. Every call loads it again and creates a new texture, which has to get closed.
+         *
+         * <p>If loading fails, there is no exception. The state of the texture is {@link State#FAILED} then, and the reason goes to the log and to {@link ImageTexture#getFailure()}.</p>
          */
         @NotNull
         public ImageTexture load() {

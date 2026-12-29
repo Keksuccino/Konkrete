@@ -13,9 +13,21 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Reads the symbols of one tile, superblock row by superblock row (section 5.11 of the specification). A parser gets reused for other tiles.<br>
+ * Reads the symbols of one tile, superblock row by superblock row (section 5.11 of the specification), and writes its blocks into the command stream. The
+ * {@link de.keksuccino.persephone.media.video.av1.parse package} explains the words and the steps.<br>
  * This class goes through the partitions and reads what all blocks have in common. The other parsers of this package read the rest of the block, all of them share one
- * {@link Block} object.
+ * {@link Block} object.<br><br>
+ *
+ * How to use it:
+ * <ol>
+ *     <li>{@link #startTile}, after {@link DecodingFrame#prepare()} is done.</li>
+ *     <li>{@link #parseRow} exactly once for every superblock row of the tile. Nothing checks if there are any left.</li>
+ *     <li>Get the final {@link #cdfs} if later frames need the ones of this tile.</li>
+ *     <li>{@link #clearFrame()}, so the parser doesn't keep the memory of the frame alive.</li>
+ * </ol>
+ * Every thread needs its own parser, which can get reused for other tiles. Several of them can read different tiles of the same frame at the same time.<br>
+ * Broken data never causes a {@link de.keksuccino.persephone.media.video.VideoFormatException} here. It leads to wrong pixels or to any unchecked exception, so the caller has
+ * to catch all of them.
  */
 public final class TileParser {
 
@@ -23,7 +35,7 @@ public final class TileParser {
     private static final int[] PARTITION_CDFS = {0, Cdfs.PARTITION_W8, Cdfs.PARTITION_W16, Cdfs.PARTITION_W32, Cdfs.PARTITION_W64, Cdfs.PARTITION_W128};
     private static final int[] PARTITION_CDF_SIZES = {0, Cdfs.PARTITION_W8_SIZE, Cdfs.PARTITION_W16_SIZE, Cdfs.PARTITION_W32_SIZE, Cdfs.PARTITION_W64_SIZE, Cdfs.PARTITION_W128_SIZE};
     private static final int[] PARTITION_SYMBOLS = {0, 4, 10, 10, 10, 8};
-    /** DELTA_Q_SMALL and DELTA_LF_SMALL. */
+    /** Changes that are at least this high have additional bits (DELTA_Q_SMALL and DELTA_LF_SMALL). */
     private static final int DELTA_SMALL = 3;
 
     /** The CDFs of the tile, with the adapted values after the last row got parsed. */
@@ -62,15 +74,18 @@ public final class TileParser {
     private boolean usesRestoration;
     private boolean usesPalette;
 
-    /** ReadDeltas. */
+    /** If the next block can change {@link #currentQIndex} and {@link #deltaLf} (ReadDeltas). Only the first block of a superblock can. */
     private boolean readDeltas;
-    /** CurrentQIndex. */
+    /** The quantizer index, with the changes of all blocks of the tile until now (CurrentQIndex). */
     private int currentQIndex;
+    /** The changes of the deblocking levels by all blocks of the tile until now (DeltaLF), see {@link CommandWriter#write} for the indices. */
     private final int[] deltaLf = new int[Av1Constants.FRAME_LF_COUNT];
     /** For the four 64x64 blocks of the superblock (only one with small superblocks), if cdef_idx got read already. */
     private final boolean[] cdefKnown = new boolean[4];
 
-    /** Starts a tile with the CDFs of the frame. */
+    /**
+     * Starts to read a tile, with the CDFs of the frame.
+     */
     public void startTile(@NotNull DecodingFrame frame, int tileRow, int tileCol, byte @NotNull [] data, int offset, int size) {
         FrameHeader header = frame.header;
         SequenceHeader sequence = frame.sequence;
@@ -123,7 +138,9 @@ public final class TileParser {
     }
 
     /**
-     * Parses the next superblock row of the tile.
+     * Parses the next superblock row of the tile. Must not get called more often than the tile has rows.
+     *
+     * @param output Gets cleared first.
      */
     public void parseRow(@NotNull RowCommands output) {
         int miRow = this.nextMiRow;
@@ -158,7 +175,12 @@ public final class TileParser {
         this.parsePartition(miRow, miCol, this.superblockSize);
     }
 
-    /** decode_partition. */
+    /**
+     * Reads how a square gets split and parses all blocks in it (decode_partition). Calls itself for smaller squares. Does nothing for squares outside of the frame, because
+     * they aren't in the bitstream.
+     *
+     * @param size The size of the square, one of the BLOCK constants.
+     */
     private void parsePartition(int miRow, int miCol, int size) {
         if ((miRow >= this.miRows) || (miCol >= this.miCols)) return;
         int log2 = Av1Tables.BLOCK_WIDTH_4_LOG2[size];
@@ -195,7 +217,7 @@ public final class TileParser {
         return ((left < log2) ? 2 : 0) + ((above < log2) ? 1 : 0);
     }
 
-    /** All partitions that consist of several blocks which don't get split any further. */
+    /** Parses the blocks of all partitions that consist of several blocks which don't get split any further. */
     private void parsePartitionBlocks(int miRow, int miCol, int partition, int subSize, int splitSize, int half, boolean hasRows, boolean hasCols) {
         int quarter = half >> 1;
         switch (partition) {
@@ -247,7 +269,11 @@ public final class TileParser {
         }
     }
 
-    /** decode_block. */
+    /**
+     * Reads one block and writes its commands (decode_block).<br>
+     * <b>The order of the steps can't change.</b> Everything that reads symbols has to follow the bitstream. {@link BlockContexts#finishBlock} and {@link ModeInfoMap#store}
+     * have to come last, because everything before them still needs the values of the neighbors.
+     */
     private void parseBlock(int miRow, int miCol, int size) {
         Block block = this.block;
         this.startBlock(miRow, miCol, size);
@@ -287,7 +313,7 @@ public final class TileParser {
         block.availLChroma = block.hasChroma && ((miCol - ((width4 == 1) ? 1 : 0)) > this.miColStart);
     }
 
-    /** intra_frame_mode_info. */
+    /** Reads everything about a block of an intra frame, except for color maps, transform sizes and coefficients (intra_frame_mode_info). */
     private void readIntraFrameModeInfo() {
         Block block = this.block;
         boolean segmentation = this.header.segmentationEnabled;
@@ -305,7 +331,10 @@ public final class TileParser {
         }
     }
 
-    /** inter_frame_mode_info. */
+    /**
+     * Reads everything about a block of an inter frame, except for color maps, transform sizes and coefficients (inter_frame_mode_info). The block itself can still be an
+     * intra block.
+     */
     private void readInterFrameModeInfo() {
         Block block = this.block;
         boolean segmentation = this.header.segmentationEnabled;
@@ -323,7 +352,7 @@ public final class TileParser {
         }
     }
 
-    /** read_skip_mode. */
+    /** Reads if the block uses skip mode (read_skip_mode): it has no residual, and its reference frames and motion vectors follow from the frame and the neighbors. */
     private boolean readSkipMode() {
         Block block = this.block;
         if (!this.header.skipModePresent || (block.width4 < 2) || (block.height4 < 2)) return false;
@@ -335,14 +364,14 @@ public final class TileParser {
         return this.decoder.bool(Cdfs.SKIP_MODE + (context * Cdfs.SKIP_MODE_SIZE));
     }
 
-    /** read_skip. */
+    /** Reads if the block has no residual (read_skip). */
     private boolean readSkip() {
         if (this.header.segIdPreSkip && this.header.isSegFeatureActive(this.block.segmentId, Av1Constants.SEG_LVL_SKIP)) return true;
         int context = ((this.contexts.above >>> BlockContexts.SKIP_SHIFT) & 1) + ((this.contexts.left >>> BlockContexts.SKIP_SHIFT) & 1);
         return this.decoder.bool(Cdfs.SKIP + (context * Cdfs.SKIP_SIZE));
     }
 
-    /** read_is_inter. */
+    /** Reads if the block gets predicted from other frames (read_is_inter). */
     private boolean readIsInter() {
         Block block = this.block;
         if (block.skipMode) return true;
@@ -365,7 +394,9 @@ public final class TileParser {
         return this.decoder.bool(Cdfs.IS_INTER + (context * Cdfs.IS_INTER_SIZE));
     }
 
-    /** Lossless, read_cdef, read_delta_qindex and read_delta_lf. */
+    /**
+     * Reads the CDEF strengths and the changes of the quantizer and the deblocking levels if they are in this block, and sets {@link Block#lossless} and {@link Block#qIndex}.
+     */
     private void readBlockParameters() {
         Block block = this.block;
         block.lossless = this.header.lossless[block.segmentId];
@@ -380,7 +411,7 @@ public final class TileParser {
         block.qIndex = this.header.getQIndex(block.segmentId, this.currentQIndex);
     }
 
-    /** read_cdef. */
+    /** Reads which CDEF strengths the 64x64 pixels around the block use (read_cdef). Only the first block in there that isn't skip has them. */
     private void readCdef() {
         Block block = this.block;
         int miRow = block.miRow & ~15;
@@ -399,13 +430,13 @@ public final class TileParser {
         return ((miRow >> 3) & 2) | ((miCol >> 4) & 1);
     }
 
-    /** read_delta_qindex. */
+    /** Reads a change of the quantizer index (read_delta_qindex). It also counts for all later blocks of the tile. */
     private void readDeltaQIndex() {
         int delta = this.readDelta(Cdfs.DELTA_Q);
         if (delta != 0) this.currentQIndex = Math.max(1, Math.min(255, this.currentQIndex + (delta << this.header.deltaQRes)));
     }
 
-    /** read_delta_lf. */
+    /** Reads the changes of the deblocking levels (read_delta_lf). They also count for all later blocks of the tile. */
     private void readDeltaLf() {
         int count = !this.header.deltaLfMulti ? 1 : (this.frame.sequence.numPlanes > 1) ? Av1Constants.FRAME_LF_COUNT : (Av1Constants.FRAME_LF_COUNT - 2);
         for (int i = 0; i < count; i++) {

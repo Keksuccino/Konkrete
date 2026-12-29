@@ -14,9 +14,9 @@ final class BandDecoder {
     /** Start of the source for folding if there is none. */
     static final int NO_FOLDING = -1;
     private static final int BIT = Bands.BIT_FRACTIONS;
-    /** A part of a band only gives bits to the other one if it has at least this many left. */
+    /** A part of a band gives the bits that it didn't need to the other part, except for this many of them (in eighths of a bit). */
     private static final int MIN_REBALANCED = 3 * BIT;
-    /** A band only gets split if it has this many more bits than the largest codebook needs. */
+    /** A band only gets split if it has more bits than the largest codebook needs plus this (in eighths of a bit). */
     private static final int MIN_SPLIT_EXCESS = 11;
     /** Gets added to folded bins with a random sign. */
     private static final float[] FOLDING_NOISE = {-1.0F / 256.0F, 1.0F / 256.0F};

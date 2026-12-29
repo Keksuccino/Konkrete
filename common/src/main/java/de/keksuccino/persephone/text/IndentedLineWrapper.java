@@ -47,10 +47,11 @@ public final class IndentedLineWrapper {
     }
 
     /**
-     * Wraps text for a smooth font, see {@link LineWrapper#wrap(List, float, SmoothFont, float)}.
+     * Wraps text for a smooth font. Only works in the main thread. If you keep the result, wrap the text again when {@link SmoothFont#getRevision()} changes.
      *
      * @param text Can have multiple lines, which all have their own indentation.
-     * @param size The size of the text.
+     * @param maxWidth How wide the lines can be, in GUI units.
+     * @param size The size the text gets drawn with, in GUI units like {@link de.keksuccino.persephone.rendering.font.TextSettings#DEFAULT_SIZE}, and not a scale.
      * @return At least one line. Blank lines stay.
      */
     @NotNull

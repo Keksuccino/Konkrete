@@ -55,7 +55,7 @@ final class GlyphRasterizer {
     /**
      * Draws a glyph as icon. The top left corner of its visible part is exactly on the corner of a pixel, which keeps its edges sharp. The position of the result is relative to that corner.
      *
-     * @param pixelsPerEm doesn't have to be a whole number
+     * @param pixelsPerEm The text size in pixels, which doesn't have to be a whole number. It isn't the size of the icon: the visible part is {@link IconGlyph#width()} times this wide.
      */
     @NotNull
     static GlyphBitmap rasterizeIcon(@NotNull IconGlyph icon, float pixelsPerEm) {
@@ -88,7 +88,7 @@ final class GlyphRasterizer {
     /**
      * Draws a colored glyph, like an emoji. They don't fit to the letters next to them if they are on the same baseline, so they get centered on the upper case letters.
      *
-     * @param pixelsPerEm the size of the glyph
+     * @param pixelsPerEm the text size in pixels
      * @param centerAboveBaseline the distance from the baseline up to the center of the glyph, in pixels
      */
     @NotNull

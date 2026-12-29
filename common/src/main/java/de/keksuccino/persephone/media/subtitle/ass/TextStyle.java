@@ -6,7 +6,16 @@ import org.jetbrains.annotations.NotNull;
 /**
  * How a piece of text looks at a certain time: the values of its style after applying all tags in front of it. All sizes are units of the script.<br><br>
  *
- * Colors are 0xAABBGGRR like in scripts, with an alpha of 0 for opaque.
+ * Colors are 0xAABBGGRR like in scripts, with an alpha of 0 for opaque.<br><br>
+ *
+ * <b>A new field also has to be added to {@link #set}, {@link #copyFrom} and one of the comparisons.</b> Without that, the renderer keeps the old glyphs, sizes or masks while a tag animates the
+ * field, and draws neighboring texts as one that look different:
+ * <ul>
+ *     <li>{@link #hasSameGlyphs}, if it changes which glyphs a text has.</li>
+ *     <li>{@link #hasSameSize}, if it changes the size or the position of glyphs.</li>
+ *     <li>{@link #hasSameShape}, if it changes the masks in another way.</li>
+ *     <li>{@link #hasSameColors}, if it only changes colors.</li>
+ * </ul>
  */
 final class TextStyle {
 

@@ -1,7 +1,11 @@
 package de.keksuccino.persephone.media.subtitle.font.hinting;
 
 /**
- * The instructions that measure and move points. References to points that don't exist do nothing.
+ * The instructions that measure and move points, with their short names from the specification in brackets. The docs of the package explain the terms.<br><br>
+ *
+ * "Zone 0", "zone 1" and "zone 2" in these docs are the zones that the {@linkplain GraphicsState#zonePointer0 zone pointers} with these numbers select, so each of them can be the glyph or the
+ * twilight zone. All positions and distances are measured along the projection vector, and points move along the freedom vector, if nothing else is written there. Points that don't exist don't get
+ * moved, and measuring them gives 0.
  */
 final class PointInstructions {
 
@@ -60,7 +64,9 @@ final class PointInstructions {
     }
 
     /**
-     * Moves a point directly.
+     * Moves a point by a distance in X and Y. X or Y stays the same if the freedom vector doesn't go into this direction at all.
+     *
+     * @param touch If the point counts as touched after that.
      */
     private void shift(GlyphZone zone, int point, int dx, int dy, boolean touch) {
         if (this.state.freedomX != 0) {
@@ -89,7 +95,13 @@ final class PointInstructions {
         return this.project(zone1.x[to] - zone0.x[from], zone1.y[to] - zone0.y[from]);
     }
 
-    /** SPVTL, SFVTL and SDPVTL: the direction from a point in zone 2 to one in zone 1, packed as X in the upper and Y in the lower half. */
+    /**
+     * The direction from a point in zone 2 to one in zone 1, for setting the vectors (SPVTL, SFVTL and SDPVTL). It's the X axis if one of the points doesn't exist, or if both are at the same place.
+     *
+     * @param perpendicular Turns the direction by 90 degrees counterclockwise.
+     * @param original If the positions before running any instructions count.
+     * @return A vector with a length of 1 and 14 bits behind the point, with X in the upper and Y in the lower half.
+     */
     int getLine(int point2, int point1, boolean perpendicular, boolean original) {
         GlyphZone zone1 = this.zone1();
         GlyphZone zone2 = this.zone2();
@@ -108,14 +120,20 @@ final class PointInstructions {
         return x << 16 | y & 0xFFFF;
     }
 
-    /** GC */
+    /**
+     * The position of a point in zone 2 (GC).
+     *
+     * @param original If it's the position before running any instructions.
+     */
     int getCoordinate(int point, boolean original) {
         GlyphZone zone = this.zone2();
         if (!zone.contains(point)) return 0;
         return original ? this.projectOriginal(zone.originalX[point], zone.originalY[point]) : this.project(zone.x[point], zone.y[point]);
     }
 
-    /** SCFS */
+    /**
+     * Moves a point in zone 2 to a position (SCFS).
+     */
     void setCoordinate(int point, int value) {
         GlyphZone zone = this.zone2();
         if (!zone.contains(point)) return;
@@ -128,20 +146,30 @@ final class PointInstructions {
         this.twilight.originalY[point] = this.twilight.y[point];
     }
 
-    /** MD */
+    /**
+     * The distance from a point in zone 1 to a point in zone 0 (MD). It's positive if the one in zone 0 is farther along the projection vector.
+     *
+     * @param original If it's the distance before running any instructions.
+     */
     int measureDistance(int point1, int point0, boolean original) {
         if (!this.zone1().contains(point1) || !this.zone0().contains(point0)) return 0;
         return -(original ? this.getOriginalDistance(point0, point1) : this.getCurrentDistance(point0, point1));
     }
 
-    /** SHP */
+    /**
+     * Moves a point in zone 2 as far as a reference point got moved until now (SHP).
+     *
+     * @param first If it's reference point 1 in zone 0. Otherwise it's reference point 2 in zone 1.
+     */
     void shiftPoint(int point, boolean first) {
         long distance = this.getReferenceShift(first);
         if (this.zone2().contains(point)) this.shift(this.zone2(), point, (int) (distance >> 32), (int) distance, true);
     }
 
     /**
-     * How far the reference point got moved, with X in the upper and Y in the lower half.
+     * How far a reference point got moved until now, as a movement along the freedom vector, with X in the upper and Y in the lower half.
+     *
+     * @param first If it's reference point 1 in zone 0. Otherwise it's reference point 2 in zone 1.
      */
     private long getReferenceShift(boolean first) {
         GlyphZone zone = first ? this.zone0() : this.zone1();
@@ -151,7 +179,11 @@ final class PointInstructions {
         return (long) this.getMovement(distance, this.state.freedomX) << 32 | this.getMovement(distance, this.state.freedomY) & 0xFFFFFFFFL;
     }
 
-    /** SHC */
+    /**
+     * Moves all points of a contour in zone 2 as far as a reference point got moved until now (SHC). The reference point itself doesn't move again.
+     *
+     * @param first If it's reference point 1 in zone 0. Otherwise it's reference point 2 in zone 1.
+     */
     void shiftContour(int contour, boolean first) {
         GlyphZone zone = this.zone2();
         // The twilight zone counts as a single contour
@@ -160,7 +192,11 @@ final class PointInstructions {
         this.shiftRange(start, (zone == this.twilight) ? zone.pointCount : zone.contourEnds[contour] + 1, first, true);
     }
 
-    /** SHZ. The phantom points don't move. */
+    /**
+     * Moves all points in zone 2 as far as a reference point got moved until now (SHZ), but not the phantom points and the reference point itself. They don't count as touched after that.
+     *
+     * @param first If it's reference point 1 in zone 0. Otherwise it's reference point 2 in zone 1.
+     */
     void shiftZone(boolean first) {
         GlyphZone zone = this.zone2();
         this.shiftRange(0, (zone == this.twilight) ? zone.pointCount : (zone.contourCount == 0) ? 0 : zone.contourEnds[zone.contourCount - 1] + 1, first, false);
@@ -176,17 +212,25 @@ final class PointInstructions {
         }
     }
 
-    /** SHPIX */
+    /**
+     * Moves a point in zone 2 by exactly this distance along the freedom vector (SHPIX). The projection vector doesn't matter.
+     */
     void shiftByPixels(int point, int distance) {
         if (this.zone2().contains(point)) this.shift(this.zone2(), point, FixedMath.multiply14(distance, this.state.freedomX), FixedMath.multiply14(distance, this.state.freedomY), true);
     }
 
-    /** DELTAP */
+    /**
+     * Moves a point in zone 0, so that its position changes by this distance (DELTAP). Fonts use that for exceptions at single sizes.
+     */
     void moveByAmount(int point, int distance) {
         if (this.zone0().contains(point)) this.move(this.zone0(), point, distance);
     }
 
-    /** MSIRP */
+    /**
+     * Moves a point in zone 1 to a distance from reference point 0 (MSIRP). After that, the old reference point 0 is reference point 1, and the moved point is reference point 2.
+     *
+     * @param setReference If the moved point also becomes reference point 0.
+     */
     void moveToDistance(int point, int distance, boolean setReference) {
         GlyphZone zone = this.zone1();
         int reference = this.state.referencePoint0;
@@ -208,7 +252,11 @@ final class PointInstructions {
         if (setReference) this.state.referencePoint0 = point;
     }
 
-    /** MDAP */
+    /**
+     * Rounds the position of a point in zone 0 (MDAP). The point becomes reference point 0 and 1.
+     *
+     * @param round False to leave the point where it is. It still counts as touched.
+     */
     void moveToGrid(int point, boolean round) {
         GlyphZone zone = this.zone0();
         if (!zone.contains(point)) return;
@@ -218,7 +266,11 @@ final class PointInstructions {
         this.state.referencePoint1 = point;
     }
 
-    /** MIAP */
+    /**
+     * Moves a point in zone 0 to a position that comes from a control value (MIAP). The point becomes reference point 0 and 1.
+     *
+     * @param round If the position gets rounded. The point's own position gets used for that if the control value differs from it by more than {@link GraphicsState#controlValueCutIn}.
+     */
     void moveToPosition(int point, int position, boolean round) {
         GlyphZone zone = this.zone0();
         if (!zone.contains(point)) return;
@@ -230,7 +282,12 @@ final class PointInstructions {
         this.state.referencePoint1 = point;
     }
 
-    /** MDRP. The lowest bits of the instruction are flags. */
+    /**
+     * Moves a point in zone 1, so it gets the distance from reference point 0 that it had before running any instructions (MDRP). After that, the old reference point 0 is reference point 1, and the
+     * moved point is reference point 2.
+     *
+     * @param instruction Its bits are flags: 4 rounds the distance, 8 makes it at least as long as {@link GraphicsState#minimumDistance}, and 16 makes the moved point reference point 0.
+     */
     void moveByOriginalDistance(int point, int instruction) {
         int reference = this.state.referencePoint0;
         if (!this.zone1().contains(point) || !this.zone0().contains(reference)) return;
@@ -239,7 +296,14 @@ final class PointInstructions {
         this.moveRelative(reference, point, distance, original, instruction);
     }
 
-    /** MIRP. The lowest bits of the instruction are flags. */
+    /**
+     * Moves a point in zone 1 to a distance from reference point 0 that comes from a control value (MIRP). After that, the old reference point 0 is reference point 1, and the moved point is reference
+     * point 2.
+     *
+     * @param distance The control value.
+     * @param instruction Its bits are flags: 4 rounds the distance, 8 makes it at least as long as {@link GraphicsState#minimumDistance}, and 16 makes the moved point reference point 0. With 4, the
+     * original distance replaces a control value that differs from it by more than {@link GraphicsState#controlValueCutIn}, if both points are in the same zone.
+     */
     void moveByControlValue(int point, int distance, int instruction) {
         int reference = this.state.referencePoint0;
         GlyphZone zone0 = this.zone0();
@@ -257,25 +321,37 @@ final class PointInstructions {
         this.moveRelative(reference, point, distance, original, instruction);
     }
 
+    /**
+     * Replaces a distance by {@link GraphicsState#singleWidthValue} if both are nearly the same.
+     */
     private int replaceSingleWidth(int distance) {
         int width = this.state.singleWidthValue;
         if (Math.abs(Math.abs(distance) - width) >= this.state.singleWidthCutIn) return distance;
         return (distance >= 0) ? width : -width;
     }
 
+    /**
+     * The end of {@link #moveByOriginalDistance} and {@link #moveByControlValue}: applies the flags 8 and 16, and moves the point.
+     *
+     * @param original The distance before running any instructions. Its sign decides about the direction of the minimum distance.
+     */
     private void moveRelative(int reference, int point, int distance, int original, int instruction) {
         if ((instruction & 8) != 0) distance = (original >= 0) ? Math.max(distance, this.state.minimumDistance) : Math.min(distance, -this.state.minimumDistance);
         this.move(this.zone1(), point, distance - this.getCurrentDistance(reference, point));
         this.updateReferences(point, (instruction & 16) != 0);
     }
 
-    /** ALIGNRP */
+    /**
+     * Moves a point in zone 1 to the position of reference point 0 (ALIGNRP).
+     */
     void alignToReference(int point) {
         int reference = this.state.referencePoint0;
         if (this.zone1().contains(point) && this.zone0().contains(reference)) this.move(this.zone1(), point, -this.getCurrentDistance(reference, point));
     }
 
-    /** ALIGNPTS */
+    /**
+     * Moves a point in zone 1 and a point in zone 0 to the middle between them (ALIGNPTS).
+     */
     void alignPoints(int point1, int point0) {
         if (!this.zone1().contains(point1) || !this.zone0().contains(point0)) return;
         int distance = -this.getCurrentDistance(point0, point1) / 2;
@@ -283,7 +359,9 @@ final class PointInstructions {
         this.move(this.zone0(), point0, -distance);
     }
 
-    /** ISECT: line A is in zone 1 and line B in zone 0. */
+    /**
+     * Moves a point in zone 2 to the place where two lines cross (ISECT), without looking at the vectors. Line A is in zone 1 and line B in zone 0.
+     */
     void moveToIntersection(int point, int startA, int endA, int startB, int endB) {
         GlyphZone zone = this.zone2();
         GlyphZone a = this.zone1();
@@ -306,7 +384,9 @@ final class PointInstructions {
         zone.touched[point] |= GlyphZone.TOUCHED_X | GlyphZone.TOUCHED_Y;
     }
 
-    /** IP */
+    /**
+     * Moves a point in zone 2, so that it's between reference point 1 in zone 0 and reference point 2 in zone 1 like it was before running any instructions (IP).
+     */
     void interpolate(int point) {
         int first = this.state.referencePoint1;
         int second = this.state.referencePoint2;
@@ -324,7 +404,9 @@ final class PointInstructions {
         this.move(zone2, point, distance - current);
     }
 
-    /** UTP */
+    /**
+     * Makes a point in zone 0 count as untouched in the directions of the freedom vector (UTP), so {@link #interpolateUntouched} moves it again.
+     */
     void untouch(int point) {
         GlyphZone zone = this.zone0();
         if (!zone.contains(point)) return;
@@ -332,17 +414,27 @@ final class PointInstructions {
         if (this.state.freedomY != 0) zone.touched[point] &= ~GlyphZone.TOUCHED_Y;
     }
 
-    /** FLIPPT */
+    /**
+     * Turns a point of the glyph into a control point if it's on the curve, and the other way around (FLIPPT).
+     */
     void flip(int point) {
         if (this.glyph.contains(point)) this.glyph.onCurve[point] = !this.glyph.onCurve[point];
     }
 
-    /** FLIPRGON and FLIPRGOFF */
+    /**
+     * Decides for a range of points of the glyph if they are on the curve or control points (FLIPRGON and FLIPRGOFF).
+     *
+     * @param last Belongs to the range.
+     */
     void setOnCurve(int first, int last, boolean onCurve) {
         for (int i = Math.max(0, first); i <= last && i < this.glyph.pointCount; i++) this.glyph.onCurve[i] = onCurve;
     }
 
-    /** IUP: moves all points that weren't touched, so they fit to their neighbors that were. */
+    /**
+     * Moves all points of the glyph that weren't touched, so they fit to their neighbors that were (IUP).
+     *
+     * @param horizontal If it's for X, otherwise it's for Y.
+     */
     void interpolateUntouched(boolean horizontal) {
         GlyphZone zone = this.glyph;
         int flag = horizontal ? GlyphZone.TOUCHED_X : GlyphZone.TOUCHED_Y;

@@ -31,6 +31,8 @@ public sealed class InputEvent permits KeyInputEvent, CharacterInputEvent, Mouse
     /**
      * Keeps the input away from all remaining listeners, the open screen and Minecraft. Only has an effect in listeners that run before the game.
      *
+     * <p>Consuming a key press doesn't stop the character that the key types. That is an input of its own, so consume it in {@link InputHooks#CHARACTER} too if it must not end up in a text field.</p>
+     *
      * <p>Don't consume the release of a key or button if you didn't consume its press, otherwise the game thinks it's still held, and the player keeps walking for example.</p>
      */
     public void consume() {
@@ -51,6 +53,9 @@ public sealed class InputEvent permits KeyInputEvent, CharacterInputEvent, Mouse
 
     /**
      * True if the open screen used the input, for example because a button got clicked. Always false before the game handled the input.
+     *
+     * <p>Also false for most key presses while the player types into a text field, because text fields only use the typed character. So this can't tell if a hotkey should work, see
+     * {@link InputHooks#KEY_PRESS}.</p>
      */
     public boolean isHandledByScreen() {
         return this.handledByScreen;

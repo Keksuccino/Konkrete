@@ -9,7 +9,8 @@ import java.util.Arrays;
 /**
  * Moves the decoded audio of a {@link PlaybackEngine} to its {@link AudioOutput} and keeps the clock of the engine in sync with what can be heard. Without a working audio
  * device, the clock just goes on alone, and the audio joins in again at the right position as soon as there is one.<br>
- * All methods belong to the audio thread.
+ * All methods belong to the audio thread, except for {@link #releaseOutput()}: the thread that destroys the OpenAL context calls it too. {@link AudioThread} holds a lock for both, so two threads
+ * never work with a feeder at the same time.
  */
 final class AudioFeeder {
 
@@ -223,7 +224,7 @@ final class AudioFeeder {
     }
 
     /**
-     * Frees the audio output. It gets created again as soon as it's needed.
+     * Frees the audio output. It gets created again as soon as it's needed. Not only the audio thread calls this, see {@link AudioThread#releaseOutputs()}.
      */
     void releaseOutput() {
         this.queued = false;

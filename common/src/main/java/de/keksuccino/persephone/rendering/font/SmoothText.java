@@ -13,7 +13,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Text in a {@link SmoothFont} that knows where each of its characters is, for everything that is more than a simple label: wrapped text, text people can click on, and text fields with a caret and a selection.
+ * Text in a {@link SmoothFont} that knows where each of its characters is, for everything that is more than a simple label: wrapped text, text people can click on, and text fields with a caret and a
+ * selection. {@link SmoothTextRenderer} is easier for text that only gets drawn.
  *
  * <pre>{@code
  * SmoothText text = SmoothText.of(SmoothFonts.NOTO_SANS, component, TextSettings.builder().maxWidth(150.0F).build());
@@ -21,11 +22,20 @@ import java.util.Objects;
  * Style clicked = text.getStyleAt(mouseX - x, mouseY - y);
  * }</pre>
  *
- * <p>{@link SmoothFonts#NOTO_SANS} comes with Persephone and has nearly all languages and emojis. Own fonts can use it for the characters they don't have, see {@link SmoothFont.Builder#fallbackToNotoSans()}.</p>
+ * <p>Create the object once and keep it until the text changes. It remembers its layout, so a new object in every frame would calculate everything again, which is slow. It notices on its own if the
+ * font or the language changed.</p>
  *
- * <p>All positions are in GUI units and relative to the position the text gets drawn at. All indexes are the ones of {@link #getText()}, which is the visible text without formatting codes, in the order it gets shown.</p>
+ * <p><b>Text fields need {@link TextSettings.Builder#formattingCodes(boolean) formattingCodes(false)}.</b> Otherwise, codes like {@code §a} disappear from the text, and Arabic and Hebrew change their
+ * order, so the indexes don't fit to the typed text anymore.</p>
  *
- * <p>Keep the object as long as the text stays the same. It calculates its layout when something needs it for the first time, and again if the font or the language changed. Only works in the main thread.</p>
+ * <ul>
+ *     <li>All positions are in GUI units and relative to the position the text gets drawn at. So subtract that position from the one of the mouse, and add it to all positions that come from
+ *     here.</li>
+ *     <li>All indexes are the ones of {@link #getText()}, which can be different from the original text. Indexes outside of the text count as its start or its end.</li>
+ * </ul>
+ *
+ * <p>{@link SmoothFonts#NOTO_SANS} comes with Persephone and has most languages and emojis. Own fonts can use it for the characters they don't have, see
+ * {@link SmoothFont.Builder#fallbackToNotoSans()}. Only works in the main thread.</p>
  */
 public final class SmoothText {
 
@@ -66,19 +76,30 @@ public final class SmoothText {
         return new SmoothText(font, settings, text, sink -> LayoutCache.readFormatted(text, sink), TextOrder.READING, neverEmpty);
     }
 
+    /**
+     * Creates text from a string, for example for a text field. Codes like {@code §a} change how it looks, except with {@link TextSettings.Builder#formattingCodes(boolean) formattingCodes(false)},
+     * which text fields always need. Click events and tooltips only work with a {@link Component}.
+     */
     @NotNull
     public static SmoothText of(@NotNull SmoothFont font, @NotNull String text, @NotNull TextSettings settings) {
         if (settings.hasFormattingCodes()) return of(font, Component.literal(text), settings, !text.isEmpty());
         return new SmoothText(font, settings, null, sink -> LayoutCache.readUnformatted(text, sink), TextOrder.TYPED, !text.isEmpty());
     }
 
+    /**
+     * Creates text with styles, click events or translations. Translations change together with the language of the game. Formatting codes like {@code §a} in the component always work, no matter what
+     * the settings say.
+     */
     @NotNull
     public static SmoothText of(@NotNull SmoothFont font, @NotNull Component text, @NotNull TextSettings settings) {
         return of(font, Objects.requireNonNull(text), settings, false);
     }
 
     /**
-     * @param text In the order it gets drawn in, for example from {@link Component#getVisualOrderText()}. Use the component itself if you have it, because only that one can get wrapped and shortened if the language gets read from right to left.
+     * Creates text from characters that already are in the order they get drawn in. Use the component itself if you have it, because wrapping or shortening this text cuts off the wrong end in
+     * languages like Arabic.
+     *
+     * @param text for example from {@link Component#getVisualOrderText()}
      */
     @NotNull
     public static SmoothText of(@NotNull SmoothFont font, @NotNull FormattedCharSequence text, @NotNull TextSettings settings) {
@@ -110,11 +131,11 @@ public final class SmoothText {
     }
 
     /**
-     * Draws the text. If its color changes a part of the text, like a red word, the transparency of this color still counts.
+     * Draws the text with everything from its settings.
      *
-     * @param x what this is depends on {@link TextSettings.Builder#alignment}
+     * @param x the left side of the text, its center or its right side, depending on {@link TextSettings.Builder#alignment}
      * @param y The top of the first line. {@link SmoothFont#getCenteredLineY(float, float)} finds the right one for a centered label.
-     * @param color in the ARGB format
+     * @param color ARGB, for all characters that have no color in their style. Its alpha counts for the whole text, so {@code 0xFFFFFF} is invisible.
      */
     public void render(@NotNull GuiGraphicsExtractor graphics, float x, float y, int color) {
         TextPainter.drawText(graphics, this.font, this.layout(), x, y, color, this.settings.getSize(), this.settings.getLineSpacing(), this.settings.getAlignment(), this.settings.hasShadow(), this.settings.getOutlineWidth(), this.settings.getOutlineColor());
@@ -131,8 +152,15 @@ public final class SmoothText {
     }
 
     /**
-     * The visible text without formatting codes. Also contains the parts that are hidden because the text got shortened, but not the "…". For languages like Arabic it's the other way around,
-     * and there is a line break at the end of every line, because the order of the characters depends on where the lines break. If a word had to break, it can have an invisible character there that keeps its letters connected.
+     * The visible text, which all indexes here belong to. Only use it together with them, and never as replacement for the original text, because it can be different:
+     *
+     * <ul>
+     *     <li>Normally, it contains all characters without formatting codes. That includes the ones that are hidden because the text got {@linkplain #isShortened() shortened}, but not the "…".</li>
+     *     <li>Strings and components with Arabic, Hebrew or other letters from right to left have the characters in the order they are visible in, from left to right. So words in these languages are
+     *     backwards. Every visible line ends with a line break, except for the last one. The hidden characters are missing, and the "…" is part of the text. Words that had to break can contain
+     *     invisible characters that keep their letters connected. While the language of the game goes from right to left, the same happens with all other strings and components.</li>
+     *     <li>Strings with {@link TextSettings.Builder#formattingCodes(boolean) formattingCodes(false)} always keep all of their characters in the same order.</li>
+     * </ul>
      */
     @NotNull
     public String getText() {
@@ -148,7 +176,7 @@ public final class SmoothText {
         return this.layout().width * this.settings.getSize();
     }
 
-    /** 0 if the text is empty. */
+    /** The height of all lines, with the line spacing between them. 0 if the text is empty. */
     public float getHeight() {
         int lineCount = this.layout().lineCount;
         return (lineCount == 0) ? 0.0F : ((lineCount * this.getLineHeight()) - this.settings.getLineSpacing());
@@ -159,7 +187,7 @@ public final class SmoothText {
         return this.font.getLineHeight(this.settings.getSize()) + this.settings.getLineSpacing();
     }
 
-    /** 0 if the text is empty. */
+    /** 0 if the text is empty. Strings that only consist of formatting codes have one empty line, but components without visible characters have none. */
     public int getLineCount() {
         return this.layout().lineCount;
     }
@@ -169,36 +197,63 @@ public final class SmoothText {
         return this.layout().shortened || this.shortenedBefore;
     }
 
-    /** The index of the first character of the line. */
+    /**
+     * The index of the first character of the line.
+     *
+     * @param line from 0 to {@link #getLineCount()} - 1, everything else throws an exception
+     */
     public int getLineStart(int line) {
         return this.toCharacterIndex(this.layout().lineStarts[line]);
     }
 
-    /** The index behind the last visible character of the line. Doesn't contain line breaks, and no spaces that are hidden because the line got wrapped there. */
+    /**
+     * The index behind the last visible character of the line. Doesn't contain line breaks, and no spaces that are hidden because the line got wrapped there.
+     *
+     * @param line from 0 to {@link #getLineCount()} - 1, everything else throws an exception
+     */
     public int getLineEnd(int line) {
         return this.toCharacterIndex(this.layout().lineEnds[line]);
     }
 
+    /**
+     * The width of a single line.
+     *
+     * @param line from 0 to {@link #getLineCount()} - 1, everything else throws an exception
+     */
     public float getLineWidth(int line) {
         return this.layout().lineWidths[line] * this.settings.getSize();
     }
 
-    /** The left side of the line. Always 0, except if the text has another alignment. */
+    /**
+     * The left side of the line, relative to the X position the text gets drawn at. That's 0 for normal text, minus half of the width of the line for centered text, and minus its whole width for text
+     * that is aligned to the right.
+     *
+     * @param line from 0 to {@link #getLineCount()} - 1, everything else throws an exception
+     */
     public float getLineX(int line) {
         return TextMesh.getAlignmentOffset(this.settings.getAlignment(), this.getLineWidth(line));
     }
 
-    /** The top of the line. */
+    /** The top of the line, relative to the Y position the text gets drawn at. */
     public float getLineY(int line) {
         return line * this.getLineHeight();
     }
 
-    /** The line that is closest to the position. 0 if the text is empty. */
+    /**
+     * Returns the line that is closest to the position.
+     *
+     * @param y relative to the Y position the text gets drawn at, for example {@code mouseY - y}
+     * @return 0 for empty text, although it has no lines. So check {@link #getLineCount()} before passing the result to methods like {@link #getLineStart(int)}, or they throw an exception.
+     */
     public int getLineAt(float y) {
         return Math.clamp((long)Math.floor(y / this.getLineHeight()), 0, Math.max(0, this.layout().lineCount - 1));
     }
 
-    /** The line a character is in. Line breaks and hidden spaces belong to the line in front of them. */
+    /**
+     * Returns the line a character is in. Line breaks and hidden spaces belong to the line in front of them.
+     *
+     * @return 0 for empty text, although it has no lines. So check {@link #getLineCount()} before passing the result to methods like {@link #getLineStart(int)}, or they throw an exception.
+     */
     public int getLineOf(int index) {
         return this.layout().findLine(this.toCodepointIndex(index));
     }
@@ -206,7 +261,8 @@ public final class SmoothText {
     // ---------------------------------------- Characters ----------------------------------------
 
     /**
-     * Where a caret has to be to stand in front of the character at the index, or behind the text if the index is its length. Inside of things like emojis, which consist of multiple characters, it's in front of them.
+     * Where a caret has to be to stand in front of the character at the index, or behind the text if the index is its length. Relative to the X position the text gets drawn at. Inside of things like
+     * emojis, which consist of multiple characters, it's in front of them.
      */
     public float getCaretX(int index) {
         GlyphLayout layout = this.layout();
@@ -215,13 +271,17 @@ public final class SmoothText {
         return this.getLineX(layout.findLine(codepoint)) + (this.findCaret(codepoint) * this.settings.getSize());
     }
 
-    /** The top of the line the caret is in. */
+    /** The top of the line the caret is in, relative to the Y position the text gets drawn at. */
     public float getCaretY(int index) {
         return this.getLineY(this.getLineOf(index));
     }
 
     /**
-     * Returns the index the caret should move to when someone clicks at a position, which is the closest one in the closest line. Never returns an index inside of things like emojis, which consist of multiple characters.
+     * Returns the index the caret should move to when someone clicks at a position, which is the closest one in the closest line. Never returns an index inside of things like emojis, which consist of
+     * multiple characters.
+     *
+     * @param x relative to the X position the text gets drawn at, for example {@code mouseX - x}
+     * @param y relative to the Y position the text gets drawn at, for example {@code mouseY - y}
      */
     public int getCaretAt(float x, float y) {
         GlyphLayout layout = this.layout();
@@ -245,6 +305,8 @@ public final class SmoothText {
     /**
      * Returns the index of the character at a position. For things that consist of multiple characters, like emojis, it's the first one of them.
      *
+     * @param x relative to the X position the text gets drawn at, for example {@code mouseX - x}
+     * @param y relative to the Y position the text gets drawn at, for example {@code mouseY - y}
      * @return -1 if there is no character
      */
     public int getCharacterAt(float x, float y) {
@@ -272,6 +334,8 @@ public final class SmoothText {
     /**
      * Returns the style of the character at a position, for example to get its click event or its tooltip.
      *
+     * @param x relative to the X position the text gets drawn at, for example {@code mouseX - x}
+     * @param y relative to the Y position the text gets drawn at, for example {@code mouseY - y}
      * @return NULL if there is no character
      */
     @Nullable
@@ -284,9 +348,15 @@ public final class SmoothText {
     }
 
     /**
-     * Returns the areas that a part of the text covers, one for every line, for example to draw a selection or to underline a link.
+     * Returns the areas that a part of the text covers, for example to draw a selection or to underline a link. There is one for every line that has at least one of the characters, so blank lines
+     * inside of a selection have none.
      *
+     * <p>The areas are relative to the position the text gets drawn at. They are as high as a line without the {@link TextSettings.Builder#lineSpacing(float)}, so there are gaps between them if the
+     * text has one.</p>
+     *
+     * @param start can also be behind the end, which is practical for selections
      * @param end the index behind the last character
+     * @return empty if there are no visible characters between both indexes
      */
     @NotNull
     public List<GuiArea> getAreas(int start, int end) {

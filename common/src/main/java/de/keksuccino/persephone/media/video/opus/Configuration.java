@@ -6,8 +6,9 @@ import org.jetbrains.annotations.NotNull;
  * One of the 32 configurations that the first byte of a packet can choose (RFC 6716, section 3.1). All frames of a packet have the same one.
  *
  * @param samples Length of a frame in samples per channel.
- * @param silkSampleRate Internal sample rate of the SILK part. Useless if the mode is CELT.
- * @param endBand Behind the last band of the CELT part, or of redundant CELT frames if the mode is SILK. CELT has no medium band, so that one uses wideband (section 4.5.1.4).
+ * @param silkSampleRate Internal sample rate of the SILK part: 8000, 12000 or 16000. It's 0 if the mode is CELT.
+ * @param endBand The CELT part only has the bands of the spectrum below this one: 13 of them for frequencies up to 4 kHz, 17 up to 8 kHz, 19 up to 12 kHz, or 21 up to 20 kHz. If the mode is SILK,
+ *                this is for the redundant CELT frames (section 4.5.1.4). CELT has no setting for the 12000 Hz of SILK, so its redundant frames use 17 bands, like the ones for 16000 Hz.
  */
 record Configuration(@NotNull Mode mode, int samples, int silkSampleRate, int endBand) {
 

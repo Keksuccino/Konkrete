@@ -52,8 +52,9 @@ public final class WebUrls {
     }
 
     /**
-     * Unlike {@link URI#create(String)}, this never throws exceptions and escapes characters that are not allowed in URLs but common in links that got typed or copied, like spaces,
-     * quotes, emojis or umlauts, also in domains. Reads links the same way as browsers, so the result always leads to the same server.
+     * Reads a web URL and checks if it is valid. Unlike {@link URI#create(String)}, this never throws exceptions and escapes characters that are not allowed in URLs but common in links that got
+     * typed or copied, like spaces, quotes, emojis or umlauts, also in domains. Reads links the same way as browsers, so the result leads to the same server. Only unusual ways to write IP addresses are
+     * different: browsers read {@code 010.0.0.1} as {@code 8.0.0.1}, but Java as {@code 10.0.0.1}.
      *
      * @return The URL, or NULL if it isn't a complete {@code http://} or {@code https://} URL.
      */
@@ -63,7 +64,10 @@ public final class WebUrls {
     }
 
     /**
-     * Like {@link #parse(String)}, but also accepts links without a scheme, like {@code discord.gg/example}, and treats them as {@code https://} links.
+     * Reads a link that a user typed, also without a scheme. Links like {@code discord.gg/example} get treated as {@code https://} links. Everything else works like in {@link #parse(String)}.
+     *
+     * @return The URL, or NULL if it isn't one. Without a scheme, only {@code localhost}, IP addresses and domains with a dot, like {@code example.com}, count as URL, because a lot of other text
+     * would look like a link too. So {@code myserver:8080} returns NULL, but {@code https://myserver:8080} works.
      */
     @Nullable
     public static URI parseUserInput(@Nullable String url) {
@@ -71,7 +75,10 @@ public final class WebUrls {
     }
 
     /**
-     * Like {@link #parseUserInput(String)}, but for WebSockets. Turns {@code http://} into {@code ws://}, {@code https://} into {@code wss://}, and treats links without a scheme as {@code wss://} links.
+     * Reads the URL of a WebSocket the way a user typed it. Turns {@code http://} into {@code ws://}, {@code https://} into {@code wss://}, and treats links without a scheme as {@code wss://}
+     * links.
+     *
+     * @return The URL, or NULL if it isn't one. Without a scheme, the same rules as in {@link #parseUserInput(String)} decide what counts as URL, so {@code myserver:8080} doesn't.
      */
     @Nullable
     public static URI parseWebSocketUrl(@Nullable String url) {
@@ -235,7 +242,8 @@ public final class WebUrls {
     }
 
     /**
-     * @return All parameters after the {@code ?} in their original order. Every name can appear multiple times.
+     * @return All parameters after the {@code ?} in their original order. The names and values are decoded already. Every name can appear multiple times, and parameters without a value, like
+     * {@code ?download}, have an empty text.
      */
     @NotNull
     public static Map<String, List<String>> getQueryParameters(@NotNull URI url) {
@@ -250,7 +258,7 @@ public final class WebUrls {
     }
 
     /**
-     * @return The first value of the parameter, or NULL if there is none with that name.
+     * @return The first value of the parameter, already decoded. An empty text if it has no value, like in {@code ?download}, or NULL if there is no parameter with that name.
      */
     @Nullable
     public static String getQueryParameter(@NotNull URI url, @NotNull String name) {
@@ -290,7 +298,10 @@ public final class WebUrls {
     }
 
     /**
-     * Makes a URL safe for logs and error messages, which users often share. Hides passwords, tokens, API keys and similar.
+     * Hides passwords, tokens, API keys and similar in a URL, so it can go into logs and error messages, which users often share. The result is only for reading, so never use it for requests.
+     *
+     * <p>This finds secrets by their typical names, like {@code token} or {@code key}, and knows the secret links of some services, like webhooks of Discord. <b>Secrets in parameters with unusual
+     * names and in other parts of the path stay visible.</b> The part after the {@code #} gets removed. URIs without a server, like {@code mailto:} links, stay completely unchanged.</p>
      */
     @NotNull
     public static String hideSecrets(@NotNull URI url) {
@@ -314,7 +325,9 @@ public final class WebUrls {
     }
 
     /**
-     * @see #hideSecrets(URI)
+     * Hides passwords, tokens, API keys and similar in the text of a URL, so it can go into logs and error messages. Only finds typical ones, see {@link #hideSecrets(URI)}.
+     *
+     * @return The URL without its secrets, or {@code <invalid URL>} if the text isn't one.
      */
     @NotNull
     public static String hideSecrets(@NotNull String url) {

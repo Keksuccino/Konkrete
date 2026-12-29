@@ -101,9 +101,8 @@ public final class Translations {
     }
 
     /**
-     * Does the same for a certain language, for numbers in translations that come from that language.
-     *
-     * @see #formatNumber(long)
+     * Formats a whole number like people write it in the given language, for example {@code 1.000.000} in German. For numbers in texts that are in that language, no matter which one the
+     * game has right now. All others should use {@link #formatNumber(long)}.
      */
     @NotNull
     public static String formatNumber(long number, @NotNull Language language) {

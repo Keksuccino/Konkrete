@@ -12,12 +12,19 @@ import de.keksuccino.persephone.media.subtitle.shape.unicode.Compositions;
  */
 final class GlyphMapper {
 
-    /** Kinds of spaces for {@link GlyphBuffer#setSpaceData(int, int)}, if the font only has the normal one. Values up to 16 are the parts of an em that it's wide. */
+    /** The value of {@link GlyphBuffer#getSpaceData(int)} for everything that isn't a replaced space. */
     static final int NO_SPACE = 0;
+    /**
+     * How wide a space is that the font doesn't have. It got the glyph of the normal space, and {@link GlyphBuffer#setSpaceData(int, int)} remembers this value until {@link #setSpaceWidths()}. Values
+     * from 1 to 16 mean one em divided by the value, for example 4 is a quarter of an em. All others have a constant, like this one for 4/18 em.
+     */
     private static final int SPACE_4_OF_18_EM = 17;
     private static final int SPACE_LIKE_DIGIT = 18;
+    /** As wide as a period, or as a comma if the font has no period. */
     private static final int SPACE_LIKE_PERIOD = 19;
+    /** Half as wide as the normal space. */
     private static final int SPACE_NARROW = 20;
+    /** As wide as the normal space, so the advance of its glyph is right already. */
     private static final int SPACE_NORMAL = 21;
 
     /** More marks on one letter are nonsense, and sorting them would be slow. */
@@ -55,7 +62,7 @@ final class GlyphMapper {
     }
 
     /**
-     * Spaces that the font doesn't have got the glyph of the normal space. Only their width is different. Has to be called when all glyphs of the buffer have their advances.
+     * Gives spaces that the font doesn't have their own width, because they got the glyph of the normal space. Has to be called when all glyphs of the buffer have their advances.
      */
     void setSpaceWidths() {
         if (!this.hasReplacedSpaces) {
@@ -91,9 +98,10 @@ final class GlyphMapper {
     }
 
     /**
-     * Most text has no marks, and the font has everything.
+     * The fast way for most text: gives every character its glyph directly. That only works if the text has no marks, if the font has all characters, and if the shaper doesn't want to take characters
+     * apart.
      *
-     * @return False if that's not the case. Then the buffer is unchanged, apart from the glyphs.
+     * @return False if it doesn't work, so that the normal passes have to follow. Then the buffer is unchanged, apart from the glyphs.
      */
     private boolean mapSimple() {
         if (this.shaper.getCompositionMode() == ScriptShaper.CompositionMode.DECOMPOSED_FIRST) {
@@ -114,9 +122,16 @@ final class GlyphMapper {
     }
 
     /**
-     * The first pass: maps characters without marks if possible, and takes everything apart that has marks behind it.
+     * The first pass: gives every character its glyph, and takes some of them apart into a letter and its marks. Which ones that are depends on the mode:
+     * <ul>
+     *     <li><code>COMPOSED</code>: only characters with marks behind them.</li>
+     *     <li><code>DECOMPOSED_FIRST</code>: all characters.</li>
+     *     <li><code>NONE</code>: no characters.</li>
+     * </ul>
      *
-     * @return If there are any marks.
+     * In all modes, this also happens to characters that the font doesn't have, and it only happens if the font has glyphs for the parts.
+     *
+     * @return If any character has marks behind it. A mark without a character in front of it doesn't count.
      */
     private boolean mapCharacters(ScriptShaper.CompositionMode composition) {
         GlyphBuffer buffer = this.buffer;
@@ -152,7 +167,10 @@ final class GlyphMapper {
     }
 
     /**
-     * A character with marks behind it.
+     * Maps a character together with the marks behind it.
+     *
+     * @param count The number of characters, including the first one.
+     * @param keepSimple See {@link #mapCharacter(boolean)}.
      */
     private void mapCluster(int count, boolean keepSimple) {
         GlyphBuffer buffer = this.buffer;
@@ -168,7 +186,7 @@ final class GlyphMapper {
     }
 
     /**
-     * Characters with variation selectors, which ask for a special form of the character in front of them.
+     * Maps characters with variation selectors, which ask for a special form of the character in front of them.
      */
     private void mapVariations(int count) {
         GlyphBuffer buffer = this.buffer;
@@ -220,6 +238,8 @@ final class GlyphMapper {
     }
 
     /**
+     * Maps the next character, and takes it apart if necessary.
+     *
      * @param keepSimple If the character stays as it is when the font has it. Otherwise it only stays when it can't be taken apart.
      */
     private void mapCharacter(boolean keepSimple) {

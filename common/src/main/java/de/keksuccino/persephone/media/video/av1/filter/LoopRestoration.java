@@ -7,7 +7,11 @@ import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The loop restoration filters (section 7.17 of the specification). One object per thread, because it has scratch memory.
+ * Loop restoration (section 7.17 of the specification), the last loop filter. It brings the pixels closer to the original video. The encoder knows the original, so it
+ * can find out which filter helps the most and write its parameters into the video. One object per thread, because it has scratch memory.<br><br>
+ *
+ * Every plane is split into square areas, the units. Each of them has its own choice in {@link RestorationInfo}: the {@link WienerFilter}, the {@link SelfGuidedFilter}
+ * or nothing. This class goes through the units of a stripe and calls the right filter.
  */
 public final class LoopRestoration {
 

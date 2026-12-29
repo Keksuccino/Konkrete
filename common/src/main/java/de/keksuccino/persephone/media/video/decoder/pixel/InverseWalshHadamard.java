@@ -11,8 +11,12 @@ public final class InverseWalshHadamard {
     /**
      * Transforms a block and adds it to the prediction.
      *
-     * @param block Scratch memory with at least 16 values.
-     * @param commands The coefficients: {@code position << 16 | (value & 0xFFFF)} for every one that isn't 0. The position is {@code row * 4 + column}.
+     * @param block Scratch memory with at least 16 values. It doesn't matter what's in there.
+     * @param commands Contains the coefficients of the block: {@code place << 16 | (value & 0xFFFF)} for every one that isn't 0. The place of a coefficient in the block is {@code row * 4 + column}.
+     * @param position Index of the first coefficient of the block in {@code commands}.
+     * @param count Number of coefficients of the block in {@code commands}.
+     * @param pixels Contains the prediction, and gets the result.
+     * @param offset Index of the first pixel of the block.
      */
     public static void add(int[] block, int[] commands, int position, int count, byte[] pixels, int offset, int stride) {
         for (int n = 0; n < 16; n++) block[n] = 0;

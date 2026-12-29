@@ -3,17 +3,20 @@ package de.keksuccino.persephone.media.subtitle.srt;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * How subtitles look that don't bring their own style. All sizes are for a video with a height of {@value #HEIGHT}, and grow and shrink with the video.<br><br>
+ * How SRT subtitles look, because they don't bring their own style. {@link de.keksuccino.persephone.media.subtitle.SubtitleOptions#withStyle(SubtitleStyle)} sets it. Single subtitles can still change
+ * parts of it with tags in their text, like {@code <b>} or {@code <font color="red">}.<br><br>
  *
- * Colors are 0xAARRGGBB.
+ * All sizes are for a video with a height of {@value #HEIGHT}, and grow and shrink with the video. Colors are 0xAARRGGBB.
  *
- * @param font Name of the font family.
+ * @param font Name of a font family: "Noto Sans", one that the renderer got as a {@link de.keksuccino.persephone.media.subtitle.font.FontSource}, or one that is installed on the computer, but only if
+ * {@link de.keksuccino.persephone.media.subtitle.SubtitleOptions#systemFonts()} is true. The fonts of Minecraft and of resource packs don't work. If there is no font with this name, for example because
+ * it's another computer, a font with the same sizes or "Noto Sans" replaces it. Characters that the font doesn't have come from other fonts.
  * @param size Size of the font, which is about the height of a line.
  * @param borderColor Color of the outline around the letters.
  * @param border Width of the outline. 0 for none.
  * @param shadowColor Color of the shadow.
  * @param shadow Distance of the shadow to the right and to the bottom. 0 for none.
- * @param margin Distance to the edges of the video.
+ * @param margin Distance to the bottom edge of the visible area, which can be the edge of a black bar below the video. Long lines also get wrapped before they reach the left and right edge.
  */
 public record SubtitleStyle(@NotNull String font, float size, int color, int borderColor, float border, int shadowColor, float shadow, int margin, boolean bold) {
 

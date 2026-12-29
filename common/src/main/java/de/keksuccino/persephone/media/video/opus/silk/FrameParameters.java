@@ -16,14 +16,20 @@ final class FrameParameters {
     /** The interpolation factor that means that the whole frame uses its own LSFs. */
     static final int NO_INTERPOLATION = 4;
 
+    /** {@link #INACTIVE}, {@link #UNVOICED} or {@link #VOICED}. */
     int signalType;
-    /** If the quantization offset type is "High". */
+    /** If the higher one of two offsets gets added to all values of the {@link Excitation}. The probabilities of their signs also depend on this. */
     boolean highOffset;
     /** If the first gain doesn't depend on the previous one. */
     boolean independentGain;
-    /** What the frame has for the gain of every subframe, see {@link SilkChannel}. */
+    /**
+     * The gain of every subframe, but not as factor. The first value is an index from 0 to 63 if {@link #independentGain} is set. All others are steps relative to the gain before, and 4 stands for no
+     * change. {@link SilkChannel} calculates the factors.
+     */
     final int[] gains = new int[SilkDecoder.MAX_SUBFRAMES];
+    /** The index of the rough vector for the LSFs (stage 1), see {@link LineSpectrumCodebook}. */
     int lineSpectrumIndex;
+    /** The correction for every LSF (stage 2), see {@link LineSpectrumCodebook}. */
     final int[] lineSpectrumCorrections = new int[LineSpectrumCodebook.MAX_ORDER];
     /** How much the LSFs of the first half of the frame depend on the ones of this frame, and not on the previous ones (Q2). */
     int interpolationFactor;
@@ -35,6 +41,7 @@ final class FrameParameters {
     final byte[][] filters = new byte[SilkDecoder.MAX_SUBFRAMES][];
     /** Factor for the history of the long-term prediction (Q14). */
     int historyScale;
+    /** Start value of the random numbers that decide which values of the {@link Excitation} get the opposite sign, 0 to 3. */
     int seed;
 
     /**
@@ -58,7 +65,10 @@ final class FrameParameters {
     }
 
     /**
-     * Section 4.2.7.6.
+     * Reads everything about the repeating parts of a voiced frame: the pitch lags, the filters and {@link #historyScale} (section 4.2.7.6).
+     *
+     * @param relativeLag If the pitch lag can be stored as difference to the last frame.
+     * @param scaled If {@link #historyScale} is stored. Otherwise, it has its default.
      */
     private void readLongTermPrediction(@NotNull RangeDecoder range, @NotNull Bandwidth bandwidth, int subframes, boolean relativeLag, boolean scaled) {
         int delta = relativeLag ? FrameTables.LAG_DELTA.read(range) : 0;

@@ -43,7 +43,7 @@ public final class MouseInput {
     }
 
     /**
-     * Also works if a screen, an overlay or another mod handled the click. Buttons count as released as soon as the window loses its focus.
+     * Checks if a mouse button is held right now. Also works if a screen, an overlay or another mod handled the click. Buttons count as released as soon as the window loses its focus.
      *
      * @param button one of the {@code MOUSE_BUTTON_} constants in {@link InputConstants}.
      */

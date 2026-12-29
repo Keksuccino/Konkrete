@@ -26,9 +26,9 @@ public enum PlaceholderAvailability {
     RESOURCES_RELOADING,
     /** In all worlds, no matter if they are local or on a server. */
     WORLD,
-    /** Only in local worlds. */
+    /** Only in local worlds, also while they are open to LAN. */
     WORLD_SINGLEPLAYER,
-    /** Only on servers. */
+    /** While the player is on a server, or in the LAN world of someone else. Dedicated servers themselves always count as this place too. */
     WORLD_MULTIPLAYER,
     /** While a world loads. */
     WORLD_LOADING,
@@ -69,7 +69,7 @@ public enum PlaceholderAvailability {
     }
 
     /**
-     * If the game is in at least one of these places right now.
+     * If the game is in at least one of these places right now. Only for the main thread.
      */
     public static boolean isAnyCurrent(@NotNull List<PlaceholderAvailability> places) {
         for (PlaceholderAvailability place : places) {

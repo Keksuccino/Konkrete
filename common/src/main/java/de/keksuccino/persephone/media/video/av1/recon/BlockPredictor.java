@@ -33,9 +33,14 @@ final class BlockPredictor {
     }
 
     /**
+     * Predicts a block, or a part of it. The class explains the parameters that all methods have.
+     *
      * @param reference The reference frame, or 0 (INTRA_FRAME) for the current frame.
-     * @param mv Packed motion vector.
-     * @param warp The motion model for a warped block, otherwise NULL.
+     * @param mv Motion vector in the format of {@link BlockCommands#packMv}.
+     * @param filterX The horizontal filter of the block: EIGHTTAP, EIGHTTAP_SMOOTH, EIGHTTAP_SHARP or BILINEAR. <b>Not the result of {@link SubpelFilters#select}</b>, because this
+     *                method already calls it.
+     * @param filterY The same for the vertical filter.
+     * @param warp The motion model for a warped block, otherwise NULL. It replaces the motion vector and both filters, so these don't matter then.
      */
     void predict(InterFrameInfo info, int reference, int plane, int x, int y, int width, int height, int visibleWidth, int visibleHeight, int mv, int filterX, int filterY, WarpModel warp, byte[] target, int offset, int targetStride, long[] lanes) {
         if ((warp != null) || !info.unscaled[reference]) {
@@ -88,9 +93,11 @@ final class BlockPredictor {
     }
 
     /**
-     * startX and startY of the motion vector scaling process (section 7.11.3.3 of the specification).
+     * Turns a position in the current frame into the one in a reference frame with another size (startX and startY of the motion vector scaling process, section 7.11.3.3 of the
+     * specification).
      *
      * @param position Position in the current frame, in units of 1/16 pixels.
+     * @param scale Size of the reference frame, see {@link InterFrameInfo#scaleX}.
      * @return Position in the reference frame, in units of 1/1024 pixels.
      */
     private static int scale(int position, int scale) {

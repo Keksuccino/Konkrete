@@ -9,7 +9,7 @@ import de.keksuccino.persephone.media.video.vpx.BoolDecoder;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Reads the transform blocks of a block (the residual syntax in section 6.4.21 of the specification) into the command stream, see {@link BlockCommands}.<br><br>
+ * Reads the transform blocks of a block (the residual syntax in section 6.4 of the specification) into the command stream, see {@link BlockCommands}.<br><br>
  *
  * The contexts need to know which 4x4 blocks of every plane above and on the left have coefficients. There is one int with a bit per 4x4 block for the bottom row of a superblock, and one for the
  * right column: bits 0 to 15 are luma, 16 to 23 are U and 24 to 31 are V.
@@ -17,7 +17,7 @@ import org.jetbrains.annotations.NotNull;
 final class ResidualParser {
 
     private static final int[] PLANE_SHIFTS = {0, 16, 24};
-    /** mode2txfm_map: the transform type for every intra mode. */
+    /** mode2txfm_map: the transform type of luma for every intra mode. */
     private static final int[] TX_TYPES = {
             Vp9Constants.DCT_DCT, Vp9Constants.ADST_DCT, Vp9Constants.DCT_ADST, Vp9Constants.DCT_DCT, Vp9Constants.ADST_ADST,
             Vp9Constants.ADST_DCT, Vp9Constants.DCT_ADST, Vp9Constants.DCT_ADST, Vp9Constants.ADST_DCT, Vp9Constants.ADST_ADST
@@ -48,7 +48,8 @@ final class ResidualParser {
     }
 
     /**
-     * reset_block_context: the block has no coefficients.
+     * Remembers for the next blocks that this one has no coefficients (reset_block_context). It doesn't read anything, but every block needs either this or {@link #parse}. Otherwise, the contexts of
+     * the blocks after it are wrong, and the rest of the tile gets garbage.
      */
     void skip(@NotNull Block block) {
         this.contexts.aboveNonzero[block.miCol >> 3] &= ~createMask(block.miCol & 7, block.width8);
@@ -88,6 +89,8 @@ final class ResidualParser {
     }
 
     /**
+     * Reads the transform blocks of one plane.
+     *
      * @param unitShift Base 2 logarithm of the number of 4x4 blocks per 8 luma pixels.
      * @return The number of transform blocks that it added.
      */

@@ -58,7 +58,9 @@ final class PacketFrames {
     }
 
     /**
-     * R2, R3 and R6.
+     * For packets whose frames all have the same size, so it isn't stored (requirements R2, R3 and R6 of section 3.4).
+     *
+     * @return False if the bytes of the packet can't be split into that many frames, or if the frames are too large.
      */
     private boolean setEqualSizes(int count) {
         int size = (this.end - this.position) / count;
@@ -68,7 +70,10 @@ final class PacketFrames {
     }
 
     /**
-     * R2, R4 and R7. The last frame has no size, it gets everything that is left.
+     * For packets whose frames have different sizes. The sizes are at the start of the packet, except for the one of the last frame, which gets everything that is left (requirements R2, R4 and R7 of
+     * section 3.4).
+     *
+     * @return False if the frames don't fit into the packet, or if the last one is too large.
      */
     private boolean readSizes(int count) {
         int total = 0;

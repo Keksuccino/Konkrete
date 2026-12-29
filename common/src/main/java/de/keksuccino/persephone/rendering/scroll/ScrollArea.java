@@ -25,8 +25,12 @@ import java.util.Objects;
  * this.addRenderableWidget(area);
  * }</pre>
  *
- * <p>The area has no colors by default. The content always keeps free the space of the border, and gets cut off 2 more pixels away from it, so it never covers round corners.
- * Only entries that are visible get rendered. Everything has to happen in the main thread.</p>
+ * <p>The area has no colors by default. The content starts at the inner side of the border, which takes up its space even if it has no color, see {@link #setBorder(int, float)}.</p>
+ *
+ * <p>The outermost 2 GUI units of the content get cut off on every side, so it never covers round corners. Entries should keep at least that much space free at their edges, otherwise a part of them
+ * is never visible.</p>
+ *
+ * <p>Only entries that are visible get rendered. Everything has to happen in the main thread.</p>
  */
 public final class ScrollArea implements Renderable, GuiEventListener, NarratableEntry {
 
@@ -155,7 +159,8 @@ public final class ScrollArea implements Renderable, GuiEventListener, Narratabl
     }
 
     /**
-     * Turns the mouse wheel and the scroll bars off. Code can still scroll. This is on by default.
+     * Sets if the user can scroll with the mouse wheel and the scroll bars, which is true by default. With false, the bars are also invisible. Code can always scroll with
+     * {@link ScrollBar#setOffset(float)}.
      */
     @NotNull
     public ScrollArea setScrollingEnabled(boolean enabled) {

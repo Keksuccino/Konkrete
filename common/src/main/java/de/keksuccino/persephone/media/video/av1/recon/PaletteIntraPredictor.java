@@ -3,7 +3,9 @@ package de.keksuccino.persephone.media.video.av1.recon;
 import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 
 /**
- * The palette prediction (section 7.11.4 of the specification).
+ * The palette prediction (section 7.11.4 of the specification), for blocks with only a few colors, like text on a screen. The video has a list with up to 8 colors for the
+ * block, and the number of a color for every pixel. So this needs no pixels from around the block. {@link de.keksuccino.persephone.media.video.av1.parse.BlockCommands}
+ * describes the format of the colors and the color map.
  */
 final class PaletteIntraPredictor {
 

@@ -32,16 +32,21 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
- * The normal file dialogs of the system, for choosing files and directories anywhere on the computer. The game keeps running while a dialog is open.
+ * The normal file dialogs of the system, for choosing files and directories anywhere on the computer. Only works on the client.
  *
  * <pre>{@code
- * NativeFileDialog.openFile().title(Component.translatable("mymod.choose_image")).filter(FileTypeGroup.IMAGES).show(result -> {
+ * NativeFileDialog.openFile().title(Component.translatable("mymod.choose_image")).filter(Component.translatable("mymod.images"), "png", "jpg").show(result -> {
  *     if (result.file() != null) this.setImage(result.file());
+ *     if (result.error() != null) this.showError();
  * });
  * }</pre>
  *
- * <p>Only works on the client. On Linux, it needs a desktop with file dialogs or the program Zenity, so always handle {@link Result#error()}. Test clients never open anything on the screen of the
- * user, so every dialog acts like the user cancelled it there.</p>
+ * <ul>
+ *     <li><b>The game keeps running while a dialog is open.</b> So the result can arrive after minutes, and the screen that opened the dialog can be closed then.</li>
+ *     <li>Users can open more dialogs in the meantime, so turn off the button until the result is there.</li>
+ *     <li>On Linux, it needs a desktop with file dialogs or the program Zenity. So always handle {@link Result#error()} and tell the user that it didn't work.</li>
+ *     <li>Test clients never open anything on the screen of the user, so every dialog acts like the user cancelled it there.</li>
+ * </ul>
  */
 public final class NativeFileDialog {
 
@@ -94,6 +99,9 @@ public final class NativeFileDialog {
         return new NativeFileDialog(SDLDialog.SDL_FILEDIALOG_SAVEFILE, false);
     }
 
+    /**
+     * Lets the user choose one directory.
+     */
     @NotNull
     public static NativeFileDialog openDirectory() {
         return new NativeFileDialog(SDLDialog.SDL_FILEDIALOG_OPENFOLDER, false);
@@ -121,7 +129,10 @@ public final class NativeFileDialog {
     }
 
     /**
-     * @see #filter(Component, String...)
+     * Adds a filter that only shows files of these types, with the name of the group. Works like {@link #filter(Component, String...)}.
+     *
+     * @param types Should only have types that the mod can really load, like {@link de.keksuccino.persephone.file.type.FileCodecs#getGroup()}. Groups like {@link FileTypeGroup#IMAGES} have all known
+     *              types, so users could choose files that don't work.
      */
     @NotNull
     public NativeFileDialog filter(@NotNull FileTypeGroup types) {
@@ -149,9 +160,12 @@ public final class NativeFileDialog {
     }
 
     /**
-     * Opens the dialog soon after this. Can get called from every thread.
+     * Opens the dialog soon after this. Can get called from every thread, and doesn't wait for the user.
      *
-     * @param listener Gets called once in the main thread when the dialog is closed, also if the user cancelled it or if it couldn't open.
+     * <p>The game keeps running in the meantime, so the screen can be closed already when the listener gets called. Every call opens a dialog of its own, so turn off the button until then.</p>
+     *
+     * @param listener Gets called once in the main thread when the dialog is closed, also if the user cancelled it or if it couldn't open. Never gets called if the game exits before that.
+     * @throws IllegalStateException If this is a dedicated server.
      */
     public void show(@NotNull Consumer<Result> listener) {
         Objects.requireNonNull(listener);

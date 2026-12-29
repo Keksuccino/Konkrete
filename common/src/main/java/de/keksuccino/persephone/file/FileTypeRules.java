@@ -67,7 +67,13 @@ public final class FileTypeRules {
     }
 
     /**
-     * @return If a file with this name can be opened with the default program of the system without starting a program.
+     * Checks if a file can get opened with the default program of the system without starting a program. {@link FileOpener} does that on
+     * its own.
+     *
+     * <p>Only knows common images, audio, videos and simple text files. Everything else counts as not openable, also harmless types like
+     * PDF, HTML, SVG and ZIP, and files without an extension.</p>
+     *
+     * @param fileName The name of the real file, with all links resolved. A link with the name {@code image.png} can lead to a program.
      */
     public static boolean isOpenableFileName(@NotNull String fileName) {
         return OPENABLE_EXTENSIONS.contains(getNormalizedExtension(normalizeName(fileName)));
@@ -91,7 +97,13 @@ public final class FileTypeRules {
     }
 
     /**
-     * @return If a file or directory with this name can run code, like programs, scripts, app bundles or libraries.
+     * Checks if a file or directory with this name can run code, like programs, scripts, app bundles or libraries. Made for keeping users
+     * and downloaded content from creating such files.
+     *
+     * <p><b>FALSE doesn't mean that a file is safe to open</b>, because this is only a list of known extensions, which can never be
+     * complete. Use {@link #isOpenableFileName(String)} for that.</p>
+     *
+     * @param fileName A single name. Of a path, only the last part counts, so check the names of its directories separately.
      */
     public static boolean isProgramName(@NotNull String fileName) {
         return isNormalizedProgramName(normalizeName(fileName));
@@ -102,9 +114,12 @@ public final class FileTypeRules {
     }
 
     /**
-     * Normalizes a file name the way file systems compare names: Windows and macOS ignore the case of names, macOS ignores some invisible
-     * characters, and Windows ignores dots and spaces at the end of names. Converting to upper case before lower case also folds letters
-     * like the long s (ſ) and the dotless i (ı), which the file systems treat as s and i.
+     * Normalizes a file name the way file systems compare names, so other spellings can't get around a list of forbidden names. Windows and
+     * macOS ignore the case of names, macOS ignores some invisible characters, and Windows ignores dots and spaces at the end of names.
+     * Converting to upper case before lower case also folds letters like the long s (ſ) and the dotless i (ı), which the file systems treat
+     * as s and i.
+     *
+     * @return Only made for comparing it with other normalized names, not for creating files.
      */
     @NotNull
     public static String normalizeName(@NotNull String fileName) {

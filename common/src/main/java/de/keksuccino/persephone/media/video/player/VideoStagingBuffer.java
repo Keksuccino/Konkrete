@@ -11,7 +11,9 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.ByteBuffer;
 
 /**
- * Memory for one picture. The three planes are tightly packed, one after the other. The thread of the video player copies all the pixels with {@link #write(DecodedPicture)}.
+ * Memory for one picture. The planes come one after the other, and every one starts at a multiple of 256 bytes. Inside of a plane, there are no gaps between the rows. Monochrome pictures have one
+ * plane, all others have three. Normally, the thread of the video player copies the pixels with {@link #write(DecodedPicture)}, and only sometimes the render thread, see
+ * {@link VideoTexture#uploadStaged()}.
  */
 final class VideoStagingBuffer extends StagingBuffer {
 

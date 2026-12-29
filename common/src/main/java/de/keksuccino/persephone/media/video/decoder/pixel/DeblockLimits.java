@@ -78,7 +78,8 @@ public final class DeblockLimits {
     }
 
     /**
-     * The limits of AV1 (section 7.14.4 of the specification) and VP9 (section 8.8).
+     * The limits of AV1 (section 7.14.4 of the specification) and VP9 (section 8.8).<br>
+     * <b>Never call {@link #combine} on the result.</b> All threads and videos share these objects.
      *
      * @param index See {@link #getIndex}.
      */
@@ -104,7 +105,10 @@ public final class DeblockLimits {
     }
 
     /**
-     * Sets these limits to the ones of {@code first} for the first 4 pixels and the ones of {@code second} for the last 4 pixels.
+     * Sets these limits to the ones of {@code first} for the first 4 pixels and the ones of {@code second} for the last 4 pixels. That's for pieces of 8 pixels whose halves have different levels,
+     * which only AV1 has.<br>
+     * This overwrites the object, so it needs one that was created with {@link #DeblockLimits()}, and every thread needs its own. With an object from {@link #get}, it would change the filters of all
+     * videos until the game exits. The parameters only get read, so they can come from there.
      */
     public void combine(@NotNull DeblockLimits first, @NotNull DeblockLimits second) {
         this.limit = combine(first.limit, second.limit);

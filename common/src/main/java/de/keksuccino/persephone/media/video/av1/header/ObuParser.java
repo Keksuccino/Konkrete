@@ -7,7 +7,9 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Objects;
 
 /**
- * Walks through the OBUs (open bitstream units) of a temporal unit in the low overhead format, like WebM files have them (sections 5.2 and 5.3 of the specification).
+ * Walks through the OBUs (open bitstream units) of a packet. These are the pieces that AV1 data consists of, for example a header or a group of tiles. They have to be in the
+ * low overhead format, like WebM files have them (sections 5.2 and 5.3 of the specification).<br>
+ * Call {@link #next(int)} until it returns false. All getters belong to the OBU that it found last.
  */
 @ApiStatus.Internal
 public final class ObuParser {
@@ -37,10 +39,12 @@ public final class ObuParser {
 
     /**
      * Goes to the next OBU that matters for decoding, which is one of the types that this class has constants for. Everything else gets skipped, also OBUs of layers that
-     * don't belong to the operating point.
+     * don't belong to the operating point.<br>
+     * A video can have several layers with different frame rates or sizes, and an operating point is a selection of them.
      *
-     * @param operatingPointIdc operating_point_idc of the operating point, from the latest sequence header. It can change between two calls.
-     * @return False if there are no more OBUs.
+     * @param operatingPointIdc operating_point_idc from the latest sequence header: the lowest 8 bits are the temporal layers, the 4 bits above them the spatial layers. With
+     *     0, no layer gets skipped, so that's also the right value before the first sequence header. It can change between two calls.
+     * @return False if there are no more OBUs. The getters mean nothing then.
      */
     public boolean next(int operatingPointIdc) throws VideoFormatException {
         while (this.nextOffset < this.end) {
@@ -72,7 +76,7 @@ public final class ObuParser {
     }
 
     /**
-     * obu_type of the current OBU.
+     * The type of the current OBU (obu_type), one of the OBU constants.
      */
     public int getType() {
         return this.type;

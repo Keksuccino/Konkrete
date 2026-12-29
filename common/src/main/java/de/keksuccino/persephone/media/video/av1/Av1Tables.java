@@ -28,7 +28,7 @@ public final class Av1Tables {
             0, 1, 0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5, 4, 5, 2, 0, 3, 1, 4, 2
     };
 
-    /** Size_Group: context group of every block size. */
+    /** Size_Group: a number from 0 (small) to 3 (large) for every block size. It picks the probabilities of some symbols of a block, like the intra mode in inter frames. */
     public static final byte[] SIZE_GROUP = {
             0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 0, 0, 1, 1, 2, 2
     };
@@ -48,7 +48,13 @@ public final class Av1Tables {
             0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 2, 2, 3, 3, 4, 4
     };
 
-    /** Partition_Subsize, flat: {@code [partition * 22 + block size]}. */
+    /**
+     * Partition_Subsize: the size of the blocks that a square block gets split into, for every partition (the PARTITION constants). The index is
+     * {@code partition * BLOCK_SIZES + size of the square block}. The value is {@link Av1Constants#BLOCK_INVALID} for all sizes that aren't square, and if the partition
+     * doesn't exist for that size.<br>
+     * HORZ_A, HORZ_B, VERT_A and VERT_B split a block into a large and two small ones. The value is the size of the large one, and the small ones have the size of
+     * {@link Av1Constants#PARTITION_SPLIT}. The table also has values for them at 8x8, although blocks of 8x8 can't be split like that.
+     */
     public static final byte[] PARTITION_SUBSIZE = {
             Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_8X8, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_INVALID,
             Av1Constants.BLOCK_16X16, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_32X32, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_INVALID,
@@ -140,7 +146,7 @@ public final class Av1Tables {
             2, 3, 4, 5, 6, 3, 2, 4, 3, 5, 4, 6, 5, 4, 2, 5, 3, 6, 4
     };
 
-    /** Wedge_Bits: 4 for block sizes that support wedge masks, otherwise 0. */
+    /** Wedge_Bits: 4 for block sizes that have wedge masks, which split a block into two parts. Otherwise 0. */
     public static final byte[] WEDGE_BITS = {
             0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 0, 0
     };

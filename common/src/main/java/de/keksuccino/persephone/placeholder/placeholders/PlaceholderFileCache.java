@@ -51,9 +51,10 @@ public final class PlaceholderFileCache<V> {
     }
 
     /**
-     * Never blocks.
+     * Returns the value that the reader made from the file. Never blocks, so it can get called in every frame. Reading the file and checking it for changes happens in the background.
      *
-     * @return NULL if the file didn't get read yet, or if reading it fails. If it fails later, the old value stays.
+     * @return NULL if the file didn't get read yet, or if reading it fails. If it fails later, the old value stays. Files that don't exist or that placeholders can't read have the missing value from the
+     *         constructor.
      */
     @Nullable
     public V get(@NotNull String path) {

@@ -23,7 +23,9 @@ public class SourceReader {
     }
 
     /**
-     * Nothing behind this position belongs to the video.
+     * Treats this position as the end of the video from now on, for example because the file turned out to be cut off, or because another file is stored behind it. Replaces the limit from before.<br>
+     * Only {@link #getEnd()}, {@link #getAvailableEnd(long)} and {@link #readBytes(long, int)} know about it. {@link #read(long, byte[], int, int)} and {@link #readSome(long, byte[], int, int)} still
+     * read behind it, so callers have to compare their positions with the end.
      */
     public final void setLimit(long limit) {
         this.limit = limit;
@@ -71,9 +73,9 @@ public class SourceReader {
     }
 
     /**
-     * Fills the array as far as possible.
+     * Fills the array as far as possible. Doesn't care about {@link #setLimit(long)}.
      *
-     * @return How many bytes got read. Less than the length only at the end of the video.
+     * @return How many bytes got read. Less than the length only at the end of the source.
      */
     public final int read(long position, byte @NotNull [] target, int offset, int length) throws IOException {
         // Sources can wait for a download, even if they don't have to read anything
@@ -94,7 +96,7 @@ public class SourceReader {
     }
 
     /**
-     * Reads only as much as the source has at once. Returns 0 or less at the end of the video.
+     * Reads only as much as the source has at once. Doesn't care about {@link #setLimit(long)}. Returns 0 or less at the end of the source.
      */
     public final int readSome(long position, byte @NotNull [] target, int offset, int length) throws IOException {
         return this.source.read(position, target, offset, length);

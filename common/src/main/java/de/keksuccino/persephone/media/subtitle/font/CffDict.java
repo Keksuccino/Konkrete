@@ -7,22 +7,34 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A DICT of the CFF format: settings with an operator as their name, and numbers in front of it as their values.
+ * A DICT of the CFF format: settings with an operator as their name, and numbers in front of it as their values. The operators that matter are the constants here, with their names from the
+ * specification. Most values are offsets, which count from the start of the table if nothing else is written there.
  */
 final class CffDict {
 
     /** Operators with two bytes start with this one. They have this value plus the second byte. */
     static final int ESCAPE = 12 << 8;
+    /** <code>charset</code>: offset of the list with the name of every glyph. */
     static final int CHARSET = 15;
+    /** <code>CharStrings</code>: offset of the programs that draw the glyphs. */
     static final int CHAR_STRINGS = 17;
+    /** <code>Private</code>: size and offset of another DICT, with settings for the programs of a group of glyphs. */
     static final int PRIVATE = 18;
+    /** <code>Subrs</code>: offset of the subroutines for a group of glyphs. It counts from the start of the {@link #PRIVATE} DICT that it stands in. */
     static final int SUBROUTINES = 19;
+    /** <code>vsindex</code>, only in variable fonts: which set of variations out of the {@link #VARIATION_STORE} a group of glyphs uses. */
     static final int VARIATION_INDEX = 22;
+    /** <code>blend</code>, only in variable fonts: the numbers in front of it are normal values, and how much they change when the font gets bolder, wider and so on. */
     static final int BLEND = 23;
+    /** <code>vstore</code>, only in variable fonts: offset of the sets of variations. */
     static final int VARIATION_STORE = 24;
+    /** <code>FontMatrix</code>: see {@link #getMatrix()}. */
     static final int FONT_MATRIX = ESCAPE | 7;
+    /** <code>ROS</code>: its values don't matter here. If it's there, the glyphs belong to several groups with own settings, like in many fonts for East Asian languages. */
     static final int REGISTRY_ORDERING_SUPPLEMENT = ESCAPE | 30;
+    /** <code>FDArray</code>: offset of a list with a DICT for every group of glyphs. */
     static final int FONT_DICTS = ESCAPE | 36;
+    /** <code>FDSelect</code>: offset of the table that tells the group of every glyph. */
     static final int FONT_DICT_SELECT = ESCAPE | 37;
 
     /** Real ones have a few hundred bytes. */
@@ -103,6 +115,9 @@ final class CffDict {
     }
 
     /**
+     * The matrix that turns units of the font into parts of the em square, so it normally only divides X and Y by the units per em. It has 6 numbers in the order xx, yx, xy, yy, dx and dy, and moves
+     * a point to <code>(xx * x + xy * y + dx, yx * x + yy * y + dy)</code>. That's another order than the one of {@link de.keksuccino.persephone.media.subtitle.raster.Outline#transform}.
+     *
      * @return NULL if the font has no matrix or a broken one.
      */
     double @Nullable [] getMatrix() {

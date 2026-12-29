@@ -5,12 +5,22 @@ import org.jetbrains.annotations.NotNull;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
- * The self-guided filter of loop restoration (sections 7.17.2 and 7.17.3 of the specification). It consists of two box filters, one with a radius of 2 (5x5 pixels) and one
- * with a radius of 1 (3x3 pixels). Some parameter sets only use one of them.<br><br>
+ * The self-guided filter of loop restoration (sections 7.17.2 and 7.17.3 of the specification). It smooths flat areas and keeps edges. It consists of two box filters, one with
+ * a radius of 2 (5x5 pixels) and one with a radius of 1 (3x3 pixels). Some parameter sets only use one of them.<br><br>
  *
- * It's split into many small loops over {@code int} rows, because HotSpot vectorizes those: every loop only reads arrays at the same index it writes to, and never more
- * than six arrays. Only table lookups, sums of neighbors in a row and the conversion from and to bytes are loops that don't vectorize. Merging loops or reading at an
- * offset makes them several times slower on some Java versions.<br><br>
+ * A box filter mixes every pixel with the average of the box around it. The more the pixels in the box differ from each other, the more of the pixel itself stays. These are
+ * the names of the specification for that:
+ * <ul>
+ *     <li>z: how much the pixels in the box differ (their variance), divided by the strength of the parameter set.</li>
+ *     <li>A: how much of the pixel stays, from 1 in flat areas to 256 at edges. It's calculated from z.</li>
+ *     <li>B: {@code (256 - A) * average of the box}. So the filtered pixel is {@code (A * pixel + B) / 256}.</li>
+ * </ul>
+ * Before that last step, A and B get averaged over the 3x3 pixels around the pixel. At the end, the pixel and the results of both box filters get mixed with weights from the
+ * video.<br><br>
+ *
+ * It's split into many small loops over {@code int} rows, because HotSpot vectorizes those: every loop only reads arrays at the same index it writes to, and never more than
+ * six arrays. Only table lookups, sums of neighbors in a row and the conversion from and to bytes are loops that don't vectorize. Merging loops or reading at an offset makes
+ * them several times slower on some Java versions.<br><br>
  *
  * All rows start 3 pixels to the left of the unit. Values that are needed together share one {@code int}:
  * <ul>
@@ -22,7 +32,7 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
  */
 final class SelfGuidedFilter {
 
-    /** The s variables of the box filter process for every set, calculated from Sgr_Params. 0 if the set doesn't use the radius. */
+    /** The s variables of the box filter process for every set, calculated from the strengths in Sgr_Params: the stronger the filter, the lower they are. 0 if the set doesn't use the radius. */
     private static final int[] SCALE_5X5 = scales(25, 12, 15, 18, 21, 24, 29, 36, 45, 56, 68, 0, 0, 0, 0, 30, 75);
     private static final int[] SCALE_3X3 = scales(9, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 5, 8, 11, 14, 0, 0);
     /** Pixel sums of a single pixel. */
@@ -79,8 +89,12 @@ final class SelfGuidedFilter {
     }
 
     /**
-     * @param xqd0 LrSgrXqd[ 0 ], the weight of the 5x5 filter.
-     * @param xqd1 LrSgrXqd[ 1 ].
+     * Filters the current unit of {@code rows} directly in the picture.
+     *
+     * @param set Number of a parameter set of the specification (Sgr_Params), 0 to 15. It has the strengths of both box filters. The sets 10 to 13 don't use the 5x5 filter,
+     *            and the sets 14 and 15 don't use the 3x3 filter.
+     * @param xqd0 LrSgrXqd[ 0 ], the weight of the 5x5 filter in 1/128.
+     * @param xqd1 LrSgrXqd[ 1 ], the weight of the unfiltered pixel in 1/128. <b>It's not the one of the 3x3 filter</b>, which gets the rest: {@code 128 - xqd0 - xqd1}.
      */
     void filter(@NotNull RestorationRows rows, int set, int xqd0, int xqd1) {
         int scale5 = SCALE_5X5[set];
@@ -169,7 +183,11 @@ final class SelfGuidedFilter {
         }
     }
 
-    /** @param above Index of the row above the filtered one in the weights of the 3x3 filter. */
+    /**
+     * Calculates the differences between a row of pixels and the result of the 3x3 filter for it.
+     *
+     * @param above Index of the row above the filtered one in the weights of the 3x3 filter.
+     */
     private void calculateDifferences3(int above, int[] source, int length) {
         int[] outerAbove = this.outerWeights3[above];
         int[] outerBelow = this.outerWeights3[above + 2];
@@ -279,7 +297,7 @@ final class SelfGuidedFilter {
         for (int i = 0; i < length; i++) strengths[i] = (above[i] >>> A_SHIFT) + (below[i] >>> A_SHIFT) + ((middle[i] >>> A_SHIFT) << 2);
     }
 
-    /** Adds up the B part in the same way, and calculates {@code flt1 - u} of the specification. */
+    /** Adds up the B part like {@link #addStrengths3} does it for the A part, and calculates the differences to the pixels ({@code flt1 - u} of the specification). */
     private static void filterRow3(int[] above, int[] below, int[] middle, int[] strengths, int[] source, int[] differences, int length) {
         for (int i = 0; i < length; i++) {
             int b = (above[i] & B_MASK) + (below[i] & B_MASK) + ((middle[i] & B_MASK) << 2);
@@ -292,12 +310,12 @@ final class SelfGuidedFilter {
         for (int i = 0; i < length; i++) strengths[i] = (above[i] >>> A_SHIFT) + (below[i] >>> A_SHIFT);
     }
 
-    /** Adds up the B part in the same way, and calculates {@code flt0 - u} of the specification. */
+    /** Adds up the B part like {@link #addStrengths5} does it for the A part, and calculates the differences to the pixels ({@code flt0 - u} of the specification). */
     private static void filterEvenRow5(int[] above, int[] below, int[] strengths, int[] source, int[] differences, int length) {
         for (int i = 0; i < length; i++) differences[i] = ((above[i] & B_MASK) + (below[i] & B_MASK) - (strengths[i] * (source[i] >>> PIXELS_SHIFT)) + 256) >> 9;
     }
 
-    /** The same for an odd row, which only uses the weights of its own row. */
+    /** Like {@link #filterEvenRow5}, but for an odd row, which only uses the weights of its own row. */
     private static void filterOddRow5(int[] weights, int[] source, int[] differences, int length) {
         for (int i = 0; i < length; i++) differences[i] = ((weights[i] & B_MASK) - ((weights[i] >>> A_SHIFT) * (source[i] >>> PIXELS_SHIFT)) + 128) >> 8;
     }

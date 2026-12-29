@@ -9,7 +9,10 @@ import java.util.List;
 /**
  * The lookups that a font needs for a script, a language and a set of features, in the order in which they get applied. Doesn't change after building it.<br><br>
  *
- * Features can be on for single glyphs only. Every glyph has a mask for that, and every feature has one or several bits of it. All features that are always on share one bit.
+ * Features can be on for single glyphs only. Every glyph has a mask for that, and every feature has one or several bits of it. All features that are always on share one bit, except the ones with a
+ * value above 1. These need bits of their own for the value.<br><br>
+ *
+ * The substitutions are split into stages, so that the shaper for a script can do something between them. Positions have no stages.
  */
 public final class FeatureMap {
 
@@ -20,20 +23,28 @@ public final class FeatureMap {
 
     /** Options of a feature: it's on for all glyphs. */
     public static final int GLOBAL = 1;
-    /** The shaper can do it itself if the font doesn't have it. */
+    /** The shaper can do it itself if the font doesn't have it, see {@link #needsFallback(String)}. */
     public static final int HAS_FALLBACK = 1 << 1;
-    /** The lookups don't look through the zero width non-joiner, or the zero width joiner. */
+    /**
+     * The lookups also see zero width non-joiners (U+200C) in front of and behind the glyphs that they change, instead of looking through them. These invisible characters prevent the letters next to
+     * them from getting connected or combined. Between the glyphs that they change, substitutions always see them, even without this option. Lookups of <code>GPOS</code> always look through them.
+     */
     public static final int MANUAL_NON_JOINERS = 1 << 2;
+    /**
+     * The lookups also see zero width joiners (U+200D) between the glyphs that they change, instead of looking through them. So a rule only matches there if it contains the joiner. These invisible
+     * characters ask for the connected form of the letters next to them. In front of and behind the glyphs that they change, lookups always look through them.
+     */
     public static final int MANUAL_JOINERS = 1 << 3;
     /** Takes random forms if there are several. */
     public static final int RANDOM = 1 << 4;
-    /** The lookups don't look at the glyphs of other syllables. */
+    /** The substitutions don't look at the glyphs of other syllables. Has no effect on <code>GPOS</code>. */
     public static final int PER_SYLLABLE = 1 << 5;
 
     private static final int GLOBAL_SHIFT = 31;
 
-    /** Null if the font doesn't have the table. */
+    /** The <code>GSUB</code> table, or null if the font doesn't have it. */
     private final LayoutTable substitutions;
+    /** The <code>GPOS</code> table, or null if the font doesn't have it. */
     private final LayoutTable positions;
     private final int positionScript;
     /** The lookups for every stage of the substitutions, sorted by their number. */
@@ -75,6 +86,7 @@ public final class FeatureMap {
         private final int tag;
         private int options;
         private int value;
+        /** The value that all glyphs have at the start. */
         private int defaultValue;
         private int stage;
         private int mask;
@@ -93,7 +105,15 @@ public final class FeatureMap {
     }
 
     /**
-     * Collects the features. The order of stages decides about the order of lookups. Inside of a stage, the font decides.
+     * Collects the features. The order of stages decides about the order of lookups. Inside of a stage, the font decides.<br><br>
+     *
+     * The same feature can be added several times, because the shaper for the script and the general steps both add what they need. These rules decide what happens then:
+     * <ul>
+     *     <li>The first call decides about the stage and the options. The only option that later calls can add is {@link FeatureMap#HAS_FALLBACK}.</li>
+     *     <li>{@link #enable(String, int)} and {@link #disable(String)} always decide about all glyphs, so the last one of these calls wins.</li>
+     *     <li>{@link #add(String, int)} never switches anything off. Glyphs that have the feature keep it, but it gets bits of its own, so that single glyphs can also have it. The highest value
+     *     counts.</li>
+     * </ul>
      */
     public static final class Builder {
 
@@ -103,7 +123,7 @@ public final class FeatureMap {
         private final LayoutTable positions;
         private final int substitutionScript;
         private final int positionScript;
-        /** Where the LangSys tables are, or 0. */
+        /** The results of {@link LayoutTable#findLanguage(int, int[])}. */
         private final int substitutionLanguage;
         private final int positionLanguage;
 
@@ -136,30 +156,43 @@ public final class FeatureMap {
         }
 
         /**
-         * The script of <code>GSUB</code> that the font has, or 0. See {@link LayoutTable#DEFAULT_SCRIPT}.
+         * The tag of the script that the font uses for its substitutions, or 0 if there is none. It's not always the wanted one, see {@link LayoutTable#DEFAULT_SCRIPT}.
          */
         public int getSubstitutionScript() {
             return this.substitutionScript;
         }
 
         /**
-         * A feature that is on for all glyphs. If it's already there, the last value counts, but the first stage.
+         * Switches a feature on for all glyphs. See {@link Builder} for what happens if it was added before.
+         *
+         * @param options Bits like {@link FeatureMap#MANUAL_JOINERS}, or 0.
          */
         public void enable(@NotNull String tag, int options) {
             this.add(tag, options | GLOBAL, 1);
         }
 
         /**
-         * A feature that is only on for the glyphs that have its mask.
+         * Adds a feature that is only on for the glyphs that have its mask, see {@link FeatureMap#getMask(String)}. See {@link Builder} for what happens if it was added before.
+         *
+         * @param options Bits like {@link FeatureMap#MANUAL_JOINERS}, or 0.
          */
         public void add(@NotNull String tag, int options) {
             this.add(tag, options, 1);
         }
 
+        /**
+         * Adds a feature with a value. It's only on for the glyphs that have its mask, see {@link FeatureMap#getMask(String)}, except if the options contain {@link FeatureMap#GLOBAL}. See
+         * {@link Builder} for what happens if it was added before.
+         *
+         * @param value Which alternative the font takes if it has several for the same glyph, from 1 to {@link FeatureMap#MAX_VALUE}. All other features only know 1 for on and 0 for off.
+         */
         public void add(@NotNull String tag, int options, int value) {
             this.entries.add(new Entry(OpenTypeTags.of(tag), options, value, this.stage));
         }
 
+        /**
+         * Switches a feature off for all glyphs, no matter who added it before. Calls that come later can switch it on again, see {@link Builder}.
+         */
         public void disable(@NotNull String tag) {
             this.add(tag, GLOBAL, 0);
         }
@@ -299,7 +332,7 @@ public final class FeatureMap {
     }
 
     /**
-     * Applies the substitutions of one stage.
+     * Applies the substitutions of one stage. The stages have to be applied one after the other, starting with 0. Before the first one, {@link LookupEngine#startRun} has to be called for the text.
      */
     public void substitute(@NotNull LookupEngine engine, int stage) {
         for (Use use : this.substitutionStages[stage]) {
@@ -307,6 +340,10 @@ public final class FeatureMap {
         }
     }
 
+    /**
+     * Applies all lookups of <code>GPOS</code>. {@link LookupEngine#startRun} must have been called for the text, and the glyphs need their normal advances, because the values of the font get added
+     * to them. Afterwards, {@link Attachments#resolve(GlyphBuffer, boolean)} has to follow, otherwise marks and connected letters end up in the wrong places.
+     */
     public void position(@NotNull LookupEngine engine) {
         for (Use use : this.positionUses) {
             engine.apply(this.positions, use);
@@ -314,7 +351,7 @@ public final class FeatureMap {
     }
 
     /**
-     * The script of <code>GPOS</code> that the font has, or 0. See {@link LayoutTable#DEFAULT_SCRIPT}.
+     * The tag of the script that the font uses for its positions, or 0 if there is none. It's not always the wanted one, see {@link LayoutTable#DEFAULT_SCRIPT}.
      */
     public int getPositionScript() {
         return this.positionScript;

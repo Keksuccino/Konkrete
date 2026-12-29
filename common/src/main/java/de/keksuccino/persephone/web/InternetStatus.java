@@ -63,7 +63,8 @@ public final class InternetStatus {
     // ---------------------------------------- Shared instance ----------------------------------------
 
     /**
-     * Never blocks, so it is safe in the main thread and in every frame. The first call starts checking the connection every 20 seconds, which stops when nobody asks for it anymore.
+     * Tells if there is an internet connection. Never blocks, so it is safe in the main thread and in every frame. The first call starts checking the connection every 20 seconds, which stops when
+     * nobody asks for it anymore.
      *
      * @return The result of the last check, or FALSE if the first one isn't done yet. Use {@link #check()} to wait for a new result.
      */
@@ -72,7 +73,10 @@ public final class InternetStatus {
     }
 
     /**
-     * Checks the connection right now.
+     * Starts a new check of the connection in the background and returns right away.
+     *
+     * @return TRUE if there is a connection. Never fails. Without a connection, it can take some seconds until the result is there. It arrives in a background thread, so use methods like
+     * {@code thenAcceptAsync} with {@link ClientExecutor#INSTANCE} to continue in the main thread.
      */
     @NotNull
     public static CompletableFuture<Boolean> check() {

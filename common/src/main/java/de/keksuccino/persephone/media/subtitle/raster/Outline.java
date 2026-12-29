@@ -6,8 +6,11 @@ import java.util.Arrays;
 /**
  * A shape made of closed contours with lines and curves, for glyphs and drawings. Gets reused, so its arrays only grow. The coordinates are pixels, or units of a font before it gets scaled. Y goes down.<br><br>
  *
- * Every contour starts with {@link #moveTo} and ends when the next one starts. All of them count as closed, with a straight line back to the start if it's missing. After adding or
- * transforming something, a new contour is necessary. What is inside gets decided by the nonzero rule.<br><br>
+ * Every contour starts with {@link #moveTo} and ends when the next one starts. All of them count as closed, with a straight line back to the start if it's missing. After adding another outline or
+ * transforming this one, call {@link #moveTo} before the next line or curve. Otherwise, the new contour starts at the point of the last call, and that point didn't get transformed.<br><br>
+ *
+ * The direction of a contour matters where contours overlap, because the nonzero rule decides what is inside: two with the same direction become one shape, and two with opposite directions cut holes
+ * into each other. {@link #isClockwise()} tells the direction.<br><br>
  *
  * An outline that comes from {@link OutlineStroker} has several parts, see {@link #startPart()}. Contours only affect each other inside of the same part. What is visible in the end is everything that is inside of at least one of them.
  */
@@ -126,7 +129,8 @@ public final class Outline {
     }
 
     /**
-     * Adds a rectangle as a contour of its own.
+     * Adds a rectangle as a contour of its own. It goes clockwise on the screen, or counterclockwise if top and bottom are swapped. If it overlaps with other contours, it needs the same direction as
+     * them, see {@link #isClockwise()}. Otherwise, both cut holes into each other.
      */
     public void addRectangle(float left, float top, float right, float bottom) {
         this.moveTo(left, top);
@@ -248,10 +252,11 @@ public final class Outline {
     }
 
     /**
-     * Makes the shape thicker, for fonts that have no bold version. Every point moves away from the inside, along the line between its two neighbors. The new coordinates are whole numbers, so this needs an outline in small units, like
-     * 1/64 pixels.
+     * Makes the shape thicker, for fonts that have no bold version. All of its edges move outwards by half of the strength. Only the tips of very sharp angles stay where they are, because they would
+     * move too far. The new coordinates are whole numbers, so this needs an outline in small units, like 1/64 pixels.
      *
-     * @param strength How much larger the shape gets in both directions. It grows to the right and to the top, so its left and bottom edges stay where they are.
+     * @param strength How much wider and higher the shape gets, in steps of 2. Anything below 2 only rounds the coordinates. The shape grows to the right and to the top, so its left and bottom edges
+     * stay where they are.
      */
     public void embolden(float strength) {
         double half = Math.floor(strength * 0.5);

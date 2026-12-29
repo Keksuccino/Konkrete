@@ -8,10 +8,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Decodes Vorbis I audio, the packets of one audio track, to 16-bit samples. Not thread-safe.<br><br>
+ * Decodes Vorbis I audio, the packets of one audio track, to 16-bit samples (section 4.3 of the specification). Not thread-safe. The docs of the
+ * {@link de.keksuccino.persephone.media.video.vorbis} package explain all steps and words.<br><br>
  *
- * Every packet is a block of samples that overlaps with its neighbors. So the first packet after creating the decoder and after {@link #reset()} gives no samples, it's only
- * needed for the next one. After that, every packet gives a quarter of its own block size plus a quarter of the previous block size.
+ * Every packet is a block of samples that overlaps with its neighbors. So the first packet after creating the decoder and after {@link #reset()} gives no samples, it's
+ * only needed for the next one. After that, every packet gives a quarter of its own block size plus a quarter of the previous block size.
  */
 public final class VorbisDecoder implements AudioDecoder {
 
@@ -79,9 +80,6 @@ public final class VorbisDecoder implements AudioDecoder {
         this.previousLength = 0;
     }
 
-    /**
-     * Section 4.3 of the specification. The first packet after a reset gives no samples.
-     */
     @Override
     public int decode(byte @NotNull [] packet, int offset, int size, short @NotNull [] output, int outputOffset) {
         VorbisHeaders.Mode mode = this.startPacket(packet, offset, size);
@@ -111,7 +109,7 @@ public final class VorbisDecoder implements AudioDecoder {
     }
 
     /**
-     * Section 4.3.1.
+     * Starts to read a packet. Its first bits only tell its mode (section 4.3.1).
      *
      * @return The mode of the packet, or null if the packet is broken.
      */
@@ -129,7 +127,7 @@ public final class VorbisDecoder implements AudioDecoder {
     }
 
     /**
-     * Sections 4.3.2 to 4.3.6. Silent channels get a spectrum of zeros.
+     * Reads the rest of a packet and calculates the finished spectrum of every channel (sections 4.3.2 to 4.3.6). Silent channels get a spectrum of zeros.
      */
     private void readSpectrums(@NotNull Mapping mapping, int length) {
         for (int channel = 0; channel < this.silent.length; channel++) {

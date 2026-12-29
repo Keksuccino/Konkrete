@@ -34,12 +34,14 @@ public final class ColorPainter {
     private double originY;
 
     /**
-     * Draws a glyph into a new image.
+     * Draws a glyph into a new image. Everything outside of the image gets cut off.
      *
      * @param scale how many pixels a unit of the font has
-     * @param originX where the start of the baseline is in the image, in pixels
-     * @param originY the same from the top to the bottom
-     * @return the ARGB pixels, without premultiplied alpha
+     * @param originX how far the start of the baseline is away from the left edge of the image, in pixels
+     * @param originY how far the baseline is below the top edge of the image, in pixels
+     * @param width the width of the image in pixels
+     * @param height the height of the image in pixels
+     * @return the ARGB pixels of the image, without premultiplied alpha
      */
     public int @NotNull [] paint(@NotNull ColorGlyph glyph, double scale, double originX, double originY, int width, int height) {
         this.scale = scale;

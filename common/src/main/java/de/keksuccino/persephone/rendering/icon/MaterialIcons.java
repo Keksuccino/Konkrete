@@ -14,7 +14,12 @@ import java.util.Collection;
  * Component text = Component.empty().append(MaterialIcons.WARNING.toComponent()).append(" Careful!");
  * }</pre>
  *
- * <p>Icons that start with a number have a {@code _} in front of their name, like {@code _3d}.</p>
+ * <p><b>The text in the second line only works with a {@link de.keksuccino.persephone.rendering.font.SmoothFont}</b>, so draw it for example with
+ * {@link de.keksuccino.persephone.rendering.font.SmoothTextRenderer}. Minecraft's own font doesn't have these icons, so vanilla buttons, tooltips and the chat show a box instead. Draw the icon with
+ * {@code render} there, like in the first line.</p>
+ *
+ * <p>Use {@link #get(String)} for names that are only known while the game runs, for example from a config. Icons that start with a number have a {@code _} in front of their name, like
+ * {@code _3d}.</p>
  */
 @SuppressWarnings("unused")
 public final class MaterialIcons {
@@ -3887,6 +3892,11 @@ public final class MaterialIcons {
     private MaterialIcons() {
     }
 
+    /**
+     * Finds an icon by its name, for names that are only known while the game runs, for example from a config. All names are in lower case, like {@code settings} or {@code _3d}.
+     *
+     * @return NULL if there is no icon with this name
+     */
     @Nullable
     public static Icon get(@NotNull String name) {
         return FONT.get(name);

@@ -11,7 +11,7 @@ import java.util.Objects;
  */
 final class ShapePlan {
 
-    /** Bits of the options. */
+    /** Bits of the options. This one is the direction of the text, and not the one of the glyphs in the buffer. */
     static final int RIGHT_TO_LEFT = 1;
     static final int VERTICAL = 1 << 1;
     static final int KERNING = 1 << 2;
@@ -20,6 +20,7 @@ final class ShapePlan {
     private final Character.UnicodeScript script;
     private final String language;
     private final int options;
+    /** The special rules for the script. If the font has a <code>morx</code> table, it's a {@link ScriptShaper} without any rules, because this table does everything itself. */
     final ScriptShaper shaper;
     final FeatureMap features;
     /** If the text goes in the direction that fonts expect for the script. */

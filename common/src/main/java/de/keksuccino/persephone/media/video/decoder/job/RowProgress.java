@@ -5,10 +5,17 @@ import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * Keeps track of a step of decoding that goes through every row of blocks from the left to the right, on several threads at once. Every row has to stay some blocks behind the row above it,
- * because it needs its pixels. A block can have other requirements too, see {@link Requirements}.<br><br>
+ * Keeps track of a step of decoding that goes through every row of blocks from the left to the right, on several threads at once. Every row has to stay some blocks behind the row above it, because it
+ * needs its pixels. A block can have other requirements too, see {@link Requirements}.<br><br>
  *
- * The states of the rows are guarded by the lock of the threads. The number of finished columns gets published without it, so rows can follow each other closely.
+ * Every row goes through this:
+ * <ol>
+ *     <li>{@link #pick} chooses a row that can start or go on, with the {@link DecoderThreads#lock lock} of the threads.</li>
+ *     <li>A task works on the row without the lock. It starts at {@link #getColumnsDone}, calls {@link #await} before every column and {@link #advance} after it.</li>
+ *     <li>When the task is over, {@link #finish} or {@link #pause} gets called, with the lock again.</li>
+ * </ol>
+ * The number of finished columns is atomic, so rows can follow each other closely without the lock. The states of the rows aren't: {@link #pick}, {@link #pause}, {@link #finish}, {@link #isRowDone}
+ * and {@link #getFirstOpenRow()} need the lock.
  */
 public final class RowProgress {
 
@@ -32,8 +39,10 @@ public final class RowProgress {
     private AtomicIntegerArray resumeAt = new AtomicIntegerArray(1);
 
     /**
-     * Prepares the object for a new frame.
+     * Prepares the object for a new frame, before any thread works on it.
      *
+     * @param rows Number of rows of the frame.
+     * @param columns Number of columns of the frame.
      * @param lag How many columns a row has to stay behind the row above, at least 1.
      */
     public void start(int rows, int columns, int lag) {
@@ -62,28 +71,30 @@ public final class RowProgress {
     }
 
     /**
-     * Where a row has to go on.
+     * How many columns of a row are finished, so that's also the column where a paused row has to go on. Works without the lock. All pixels of these columns are visible to the thread that calls this.
      */
     public int getColumnsDone(int row) {
         return this.columnsDone.get(row);
     }
 
     /**
-     * If a row is done, also if its task still runs. Only then other threads can rely on everything the task did after its last column.
+     * If a row is done and its task is over, including everything that the task did after the last column. Needs the lock.<br>
+     * {@link #getColumnsDone} isn't enough to find that out, because it has the last column already while the task still runs.
      */
     public boolean isRowDone(int row) {
         return this.states[row] == DONE;
     }
 
     /**
-     * The first row that isn't done yet. All rows above are done.
+     * The first row that isn't done yet, or the number of rows if all of them are. All rows above are done. Needs the lock.
      */
     public int getFirstOpenRow() {
         return this.firstOpenRow;
     }
 
     /**
-     * Picks the first row that can start or go on. The caller has to run a task for it afterwards.
+     * Picks the first row that can start or go on. Needs the lock. The caller has to run a task for the row, and call {@link #finish} or {@link #pause} when it's over. No other task gets the row
+     * until then.
      *
      * @return The row, or -1 if there is none.
      */
@@ -108,9 +119,9 @@ public final class RowProgress {
     }
 
     /**
-     * Checks if the task of a row can go on with a column, and waits a tiny moment for that if necessary.
+     * Checks if the task of a row can go on with a column, and waits a tiny moment for that if necessary. Only for the task that works on the row, without the lock.
      *
-     * @return False if the row has to get paused.
+     * @return False if the row has to get paused. The task has to end then, and {@link #pause} has to get called.
      */
     public boolean await(int row, int column, @NotNull Requirements requirements) {
         if (this.canContinue(row, column, 0, requirements)) return true;
@@ -123,10 +134,11 @@ public final class RowProgress {
     }
 
     /**
-     * Publishes the progress of a row, and everything the thread wrote before.
+     * Publishes the progress of a row, and everything the thread wrote before. Only for the task that works on the row, without the lock. The columns have to be complete, because the row below reads
+     * their pixels right away.
      *
      * @param columns Number of finished columns.
-     * @return If the row below is paused and can go on now, so another thread should look for work.
+     * @return If the row below is paused and can go on now, so another thread should look for work, see {@link DecoderThreads#signalWork()}.
      */
     public boolean advance(int row, int columns) {
         this.columnsDone.set(row, columns);
@@ -136,12 +148,15 @@ public final class RowProgress {
     }
 
     /**
-     * Has to get called when the task of a row ended without finishing it.
+     * Has to get called with the lock when the task of a row ended without finishing it. {@link #pick} can choose the row again afterwards.
      */
     public void pause(int row) {
         this.states[row] = WAITING;
     }
 
+    /**
+     * Has to get called with the lock when the task of a row is over and all of its columns are done. Never call it while the task still runs, because others rely on everything it does up to its end.
+     */
     public void finish(int row) {
         this.states[row] = DONE;
         while ((this.firstOpenRow < this.rows) && (this.states[this.firstOpenRow] == DONE)) this.firstOpenRow++;
@@ -158,7 +173,9 @@ public final class RowProgress {
         boolean isRowReady(int row);
 
         /**
-         * If everything is there for a block. Gets called without the lock.
+         * If everything is there for a block. Only gets asked for rows that are {@link #isRowReady ready}.<br>
+         * Gets called with and without the lock of the threads, and up to 200 times in a row while a thread waits for the block. So it has to be fast and must never block. It can only use values that
+         * other threads publish without the lock, like volatile fields, and everything that was complete before the row became ready.
          */
         boolean canContinue(int row, int column);
 

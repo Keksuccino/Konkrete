@@ -121,14 +121,15 @@ final class PulseCodebook {
     }
 
     /**
-     * Section 4.3.4.1: bands with more pulses can't choose every number of them.
+     * Converts a choice, which is how bands store their number of pulses, to this number (section 4.3.4.1). Up to 16, both are the same. After that, the choices skip some numbers: only every second
+     * one is possible up to 32, every fourth one up to 64, and every eighth one up to 128.
      */
     static int getPulses(int choice) {
         return (choice < 8) ? choice : ((8 + (choice & 7)) << ((choice >> 3) - 1));
     }
 
     /**
-     * The choice for the number of pulses that comes closest to the available bits.
+     * The choice for the number of pulses (see {@link #getPulses(int)}) that comes closest to the available bits.
      *
      * @param length Length of the vector. Only half of the size of a band, and that multiplied with 2, 4, 8 or 16 is possible.
      * @param bits In eighths. Can be negative in broken frames.
@@ -139,7 +140,7 @@ final class PulseCodebook {
     }
 
     /**
-     * How many bits (in eighths) a choice needs.
+     * How many bits (in eighths) a choice needs, see {@link #getPulses(int)}.
      */
     static int getCost(int length, int choice) {
         return COSTS[length][choice];
@@ -196,7 +197,7 @@ final class PulseCodebook {
     }
 
     /**
-     * The same for the last two numbers. With U(2, K) = 2 K - 1, no search is necessary.
+     * Reads the last two numbers of a vector. With U(2, K) = 2 K - 1, no search is necessary for them.
      */
     private void readPair(int length, int index, int pulses) {
         int sign = index >> 31;

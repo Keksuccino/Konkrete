@@ -15,10 +15,16 @@ final class InverseDct {
     }
 
     /**
-     * Transforms up to four pairs of rows or columns.
+     * Transforms up to four pairs of rows or columns. Value {@code n} of a pair is at {@code offset + pair + 4 * n} in both arrays. Only the 32 inputs of the largest size have another order, first
+     * the even ones and then the odd ones, see {@link Lanes#INPUT_POSITIONS}.
      *
+     * @param in Doesn't get changed.
+     * @param i Offset of the inputs.
+     * @param o Offset of the outputs.
+     * @param pairs 1 to 4.
      * @param sizeLog2 3 to 5, {@link InverseTransform4x4} has its own version. If there is only one input, all outputs are the same, so 0 is possible too to get a single one.
-     * @param inputs Number of inputs that can be something else than zero, a power of two. Some versions read 4 of them even if there are fewer. Nothing reads the inputs after that.
+     * @param inputs Number of inputs that can be something else than zero, a power of two. They count in their normal order, also for the largest size. Some versions read 4 of them even if there are
+     * fewer. Nothing reads the inputs after that.
      */
     static void transform(long[] in, int i, long[] out, int o, int pairs, int sizeLog2, int inputs) {
         if (inputs == 1) {

@@ -14,7 +14,10 @@ import java.util.List;
  */
 final class SubtitleIndex {
 
-    /** PGS tracks that never start a new epoch would need all packets from the start of the video. */
+    /**
+     * How many packets {@link #findPgsStart(long)} goes back at most to find one that doesn't need the packets before it. Tracks without such packets would have to get read from the start of the
+     * video on otherwise. If there is none within the limit, the picture can be incomplete.
+     */
     private static final int MAX_DEPENDENT_PACKETS = 500;
 
     private final List<Cue> cues;
@@ -55,8 +58,8 @@ final class SubtitleIndex {
     }
 
     /**
-     * Finds the time from which on all packets of a PGS track are needed for the picture at the given time. Most of them only change something, so that's the time of the last one that contains
-     * everything.
+     * Finds the time from which on all packets of a PGS track are needed for the picture at the given time. Most of them only change something in the picture of the ones before, so that's the time of
+     * the last one that contains everything. Doesn't go back more than {@link #MAX_DEPENDENT_PACKETS} packets.
      *
      * @param time In ticks of the segment, like the result.
      */
@@ -120,7 +123,10 @@ final class SubtitleIndex {
     }
 
     /**
-     * Position of a cluster from which on all blocks come that are visible at the time or later.
+     * Returns where reading has to start to get all subtitles that are visible at the time or later.
+     *
+     * @param time In ticks of the segment.
+     * @return Position of the first cluster with such subtitles, or {@link Long#MAX_VALUE} if there are none.
      */
     long findCluster(long time) {
         long cluster = Long.MAX_VALUE;

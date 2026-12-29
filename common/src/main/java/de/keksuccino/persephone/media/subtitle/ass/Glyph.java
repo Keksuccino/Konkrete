@@ -36,9 +36,9 @@ final class Glyph {
     /** From units of the shape to 1/64 pixels. */
     double scaleX;
     double scaleY;
-    /** How far the shape is above the baseline. 0 for text. */
+    /** Where the Y coordinate 0 of the shape is, in 1/64 pixels below the baseline. 0 for text. Drawings normally have it above the baseline, so it's negative for them. */
     double shapeY;
-    /** Position in the line, later in the text and in the end on the screen. */
+    /** Position in the text, relative to the left end of the baseline of the first line. While lines get broken, it's the one as if everything were a single line. */
     int x;
     int y;
     int advance;
@@ -46,9 +46,12 @@ final class Glyph {
     int offsetY;
     /** The advance of the whole character with all of its glyphs and the additional space after it. */
     int fullAdvance;
-    /** The box of the shape around the position. */
+    /** The left and right edge of the shape, relative to the position. */
     int left;
     int right;
+    /**
+     * How much space it needs above and below the baseline, which decides about the height of the line. All glyphs of the same font and size have the same. For drawings, it's the height of the shape.
+     */
     int ascent;
     int descent;
     /** If it doesn't get drawn and needs no space. */

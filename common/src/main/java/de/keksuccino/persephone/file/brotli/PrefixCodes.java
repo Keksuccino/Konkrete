@@ -7,8 +7,12 @@ import java.util.Arrays;
 /**
  * Several prefix codes for the same kind of symbols, as lookup tables that are behind one another in the same array.<br><br>
  *
- * The next {@value #ROOT_BITS} bits of the stream are the index in the table of a code. The entry has the symbol in its upper bits and the length of its code in the lowest 6 bits. Symbols with longer codes have a second table, and all
- * entries that lead to it have {@link #LINK} set. Their upper bits are the position of the second table, and the lowest ones how many more bits are its index.
+ * The next {@value #ROOT_BITS} bits of the stream are the index in the table of a code. The entry has the symbol in its upper bits and the length of its code in the lowest 6 bits. Symbols with longer
+ * codes have a second table, and all entries that lead to it have {@link #LINK} set. Their upper bits are the position of the second table, and the lowest ones how many more bits are its
+ * index.<br><br>
+ *
+ * Lengths only go up to 15, so 2 of their 6 bits are always 0. Never use them for something else, because {@link BrotliDecoder} shifts by the complete entry, and Java takes the distance from its
+ * lowest 6 bits.
  */
 final class PrefixCodes {
 

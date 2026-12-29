@@ -14,7 +14,7 @@ final class LayerFitter {
 
     /** Text that is closer to the edge than this part of the canvas counts as cut off. */
     private static final double MARGIN = 0.01;
-    /** How much of the canvas text can fill that is too large for it. */
+    /** Text that is too large for the canvas gets smaller until it fills this part of it. */
     private static final double MAX_SIZE = 0.96;
     /** Images that are nearly as large as the frame are backgrounds. They get cut off like the video. */
     private static final double BACKGROUND_SIZE = 0.98;

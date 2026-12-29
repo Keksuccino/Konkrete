@@ -13,15 +13,26 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
 
+/**
+ * Tells everything about the mod loader, the loaded mods and the directories of the game, in the same way on Fabric and NeoForge. Reachable through
+ * {@link de.keksuccino.persephone.platform.Services#PLATFORM}.
+ *
+ * <p>Works on clients and dedicated servers. Only the methods for keybinds and scissors need the client.</p>
+ */
 public interface IPlatformHelper {
 
     /**
-     * Gets the name of the current platform
+     * Gets the ID of the mod loader, for example to check which one it is. Use {@link #getPlatformDisplayName()} to show it to users.
      *
-     * @return The name of the current platform.
+     * @return {@code fabric} or {@code neoforge}.
      */
     String getPlatformName();
 
+    /**
+     * Gets the name of the mod loader for users.
+     *
+     * @return {@code Fabric} or {@code NeoForge}.
+     */
     String getPlatformDisplayName();
 
     /** Get the version of the mod loader itself, so the one of Fabric Loader, not the one of Fabric API. **/
@@ -79,7 +90,12 @@ public interface IPlatformHelper {
      */
     boolean isDevelopmentEnvironment();
 
-    /** If the mod is loaded client-side. **/
+    /**
+     * Checks if this is the normal game and not a dedicated server, so client classes like {@link net.minecraft.client.Minecraft} exist.
+     *
+     * <p><b>Never use this to find out if code runs for the client or for the server.</b> It's also true in the server thread of singleplayer worlds. Use
+     * {@link net.minecraft.world.level.Level#isClientSide()} for that.</p>
+     */
     boolean isOnClient();
 
     /** Get the directory the game or server runs in. Also works before Minecraft is set up. **/
@@ -88,13 +104,18 @@ public interface IPlatformHelper {
     /** Get the directory for the config files of mods. Also works before Minecraft is set up. **/
     Path getConfigDirectory();
 
-    /** Get the key of a {@link KeyMapping}. **/
+    /** Get the key or mouse button of a {@link KeyMapping}, or {@link InputConstants#UNKNOWN} if it has none. **/
     InputConstants.Key getKeyMappingKey(KeyMapping keyMapping);
 
     /** If the user also has to hold a modifier like Control to trigger a {@link KeyMapping}. Only NeoForge supports that, so this is always false on Fabric. **/
     boolean hasKeyModifier(KeyMapping keyMapping);
 
-    /** Set the key of a {@link KeyMapping}, clearing platform-specific modifier state. **/
+    /**
+     * Only changes the key of a {@link KeyMapping} and removes its key modifier, which only NeoForge has. Mods should use
+     * {@link de.keksuccino.persephone.input.KeyMappings#setKey(KeyMapping, InputConstants.Key)}, which also does the rest.
+     *
+     * <p>After this, the old key still triggers the keybind until {@link KeyMapping#resetMapping()} gets called, and the change is gone after a restart if nobody saves the options of the game.</p>
+     */
     void setKeyMappingKey(KeyMapping keyMapping, InputConstants.Key key);
 
     /**
@@ -105,14 +126,19 @@ public interface IPlatformHelper {
      */
     void setKeyMappingFromString(KeyMapping keyMapping, String savedKey);
 
-    /** Get the innermost active scissor, or NULL if there is none. **/
+    /**
+     * Get the innermost active scissor, or NULL if there is none. {@link de.keksuccino.persephone.rendering.GuiElements#getScissor(GuiGraphicsExtractor)} does the same.
+     *
+     * <p>The rectangle is in the GUI units of the whole screen, no matter which pose is active, and the scissors around it already are part of it. Always pass on the returned object itself. In
+     * rotated poses, it also knows the real shape of the scissor, which its coordinates don't tell.</p>
+     */
     @Nullable
     ScreenRectangle getActiveScissor(@NotNull GuiGraphicsExtractor graphics);
 
     /**
-     * Gets the name of the environment type as a string.
+     * Gets the name of the environment that the game runs in, see {@link #isDevelopmentEnvironment()}.
      *
-     * @return The name of the environment type.
+     * @return {@code development} or {@code production}.
      */
     default String getEnvironmentName() {
         return isDevelopmentEnvironment() ? "development" : "production";

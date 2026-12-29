@@ -47,7 +47,7 @@ public final class ValueCycle<T> {
     // ---------------------------------------- Creation ----------------------------------------
 
     /**
-     * Starts with the first value. NULL is no valid value.
+     * Creates a cycle that goes through the given values in their order and starts with the first one. NULL is no valid value.
      *
      * @throws IllegalArgumentException If there are no values.
      */
@@ -65,7 +65,9 @@ public final class ValueCycle<T> {
     }
 
     /**
-     * Shows its values with the localized "ON" and "OFF" of Minecraft.
+     * Creates a cycle that switches between TRUE and FALSE, and shows them as the localized "ON" and "OFF" of Minecraft.
+     *
+     * @param selected The value it starts with.
      */
     @NotNull
     public static ValueCycle<Boolean> ofBoolean(boolean selected) {
@@ -121,7 +123,9 @@ public final class ValueCycle<T> {
     }
 
     /**
-     * Selects a value. Does nothing if the cycle doesn't have it.
+     * Selects a value. Does nothing if the cycle doesn't have it, and also doesn't call the listeners then.
+     *
+     * @param notifyListeners If the {@linkplain #onChange(Consumer) listeners} should get the value.
      */
     @NotNull
     public ValueCycle<T> select(@Nullable T value, boolean notifyListeners) {
@@ -133,7 +137,10 @@ public final class ValueCycle<T> {
     }
 
     /**
-     * Adds a listener that gets the new value every time it changes.
+     * Adds a listener that gets the selected value every time someone uses {@link #next()}, {@link #previous()} or {@link #select(Object, boolean)} with {@code true}, for example to save it.
+     * It also gets called if that selected the same value again.
+     *
+     * <p>{@link #select(Object)} doesn't call it, so the saved value can get selected without saving it again.</p>
      */
     @NotNull
     public ValueCycle<T> onChange(@NotNull Consumer<? super T> listener) {
@@ -149,8 +156,13 @@ public final class ValueCycle<T> {
     // ---------------------------------------- Text ----------------------------------------
 
     /**
-     * Uses the translation as label, and the same key with the name of the value at its end as text of the values. Names of enums are in lower case, like {@code mymod.options.mode.fast},
-     * except if they implement {@link StringRepresentable}.
+     * Takes the label and the texts of all values from the language files. For {@code mymod.options.mode}, these translations have to exist:
+     * <ul>
+     *     <li>{@code mymod.options.mode} is the label, with a {@code %s} for the value, like {@code Mode: %s}.</li>
+     *     <li>{@code mymod.options.mode.fast} is the text of the value {@code FAST}. The end of the key is the serialized name if the value is a {@link StringRepresentable}, the constant name in lower
+     *     case for all other enums, and {@code toString()} for everything else.</li>
+     * </ul>
+     * Replaces everything that {@link #label(String)} and {@link #valueText(Function)} did before.
      */
     @NotNull
     public ValueCycle<T> localized(@NotNull String key) {
@@ -158,6 +170,8 @@ public final class ValueCycle<T> {
     }
 
     /**
+     * Sets the label that {@link #getLabel()} puts around the value. Without one, it only returns the value.
+     *
      * @param key The key of a translation that contains the value as {@code %s}, like {@code Mode: %s}.
      */
     @NotNull
@@ -167,7 +181,8 @@ public final class ValueCycle<T> {
     }
 
     /**
-     * Changes how the values look. By default, they are normal text.
+     * Sets which text every value has. By default, booleans are the localized "ON" and "OFF" of Minecraft, components stay the way they are, and everything else is its {@code toString()}, which doesn't
+     * get translated. Use {@link #localized(String)} if the values have normal translations.
      */
     @NotNull
     public ValueCycle<T> valueText(@NotNull Function<? super T, ? extends Component> valueText) {

@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
  */
 final class MotionVectorParser {
 
-    /** MV_INTRABC_CONTEXT. */
+    /** The context of motion vectors for intra block copy, which have their own CDFs (MV_INTRABC_CONTEXT). */
     private static final int INTRABC_CONTEXT = 1;
     private static final int INTRABC_DELAY_PIXELS = 256;
     private static final int INTRABC_DELAY_SB64 = 4;
@@ -44,7 +44,9 @@ final class MotionVectorParser {
     }
 
     /**
-     * read_mv: reads the difference to a predicted motion vector and returns the result, packed.
+     * Reads the difference to a predicted motion vector and returns the result (read_mv). Both are packed with {@link BlockCommands#packMv(int, int)}.
+     *
+     * @param context 0 for inter blocks, {@link #INTRABC_CONTEXT} for intra block copy (MvCtx).
      */
     int readMv(int prediction, int context) {
         int joint = this.decoder.symbol(Cdfs.MV_JOINT + (context * Cdfs.MV_JOINT_SIZE), 4);
@@ -56,9 +58,9 @@ final class MotionVectorParser {
     }
 
     /**
-     * read_mv_component.
+     * Reads the difference of the row or the column, in units of 1/8 pixels (read_mv_component).
      *
-     * @param context MvCtx * 2 + comp.
+     * @param context MvCtx * 2 + comp, with 0 for the row and 1 for the column as comp.
      */
     private int readComponent(int context) {
         RangeDecoder decoder = this.decoder;
@@ -85,7 +87,9 @@ final class MotionVectorParser {
     }
 
     /**
-     * assign_mv for intra block copy.
+     * Reads the motion vector of a block with intra block copy, which points to the part of the same frame that gets copied (assign_mv for intra block copy). The result is in
+     * {@link Block#mv0}. It only has whole pixels, but in the usual units of 1/8 pixels.<br>
+     * {@link MvPredictor#findMvStack(Block)} has to run for the block before this, because its first two candidates are the prediction.
      *
      * @throws IllegalStateException If the vector points to pixels that can't be used. Only broken streams have such vectors.
      */
@@ -105,7 +109,10 @@ final class MotionVectorParser {
         if (!this.isValidIntrabcMv()) throw new IllegalStateException("Invalid AV1 intra block copy vector");
     }
 
-    /** is_mv_valid for intra block copy. */
+    /**
+     * If the motion vector of the block only points to pixels that intra block copy can use (is_mv_valid). They have to be in the same tile and far enough behind the current
+     * block, because other threads reconstruct the superblock rows at the same time.
+     */
     private boolean isValidIntrabcMv() {
         Block block = this.block;
         int mvRow = BlockCommands.mvRow(block.mv0);

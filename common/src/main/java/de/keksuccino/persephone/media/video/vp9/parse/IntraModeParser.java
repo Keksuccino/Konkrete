@@ -37,7 +37,7 @@ final class IntraModeParser {
     }
 
     /**
-     * The modes of a block in an intra frame, where the modes of the neighbors are the contexts.
+     * Reads the modes of a block in an intra frame, where the modes of the neighbors are the contexts.
      */
     void readIntraFrame() {
         Block block = this.block;
@@ -65,7 +65,7 @@ final class IntraModeParser {
         block.uvMode = this.decoder.tree(SymbolTrees.INTRA_MODE, IntraFrameProbabilities.UV_MODE, (block.intraModes >> 12) * 9);
     }
 
-    /** default_intra_mode. */
+    /** Reads a luma mode in an intra frame (default_intra_mode). */
     private int readFrameMode(int above, int left) {
         return this.decoder.tree(SymbolTrees.INTRA_MODE, IntraFrameProbabilities.Y_MODE, ((above * 10) + left) * 9);
     }
@@ -81,7 +81,7 @@ final class IntraModeParser {
     }
 
     /**
-     * intra_block_mode_info: the modes of an intra block in a frame that isn't intra.
+     * Reads the modes of an intra block in a frame that isn't intra (intra_block_mode_info).
      */
     void readInterFrame() {
         Block block = this.block;

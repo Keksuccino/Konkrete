@@ -113,14 +113,17 @@ final class OpenTypeTables {
         return this.data;
     }
 
+    /** How many units of the font are as long as the text size, mostly 1000 or 2048. The real size of something is {@code units / unitsPerEm * textSize}. */
     int unitsPerEm() {
         return this.unitsPerEm;
     }
 
+    /** The top of a line above the baseline, in the units of the font. */
     int ascender() {
         return this.ascender;
     }
 
+    /** The bottom of a line, in the units of the font. It's negative, because it's below the baseline. */
     int descender() {
         return this.descender;
     }

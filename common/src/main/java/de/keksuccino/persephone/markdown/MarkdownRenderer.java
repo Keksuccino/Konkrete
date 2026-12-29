@@ -31,17 +31,20 @@ import java.util.function.Supplier;
  *
  * // In Screen#init()
  * this.changelog.setPosition(20, 20).setWidth(this.width - 40);
+ * this.changelog.getStyle().textColor.set(new DrawableColor(0xFFFFE9A8));
  * this.addRenderableWidget(this.changelog);
  *
- * // Everything below the text
+ * // In every frame, to place something below the text, because the height changes when images finish loading
  * float y = this.changelog.getY() + this.changelog.getHeight() + 10;
  * }</pre>
  *
  * <ul>
- *     <li>For long texts, {@link ScrollableMarkdownRenderer} has scroll bars and can do the rest of the work.</li>
+ *     <li>For long texts, {@link ScrollableMarkdownRenderer} has scroll bars, and also sets the position and the width of the text.</li>
  *     <li>Besides real line breaks, {@code %n%} and a typed {@code \n} (a backslash and an "n") start new lines, no matter where they are. That's useful for texts that have to fit into a single line, like in a text field or
  *     a config file. {@link MarkdownParser} only knows real line breaks.</li>
- *     <li>Only {@link #setTextWithPlaceholders(String)} replaces placeholders. Never use it for texts from other players or servers, because placeholders can read private things.</li>
+ *     <li><b>Texts from other players or servers</b> need other settings than the default ones. Use {@link #setImageLoader(MarkdownImageLoader)}, because web images load without asking, and
+ *     {@link #setEventHandler(MarkdownEventHandler)}, because links open without asking. Never use {@link #setTextWithPlaceholders(String)} for them, because placeholders can read private
+ *     things.</li>
  *     <li>Setters are cheap. The work happens once, the next time the text gets rendered or someone asks for its size, and only the outdated parts of it. Texts can change in every frame.</li>
  *     <li>Only works in the main thread. To only read Markdown text, without rendering it, use {@link MarkdownParser}, which works everywhere.</li>
  * </ul>
@@ -66,7 +69,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     float visibleBottom = Float.POSITIVE_INFINITY;
     @NotNull
     MarkdownEventHandler eventHandler = MarkdownEventHandler.DEFAULT;
-    /** Counts the changes of the style that the components of fragments get built from without the fragments knowing. Fragments cache their component per version. */
+    /**
+     * Goes up every time an option of the style changes that is part of the cached components of the fragments, like the color of links. Fragments compare it with the version that their component got
+     * built with, and build a new one if it's different.
+     */
     int fragmentStyleVersion = 0;
     final MarkdownStyle style = new MarkdownStyle(this::onStyleChanged);
     final List<MarkdownTextFragment> fragments = new ArrayList<>();
@@ -111,9 +117,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Shows a text that can change at any time.
+     * Shows a text that can change at any time. Placeholders in it stay as they are.
      *
-     * @param text gets called at the start of every frame. If the text didn't change, it's faster to return the same object again, because then the renderer doesn't have to compare it.
+     * @param text Gets called at the start of every frame, so it has to be fast. Must never return NULL, because that would crash the game. Use an empty text instead. If the text didn't change, it's
+     *             faster to return the same object again, because then the renderer doesn't have to compare it.
      */
     @NotNull
     public MarkdownRenderer setText(@NotNull Supplier<String> text) {
@@ -123,6 +130,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
 
     /**
      * Shows a text with placeholders and {@code $$variable} references, which always have their current values.
+     *
+     * <p><b>Never use this for texts from other players or servers</b>, because placeholders can read private things. {@link #setText(String)} leaves them as they are.</p>
+     *
+     * <p>Markdown in the values works like in the rest of the text, so a player name like {@code _Steve_} becomes italic. Put {@code ;;} in front of and behind the placeholder to prevent that.</p>
      *
      * @see de.keksuccino.persephone.placeholder.PlaceholderParser
      */
@@ -158,7 +169,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Turns Markdown off, so the text shows as it is. Formatting codes like {@code §a} and {@code &l} still work.
+     * Turns Markdown on or off. It's on by default. Without it, headlines, bold text, links and everything else show the way they got typed.
+     *
+     * <p>A few things still change the text: formatting codes like {@code §a} and {@code &l} work, {@code <br>} disappears (see {@link #setRemoveHtmlBreaks(boolean)}), and {@code %n%} and a typed
+     * {@code \n} start new lines. So a path like {@code C:\new} gets a line break in the middle.</p>
      */
     @NotNull
     public MarkdownRenderer setMarkdownEnabled(boolean enabled) {
@@ -174,7 +188,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Sets if every {@code <br>} disappears, which texts from web pages often have in front of their real line breaks. This is on by default.
+     * Sets if every {@code <br>} disappears. This is on by default, because texts from web pages often have one in front of every real line break.
+     *
+     * <p>It never becomes a line break. If it's the only thing between two words, the words stick together. For texts without real line breaks, replace it with {@code \n} before setting the text.
+     * Only exactly {@code <br>} counts. Everything else, like {@code <br/>} and {@code <BR>}, stays visible.</p>
      */
     @NotNull
     public MarkdownRenderer setRemoveHtmlBreaks(boolean removeHtmlBreaks) {
@@ -189,7 +206,7 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     // ---------------------------------------- Look ----------------------------------------
 
     /**
-     * Returns the style, which has an option for everything that decides how the text looks.
+     * Returns the style, which has an option for everything that decides how the text looks. It only belongs to this renderer, and changes show up in the next frame.
      */
     @NotNull
     public MarkdownStyle getStyle() {
@@ -197,7 +214,8 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Changes all options of the {@linkplain #getStyle() style} to the ones of the look.
+     * Gives every option of the {@linkplain #getStyle() style} the value of the look, also the ones that got changed before. So call this first, and change single options after it. New renderers have
+     * {@link MarkdownLook#CLASSIC}.
      */
     @NotNull
     public MarkdownRenderer applyLook(@NotNull MarkdownLook look) {
@@ -219,6 +237,9 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
         }
     }
 
+    /**
+     * Sets the font, which is {@link MarkdownFont#minecraft()} by default. {@link MarkdownFont#smooth(de.keksuccino.persephone.rendering.font.SmoothFont, float)} has smooth letters instead of pixels.
+     */
     @NotNull
     public MarkdownRenderer setFont(@NotNull MarkdownFont font) {
         Objects.requireNonNull(font);
@@ -228,7 +249,8 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     /**
      * Uses a font that can change at any time, for example because the user can choose it.
      *
-     * @param font gets called in every frame
+     * @param font Gets called in every frame, and must never return NULL. It can create fonts with {@code MarkdownFont.smooth(...)} every time. Own implementations of {@link MarkdownFont} have to be
+     *             equal to the last one while nothing changed, for example by being records. Otherwise, the whole text gets parsed and measured again in every frame.
      */
     @NotNull
     public MarkdownRenderer setFont(@NotNull Supplier<MarkdownFont> font) {
@@ -237,7 +259,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Sets how much bigger or smaller everything is. 1 by default.
+     * Sets how much bigger or smaller the text is, together with everything that belongs to it, like list markers and indents. 1 by default.
+     *
+     * <p>Images keep their size. The padding and most spaces between lines and blocks only grow if {@link MarkdownStyle#scaleSizesWithText} is on, which it isn't in the default look. The width from
+     * {@link #setWidth(float)} stays the same too, so bigger text wraps earlier.</p>
      */
     @NotNull
     public MarkdownRenderer setTextScale(float scale) {
@@ -302,6 +327,8 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
 
     /**
      * Sets where the images of the text come from. By default, that's the web, resource packs, and files in the game directory and the default Minecraft directory, see {@link MarkdownImageLoader#DEFAULT}.
+     *
+     * <p>For texts from other players or servers, use {@link MarkdownImageLoader#NONE} or an own loader, because the default one loads web images from every address without asking.</p>
      */
     @NotNull
     public MarkdownRenderer setImageLoader(@NotNull MarkdownImageLoader imageLoader) {
@@ -327,7 +354,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Sets the width at which lines wrap. This includes the {@linkplain MarkdownStyle#padding padding} on both sides. The text still gets wider than this if something can't wrap, like a long word or a table.
+     * Sets the width at which lines wrap. <b>This always has to get called</b>, because the width is 0 by default, which puts every word into its own line. A {@link ScrollableMarkdownRenderer} does
+     * it on its own.
+     *
+     * <p>The width includes the {@linkplain MarkdownStyle#padding padding} on both sides. The text still gets wider than this if something can't wrap, like a long word or a table.</p>
      */
     @NotNull
     public MarkdownRenderer setWidth(float width) {
@@ -354,6 +384,12 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
         return this.contentWidth;
     }
 
+    /**
+     * Returns the height of the whole text with the padding above and below it, no matter how much of the text is visible.
+     *
+     * <p>To place something below the text, <b>ask for the height in every frame</b>, because it can change at any time. Images only have a small gap until they are loaded, smooth fonts load in the
+     * background as well, and texts from suppliers or with placeholders can change. Asking is cheap, because nothing gets measured again while nothing changed.</p>
+     */
     public float getHeight() {
         this.refresh(false);
         return this.contentHeight;
@@ -367,7 +403,7 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Sets if lines wrap at the {@linkplain #setWidth(float) width}. This is on by default.
+     * Sets if lines wrap at the {@linkplain #setWidth(float) width}. This is on by default. Without it, the text still needs a width, because that also limits the size of images.
      */
     @NotNull
     public MarkdownRenderer setLineWrapping(boolean enabled) {
@@ -383,8 +419,10 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Tells the renderer which vertical range is visible, in the same coordinates as its Y position. Lines outside of it don't get rendered, which makes long texts much faster.
-     * Whatever clips the text, like a scroll area, should set this before every frame. Everything is visible by default.
+     * Tells the renderer which vertical range is visible, in the same coordinates as its Y position. Lines outside of it don't get rendered, which makes long texts much
+     * faster, and their links don't react to the mouse. Whatever clips the text, like a scroll area, should set this before every frame. Everything is visible by default.
+     *
+     * <p>This doesn't cut anything off. Lines at the edges of the range get rendered as a whole, so the caller still needs a scissor. {@link ScrollableMarkdownRenderer} does both on its own.</p>
      */
     @NotNull
     public MarkdownRenderer setVisibleVerticalRange(float top, float bottom) {
@@ -394,7 +432,7 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Returns where the lines of the text are, for whatever scrolls the text to one of them.
+     * Returns the positions of the lines, for scrolling to a line, a headline or a found text. {@link MarkdownLinePositions} has an example.
      */
     @NotNull
     public MarkdownLinePositions getLinePositions() {
@@ -412,7 +450,14 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Like {@link #extractRenderState(GuiGraphicsExtractor)}, for code that knows better where the mouse is, for example because it rotated the pose.
+     * Renders the text like {@link #extractRenderState(GuiGraphicsExtractor)}, but with another position of the mouse. Use this if the pose got moved, scaled or rotated, because the position that the
+     * game knows doesn't fit to the text then.
+     *
+     * <p>{@link #mouseClicked(MouseButtonEvent, boolean)} and {@link #isMouseOver(double, double)} need the converted position as well. Otherwise, links light up at the right place, but clicks go to
+     * the wrong one.</p>
+     *
+     * @param mouseX in the same coordinates as {@link #setPosition(float, float)}, or {@link Integer#MIN_VALUE} if nothing should get hovered
+     * @param mouseY in the same coordinates as {@code mouseX}, also with {@link Integer#MIN_VALUE} for no mouse
      */
     public void extractRenderState(@NotNull GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         this.scaling.updatePose(graphics.pose());
@@ -505,7 +550,7 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     // ---------------------------------------- Input ----------------------------------------
 
     /**
-     * Sets what happens when someone clicks links or uses the click and hover events of the text. By default, links open in the browser.
+     * Sets what happens when someone clicks links or uses the click and hover events of the text. By default, links open in the browser without asking, and events do nothing.
      */
     @NotNull
     public MarkdownRenderer setEventHandler(@NotNull MarkdownEventHandler eventHandler) {
@@ -514,7 +559,8 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Returns if there is a link or text with a click event at the given position. Only finds the ones inside of the {@linkplain #setVisibleVerticalRange(float, float) visible range}.
+     * Returns if there is a link or text with a click event at the given position, which has to be in the same coordinates as {@link #setPosition(float, float)}. Only finds the ones inside of the
+     * {@linkplain #setVisibleVerticalRange(float, float) visible range}.
      */
     public boolean isClickableAt(double x, double y) {
         return this.interactions.getClickableLinkAt(x, y) != null;
@@ -540,7 +586,9 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     /**
-     * Makes the text forget that the mouse was over it. That's only needed if the text doesn't get rendered for a while, because rendering it updates this.
+     * Makes the text forget that the mouse was over it. Call this when the text gets hidden, for example because the user switched to another tab. Otherwise,
+     * {@link MarkdownEventHandler#onTextHovered(String)} doesn't get called if the mouse is still over the same place when the text shows up again. Texts that get rendered in every frame don't need
+     * this.
      */
     public void resetHovered() {
         this.interactions.resetHovered(this.fragments);

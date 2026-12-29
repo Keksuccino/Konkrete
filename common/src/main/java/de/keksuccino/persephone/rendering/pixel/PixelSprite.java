@@ -4,7 +4,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Pixel art written as text. Every character is one pixel, and a {@link PixelPalette} decides about the colors, so the same sprite can get drawn in many colors.
+ * Pixel art written as text. Every character is one pixel, and a {@link PixelPalette} decides about the colors, so the same sprite can get drawn in many colors. All ASCII characters are possible.
+ * The ones without a color in the palette are transparent, like the dots in this example:
  *
  * <pre>{@code
  * static final PixelSprite HEART = PixelSprite.of(
@@ -40,7 +41,10 @@ public final class PixelSprite {
     }
 
     /**
+     * Creates a sprite out of text.
+     *
      * @param rows from top to bottom. All rows need the same length.
+     * @throws IllegalArgumentException If the rows have different lengths, if they are empty, or if they contain other characters than ASCII.
      */
     @NotNull
     public static PixelSprite of(@NotNull String... rows) {
@@ -57,9 +61,10 @@ public final class PixelSprite {
     }
 
     /**
-     * For sprites that get created by code, for example QR codes.
+     * Creates a sprite out of characters that come from code, for example for QR codes.
      *
      * @param codes the characters, row by row
+     * @throws IllegalArgumentException If the size is smaller than 1x1, if there are too many or too few characters, or if they contain others than ASCII.
      */
     @NotNull
     public static PixelSprite of(int width, int height, char @NotNull [] codes) {

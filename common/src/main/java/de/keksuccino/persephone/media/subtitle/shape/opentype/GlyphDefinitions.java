@@ -88,6 +88,9 @@ public final class GlyphDefinitions {
         };
     }
 
+    /**
+     * If a glyph is in one of the sets of marks that lookups can ask for, see {@link Lookup#USE_MARK_SET}.
+     */
     boolean isInMarkSet(int set, int glyph) {
         if (this.markSets == 0 || this.table.u16(this.markSets) != 1 || set >= this.table.u16(this.markSets + 2)) {
             return false;

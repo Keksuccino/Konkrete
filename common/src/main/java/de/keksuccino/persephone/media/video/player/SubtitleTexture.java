@@ -119,7 +119,8 @@ final class SubtitleTexture implements SubtitleSink {
     // -------- For the render thread --------
 
     /**
-     * Shows what belongs to the moment. Has to get called at the start of a frame, before anything gets drawn. No render pass may be open.
+     * Shows what belongs to the moment. Has to get called right before the game renders a frame, at {@link de.keksuccino.persephone.lifecycle.ClientHooks#RENDER_START}. That's after the GUI got
+     * collected, but before anything gets drawn. No render pass may be open.
      *
      * @return If something changed.
      */

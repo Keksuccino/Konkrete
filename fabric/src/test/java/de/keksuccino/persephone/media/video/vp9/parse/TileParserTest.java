@@ -16,7 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class TileParserTest {
 
-    /** The next frames can use the pixels of a row before the end of the tile. With wrong ones, that's only visible if the threads have bad luck, so other tests can't find it. */
+    /**
+     * If the data of a tile ends too early, parsing has to fail in the first row that is incomplete, and not at the end of the tile. Other frames can already use the pixels of a row before that.
+     * Tests that decode whole videos can miss it, because wrong pixels only show up if the threads run in a certain order.
+     */
     @Test
     void rowsBehindTheEndOfTheDataNeverGetFinished() throws Exception {
         byte[] packet = Vp9Sample.KEY_FRAMES.packets().getFirst();

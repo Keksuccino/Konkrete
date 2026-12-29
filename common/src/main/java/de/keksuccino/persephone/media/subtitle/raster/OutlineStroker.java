@@ -32,8 +32,9 @@ public final class OutlineStroker {
      *
      * @param radiusX How thick the border is at the left and right side. It can be different from the one at the top and bottom, and one of them can be 0.
      * @param tolerance How far the result can be away from the exact border, in the units of the outline. Details of the source that are smaller than this get ignored too. A quarter of a pixel is a good value.
-     * @param target Gets cleared first. It has two parts afterwards.
-     * @return False if there is nothing to draw, because the source is empty or both radii are 0. The target is empty then.
+     * @param target Gets cleared first, so it must not be the source. It has two parts afterwards.
+     * @return False if there is no border, because the source is empty, both radii are 0, or a number isn't usable (a negative radius, a tolerance of 0, or anything from 4194304 on). The target is
+     * empty then, also if the source isn't. So draw the source itself in this case.
      */
     public boolean stroke(@NotNull Outline source, float radiusX, float radiusY, float tolerance, @NotNull Outline target) {
         target.clear();

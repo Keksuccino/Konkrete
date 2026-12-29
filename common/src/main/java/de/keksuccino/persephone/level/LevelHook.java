@@ -40,7 +40,10 @@ public final class LevelHook<T> {
     }
 
     /**
-     * Listeners run in the order they got registered in.
+     * Registers a listener that runs in the main thread of the client every time this happens. Listeners run in the order they got registered in.
+     *
+     * @return Needed to remove the listener again. It runs until {@link Listener#remove()} gets called, also after leaving the world. Always do that when nobody needs the listener anymore, because
+     *         for some hooks, the server has to do work and send data for as long as there are listeners.
      */
     @NotNull
     public Listener<T> register(@NotNull Consumer<? super T> action) {
@@ -64,6 +67,9 @@ public final class LevelHook<T> {
         }
     }
 
+    /**
+     * A registered listener of a {@link LevelHook}. Nothing removes it on its own, so keep this object to call {@link #remove()} when the listener isn't needed anymore.
+     */
     public static final class Listener<T> {
 
         private final LevelHook<T> hook;
@@ -75,6 +81,9 @@ public final class LevelHook<T> {
             this.action = Objects.requireNonNull(action);
         }
 
+        /**
+         * Stops the listener from running again. Does nothing if it's already removed.
+         */
         public void remove() {
             this.hook.listeners.remove(this);
         }

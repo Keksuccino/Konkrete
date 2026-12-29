@@ -9,7 +9,7 @@ import java.util.Arrays;
  */
 final class ClampingInverseTransform {
 
-    /** Cos128_Lookup */
+    /** Cos128_Lookup: {@code 4096 * cos(index * pi / 128)}. */
     private static final int[] COS = {
             4096, 4095, 4091, 4085, 4076, 4065, 4052, 4036, 4017, 3996, 3973, 3948, 3920, 3889, 3857, 3822, 3784, 3745, 3703, 3659, 3612, 3564, 3513, 3461, 3406, 3349, 3290,
             3229, 3166, 3102, 3035, 2967, 2896, 2824, 2751, 2675, 2598, 2520, 2440, 2359, 2276, 2191, 2106, 2019, 1931, 1842, 1751, 1660, 1567, 1474, 1380, 1285, 1189, 1092,
@@ -26,6 +26,20 @@ final class ClampingInverseTransform {
     /** Number of transforms at once. */
     private int transforms;
 
+    /**
+     * Transforms the coefficients of a transform block and adds the result to the prediction. {@link InverseTransform} calls it if its own code could overflow.
+     *
+     * @param commands The command stream, with coefficients in the format of {@link de.keksuccino.persephone.media.video.av1.parse.BlockCommands}.
+     * @param position Index of the first coefficient.
+     * @param count Number of coefficients.
+     * @param rowShift How many bits the results of the row transforms get shifted to the right (Transform_Row_Shift).
+     * @param horizontal The kind of the row transforms: {@link InverseTransform#DCT}, {@link InverseTransform#ADST} or {@link InverseTransform#IDENTITY}.
+     * @param vertical The kind of the column transforms.
+     * @param flipRows Turns the result upside down.
+     * @param flipColumns Swaps the left and the right side of the result.
+     * @param pixels The plane with the prediction, which gets the result.
+     * @param offset Index of the first pixel of the block.
+     */
     void add(int[] commands, int position, int count, int widthLog2, int heightLog2, int rowShift, int horizontal, int vertical, boolean flipRows, boolean flipColumns, byte[] pixels, int offset, int stride) {
         int width = 1 << widthLog2;
         int height = 1 << heightLog2;
@@ -77,7 +91,7 @@ final class ClampingInverseTransform {
         }
     }
 
-    /** The function brev. */
+    /** The function brev of the specification: reverses the order of the lowest bits of a value. */
     private static int reverseBits(int bits, int value) {
         return Integer.reverse(value) >>> (32 - bits);
     }
@@ -92,7 +106,7 @@ final class ClampingInverseTransform {
         return ((angle & 128) != 0) ? -cos : cos;
     }
 
-    /** The function B. */
+    /** The function B of the specification: rotates the values {@code a} and {@code b} by an angle, in units of pi / 128. {@code flip} swaps the results. */
     private void rotate(int a, int b, int angle, boolean flip) {
         int[] values = this.values;
         int cos = cos128(angle);
@@ -109,7 +123,10 @@ final class ClampingInverseTransform {
         }
     }
 
-    /** The function H. */
+    /**
+     * The function H of the specification: replaces the values {@code a} and {@code b} with {@code a + b} and {@code a - b}, clamped to 16 bits. With {@code flip}, they swap
+     * their roles: {@code b} gets the sum, and {@code a} gets {@code b - a}.
+     */
     private void add(int a, int b, boolean flip) {
         int[] values = this.values;
         int sum = (flip ? b : a) * STEP;
@@ -156,7 +173,7 @@ final class ClampingInverseTransform {
         if (n == 6) this.addMirrored(0, 64, 1);
     }
 
-    /** Calls H for the first and last value of a group, then for the second and second last value, and so on. Every second group is flipped. */
+    /** Calls {@link #add(int, int, boolean)} for the first and last value of a group, then for the second and second last value, and so on. Every second group is flipped. */
     private void addMirrored(int first, int size, int groups) {
         for (int group = 0; group < groups; group++) {
             for (int i = 0; i < (size >> 1); i++) this.add(first + (group * size) + i, first + (group * size) + size - 1 - i, (group & 1) != 0);

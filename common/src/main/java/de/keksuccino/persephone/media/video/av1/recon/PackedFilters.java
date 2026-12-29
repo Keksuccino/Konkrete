@@ -9,7 +9,11 @@ package de.keksuccino.persephone.media.video.av1.recon;
  */
 final class PackedFilters {
 
-    /** Warped_Filters (section 7.11.3.5 of the specification): 8 coefficients for every position. */
+    /**
+     * Warped_Filters (section 7.11.3.5 of the specification): 193 filters with 8 coefficients each, which always add up to 128. They are for positions from -1 to 2 pixels in steps of 1/64
+     * pixels, so the number of a filter is {@code position * 64 + 64}.<br>
+     * Positions below 0 and above 1 exist because a warp moves the position a bit more with every pixel, while the filter still reads the pixels that a block without a warp would use.
+     */
     private static final byte[] WARP_COEFFICIENTS = {
             0, 0, 127, 1, 0, 0, 0, 0, 0, -1, 127, 2, 0, 0, 0, 0, 1, -3, 127, 4, -1, 0, 0, 0,
             1, -4, 126, 6, -2, 1, 0, 0, 1, -5, 126, 8, -3, 1, 0, 0, 1, -6, 125, 11, -4, 1, 0, 0,
@@ -79,11 +83,15 @@ final class PackedFilters {
     };
 
     /**
-     * Horizontal warp filters. Two longs with 16-bit lanes per filter: one for the pixels 0, 2, 4 and 6, and one for the pixels 1, 3, 5 and 7.<br>
+     * Horizontal warp filters. The filter with the number {@code n} is at {@code n * 2}. It has two longs with 16-bit lanes: one for the pixels 0, 2, 4 and 6, and one for the pixels 1, 3, 5
+     * and 7.<br>
      * This array and the next one are longer than necessary, so their lengths are powers of two. With an index that got cut to that length, the JIT compiler can leave out the bounds checks.
      */
     static final long[] WARP_ROWS = new long[256 * 2];
-    /** Vertical warp filters. Four longs per filter, three of them have 21-bit lanes: rows 0 to 2, rows 3 to 5, and rows 6 and 7 (the lowest lane of the pixels is not used). */
+    /**
+     * Vertical warp filters. The filter with the number {@code n} is at {@code n * 4}. Three of its four longs are in use and have 21-bit lanes: rows 0 to 2, rows 3 to 5, and rows 6 and 7
+     * (the lowest lane of the pixels is not used).
+     */
     static final long[] WARP_COLUMNS = new long[256 * 4];
     /** {@link SubpelFilters#COEFFICIENTS} in the format of {@link #WARP_ROWS}. */
     static final long[] SUBPEL_ROWS = packRows(SubpelFilters.COEFFICIENTS, new long[SubpelFilters.COEFFICIENTS.length / 4]);

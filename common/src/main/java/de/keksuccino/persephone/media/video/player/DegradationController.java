@@ -17,16 +17,20 @@ final class DegradationController {
     static final long MIN_HEALTHY_NANOS = 4_000_000_000L;
     static final long MAX_HEALTHY_NANOS = 64_000_000_000L;
 
+    /** Index in {@link #LEVELS}. 0 is the full quality, higher levels are faster but look worse. */
     private int level;
     private int latePictures;
     /** How late the pictures were when the level got checked the last time, or 0 if they came in time since then. */
     private long lastLateness;
+    /** If the level ever changed. Before that, {@link #lastChangeNanos} doesn't mean anything. */
     private boolean changed;
     private long lastChangeNanos;
     /** If there were always enough pictures since {@link #healthySinceNanos}. */
     private boolean healthy;
     private long healthySinceNanos;
+    /** How long there have to be enough pictures all the time before the next better quality gets tried. Doubles after every attempt that failed. */
     private long requiredHealthyNanos = MIN_HEALTHY_NANOS;
+    /** If the last change went back to a better quality. If the pictures get too late after that, this attempt failed. */
     private boolean lowered;
 
     /**

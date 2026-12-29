@@ -69,7 +69,7 @@ final class VisibleEvent {
     }
 
     /**
-     * If there is nothing in the text apart from tags. Such an event doesn't exist for all others.
+     * If the text only consists of tags, so there is nothing to draw. Such an event needs no space, so it never moves others. Its layout, place and masks have old values.
      */
     boolean isEmpty() {
         return this.state.runCount == 0;

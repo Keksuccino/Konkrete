@@ -43,7 +43,11 @@ public final class GlslCode {
     }
 
     /**
-     * Only an image without buffers, with the default settings of the {@link Builder}.
+     * Creates the code of a normal shader, which is a single piece of code with a {@code mainImage}, like on Shadertoy, or with a {@code main}. Use {@link #builder()} for shaders with buffers, other
+     * inputs or an own {@link GlslEnvironment}.
+     *
+     * <p>{@code iChannel0} to {@code iChannel3} show the textures from {@link GlslShader#setTexture(int, de.keksuccino.persephone.rendering.texture.RenderableTexture)}. Blank code is allowed and
+     * renders nothing.</p>
      */
     @NotNull
     public static GlslCode of(@NotNull String imageSource) {
@@ -150,6 +154,8 @@ public final class GlslCode {
         }
 
         /**
+         * Sets the code of a pass and what it sees in its samplers.
+         *
          * @param source NULL or blank code removes the pass.
          * @param inputs What {@code iChannel0} to {@code iChannel3} show. Without any inputs, they show the textures 0 to 3. With less than 4 inputs, the other channels stay empty.
          */
@@ -167,7 +173,7 @@ public final class GlslCode {
         }
 
         /**
-         * {@link GlslMode#AUTO} by default.
+         * Which function of the code draws the pixels. {@link GlslMode#AUTO} by default.
          */
         @NotNull
         public Builder mode(@NotNull GlslMode mode) {
@@ -176,7 +182,7 @@ public final class GlslCode {
         }
 
         /**
-         * {@link GlslEnvironment#DEFAULT} by default.
+         * Which uniforms the code can use without declaring them. {@link GlslEnvironment#DEFAULT} by default.
          */
         @NotNull
         public Builder environment(@NotNull GlslEnvironment environment) {

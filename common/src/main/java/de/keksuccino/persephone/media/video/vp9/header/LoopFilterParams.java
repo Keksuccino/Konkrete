@@ -7,15 +7,18 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * loop_filter_params (section 6.2.8 of the specification) and the deltas, which stay the same until a frame changes them.
+ * Reads the settings of the loop filter (loop_filter_params, section 6.2.8 of the specification), and calculates how strong the filter is for every kind of block.<br><br>
+ *
+ * A frame has one level for the filter, and deltas that get added to it for some blocks. They depend on the reference frame, and for inter blocks also on the mode. The deltas stay the same for later
+ * frames until one of them changes them, so every parser needs its own object.
  */
 final class LoopFilterParams {
 
     private static final int MAX_LOOP_FILTER = 63;
 
-    /** loop_filter_ref_deltas, with the reference frame as index. */
+    /** loop_filter_ref_deltas: what gets added to the level, with the reference frame as index (INTRA_FRAME for intra blocks). */
     private final byte[] refDeltas = new byte[4];
-    /** loop_filter_mode_deltas: for ZEROMV and for the other inter modes. */
+    /** loop_filter_mode_deltas: what also gets added for inter blocks, first for ZEROMV and then for all other modes. */
     private final byte[] modeDeltas = new byte[2];
     private boolean deltaEnabled;
 
@@ -24,7 +27,8 @@ final class LoopFilterParams {
     }
 
     /**
-     * The part of setup_past_independence for the loop filter.
+     * Sets the deltas back to their defaults (the part of setup_past_independence for the loop filter): a bit more for intra blocks, and a bit less for GOLDEN_FRAME and ALTREF_FRAME. Has to get
+     * called before {@link #parse} for every independent frame.
      */
     void reset() {
         this.refDeltas[Vp9Constants.INTRA_FRAME] = 1;
@@ -34,6 +38,9 @@ final class LoopFilterParams {
         Arrays.fill(this.modeDeltas, (byte) 0);
     }
 
+    /**
+     * Reads the level and the sharpness into the header, and the deltas into this object. {@link #setLevels} has to follow.
+     */
     void parse(@NotNull BitReader bits, @NotNull FrameHeader header) throws VideoFormatException {
         header.loopFilterLevel = bits.readBits(6);
         header.loopFilterSharpness = bits.readBits(3);
@@ -53,7 +60,8 @@ final class LoopFilterParams {
     }
 
     /**
-     * Calculates the levels of all kinds of blocks (section 8.8.1 of the specification). The segmentation params have to be parsed already.
+     * Calculates the levels of all kinds of blocks for {@link FrameHeader#loopFilterLevels} (section 8.8.1 of the specification). The segmentation params have to be parsed already, because segments
+     * can have their own level.
      */
     void setLevels(@NotNull FrameHeader header) {
         if (header.loopFilterLevel == 0) return;

@@ -298,8 +298,8 @@ final class MarkdownLayout {
 
     /**
      * Measures the real size of the text and positions all lines and their fragments.<br>
-     * Lines keep the size they got measured with when they got prepared. Only lines with images get measured again, because an image is never
-     * wider than the text around it, which makes its size depend on all other lines.
+     * Lines keep the size they got measured with when they got prepared. Only lines with images get measured again, after all others, because an image is never
+     * wider than the text area, and other lines can make that area wider.
      */
     void updateMetrics() {
 

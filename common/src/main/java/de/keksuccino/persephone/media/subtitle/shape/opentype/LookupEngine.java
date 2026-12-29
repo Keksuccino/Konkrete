@@ -5,7 +5,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.function.IntBinaryOperator;
 
 /**
- * Applies the lookups of <code>GSUB</code> and <code>GPOS</code> to a buffer. Not thread-safe.
+ * Applies the lookups of <code>GSUB</code> and <code>GPOS</code> to a buffer. {@link #startRun} has to be called for every text before anything else. Not thread-safe.
  */
 public final class LookupEngine {
 
@@ -42,7 +42,13 @@ public final class LookupEngine {
     }
 
     /**
-     * Prepares a buffer that has the first glyphs of a run. Finds out what kind of glyphs they are.
+     * Prepares the engine for the text in the buffer. Has to be called for every text, after all characters got their glyphs and before the first lookup. Otherwise, lookups get skipped by mistake,
+     * because the engine doesn't know the new glyphs.<br><br>
+     *
+     * This also finds out which glyphs are letters, ligatures and marks, and resets the limits for the work that broken fonts can cause.
+     *
+     * @param rightToLeft If the glyphs in the buffer go from right to left. That's not always the direction of the text, see the docs of the package
+     * {@link de.keksuccino.persephone.media.subtitle.shape shape}.
      */
     public void startRun(@NotNull OpenTypeFont font, @NotNull GlyphDefinitions definitions, boolean rightToLeft) {
         this.font = font;
@@ -98,9 +104,9 @@ public final class LookupEngine {
     /**
      * Changes the distances between all neighbors. Marks don't count.
      *
-     * @param pairs Gets the left and the right glyph, and returns their distance in units of the font.
+     * @param pairs Gets the left and the right glyph, and returns how much their distance changes, in units of the font. Negative numbers move them closer together.
      * @param mask The glyphs that it's for have one of these bits.
-     * @param backwards If the pairs start at the end of the buffer. They always have the order on the screen, so that's right for glyphs that go from right to left.
+     * @param backwards If the glyphs in the buffer go from right to left. Pairs always have the order on the screen, so they start at the end of the buffer then.
      */
     public void applyKerning(@NotNull IntBinaryOperator pairs, int mask, boolean backwards) {
         GlyphBuffer buffer = this.buffer;

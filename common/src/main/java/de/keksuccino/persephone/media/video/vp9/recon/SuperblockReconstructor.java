@@ -18,9 +18,13 @@ public final class SuperblockReconstructor {
     }
 
     /**
-     * Reconstructs one superblock. The position of the superblock and the tile have to be set in the context.
+     * Reconstructs one superblock. The superblocks above and on the left have to be reconstructed already, and the reference frames need as many finished rows as {@link RowCommands#requiredRows}
+     * says.<br><br>
      *
-     * @param superblock Number of the superblock in its tile row.
+     * Also saves the last row of pixels in {@link DecodingFrame#bottomLines}, before the loop filter changes it.
+     *
+     * @param context All of its public fields have to be set for the superblock.
+     * @param superblock Number of the superblock in the commands, so 0 is the first one of the tile column and not of the picture.
      */
     public static void reconstruct(@NotNull ReconstructionContext context, @NotNull RowCommands commands, int superblock) {
         DecodingFrame frame = context.frame;

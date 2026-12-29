@@ -16,7 +16,10 @@ final class FrameSettings {
     static final int AGGRESSIVE_SPREAD = 3;
     private static final int DEFAULT_SPREAD = 2;
     private static final FrequencyTable SPREAD_MODEL = FrequencyTable.of(7, 2, 21, 2);
-    /** Tables 60 to 63: the adjustments for both choices, for every size shift, first without and then with the transient flag, and for both values of tf_select. */
+    /**
+     * Tables 60 to 63: the possible values of {@link #tfChanges}, with a row for every size shift. The index in a row is the choice of the band (0 or 1), plus 2 if the flag tf_select is set, plus 4
+     * for transient frames.
+     */
     private static final byte[][] TF_ADJUSTMENTS = {
             {0, -1, 0, -1, 0, -1, 0, -1},
             {0, -1, 0, -2, 1, 0, 1, -1},
@@ -51,14 +54,15 @@ final class FrameSettings {
     }
 
     /**
-     * Section 4.3.1.
+     * Reads {@link #isTransient} (section 4.3.1). Has to be called before the energies get read, because the values have a fixed order, and before {@link #readResolutions(RangeDecoder)}, which needs
+     * the result.
      */
     void readTransient(@NotNull RangeDecoder range) {
         this.isTransient = (this.sizeShift > 0) && (getFreeBits(range) >= 3) && range.readFlag(3);
     }
 
     /**
-     * The time-frequency changes (section 4.3.4.5) and the spreading (section 4.3.4.3).
+     * Reads {@link #tfChanges} (the time-frequency changes, section 4.3.4.5) and {@link #spread} (section 4.3.4.3).
      */
     void readResolutions(@NotNull RangeDecoder range) {
         int cost = this.isTransient ? 2 : 4;

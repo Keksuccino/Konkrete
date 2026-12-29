@@ -38,28 +38,36 @@ public final class MouseCursors {
     }
 
     /**
-     * For code that runs in every frame, like everything that renders.
+     * Shows the cursor in the current frame only, so call it in every frame for as long as it should be visible. For code that runs in every frame, like everything that renders. Code that only runs
+     * in every tick needs {@link #selectForTick(MouseCursor)}, otherwise the cursor flickers.
+     *
+     * <p>If multiple cursors get selected for the same frame, the last one wins, and all of them win over the ones for ticks.</p>
      */
     public static void selectForFrame(@NotNull MouseCursor cursor) {
         selectForFrame(cursor.getType());
     }
 
     /**
-     * For code that runs in every frame, like everything that renders.
+     * Shows the cursor in the current frame only, so call it in every frame for as long as it should be visible. For code that runs in every frame, like everything that renders. Code that only runs
+     * in every tick needs {@link #selectForTick(CursorType)}, otherwise the cursor flickers.
+     *
+     * <p>If multiple cursors get selected for the same frame, the last one wins, and all of them win over the ones for ticks.</p>
      */
     public static void selectForFrame(@NotNull CursorType cursor) {
         frameCursor = cursor;
     }
 
     /**
-     * For code that runs in every tick. The cursor stays until the next tick ended without selecting it again. Cursors for single frames win over it.
+     * Shows the cursor until a tick ends without selecting it again, so call it in every tick for as long as it should be visible. Cursors that get selected for single frames with
+     * {@link #selectForFrame(MouseCursor)} win over it.
      */
     public static void selectForTick(@NotNull MouseCursor cursor) {
         selectForTick(cursor.getType());
     }
 
     /**
-     * For code that runs in every tick. The cursor stays until the next tick ended without selecting it again. Cursors for single frames win over it.
+     * Shows the cursor until a tick ends without selecting it again, so call it in every tick for as long as it should be visible. Cursors that get selected for single frames with
+     * {@link #selectForFrame(CursorType)} win over it.
      */
     public static void selectForTick(@NotNull CursorType cursor) {
         tickCursor = cursor;

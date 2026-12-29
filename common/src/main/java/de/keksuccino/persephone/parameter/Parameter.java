@@ -22,14 +22,20 @@ import java.util.function.Predicate;
  * private static final Parameter SLOT = Parameter.builder("slot", ParameterType.INTEGER).range(0, 42).defaultValue("0").build();
  * private static final Parameter FORMAT = Parameter.builder("format", ParameterType.CHOICE).options("current", "max").defaultValue("current").build();
  *
+ * // The ParameterValues that a placeholder gets when it has to return its text
  * int slot = values.getInt(SLOT);
  * }</pre>
  *
- * <p>Values always are texts, and {@link ParameterValues} reads them. They can contain placeholders, which get replaced before that, so editors should always allow to enter some text instead of using the control.</p>
+ * <p>Creating a parameter does nothing on its own. Placeholders hand theirs over to {@link de.keksuccino.persephone.placeholder.LocalizedPlaceholder} or
+ * {@link de.keksuccino.persephone.placeholder.SimplePlaceholder.Builder#parameter(Parameter)}, and get the values in {@link de.keksuccino.persephone.placeholder.Placeholder#getReplacementFor}. Everything
+ * else keeps its parameters in a {@link ParameterList} and creates the {@link ParameterValues} by itself.</p>
+ *
+ * <p>Values always are texts, and {@link ParameterValues} reads them. Nothing checks or limits them before that, so code has to expect every value, also ones that {@link #isValid(String)} doesn't accept.
+ * They can contain placeholders, which get replaced before the code reads them, so editors should always allow to enter some text instead of using the control.</p>
  *
  * <p>All names and descriptions come from the language files, see {@link Builder#localizationKey(String)}. They follow the language of the game, so don't keep them.</p>
  *
- * <p>Instances never change, so they can be constants and work in every thread.</p>
+ * <p>Instances never change, so they can be constants. They work in every thread, except for {@link #getInitialValue()} and {@link #getLookupEntries()}, which need the main thread.</p>
  */
 public final class Parameter {
 
@@ -132,7 +138,11 @@ public final class Parameter {
     }
 
     /**
-     * @param name What stands in front of the value in the text. If it has to change one day, the old one has to become one of the {@linkplain Builder#legacyNames legacy names}. It can't have quotes in it.
+     * Creates a builder for a new parameter.
+     *
+     * @param name What people write in front of the value in their texts and files, like {@code slot} in <code>{"placeholder":"mymod_item","params":{"slot":"5"}}</code>. Editors don't show it, they
+     *             have {@link #getDisplayName()} for that. If it has to change one day, the old one has to become one of the {@linkplain Builder#legacyNames legacy names}.
+     * @throws IllegalArgumentException If the name is empty or has quotes in it.
      */
     @NotNull
     public static Builder builder(@NotNull String name, @NotNull ParameterType type) {
@@ -163,7 +173,8 @@ public final class Parameter {
     }
 
     /**
-     * @see ParameterList#getType(Parameter, ParameterValues)
+     * The normal type. The parameter can have another one while other parameters have certain values, see {@link Builder#typeWhen(String, String, ParameterType)}. So editors have to use
+     * {@link ParameterList#getType(Parameter, ParameterValues)}, or they show the wrong control.
      */
     @NotNull
     public ParameterType getType() {
@@ -214,7 +225,12 @@ public final class Parameter {
     }
 
     /**
-     * Checks if the value fits to the type and to everything else the parameter demands. Too slow for every frame.
+     * Checks if the value fits to the {@linkplain #getType() normal type}, the limits, the options and the validator of the parameter, so editors can warn about wrong values. Too slow for every frame.
+     *
+     * <p>Nothing stops values that aren't valid. {@link ParameterValues} still returns them if it can read them, for example numbers outside of the limits. This also doesn't check if things like files or
+     * servers exist.</p>
+     *
+     * <p>If the type can change, only {@link #isValid(String, ParameterType)} gives the right result.</p>
      *
      * @param value Without placeholders in it.
      */
@@ -223,8 +239,11 @@ public final class Parameter {
     }
 
     /**
+     * Checks if the value is valid while the parameter has the given type. Always use this if you know the values of the other parameters, because the type can depend on them. Everything else works like
+     * in {@link #isValid(String)}.
+     *
+     * @param value Without placeholders in it.
      * @param type The type the parameter has right now, see {@link ParameterList#getType(Parameter, ParameterValues)}.
-     * @see #isValid(String)
      */
     public boolean isValid(@NotNull String value, @NotNull ParameterType type) {
         if (this.isMissing(value, type)) return this.optional;
@@ -252,7 +271,7 @@ public final class Parameter {
     // ---------------------------------------- Numbers ----------------------------------------
 
     /**
-     * @return NULL if there is no limit. Only editors care about it, {@link ParameterValues} returns all numbers the way they are.
+     * The lowest valid number, or NULL if there is no limit. Only editors and {@link #isValid(String)} use it. {@link ParameterValues} also returns lower numbers.
      */
     @Nullable
     public Double getMin() {
@@ -260,7 +279,7 @@ public final class Parameter {
     }
 
     /**
-     * @see #getMin()
+     * The highest valid number, or NULL if there is no limit. Only editors and {@link #isValid(String)} use it. {@link ParameterValues} also returns higher numbers.
      */
     @Nullable
     public Double getMax() {
@@ -275,6 +294,9 @@ public final class Parameter {
         return (wantsLong || (number == (int) number)) && this.isInRange(number);
     }
 
+    /**
+     * If the number is between {@link #getMin()} and {@link #getMax()}. Both limits are valid numbers too.
+     */
     public boolean isInRange(double number) {
         return ((this.min == null) || (number >= this.min)) && ((this.max == null) || (number <= this.max));
     }
@@ -312,7 +334,7 @@ public final class Parameter {
     // ---------------------------------------- Text, Files and Lists ----------------------------------------
 
     /**
-     * Only for {@link ParameterType#TEXT}.
+     * How the text gets shown or used later, so editors can offer fitting tools. Changes nothing about the value. Only for {@link ParameterType#TEXT}.
      */
     @NotNull
     public TextKind getTextKind() {
@@ -352,7 +374,7 @@ public final class Parameter {
     // ---------------------------------------- Options and Lookups ----------------------------------------
 
     /**
-     * All values of a {@link ParameterType#CHOICE}. Empty for all other types.
+     * All values that people can pick while the type is {@link ParameterType#CHOICE}. Empty if the parameter has no options.
      */
     @NotNull
     public List<ParameterOption> getOptions() {
@@ -360,6 +382,8 @@ public final class Parameter {
     }
 
     /**
+     * Finds the option that a value means.
+     *
      * @param value Upper and lower case and whitespace around it don't matter. Can also be an alias.
      * @return NULL if there is no such option.
      */
@@ -570,6 +594,8 @@ public final class Parameter {
         }
 
         /**
+         * Adds old names of the parameter that should still work, so it can get a better name without breaking texts that have an old one.
+         *
          * @see Parameter#getLegacyNames()
          */
         @NotNull
@@ -579,8 +605,9 @@ public final class Parameter {
         }
 
         /**
-         * Should be a real value that works right away, and not a hint like {@code some_text}, because it ends up in the text of the user. Leave it out if no value always works. New parameters then
-         * start with the first entry of the lookup, or empty if there is none. Set it to an empty text to always start empty.
+         * Sets the value that gets used if the real one is missing or invalid. Editors also start with it, so it should be a value that works right away, and not a hint like {@code some_text}.
+         *
+         * <p>Leave it out if no value always works. Editors then start with the first entry of the lookup, or empty if there is none. Set it to an empty text to always start empty.</p>
          *
          * @see Parameter#getDefaultValue()
          * @see Parameter#getInitialValue()
@@ -592,6 +619,8 @@ public final class Parameter {
         }
 
         /**
+         * Sets an example that shows people how values look. Only needed if the default value doesn't already do that.
+         *
          * @see Parameter#getExample()
          */
         @NotNull
@@ -601,6 +630,9 @@ public final class Parameter {
         }
 
         /**
+         * Allows the value to be empty or missing. Without this, that counts as a mistake that editors can warn about. Only a {@link ParameterType#TEXT} and a {@link ParameterType#REGEX} can always be
+         * empty.
+         *
          * @see Parameter#isOptional()
          */
         @NotNull
@@ -610,6 +642,8 @@ public final class Parameter {
         }
 
         /**
+         * Hides the parameter in editors, for example because it only makes sense for code. Also makes it {@linkplain #optional() optional}, because nobody can enter a value there.
+         *
          * @see Parameter#isHidden()
          */
         @NotNull
@@ -620,6 +654,8 @@ public final class Parameter {
         }
 
         /**
+         * Sets the lowest valid number. That's only for editors and their warnings, so the code still gets lower numbers and has to limit them itself if they would break something.
+         *
          * @see Parameter#getMin()
          */
         @NotNull
@@ -629,7 +665,13 @@ public final class Parameter {
         }
 
         /**
+         * Sets the lowest and the highest valid number.
+         *
+         * <p><b>The code still gets numbers outside of the range</b>, because it's only for editors and their warnings. If they would break something, limit them yourself, for example with
+         * {@link MathUtils#clamp(int, int, int)}.</p>
+         *
          * @see Parameter#getMin()
+         * @see Parameter#getMax()
          */
         @NotNull
         public Builder range(double min, double max) {
@@ -639,6 +681,8 @@ public final class Parameter {
         }
 
         /**
+         * Sets how much the buttons for more and less in editors change the number that people see. With a {@link #displayScale(double)} of 100, a step of 5 changes the real value by 0.05.
+         *
          * @see Parameter#getStep()
          */
         @NotNull
@@ -648,6 +692,8 @@ public final class Parameter {
         }
 
         /**
+         * Sets the unit that people see together with the number. It doesn't convert the number, so with {@link NumberUnit#PERCENT}, values from 0 to 1 also need a {@link #displayScale(double)} of 100.
+         *
          * @see Parameter#getUnit()
          */
         @NotNull
@@ -657,6 +703,9 @@ public final class Parameter {
         }
 
         /**
+         * Lets people see another number than the one in the value. The {@linkplain #step(double) step} and the {@linkplain #unit(NumberUnit) unit} belong to the number they see. The default value and
+         * the {@linkplain #range(double, double) limits} belong to the real one.
+         *
          * @param displayScale Gets multiplied with the number before users see it, for example 100 for numbers from 0 to 1 that should look like percentages.
          * @see Parameter#toDisplayedNumber(double)
          */
@@ -668,6 +717,8 @@ public final class Parameter {
         }
 
         /**
+         * Tells editors how the text gets shown or used later, for example as Markdown. {@link TextKind#PLAIN} by default. Only for {@link ParameterType#TEXT}.
+         *
          * @see Parameter#getTextKind()
          */
         @NotNull
@@ -677,6 +728,8 @@ public final class Parameter {
         }
 
         /**
+         * Tells editors that the value can have line breaks. Only for {@link ParameterType#TEXT}.
+         *
          * @see Parameter#isMultiLine()
          */
         @NotNull
@@ -686,6 +739,9 @@ public final class Parameter {
         }
 
         /**
+         * Tells editors what kind of file the value should lead to, for example an image. By default, it can be any file. Only for {@link ParameterType#FILE}, {@link ParameterType#URL} and
+         * {@link ParameterType#FILE_OR_URL}.
+         *
          * @see Parameter#getMediaKind()
          */
         @NotNull
@@ -695,7 +751,7 @@ public final class Parameter {
         }
 
         /**
-         * Adds multiple options without aliases.
+         * Adds multiple values that people can pick, without aliases. Every {@link ParameterType#CHOICE} needs at least one option.
          *
          * @see Parameter#getOptions()
          */
@@ -706,7 +762,9 @@ public final class Parameter {
         }
 
         /**
-         * @param aliases See {@link ParameterOption#aliases()}.
+         * Adds one value that people can pick, for a {@link ParameterType#CHOICE}.
+         *
+         * @param aliases Other values that mean the same, see {@link ParameterOption#aliases()}.
          */
         @NotNull
         public Builder option(@NotNull String value, @NotNull String... aliases) {
@@ -715,7 +773,9 @@ public final class Parameter {
         }
 
         /**
-         * @param lookup The ID of one of the {@link ParameterLookups}. It can get registered later. Works for all types, for example to also suggest something for a text.
+         * Sets the list that editors get suggestions for the value from. Every {@link ParameterType#LOOKUP} needs one, but it works for all other types too, for example to suggest something for a text.
+         *
+         * @param lookup The ID of one of the {@link ParameterLookups}. It can get registered later.
          */
         @NotNull
         public Builder lookup(@NotNull Identifier lookup) {
@@ -724,6 +784,8 @@ public final class Parameter {
         }
 
         /**
+         * Sets what stands between the entries, keys and values of a {@link ParameterType#KEY_VALUE_LIST}. By default, lists look like {@code 1:first,2:second}.
+         *
          * @see Parameter#getListFormat()
          */
         @NotNull
@@ -733,6 +795,8 @@ public final class Parameter {
         }
 
         /**
+         * Allows {@code ~} and {@code ^} in the value, like in commands. Without this, they aren't valid. Only for {@link ParameterType#BLOCK_POS}.
+         *
          * @see Parameter#allowsRelativeCoordinates()
          */
         @NotNull
@@ -764,9 +828,10 @@ public final class Parameter {
         }
 
         /**
-         * Adds an own check for values that the type already accepts.
+         * Sets an own check for values, which only runs if the type, the limits and the options already accept the value. There can only be one, so a second call replaces the first check.
          *
-         * @see Parameter#isValid(String)
+         * <p>Like the rest of {@link Parameter#isValid(String)}, it's only for warnings, so the code still gets values that fail. The default value has to pass it too, or {@link #build()} throws an
+         * exception.</p>
          */
         @NotNull
         public Builder validator(@NotNull Predicate<String> validator) {
@@ -787,7 +852,11 @@ public final class Parameter {
         }
 
         /**
-         * @throws IllegalArgumentException If something important is missing, or if the default value isn't valid.
+         * Creates the parameter. Mistakes throw an exception right away, so they show up when the game starts.
+         *
+         * @throws IllegalArgumentException If a {@link ParameterType#CHOICE} has no options, if a {@link ParameterType#LOOKUP} has no lookup, if two options have the same value or alias (upper and lower
+         *                                  case don't matter), if the lowest number is higher than the highest one, or if the default value isn't empty and not
+         *                                  {@linkplain Parameter#isValid(String) valid}.
          */
         @NotNull
         public Parameter build() {

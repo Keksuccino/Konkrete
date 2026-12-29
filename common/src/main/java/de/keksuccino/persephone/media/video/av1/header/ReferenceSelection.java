@@ -19,7 +19,17 @@ final class ReferenceSelection {
     }
 
     /**
-     * The set frame refs process (section 7.8 of the specification), which fills {@link FrameHeader#refFrameIdx}.
+     * Finds the slots of all reference frames for headers that only have the ones of LAST_FRAME and GOLDEN_FRAME (frame_refs_short_signaling), and writes them into
+     * {@link FrameHeader#refFrameIdx}. It's the set frame refs process (section 7.8 of the specification).<br>
+     * The other five get chosen by display order: ALTREF_FRAME is the latest frame that doesn't come before the current one, and BWDREF_FRAME and ALTREF2_FRAME are the two
+     * earliest of them. What is still open then gets the latest frames that come before the current one, or the earliest frame of all if there are no more. Needs
+     * {@link FrameHeader#orderHint} and {@link FrameHeader#refreshFrameFlags} in the header.
+     *
+     * @param references The headers of the frames in the 8 reference slots, NULL for empty slots.
+     * @param lastFrameIdx The slot of LAST_FRAME, 0 to 7.
+     * @param goldFrameIdx The slot of GOLDEN_FRAME, 0 to 7.
+     * @throws MissingReferenceException If any of the 8 slots is empty.
+     * @throws VideoFormatException If LAST_FRAME or GOLDEN_FRAME doesn't come before the current frame.
      */
     static void setFrameRefs(@NotNull FrameHeader header, @Nullable FrameHeader @NotNull [] references, int lastFrameIdx, int goldFrameIdx) throws VideoFormatException {
         // Distances to the current frame. The specification adds the same number to all of them, which doesn't change any comparison.
@@ -58,9 +68,11 @@ final class ReferenceSelection {
     }
 
     /**
-     * find_latest_forward and find_latest_backward of the specification. If several frames have the same order hint, the last one wins.
+     * Finds the frame that comes last in display order among the unused ones before or after the current frame (find_latest_forward and find_latest_backward of the
+     * specification). If several frames have the same order hint, the last one wins.
      *
      * @param forward True for frames that come before the current frame, false for the others.
+     * @return The slot, or -1 if there is none.
      */
     private static int findLatest(int @NotNull [] distances, boolean @NotNull [] used, boolean forward) {
         int result = -1;
@@ -72,7 +84,10 @@ final class ReferenceSelection {
     }
 
     /**
-     * find_earliest_backward of the specification. If several frames have the same order hint, the first one wins.
+     * Finds the frame that comes first in display order among the unused ones that don't come before the current frame (find_earliest_backward of the specification). If
+     * several frames have the same order hint, the first one wins.
+     *
+     * @return The slot, or -1 if there is none.
      */
     private static int findEarliestBackward(int @NotNull [] distances, boolean @NotNull [] used) {
         int result = -1;
@@ -84,9 +99,11 @@ final class ReferenceSelection {
     }
 
     /**
-     * The part of skip_mode_params of the specification (section 5.9.22) that sets SkipModeFrame.
+     * Finds the two reference frames for skip mode and writes them into {@link FrameHeader#skipModeFrame} (a part of skip_mode_params, section 5.9.22 of the specification).
+     * Blocks with skip mode don't say which reference frames they use, so the whole frame uses the same two: the closest one before and the closest one after it in display
+     * order. If none comes after it, it's the two closest ones before it. Needs {@link FrameHeader#orderHints} in the header.
      *
-     * @return skipModeAllowed
+     * @return False if there are no two such frames, so no block can use skip mode (skipModeAllowed).
      */
     static boolean findSkipModeFrames(@NotNull FrameHeader header) {
         SequenceHeader sequence = header.sequence;

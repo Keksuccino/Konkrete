@@ -9,11 +9,15 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class KerningTable {
 
-    /** Coverage bits of both versions. */
+    /** Flags of a subtable, which are called coverage in the specification. The ones without Apple in their name are for the version of Microsoft. This one: it's for horizontal text. */
     private static final int HORIZONTAL = 0x01;
+    /** Moves glyphs up and down instead of along the line. */
     private static final int CROSS_STREAM = 0x04;
+    /** It's only for vertical text. */
     private static final int APPLE_VERTICAL = 0x8000;
+    /** Moves glyphs up and down instead of along the line. */
     private static final int APPLE_CROSS_STREAM = 0x4000;
+    /** Only for variable fonts. */
     private static final int APPLE_VARIATION = 0x2000;
 
     private static final int MAX_SUBTABLES = 256;
@@ -56,9 +60,10 @@ public final class KerningTable {
     }
 
     /**
-     * Changes the distances between all neighbors.
+     * Changes the distances between all neighbors. The glyphs need their normal advances before, and {@link LookupEngine#startRun} must have been called for the text.
      *
      * @param mask See {@link LookupEngine#applyKerning}.
+     * @param backwards If the glyphs in the buffer go from right to left.
      */
     public void apply(@NotNull LookupEngine engine, int mask, boolean backwards) {
         for (int i = 0; i < this.count; i++) {

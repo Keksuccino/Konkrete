@@ -59,13 +59,18 @@ public enum Easing {
     }
 
     /**
-     * Works like {@link #ease(double)}.
+     * Turns the progress of the time into the progress of the movement, for example with {@code Easing.OUT_CUBIC.ease(progress)}.
+     *
+     * @param progress How much of the time is over, from 0 to 1. Gets limited to that range, only {@code NaN} stays {@code NaN}.
+     * @return How much of the movement is done. Always exactly 0 at the start and 1 at the end. {@code BACK} and {@code ELASTIC} curves go outside of that range in between.
      */
     public float ease(float progress) {
         return (float) this.ease((double) progress);
     }
 
     /**
+     * Turns the progress of the time into the progress of the movement, for example with {@code Easing.OUT_CUBIC.ease(progress)}.
+     *
      * @param progress How much of the time is over, from 0 to 1. Gets limited to that range, only {@code NaN} stays {@code NaN}.
      * @return How much of the movement is done. Always exactly 0 at the start and 1 at the end. {@code BACK} and {@code ELASTIC} curves go outside of that range in between.
      */

@@ -20,10 +20,13 @@ public final class AppleKerning {
     private static final int CLASSES = 2;
     private static final int INDEXED_CLASSES = 6;
 
-    /** Bits of the coverage. */
+    /** Flags of a subtable, which are called coverage in the specification. This one: it's only for vertical text. */
     private static final int VERTICAL = 0x80;
+    /** Moves glyphs up and down instead of along the line, which is how these fonts place their marks. */
     private static final int CROSS_STREAM = 0x40;
+    /** Only for variable fonts. */
     private static final int VARIATION = 0x20;
+    /** Goes through the glyphs from right to left on the screen. Only exists in <code>kerx</code>. */
     private static final int BACKWARDS = 0x10;
 
     private static final int MAX_SUBTABLES = 256;
@@ -56,9 +59,11 @@ public final class AppleKerning {
     }
 
     /**
+     * Reads the <code>kerx</code> table.
+     *
      * @param table The <code>kerx</code> table, or null if the font has none.
-     * @param anchors The <code>ankr</code> table.
-     * @return Null if there is nothing that can be used, so that the font needs its other tables.
+     * @param anchors The <code>ankr</code> table, or null if the font has none.
+     * @return Null if the font has no <code>kerx</code> table, or one with an unknown version. A table where no subtable can be used isn't null, so it can still get used instead of <code>GPOS</code>.
      */
     @Nullable
     public static AppleKerning ofKerx(@Nullable FontTable table, @Nullable FontTable anchors) {
@@ -66,8 +71,10 @@ public final class AppleKerning {
     }
 
     /**
+     * Reads the state tables of the <code>kern</code> table, which only exist in the version of Apple.
+     *
      * @param table The <code>kern</code> table, or null if the font has none.
-     * @return Null if it has no states. The pairs in it are for {@link de.keksuccino.persephone.media.subtitle.shape.opentype.KerningTable}.
+     * @return Null if it has no state tables. The pairs in it are for {@link de.keksuccino.persephone.media.subtitle.shape.opentype.KerningTable}.
      */
     @Nullable
     public static AppleKerning ofKern(@Nullable FontTable table) {
@@ -125,9 +132,13 @@ public final class AppleKerning {
     }
 
     /**
-     * Changes the positions of all glyphs.
+     * Changes the distances between letters, and attaches marks to their letters.<br><br>
      *
-     * @param mask See {@link LookupEngine#applyKerning}. 0 only leaves out the distances between letters, but not the places of marks.
+     * The glyphs need their normal advances before, because the distances get added to them. The engine has to belong to the same buffer, and
+     * {@link LookupEngine#startRun(OpenTypeFont, de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphDefinitions, boolean)} must have been called for the text. Afterwards,
+     * {@link Attachments#resolve(GlyphBuffer, boolean)} has to follow, otherwise the marks end up in the wrong places.
+     *
+     * @param mask The bits of the feature <code>kern</code>, see {@link LookupEngine#applyKerning}. With 0, all distances between letters stay as they are, but marks still get their places.
      * @param backwards If the glyphs in the buffer go from right to left.
      */
     public void apply(@NotNull LookupEngine engine, @NotNull OpenTypeFont font, @NotNull GlyphBuffer buffer, int mask, boolean backwards) {

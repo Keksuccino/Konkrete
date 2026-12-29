@@ -41,6 +41,12 @@ final class EventRenderer {
     }
 
     /**
+     * Brings an event to a time. Afterwards, everything in it is ready for the {@link EventDrawer}, except for {@link VisibleEvent#shift}, which comes from the {@link CollisionResolver}. Needs
+     * {@link #setScreen(ScreenGeometry, boolean)} before.<br><br>
+     *
+     * <b>Has to be called for all visible events in every frame that gets drawn</b>, also if nothing has changed. The {@link MaskBudget} starts from 0 in every frame, so the memory of an event that
+     * gets left out wouldn't count.
+     *
      * @param time In milliseconds.
      */
     void update(@NotNull VisibleEvent visible, long time) {
@@ -151,9 +157,11 @@ final class EventRenderer {
     }
 
     /**
-     * Turns a color of a script into one for the canvas.
+     * Turns a color of a script into one for the canvas, and corrects it if the script and the video need that, see {@link VideoColors}.
      *
-     * @param fade Additional alpha. Only counts if it's positive.
+     * @param color 0xAABBGGRR, where an alpha of 0 is opaque and 255 is invisible.
+     * @param fade Additional alpha, from 0 for no change to 255 for invisible. Only counts if it's positive.
+     * @return 0xAABBGGRR, but the alpha is the other way around: 255 is opaque and 0 is invisible.
      */
     int getColor(int color, int fade) {
         int alpha = color >>> 24;

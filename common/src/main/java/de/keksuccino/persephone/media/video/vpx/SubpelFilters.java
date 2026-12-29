@@ -84,7 +84,7 @@ public final class SubpelFilters {
     private static final byte[] KINDS = new byte[COEFFICIENTS.length / 8];
     /** How many rows in front of the current one a vertical kernel reads, for every kind of kernel. */
     private static final byte[] LEAD = {0, 0, 1, 2, 3, 3, 3};
-    /** How many more rows than results it reads. */
+    /** How many more rows than results a vertical kernel reads in total, for every kind of kernel. */
     private static final byte[] EXTRA = {0, 1, 3, 5, 7, 7, 7};
 
     /**
@@ -143,6 +143,11 @@ public final class SubpelFilters {
         return (coefficient == -128) ? 128 : coefficient;
     }
 
+    /**
+     * Which kind of kernel a filter needs, from {@link #NONE} to {@link #TAPS_8}. It depends on how many coefficients aren't 0, and if they are symmetric or have a -1 at both ends.
+     *
+     * @param index The result of {@link #index(int, int)}.
+     */
     static int kind(int index) {
         return KINDS[index >> 3];
     }
@@ -154,10 +159,20 @@ public final class SubpelFilters {
         return PACKABLE[index >> 3];
     }
 
+    /**
+     * How many rows above the block a vertical filter reads.
+     *
+     * @param kind The result of {@link #kind(int)}, not the index of the filter.
+     */
     static int lead(int kind) {
         return LEAD[kind];
     }
 
+    /**
+     * How many more rows than the height of the block a vertical filter reads, above and below the block together.
+     *
+     * @param kind The result of {@link #kind(int)}, not the index of the filter.
+     */
     static int extra(int kind) {
         return EXTRA[kind];
     }

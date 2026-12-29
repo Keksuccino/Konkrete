@@ -66,7 +66,7 @@ final class VorbisHeaders {
     }
 
     /**
-     * Section 4.2.1.
+     * Starts to read a header packet, and checks the type and the signature at its start (section 4.2.1).
      */
     private static void startPacket(@NotNull BitReader reader, byte @NotNull [] data, int offset, int size, int type) throws VideoFormatException {
         reader.start(data, offset, size);
@@ -77,7 +77,8 @@ final class VorbisHeaders {
     }
 
     /**
-     * Section 4.2.4.
+     * Reads the setup header, which has the codebooks, floors, residues, mappings and modes (section 4.2.4). Each of these kinds refers to the ones before it by number.
+     * Only the modes get returned, because they lead to everything else that packets need.
      */
     @NotNull
     private Mode @NotNull [] readSetup(@NotNull BitReader reader) throws VideoFormatException {
@@ -110,6 +111,14 @@ final class VorbisHeaders {
         return modes;
     }
 
+    /**
+     * What a packet chooses with its first bits (section 4.2.4).
+     *
+     * @param blockSize {@link #shortBlockSize} or {@link #longBlockSize}.
+     * @param longBlock If it's a long block. Comparing the sizes isn't enough for that, because both can be the same, and only the packets of long blocks have two more
+     *                  flags behind the mode.
+     * @param mapping How the channels are stored.
+     */
     record Mode(int blockSize, boolean longBlock, @NotNull Mapping mapping) {
     }
 

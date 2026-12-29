@@ -5,8 +5,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A codebook of the setup header (section 3 of the specification). It decodes codewords to entry numbers ("scalar context"), or to the vector of values that belongs to
- * the entry ("VQ context").<br><br>
+ * A codebook of the setup header (section 3 of the specification). It's a table with entries, and every used entry has a codeword: a pattern of 1 to 32 bits that stands
+ * for it in the packets. The codebook decodes codewords to the number of the entry ("scalar context"), or to the vector of values that belongs to the entry ("VQ
+ * context").<br><br>
  *
  * Unused entries don't need any memory. Internally the used entries are numbered without gaps, this number is called index here.
  */
@@ -235,6 +236,11 @@ final class Codebook {
         return values;
     }
 
+    /**
+     * If the entries have vectors, and not only numbers. {@link #addVectors(BitReader, float[], int, int)} and
+     * {@link #addInterleavedVectors(BitReader, float[], int, int)} crash without them. So everything that uses these methods has to check this once when it reads the
+     * headers.
+     */
     boolean hasVectors() {
         return this.vectors != null;
     }
@@ -285,7 +291,7 @@ final class Codebook {
     }
 
     /**
-     * Reads vectors until the range is full, and adds their values to it one after another.
+     * Reads vectors until the range is full, and adds their values to it one after another. Only allowed if {@link #hasVectors()} is true.
      *
      * @return False if the packet ended.
      */

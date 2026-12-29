@@ -3,13 +3,17 @@ package de.keksuccino.persephone.media.video.vp9;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * A tiny video for warming up the decoder.
+ * A tiny video that gets decoded in the background before the first real one starts, see {@link de.keksuccino.persephone.media.video.VideoDecoders#warmUp}. Java only compiles code that runs often, so
+ * without that, the first video would start with a very slow decoder.<br><br>
+ *
+ * {@code VideoDecodersTest} has the MD5 of its pictures, which has to change together with the video.
  */
 @ApiStatus.Internal
 public final class Vp9WarmUpVideo {
 
     /**
-     * An IVF file in Base64 with 12 pictures (352x208) of moving and rotating test patterns with noise, made with libvpx. Most of the tools that videos normally use appear in it.
+     * An IVF file in Base64 with 12 pictures (352x208) of moving and rotating test patterns with noise, made with libvpx. Most of the tools that videos normally use appear in it, because all others
+     * wouldn't get compiled.
      */
     public static final String FILE = "" +
             "REtJRgAAIABWUDkwYAHQAB4AAAABAAAADAAAAAAAAACnBwAAAAAAAAAAAACCSYNCABXwDPQUOCQcGRgAAlB/1du4t/a4oH2vjfp+KDen0nUXp8XhJS8BGMfaPIuo1AwBFsAAf7j8EXIOhhdqxAM3YVU2KxkkGyv8x1Y5" +

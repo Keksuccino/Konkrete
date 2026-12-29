@@ -129,7 +129,8 @@ public class RendererWidget extends AbstractWidget implements UniqueWidget, Navi
          * @param graphics The graphics to render with.
          * @param mouseX The X position of the mouse.
          * @param mouseY The Y position of the mouse.
-         * @param partial The partial ticks of the current frame.
+         * @param partial How many ticks passed since the last frame, for example 0.33 at 60 FPS. This isn't the progress between two ticks. That one is
+         *                {@link net.minecraft.client.DeltaTracker#getGameTimeDeltaPartialTick(boolean)} of {@code graphics.deltaTracker()}.
          * @param x The X position of the widget.
          * @param y The Y position of the widget.
          * @param width The width of the widget.

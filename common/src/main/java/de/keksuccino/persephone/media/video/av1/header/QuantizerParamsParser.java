@@ -23,7 +23,13 @@ final class QuantizerParamsParser {
     }
 
     /**
-     * @param previous The frame that primary_ref_frame points to, NULL for PRIMARY_REF_NONE.
+     * Reads how strongly the frame is compressed (the quantizer), the settings of its segments, and if blocks can change the quantizer and the deblocking level.<br>
+     * It also calculates {@link FrameHeader#lossless}, {@link FrameHeader#codedLossless}, {@link FrameHeader#allLossless} and {@link FrameHeader#segQmLevel}. The rest of the
+     * header depends on them, so this has to run before {@link FilterParamsParser#parse}. The size of the frame and {@link FrameHeader#allowIntrabc} have to be in the header
+     * already.
+     *
+     * @param previous The frame that primary_ref_frame points to, NULL for PRIMARY_REF_NONE. The frame takes over the settings of its segments if it doesn't have new ones.
+     *     Nothing else of it gets used.
      */
     static void parse(@NotNull BitReader bits, @NotNull FrameHeader header, @Nullable FrameHeader previous) throws VideoFormatException {
         readQuantization(bits, header);
@@ -104,7 +110,7 @@ final class QuantizerParamsParser {
     }
 
     /**
-     * load_segmentation_params of the specification (section 7.21).
+     * Takes over the settings of all segments from another frame (load_segmentation_params of the specification, section 7.21).
      */
     private static void loadSegmentation(@NotNull FrameHeader header, @NotNull FrameHeader source) {
         for (int segment = 0; segment < Av1Constants.MAX_SEGMENTS; segment++) {

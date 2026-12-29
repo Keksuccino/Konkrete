@@ -64,7 +64,7 @@ final class MarkdownCodePainter {
     }
 
     /**
-     * Returns where the background of the inline code of the fragment starts.<br>
+     * Returns the top edge of the background of inline code, for any fragment that the code has in the line.<br>
      * The background belongs to the text, so it follows everything that moves the text inside its line. It starts above the upper case letters and not above the line,
      * because most smooth fonts have much more space there than below their letters, and the code would look too low in its background.
      */
@@ -78,8 +78,9 @@ final class MarkdownCodePainter {
     }
 
     /**
-     * Returns where the background of inline code ends that the given fragment is the last one of in its line.
-     * The background ends behind the text and its padding. A space behind the text is not part of it.
+     * Returns the right edge of the background of inline code. It is behind the text and its padding, but a space at the end of the text is not part of it.
+     *
+     * @param end The last fragment that the code has in this line or table cell.
      */
     static float getInlineRight(@NotNull MarkdownTextFragment end) {
         MarkdownRenderer renderer = end.renderer;

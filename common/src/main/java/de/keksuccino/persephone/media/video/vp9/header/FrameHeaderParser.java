@@ -24,7 +24,7 @@ public final class FrameHeaderParser {
     private static final int CS_RGB = 7;
     /** The matrix coefficients of ITU-T H.273 for every color_space. */
     private static final int[] MATRIX_COEFFICIENTS = {VideoColors.UNSPECIFIED, 5, 1, 6, 7, 9, VideoColors.UNSPECIFIED, VideoColors.IDENTITY};
-    /** literal_to_type. */
+    /** The filters for the values in the header (literal_to_type). */
     private static final int[] INTERP_FILTERS = {SubpelFilters.SMOOTH, SubpelFilters.REGULAR, SubpelFilters.SHARP, SubpelFilters.BILINEAR};
     private static final int MIN_TILE_WIDTH_B64 = 4;
     private static final int MAX_TILE_WIDTH_B64 = 64;
@@ -35,11 +35,15 @@ public final class FrameHeaderParser {
     private VideoColors colors = VideoColors.UNKNOWN;
 
     /**
-     * Parses the header of a frame. With show_existing_frame, the returned header only has the elements that belong to it, and the slot can be empty.
+     * Parses the header of a frame. Every frame of the video has to go through the same parser once, in the order of the data, because the parser remembers what later frames take over.<br><br>
      *
+     * If {@link FrameHeader#showExistingFrame} is set in the result, only {@link FrameHeader#frameToShowMapIdx} is valid too. That slot can be empty, the parser doesn't check it.
+     *
+     * @param size The size of the whole frame, not only of the header.
      * @param slots The frames in the 8 reference slots, NULL for empty slots.
-     * @throws MissingReferenceException If a reference frame of the frame is missing. The parser can't go on with the frames after it then, until one of them is independent
-     *                                   ({@link FrameHeader#isIndependent()}).
+     * @throws MissingReferenceException If a reference frame of the frame is missing. The caller has to empty the slots that the frame would have replaced. The rest of the header didn't get read, so
+     * the parser misses settings for the frames after it, until one of them is independent ({@link FrameHeader#isIndependent()}). Nobody notices that in here, so the caller also has to call
+     * {@link de.keksuccino.persephone.media.video.vp9.frame.FrameHistory#clear()}, which refuses these frames.
      * @throws VideoFormatException If the header is broken, or if the decoder doesn't support the video.
      */
     @NotNull
@@ -109,7 +113,7 @@ public final class FrameHeaderParser {
     }
 
     /**
-     * color_config, together with the bit depth. Only returns if the decoder supports the format.
+     * Reads the colors and the pixel format (color_config, together with the bit depth). Only returns if the decoder supports the format.
      */
     private static VideoColors readColorConfig(BitReader bits, int profile) throws VideoFormatException {
         if (profile >= 2) {
@@ -150,7 +154,7 @@ public final class FrameHeaderParser {
     }
 
     /**
-     * frame_size_with_refs: the frame can take over the size of a reference frame.
+     * Reads the size of a frame, which can also be the one of a reference frame (frame_size_with_refs).
      */
     private static void readFrameSizeWithRefs(BitReader bits, FrameHeader header, Vp9Frame[] slots) throws VideoFormatException {
         Vp9Frame sameSize = null;
@@ -190,7 +194,12 @@ public final class FrameHeaderParser {
     }
 
     /**
-     * setup_past_independence and reset_frame_context.
+     * Resets everything that an independent frame doesn't take over from the frames before it (setup_past_independence and reset_frame_context): the loop filter deltas, the segment features, and some
+     * of the saved probabilities. {@link de.keksuccino.persephone.media.video.vp9.frame.FrameHistory} does the last part, this only marks them in {@link FrameHeader#resetFrameContexts}. The frame
+     * always starts with the first saved probabilities then.
+     *
+     * @param resetFrameContext Which saved probabilities the frame resets: 0 and 1 for none, 2 for the ones that its header selects, 3 for all. Key frames and error resilient frames always reset all
+     * of them.
      */
     private void forgetPast(FrameHeader header, int resetFrameContext) {
         this.loopFilter.reset();
@@ -231,7 +240,9 @@ public final class FrameHeaderParser {
     }
 
     /**
-     * su(1+n): the sign comes behind the number.
+     * Reads a number whose sign comes behind it (su(1+n) of the specification).
+     *
+     * @param count Number of bits without the sign.
      */
     static int readSigned(@NotNull BitReader bits, int count) throws VideoFormatException {
         int value = bits.readBits(count);

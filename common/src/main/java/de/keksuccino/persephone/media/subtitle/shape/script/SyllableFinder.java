@@ -3,7 +3,12 @@ package de.keksuccino.persephone.media.subtitle.shape.script;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 
 /**
- * Splits the text of a buffer into syllables, and stores the result as described in {@link Syllables}.
+ * Splits the text of a buffer into syllables, and stores the result as described in {@link Syllables}. There are two ways to use it:
+ * <ul>
+ *     <li>{@link #find(GlyphBuffer)} if the grammar gets to see every glyph.</li>
+ *     <li>{@link #start(GlyphBuffer)}, {@link #add(int, int)} for some of the glyphs, and {@link #finish(GlyphBuffer)}, if the grammar must not see all of them, for example no invisible
+ *     characters.</li>
+ * </ul>
  */
 final class SyllableFinder {
 
@@ -20,6 +25,9 @@ final class SyllableFinder {
         this.noSyllable = noSyllable;
     }
 
+    /**
+     * Starts with a new text. {@link #add(int, int)} has to follow for every glyph that the grammar gets to see.
+     */
     void start(GlyphBuffer buffer) {
         this.length = 0;
         if (this.categories.length < buffer.length) {
@@ -29,13 +37,17 @@ final class SyllableFinder {
     }
 
     /**
-     * Adds the next glyph that the grammar gets to see.
+     * Adds the next glyph that the grammar gets to see. The glyphs have to come in the order of the buffer.
      */
     void add(int index, int category) {
         this.categories[this.length] = category;
         this.indices[this.length++] = index;
     }
 
+    /**
+     * Finds the syllables of all added glyphs and stores them in the buffer. Glyphs that weren't added get the syllable of the glyph before them. At the start of the text, they get the kind for
+     * characters without a syllable.
+     */
     void finish(GlyphBuffer buffer) {
         this.indices[this.length] = buffer.length;
         for (int i = 0; i < this.indices[0]; i++) {
@@ -55,7 +67,7 @@ final class SyllableFinder {
     }
 
     /**
-     * All steps together for text where the grammar gets to see every glyph.
+     * Finds the syllables of a text where the grammar gets to see every glyph. The categories have to be stored in the buffer already, see {@link Syllables#set(GlyphBuffer, int, int, int)}.
      */
     void find(GlyphBuffer buffer) {
         this.start(buffer);

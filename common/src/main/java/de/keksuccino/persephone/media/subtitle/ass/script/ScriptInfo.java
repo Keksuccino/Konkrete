@@ -194,6 +194,7 @@ final class ScriptInfo {
         HEIGHT("PlayResY:"),
         LAYOUT_WIDTH("LayoutResX:"),
         LAYOUT_HEIGHT("LayoutResY:"),
+        /** The value doesn't matter, but a script with this line isn't one of those that {@link ScriptInfo#onEventFormatLine(StyleTable)} looks for. */
         TIMER("Timer:"),
         WRAP_STYLE("WrapStyle:"),
         SCALED_BORDER("ScaledBorderAndShadow:"),

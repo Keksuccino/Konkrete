@@ -12,9 +12,10 @@ final class PaintedSegment {
     /** Null if there is nothing to draw. */
     @Nullable
     SegmentMasks masks;
+    /** Position on the screen in pixels, before collisions move the event. The positions of the {@link #masks} are relative to it. */
     int x;
     int y;
-    /** Decided about the masks. */
+    /** The filter that the masks got made with. As soon as the segment gets another one, they have to get made again. */
     final SegmentFilter filter = new SegmentFilter();
     /** The left edge of the outlines in 1/64 pixels of the screen. Only for {@link KaraokeType#FILL}. */
     int leftEdge;
@@ -23,9 +24,11 @@ final class PaintedSegment {
     int textColor;
     int borderColor;
     int shadowColor;
-    /** The color at the right of {@link #fillEdge}, if there are two of them. */
+    /** The color of the text from {@link #fillEdge} on, only if {@link #partlySung} is true. Everything before it has the {@link #textColor}. */
     int unsungColor;
+    /** If the karaoke color is filling the segment right now, so its text has two colors. */
     boolean partlySung;
+    /** The column of the screen where the color of the text changes, in pixels. Only set if {@link #partlySung} is true. */
     int fillEdge;
 
     boolean isVisible() {

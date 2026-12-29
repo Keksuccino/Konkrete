@@ -63,7 +63,9 @@ public class ManualInputProperty<T> extends PlaceholderProperty<T> {
     }
 
     /**
-     * Also removes the manual input.
+     * Sets a normal value and removes the {@link #setManualInput(String) manual input}, because the property only uses one of them. Calls the listeners, but doesn't write anything into a file.
+     *
+     * @param value see {@link Property#set(Object)}
      */
     @Override
     @NotNull
@@ -92,7 +94,8 @@ public class ManualInputProperty<T> extends PlaceholderProperty<T> {
     }
 
     /**
-     * Keeps the normal value, so the property can go back to it.
+     * Sets the text a player entered, which can have placeholders. As long as it's a valid value, the property uses it instead of its normal value. The normal value stays stored, so the property can
+     * go back to it.
      *
      * @param manualInput NULL or an empty text removes the manual input
      */
@@ -137,7 +140,9 @@ public class ManualInputProperty<T> extends PlaceholderProperty<T> {
     }
 
     /**
-     * Text that is no valid value becomes the manual input, and the normal value becomes the default one.
+     * Loads a text from {@link #getSerializedValue()}. A valid value becomes the normal value. Every other text becomes the manual input, and the normal value becomes the default one.
+     *
+     * @param text NULL loads the default value
      */
     @Override
     public void setSerializedValue(@Nullable String text) {

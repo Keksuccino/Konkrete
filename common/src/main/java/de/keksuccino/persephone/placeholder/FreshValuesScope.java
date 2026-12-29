@@ -3,13 +3,10 @@ package de.keksuccino.persephone.placeholder;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Marks code of the current thread that has to read fresh values, instead of values from caches that only exist to make rendering cheaper.
+ * Makes the current thread read fresh values instead of cached ones. For code that changes a value and reads it again
+ * right after that, for example a loop whose condition depends on something the loop itself changes.
  *
- * <p>Rendering reads the same values every frame, so some caches serve a calculated value again for a short time.
- * Some code changes a value and reads it again right after that, for example a loop whose condition depends on something
- * the loop itself changes. Inside this scope, these caches must not serve old values.</p>
- *
- * <p>Usage, always with try-with-resources, so the scope also gets closed when the code throws:</p>
+ * <p>Always use it with try-with-resources, so the scope also gets closed when the code throws:</p>
  * <pre>{@code
  * try (FreshValuesScope ignored = FreshValuesScope.enter()) {
  *     // Always calculates the result again
@@ -17,14 +14,26 @@ import org.jetbrains.annotations.NotNull;
  * }
  * }</pre>
  *
- * <p>{@link PlaceholderParser} follows this scope, and other caches should too:</p>
+ * <p><b>Never use it for rendering or in every frame.</b> Every text gets parsed completely in here, and some
+ * placeholders wait for their value, which blocks the thread.</p>
+ *
+ * <p>What is fresh inside of the scope, and what isn't:</p>
  * <ul>
- *     <li><b>Time-based result caches</b>, which serve an already calculated result for some time, must skip their lookup
- *     while {@link #isActive()} returns {@code true}, but still store the fresh result, so rendering keeps profiting from it.</li>
- *     <li><b>Content-only caches</b>, whose entries only depend on the text they belong to and never get outdated
- *     (whether a text contains placeholders, or compiled texts), stay active.</li>
- *     <li>Caches and cooldowns of <b>asynchronous loads</b> (files, downloads, values requested from the server) stay active too.
- *     Skipping them would only start more loads, the value would still arrive later.</li>
+ *     <li><b>Texts:</b> {@link PlaceholderParser} always replaces their placeholders again. It still caches the new
+ *     results, so rendering gets them too.</li>
+ *     <li><b>Local files:</b> Some placeholders, like {@code json} and {@code file_size}, read a changed file right
+ *     away. Others, like {@code file_text}, still update it in the background.</li>
+ *     <li><b>Web content and values from the server</b> stay cached, because a new one would still arrive later.</li>
+ * </ul>
+ *
+ * <p>Own caches should follow the same rules:</p>
+ * <ul>
+ *     <li><b>Caches that keep a result for some time</b> must not return it while {@link #isActive()} is true, but
+ *     should still store the new one.</li>
+ *     <li><b>Caches whose entries never get outdated</b>, like compiled texts, can ignore the scope.</li>
+ *     <li><b>Caches that load in the background</b> can ignore it too, because asking again would only start more
+ *     loads. If a value can also get loaded right away, do that, like
+ *     {@link de.keksuccino.persephone.placeholder.placeholders.PlaceholderFileCache#getFresh(String)}.</li>
  * </ul>
  *
  * <p>Scopes nest: the scope stays active until every {@link #enter()} got closed again. Every thread has its own scope,
@@ -44,7 +53,9 @@ public final class FreshValuesScope implements AutoCloseable {
     }
 
     /**
-     * @return If code of the current thread runs inside a fresh-values scope, so time-based result caches must not serve cached values.
+     * For caches that keep a result for some time. They must not return it while this is true.
+     *
+     * @return If code of the current thread runs inside a fresh-values scope.
      */
     public static boolean isActive() {
         return SCOPES.get().depth > 0;

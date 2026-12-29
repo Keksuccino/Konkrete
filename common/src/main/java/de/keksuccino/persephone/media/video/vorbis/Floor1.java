@@ -29,6 +29,7 @@ final class Floor1 extends Floor {
     /** The numbers of the points from left to right. */
     private final int[] sorted;
     private final int[] y;
+    /** If the curve can have a corner at the point. All others are on the line between their neighbors, so they get skipped. */
     private final boolean[] visible;
 
     /**
@@ -88,7 +89,10 @@ final class Floor1 extends Floor {
     }
 
     /**
-     * Section 7.2.3.
+     * Reads the values of all points to {@link #y} (section 7.2.3). The first two are the heights of both ends of the curve. All others are differences to the line
+     * between the neighbors of the point.
+     *
+     * @return False if the floor is unused or the packet ended.
      */
     private boolean readDifferences(@NotNull BitReader reader) {
         if (reader.read(1) == 0) return false;
@@ -150,7 +154,7 @@ final class Floor1 extends Floor {
     }
 
     /**
-     * Step 2 of section 7.2.4.
+     * Connects all {@link #visible} points with lines from left to right, and converts the result from dB to factors (step 2 of section 7.2.4).
      */
     private void drawCurve(float @NotNull [] curve, int length) {
         int lastX = 0;

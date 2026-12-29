@@ -74,21 +74,22 @@ final class MarkdownScaling {
     }
 
     /**
-     * Returns the scale of normal text, which is the size of one pixel of the style.
+     * Returns the scale of normal text. The sizes in the style are in pixels of normal text, so this is also how many GUI pixels one of these pixels has, without the scale of the pose.
      */
     float bodyScale() {
         return this.textScale(1.0F);
     }
 
     /**
-     * Scales a size of the style that grows with the text in every look, like an indent.
+     * Converts a size of the style to GUI pixels, for things that belong to the letters and grow with them in every look, like an indent. Use {@link #sized(float)} for the space around the text.
      */
     float scaled(float size) {
         return size * this.bodyScale();
     }
 
     /**
-     * Scales a size of the style that only grows with the text if the style says so, like the line spacing.
+     * Converts a size of the style to GUI pixels, for things that only grow with the text if {@link de.keksuccino.persephone.markdown.style.MarkdownStyle#scaleSizesWithText} is on, like the padding
+     * and the line spacing. If it's off, the size stays the same. Use {@link #scaled(float)} for things that belong to the letters.
      */
     float sized(float size) {
         return this.renderer.style.scaleSizesWithText.get() ? (size * this.bodyScale()) : size;

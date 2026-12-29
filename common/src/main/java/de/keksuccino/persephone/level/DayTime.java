@@ -16,7 +16,9 @@ public record DayTime(long ticks) {
     private static final int FIRST_HOUR = 6;
 
     /**
-     * Dimensions without an own clock, like the Nether, always have the same time.
+     * Returns the current time in a dimension, on the client or the server. The returned object doesn't change, so ask for a new one every time.
+     *
+     * <p>In dimensions without a clock of their own, like the Nether, it's always 6:00 on day 0, which are 0 ticks.</p>
      */
     @NotNull
     public static DayTime of(@NotNull Level level) {

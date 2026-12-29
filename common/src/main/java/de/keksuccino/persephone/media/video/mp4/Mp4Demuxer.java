@@ -17,7 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Reads MP4 files (ISO/IEC 14496-12 and 14496-14), with and without movie fragments. QuickTime files have nearly the same structure, so most of them work too.
+ * Reads MP4 files (ISO/IEC 14496-12 and 14496-14), with and without movie fragments. QuickTime files have nearly the same structure, so most of them work too.<br>
+ * Don't create it directly. {@link de.keksuccino.persephone.media.video.Demuxers#open(ByteSource)} looks at the content of a file and picks the right demuxer, because the names of files are often
+ * wrong.
  */
 public final class Mp4Demuxer implements Demuxer {
 

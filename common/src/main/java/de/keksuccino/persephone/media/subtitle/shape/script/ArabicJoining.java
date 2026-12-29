@@ -5,7 +5,8 @@ import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 
 /**
- * Finds out which form a letter has in Arabic and all other scripts with joined letters.
+ * Finds out which form a letter has in Arabic and all other scripts with joined letters. A letter that isn't connected is isolated. If it's only connected to the next letter, it's initial, if it's
+ * only connected to the one before it, it's final, and with connections to both, it's medial.
  */
 final class ArabicJoining {
 
@@ -14,22 +15,33 @@ final class ArabicJoining {
 
     static final int ISOLATED = 0;
     static final int FINAL = 1;
-    /** Forms of the Syriac letter alaph: behind a letter that doesn't join, and behind dalath and rish. */
+    /** The Syriac letter alaph behind a letter that doesn't connect to it. */
     static final int FINAL_2 = 2;
+    /** The Syriac letter alaph behind dalath or rish. */
     static final int FINAL_3 = 3;
     static final int MEDIAL = 4;
+    /** The Syriac letter alaph if it's connected to the letter before it, and another letter that joins follows. */
     static final int MEDIAL_2 = 5;
     static final int INITIAL = 6;
-    /** Not a letter. Everything above is free for other uses. */
+    /** Not a letter that joins. The numbers above this one are free for other uses. */
     static final int NONE = 7;
 
-    /** What the previous letter allows. */
+    /**
+     * What is known about the previous letter. That decides about the form of the next letter, and also about the final form of the previous one as soon as the next one is known, see
+     * {@link #getChangedForm(int, int, int)}. In this state, there is no letter, or one that never joins.
+     */
     private static final int STATE_NOTHING = 0;
+    /** The previous letter doesn't connect to the next one. */
     private static final int STATE_SEPARATE = 1;
+    /** The previous letter can connect to the next one, and isn't connected to the one before it. It becomes {@link #INITIAL} if the next one joins. */
     private static final int STATE_ISOLATED = 2;
+    /** The previous letter can connect to the next one, and is already connected to the one before it. It becomes {@link #MEDIAL} if the next one joins. */
     private static final int STATE_FINAL = 3;
+    /** The previous letter is an alaph that is connected to the one before it. It becomes {@link #MEDIAL_2} if the next one joins. */
     private static final int STATE_ALAPH = 4;
+    /** The previous letter is an alaph behind a letter that doesn't connect to it. It becomes {@link #ISOLATED} if the next one joins. */
     private static final int STATE_ALAPH_2 = 5;
+    /** The previous letter is dalath or rish. It doesn't connect to the next one, but an alaph becomes {@link #FINAL_3} behind it. */
     private static final int STATE_DALATH_RISH = 6;
 
     private final int[] masks = new int[NONE + 1];

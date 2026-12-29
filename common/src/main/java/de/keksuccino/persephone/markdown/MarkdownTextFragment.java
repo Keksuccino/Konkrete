@@ -26,7 +26,9 @@ final class MarkdownTextFragment {
     /** The index of the line of the parsed text the fragment starts in, starting at 0, and of the one it ends in. Both are the same for everything but a table, which holds all of its lines. */
     int sourceLine = 0;
     int lastSourceLine = 0;
+    /** If the line of the text ends behind this fragment. Set by the parser. {@link #autoLineBreakAfter} is for the lines that the layout wraps. */
     boolean naturalLineBreakAfter;
+    /** If a line can wrap behind this fragment. FALSE if the next fragment is a part of the same word, which just has another format. Set by the parser. */
     boolean endOfWord;
     /** If a line may break somewhere inside of the text, at a place {@link MarkdownLineBreaks} allows. */
     boolean breaksInside = false;
@@ -87,12 +89,16 @@ final class MarkdownTextFragment {
     float y;
     float unscaledTextWidth;
     /**
-     * How much of {@link #unscaledTextWidth} is the space at the end of link or struck through text. The width gets measured before the layout
-     * knows where the fragment ends up, and the space is no part of that text when the fragment ends it or its line, see {@link MarkdownFragmentText#getTrailingSpace(MarkdownTextFragment)}.
+     * How much of {@link #unscaledTextWidth} is the space character at the end of the text. 0 for everything but links, struck through text and underlined text.
+     *
+     * <p>The line below or through such a text must not reach into the space at its end, so {@link #getUnscaledLinedTextWidth()} subtracts it. That can't happen while measuring, because only the
+     * layout knows if the fragment ends its line. This has nothing to do with {@link #getTrailingSpace(boolean, boolean)}, which is about paddings.</p>
      */
     float unscaledTrailingSpaceWidth;
     float unscaledTextHeight;
+    /** If this is the first fragment of its render line, which has the indents and paddings of the line in front of its text. Set by the layout. */
     boolean startOfRenderLine = false;
+    /** If the layout wraps the line behind this fragment. Never TRUE together with {@link #naturalLineBreakAfter}. */
     boolean autoLineBreakAfter;
     /** Only gets changed through {@link #setHovered(boolean)}, because links count their hovered fragments. */
     private boolean hovered = false;
@@ -301,9 +307,12 @@ final class MarkdownTextFragment {
     }
 
     /**
-     * Returns the space the fragment keeps free behind its text, as the last or as another fragment of its render line.
+     * Returns the space the fragment keeps free behind its text, which are the paddings of quotes, code blocks and inline code. The space character at the end of a text is not included, because it's
+     * a part of the text.
      *
-     * @param endOfFragment FALSE returns the space a piece of this fragment keeps free that does not hold the end of its text. The layout asks for it before it splits the fragment.
+     * @param endOfRenderLine If the fragment is the last one of its render line. Only then it has the paddings of quotes and code blocks.
+     * @param endOfFragment If the piece of the fragment that the caller measures contains the end of the text. Only then it has the padding behind inline code. FALSE is for the layout, which measures
+     *                      pieces before it splits the fragment.
      */
     float getTrailingSpace(boolean endOfRenderLine, boolean endOfFragment) {
         MarkdownStyle style = this.renderer.style;

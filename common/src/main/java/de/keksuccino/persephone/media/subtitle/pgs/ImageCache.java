@@ -5,7 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Decodes images, and keeps the ones of the last frame, because the next one often has the same with other colors or at another place.
+ * Decodes images, and keeps the ones of the last drawing, because the next one often has the same with other colors or at another place. A drawing is a call of {@link PgsRenderer#render} for which
+ * something changed.
  */
 final class ImageCache {
 
@@ -18,7 +19,7 @@ final class ImageCache {
     private byte[] free = new byte[0];
 
     /**
-     * Returns the same object again if the last frame had this image too.
+     * Returns the decoded image. It only gets decoded if neither this drawing nor the last one had it, otherwise it's the same object again.
      */
     @NotNull
     IndexedImage get(@NotNull GraphicsObject object) {
@@ -41,7 +42,7 @@ final class ImageCache {
     }
 
     /**
-     * Has to be called at the end of every frame. The images that it didn't use lose their memory.
+     * Has to be called at the end of every drawing. Images of the last drawing that this one didn't need can lose their memory to new images, so nothing may use them anymore.
      */
     void endFrame() {
         for (IndexedImage image : this.lastImages) {

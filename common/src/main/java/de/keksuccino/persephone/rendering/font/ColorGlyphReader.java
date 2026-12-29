@@ -10,8 +10,19 @@ import java.util.Set;
 import java.util.function.IntFunction;
 
 /**
- * Reads colored glyphs, which AWT can't: embedded images ({@code CBDT} and {@code CBLC} like in older versions of Noto Color Emoji, or {@code sbix} like in Apple Color Emoji), and glyphs that consist of colored shapes
- * ({@code COLR} with a {@code CPAL} palette, like in the current version of Noto Color Emoji and in Twemoji).
+ * Reads colored glyphs, which AWT can't. Fonts have them in two different ways:
+ *
+ * <ul>
+ *     <li>As colored shapes, in the tables {@code COLR} and {@code CPAL}, like in the current version of Noto Color Emoji and in Twemoji. {@link ColorPaintReader} reads them.</li>
+ *     <li>As images, in the tables {@code CBLC} (<a href="https://learn.microsoft.com/typography/opentype/spec/cblc">specification</a>) and {@code CBDT}
+ *     (<a href="https://learn.microsoft.com/typography/opentype/spec/cbdt">specification</a>) like in older versions of Noto Color Emoji, or in {@code sbix}
+ *     (<a href="https://learn.microsoft.com/typography/opentype/spec/sbix">specification</a>) like in Apple Color Emoji.</li>
+ * </ul>
+ *
+ * <p>A font can have its images for multiple text sizes. All images for one size are a "strike", and the "ppem" of a strike (pixels per em) is this text size in pixels.</p>
+ *
+ * <p>{@code CBLC} only says where the images are in {@code CBDT}. Its index formats 1 to 5 are different ways to store these places. The image formats 17 to 19 are all PNG files, and only differ in
+ * where the size and the position of the image are: right in front of it (17 and 18), or in {@code CBLC} (19). In {@code sbix}, glyphs with the type {@code dupe} use the image of another glyph.</p>
  */
 final class ColorGlyphReader {
 
@@ -101,7 +112,10 @@ final class ColorGlyphReader {
     }
 
     /**
-     * Fonts can have their images in multiple sizes. This picks the smallest one that is at least as big as the wanted size, so images only get bigger if there is no other option.
+     * Returns the image of a glyph that fits best to a text size. That's the smallest one that is at least as big as the text, so images only get bigger if there is no other option.
+     *
+     * @param targetPpem the text size in pixels
+     * @return NULL if the glyph has no image in this size, or if it's broken
      */
     @Nullable
     EmbeddedBitmap findBitmap(int glyphId, float targetPpem) {
@@ -319,7 +333,7 @@ final class ColorGlyphReader {
     }
 
     /**
-     * An encoded (PNG or JPEG) image of a glyph.
+     * An encoded (PNG or JPEG) image of a glyph, which {@link ColorGlyphCache#decodeImage} decodes.
      *
      * @param ppem the text size in pixels the image is made for
      * @param offsetX the left edge of the image relative to the position on the baseline, in pixels of the image

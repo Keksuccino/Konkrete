@@ -13,7 +13,11 @@ import java.util.Set;
 
 /**
  * The thread that fills the audio outputs of all playing videos. It's independent of the render thread and of the threads that decode, so the sound goes on when one of them
- * is busy. Paused videos don't need it, and it ends when no video played for a while.
+ * is busy. Paused videos don't need it, and it ends when no video played for a while.<br><br>
+ *
+ * <b>Locks:</b> They always get taken in this order: {@link #outputLock}, {@link PlaybackEngine#lock}, the monitor of this object. Engines call {@link #wake(AudioFeeder)} while they hold their lock,
+ * and feeders take the lock of their engine. So never call a feeder while holding the monitor, and never call {@link #releaseOutputs()} while holding the lock of an engine. Both can lead to a
+ * deadlock.
  */
 final class AudioThread {
 

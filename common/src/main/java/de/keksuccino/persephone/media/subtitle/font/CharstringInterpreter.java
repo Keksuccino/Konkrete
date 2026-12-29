@@ -31,7 +31,7 @@ final class CharstringInterpreter {
     private boolean finished;
     private CffIndex globalSubroutines = CffIndex.EMPTY;
     private CffIndex localSubroutines = CffIndex.EMPTY;
-    /** How many variations each value of a variable font has, by the index of the set of variations. */
+    /** How many extra numbers belong to every number of a variable font, by the index of the set of variations. They only get skipped. */
     private int[] variationCounts = new int[0];
     private int variationIndex;
     private double[] matrix = CffGlyphs.IDENTITY;
@@ -41,9 +41,12 @@ final class CharstringInterpreter {
     private double @Nullable [] accent;
 
     /**
-     * Prepares the interpreter for a glyph.
+     * Prepares the interpreter for a glyph. Has to be called once per glyph, before {@link #run}. An accented character that is made of two others needs several runs, but they still are a single
+     * glyph and share the limit for the running time.
      *
-     * @param matrix What gets applied to all points.
+     * @param variationIndex The set of variations for programs that don't choose one on their own.
+     * @param matrix Gets applied to all points. The order of its numbers is the one of {@link CffDict#getMatrix()}.
+     * @param target Gets the shapes of all programs, with Y going down.
      */
     void begin(@NotNull CffIndex globalSubroutines, @NotNull CffIndex localSubroutines, int @NotNull [] variationCounts, int variationIndex, double @NotNull [] matrix, @NotNull Outline target) {
         this.globalSubroutines = globalSubroutines;
@@ -60,7 +63,7 @@ final class CharstringInterpreter {
      * Runs the program of a glyph and adds its shape to the target.
      *
      * @param x Where the glyph starts.
-     * @return False if the program is broken.
+     * @return False if the program is broken. What it has drawn until then is in the target.
      */
     boolean run(@NotNull FontTable program, double x, double y) throws IOException {
         this.stackSize = 0;

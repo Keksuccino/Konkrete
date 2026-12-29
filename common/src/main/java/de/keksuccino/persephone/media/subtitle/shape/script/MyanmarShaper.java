@@ -13,16 +13,20 @@ import org.jetbrains.annotations.NotNull;
  */
 final class MyanmarShaper extends SyllabicShaper {
 
-    /** Categories. The names are the ones of the specification. */
+    /** Categories. {@link #NAMES} has their abbreviations from the specification. */
     private static final int OTHER = 0;
     private static final int CONSONANT = 1;
     /** Consonants that can be the start of a kinzi. */
     private static final int KINZI_CONSONANT = 2;
     private static final int INDEPENDENT_VOWEL = 3;
+    /** Digits, dashes and other characters that can have marks like a consonant. */
     private static final int GENERIC_BASE = 4;
     private static final int DOTTED_CIRCLE_CATEGORY = 5;
+    /** A consonant that stands on top of the next one, without a halant between them. */
     private static final int STACKED_CONSONANT = 6;
+    /** An invisible sign that puts the next consonant below the one before it. */
     private static final int HALANT = 7;
+    /** The visible sign that removes the vowel of a consonant. */
     private static final int ASAT = 8;
     private static final int MEDIAL_YA = 9;
     private static final int MEDIAL_RA = 10;
@@ -33,9 +37,12 @@ final class MyanmarShaper extends SyllabicShaper {
     private static final int VOWEL_ABOVE = 15;
     private static final int VOWEL_BELOW = 16;
     private static final int VOWEL_BEHIND = 17;
+    /** A dot above for a nasal sound, and the vowel sign ai, which has the same rules. They go in front of the vowel signs below. */
     private static final int ANUSVARA = 18;
     private static final int DOT_BELOW = 19;
+    /** Tone marks of the Karen languages, like Pwo. */
     private static final int PWO_TONE = 20;
+    /** The visarga and other tone marks at the end of a syllable. */
     private static final int SYLLABLE_MODIFIER = 21;
     private static final int VARIATION_SELECTOR = 22;
     private static final int JOINER = 23;

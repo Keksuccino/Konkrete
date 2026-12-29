@@ -140,7 +140,7 @@ final class VideoTrack {
     }
 
     /**
-     * Collects finished pictures and submits the next packet if there is space.
+     * Collects finished pictures and submits the next packet if there is space. Not allowed while the track is released, see {@link #isReleased()}.
      *
      * @return If there was something to do.
      */
@@ -167,7 +167,7 @@ final class VideoTrack {
     }
 
     /**
-     * Waits a moment for the next picture if the decoder works on some.
+     * Waits a moment for the next picture if the decoder works on some. Not allowed while the track is released, see {@link #isReleased()}.
      *
      * @return If there are pictures in the works.
      */
@@ -290,6 +290,10 @@ final class VideoTrack {
         if (reader != null) reader.close();
     }
 
+    /**
+     * If there is no decoder, because the track never started or got released. Everything that needs the decoder throws a {@link NullPointerException} then, which stops the video with an error. So
+     * always check this before {@link #pump()}, {@link #awaitPicture(long)}, {@link #isDrained()} and {@link #hasEnoughPictures()}.
+     */
     boolean isReleased() {
         return this.decoder == null;
     }
@@ -302,14 +306,14 @@ final class VideoTrack {
     }
 
     /**
-     * If all pictures up to the end of the video are finished.
+     * If all pictures up to the end of the video are finished. Not allowed while the track is released, see {@link #isReleased()}.
      */
     boolean isDrained() {
         return this.finished && (this.decoder.getPendingPictures() == 0);
     }
 
     /**
-     * If the queue is as full as it gets, which is also the case when there are no more pictures. Needs the lock.
+     * If the queue is as full as it gets, which is also the case when there are no more pictures. Needs the lock. Not allowed while the track is released, see {@link #isReleased()}.
      */
     boolean hasEnoughPictures() {
         return (this.queue.size() >= this.maxPictures) || this.isDrained();

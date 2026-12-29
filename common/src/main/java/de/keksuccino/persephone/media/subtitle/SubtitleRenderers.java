@@ -22,7 +22,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Creates the {@link SubtitleRenderer} for every {@link SubtitleFormat}.
+ * Creates {@link SubtitleRenderer}s. Only needed to draw subtitles for something else than a {@link de.keksuccino.persephone.media.video.player.VideoPlayer}, which does all of this on its own.
+ * <ul>
+ *     <li>{@link #open(ByteSource, SubtitleOptions)} is for subtitles in their own file, for example an SRT or ASS file. All of them are in the renderer right away.</li>
+ *     <li>{@link #create(SubtitleTrackInfo, List, SubtitleOptions)} is for a subtitle track inside of a video file. The renderer is empty until the packets of the track get added.</li>
+ * </ul>
  */
 public final class SubtitleRenderers {
 
@@ -35,9 +39,22 @@ public final class SubtitleRenderers {
     }
 
     /**
-     * For a track inside of a video file, whose packets follow with {@link SubtitleRenderer#add(byte[], int, int, long, long)}.
+     * Makes a renderer for a subtitle track inside of a video file. <b>It's empty and shows nothing until the packets of the track get added:</b>
      *
-     * @param fonts The fonts that come with the video. They only get read when they are needed.
+     * <pre>{@code
+     * demuxer.selectTracks(trackInfo.track());
+     * for (Packet packet = demuxer.readPacket(); packet != null; packet = demuxer.readPacket()) {
+     *     renderer.add(packet.data(), packet.offset(), packet.size(), packet.timestampNanos(), packet.durationNanos());
+     * }
+     * }</pre>
+     *
+     * Drawing can start before all of them are there. For subtitles in their own file, use {@link #open(ByteSource, SubtitleOptions)}.
+     *
+     * @param track One of {@link de.keksuccino.persephone.media.video.container.Demuxer#getSubtitleTracks()}.
+     * @param fonts The fonts that come with the video, which are normally some of the {@link de.keksuccino.persephone.media.video.container.Demuxer#getAttachments()}. Can be empty, then other fonts
+     * replace them. PGS doesn't need any. They only get read when a text needs them, by the thread that draws, so whatever they read from has to stay open as long as the renderer is in use. If a font
+     * can't get read, text can look wrong or be missing, and only a warning in the log tells it.
+     * @param options A renderer keeps its options. Other ones need a new renderer.
      */
     @NotNull
     public static SubtitleRenderer create(@NotNull SubtitleTrackInfo track, @NotNull List<FontSource> fonts, @NotNull SubtitleOptions options) {
@@ -58,10 +75,16 @@ public final class SubtitleRenderers {
     }
 
     /**
-     * For a complete file.
+     * Opens a subtitle file: SRT, ASS, SSA, or PGS (".sup"). Only its content decides about the format, not its name, and text can have any common encoding. For a subtitle track inside of a video
+     * file, use {@link #create(SubtitleTrackInfo, List, SubtitleOptions)}.<br><br>
      *
-     * @param file Gets closed by the renderer, or before this returns if it isn't needed anymore.
-     * @throws VideoFormatException If it's no file with subtitles, or a format that isn't supported.
+     * This goes through the whole file before it returns, so don't call it on the render thread.
+     *
+     * @param file For example a {@link de.keksuccino.persephone.media.video.container.FileByteSource}. Always gets closed by this method or by the renderer, also after an exception. PGS files stay
+     * open until the renderer gets closed, because their images only get read when they are needed.
+     * @param options A renderer keeps its options. Other ones need a new renderer.
+     * @throws VideoFormatException {@link Problem#SUBTITLE_FORMAT} for WebVTT and VobSub, which aren't supported, and {@link Problem#BROKEN_DATA} if the file doesn't look like subtitles at all.
+     * @throws IOException If the file can't get read.
      */
     @NotNull
     public static SubtitleRenderer open(@NotNull ByteSource file, @NotNull SubtitleOptions options) throws IOException {

@@ -16,6 +16,8 @@ public final class Superframe {
     private int frames;
 
     /**
+     * Finds the frames of a packet. The other methods return their positions afterwards. Frames without any data get left out, so there can also be no frame at all.
+     *
      * @throws VideoFormatException If the index is broken.
      */
     public void parse(byte @NotNull [] data, int offset, int size) throws VideoFormatException {
@@ -54,6 +56,9 @@ public final class Superframe {
         return this.frames;
     }
 
+    /**
+     * Index of the first byte of a frame in the array that {@link #parse} got.
+     */
     public int getOffset(int frame) {
         return this.offsets[frame];
     }

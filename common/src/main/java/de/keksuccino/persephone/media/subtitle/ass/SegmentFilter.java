@@ -17,12 +17,19 @@ final class SegmentFilter {
     boolean box;
     boolean hasBorder;
     boolean hasShadow;
-    /** If the border also covers the area below the text, because nobody can see that. Otherwise the text would look too dark where its edges or its alpha let the border shine through. */
+    /**
+     * If the border also covers the area below the text. That's the case for boxes, and for opaque text, where nobody can see it. Transparent text gets cut out of the border, because the border would
+     * shine through and make it too dark.
+     */
     boolean fillsBorder;
-    /** The same for the shadow. */
+    /** If the shadow also covers the area below the text. It doesn't if the text is invisible, so only its border has a shadow then. */
     boolean fillsShadow;
+    /** How often the small blur of {@code \be} gets applied. */
     int edgeBlur;
-    /** Steps of the blur. They get larger with it, because small differences are invisible then. */
+    /**
+     * Strength of the gaussian blur as a number of steps, 0 for none. The steps get larger for strong blurs, because small differences are invisible there. {@link #getDeviationX()} turns them into
+     * pixels.
+     */
     int blurX;
     int blurY;
     /** Distance of the shadow in 1/64 pixels. */
@@ -75,6 +82,9 @@ final class SegmentFilter {
         return ((int) Math.rint(distance * 64.0) + (mask >> 1)) & ~mask;
     }
 
+    /**
+     * The standard deviation of the gaussian blur in pixels, calculated from {@link #blurX}.
+     */
     double getDeviationX() {
         return restoreBlur(this.blurX);
     }

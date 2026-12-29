@@ -1,5 +1,14 @@
 /**
- * Turns a parsed script into images. {@link de.keksuccino.persephone.media.subtitle.ass.AssRenderer} is the only class that others need. {@link de.keksuccino.persephone.media.subtitle.ass.script} has everything about reading scripts.<br><br>
+ * Turns a parsed script into images. {@link de.keksuccino.persephone.media.subtitle.ass.AssRenderer} is the only class that others need. {@link de.keksuccino.persephone.media.subtitle.ass.script}
+ * reads scripts, and explains the format with an example: styles, events, layers, tags, drawings and karaoke. This package also uses these words:
+ * <ul>
+ *     <li><b>Placed events</b> or <b>signs</b> are tied to a place in the video, for example by a position, a clip or an effect. All others are <b>dialogue</b>, which can use the bars around the
+ *     video.</li>
+ *     <li><b>Collision:</b> an event that would cover another one of the same layer moves up or down, as long as none of its tags turns that off.</li>
+ *     <li><b>Clip:</b> a rectangle or a shape. The event is only visible inside of it, or only outside of it if the clip is inverse.</li>
+ *     <li><b>Sung</b> is the part of a karaoke text whose time has come.</li>
+ *     <li><b>Mask:</b> how much of every pixel is covered by a shape, from 0 to 255. It only gets a color when it gets drawn, so a text that changes its color can keep its masks.</li>
+ * </ul>
  *
  * <b>The way from an event to pixels.</b> Everything that belongs to a visible event is in its {@link de.keksuccino.persephone.media.subtitle.ass.VisibleEvent}. {@link de.keksuccino.persephone.media.subtitle.ass.EventRenderer} does
  * the steps 1 to 5 for every event, but only the ones whose input has changed since the last frame:

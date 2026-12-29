@@ -13,16 +13,22 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
- * A setting with a name, a type and a default value that knows how to save itself. Objects with many settings collect them in a {@link PropertyHolder}.
+ * A setting with a name, a type and a default value that can turn itself into text and back. Objects with many settings collect them in a {@link PropertyHolder}.
  *
  * <pre>{@code
  * StringProperty title = new StringProperty("title", "Hello!");
+ * // The range is only for the slider in user interfaces, it doesn't limit the value
  * IntegerProperty width = new IntegerProperty("width", 100, NumericInputBehavior.range(10, 500));
  * CycleProperty<Alignment> alignment = CycleProperty.ofEnum("alignment", Alignment.LEFT);
  *
  * width.set(200);
+ * PropertyContainer container = new PropertyContainer("panel");
  * width.serialize(container);
  * }</pre>
+ *
+ * <p>Properties are for objects that can exist many times, like the elements of a layout. They never save themselves: the owner has to write them into a {@link PropertyContainer}, and the container
+ * into a file with {@link PropertiesParser}. For the options of a whole mod, use {@link de.keksuccino.persephone.config.options.ModOptions}, which saves every change on its own and has a config
+ * screen. {@link de.keksuccino.persephone.config.JsonConfig} has an overview of all classes for saving something.</p>
  *
  * <p>The classes in {@code properties.types} cover all common types. For everything else, use this class with an own {@link PropertyCodec}, or extend it and override
  * {@link #serialize(PropertyContainer)} and {@link #deserialize(PropertyContainer)} if one line of text isn't enough for a value.</p>
@@ -109,6 +115,14 @@ public class Property<T> implements Cloneable {
         return (value != null) ? value : this.processGet(this.defaultValue);
     }
 
+    /**
+     * Changes the value and then calls the listeners, also if the value is the same as before. This doesn't write anything into a file.
+     *
+     * <p>The {@link #setSetProcessor(UnaryOperator) set processor} can change the value first. Nothing else checks it, also not the {@link #setInputValidator(Predicate) input validator}.</p>
+     *
+     * @param value NULL means that there is no value. {@link #get()} returns NULL then, {@link #getOrDefault()} returns the default value, and nothing gets saved, so the property has its default
+     *              value again after loading.
+     */
     @NotNull
     public Property<T> set(@Nullable T value) {
         T processed = this.processSet(value);
@@ -151,8 +165,8 @@ public class Property<T> implements Cloneable {
     }
 
     /**
-     * Changes every value before it gets stored, for example to keep numbers in a range. Never gets NULL.
-     * Doesn't touch the current value, so set it before the first value gets set or loaded.
+     * Changes every value before it gets stored, for example to keep numbers in a range. Never gets NULL. Doesn't touch the current value, so set it before the first value gets set or loaded. It also
+     * never sees the text of a {@link de.keksuccino.persephone.properties.types.ManualInputProperty#setManualInput(String) manual input}, so code that uses such a value has to limit it as well.
      */
     @NotNull
     public Property<T> setSetProcessor(@Nullable UnaryOperator<T> setProcessor) {
@@ -318,6 +332,11 @@ public class Property<T> implements Cloneable {
         return this.labelKey;
     }
 
+    /**
+     * Sets the name players see in user interfaces. The property itself never uses it.
+     *
+     * @param labelKey a translation key, not the finished text. NULL removes the name.
+     */
     @NotNull
     public Property<T> setLabelKey(@Nullable String labelKey) {
         this.labelKey = labelKey;
@@ -331,6 +350,12 @@ public class Property<T> implements Cloneable {
         return (this.inputValidator == null) || this.inputValidator.test(text);
     }
 
+    /**
+     * Tells user interfaces which text players can enter. They have to ask for it with {@link #isValidInput(String)}. <b>The property itself never uses it</b>, so {@link #set(Object)} and loading
+     * still accept everything. Use {@link #setSetProcessor(UnaryOperator)} to limit the value itself.
+     *
+     * @param inputValidator returns if the text is fine. NULL allows every text.
+     */
     @NotNull
     public Property<T> setInputValidator(@Nullable Predicate<String> inputValidator) {
         this.inputValidator = inputValidator;
@@ -344,6 +369,9 @@ public class Property<T> implements Cloneable {
         return this.disabled;
     }
 
+    /**
+     * Asks user interfaces not to show the property to players. Nothing else changes: code can still set it, and it still gets saved and loaded.
+     */
     @NotNull
     public Property<T> setDisabled(boolean disabled) {
         this.disabled = disabled;

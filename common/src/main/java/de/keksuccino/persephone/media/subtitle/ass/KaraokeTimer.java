@@ -12,6 +12,9 @@ final class KaraokeTimer {
     }
 
     /**
+     * Sets the karaoke fields of all segments for a time, and tells the state when the next syllable changes something. Has to be called after {@link LineLayout#layout}, and again for every new
+     * state, also if the layout is still the same.
+     *
      * @param eventStart In milliseconds, like the time.
      */
     static void apply(@NotNull LineLayout layout, @NotNull ShapedLine line, @NotNull EventState state, long eventStart, long time) {

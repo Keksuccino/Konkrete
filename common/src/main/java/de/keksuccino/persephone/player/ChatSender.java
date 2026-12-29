@@ -17,9 +17,14 @@ public final class ChatSender {
     /**
      * Sends the text as command if it starts with {@code /}, and as chat message otherwise.<br>
      * Servers kick players for characters that the chat doesn't allow, like {@code §} and line breaks, so these get removed. Chat messages also get cut after 256 characters,
-     * because longer ones break the connection.
+     * because longer ones break the connection.<br><br>
      *
-     * @return FALSE if the player is in no world, or if there is nothing to send.
+     * <b>Never pass on text from servers, other players or the web without checking it.</b> If it starts with {@code /}, it runs as a command with all permissions of the player, and without asking.
+     * Spaces and forbidden characters before the slash don't prevent that, because they get removed first.<br><br>
+     *
+     * Unlike typed messages, the text doesn't get into the history of the chat that players see with the arrow keys.
+     *
+     * @return FALSE if the player is in no world, or if there is nothing to send. TRUE only means that the text got sent, the server can still reject it.
      */
     public static boolean send(@NotNull String text) {
         LocalPlayer player = Minecraft.getInstance().player;

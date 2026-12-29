@@ -5,7 +5,16 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Runs the instructions of a font for one size. Every glyph starts with the same state, so the result never depends on the glyphs before it.
+ * Runs the instructions of a font for one size, so its glyphs get the shape that these instructions give them. {@link #create} makes an object for a font and a size. After that, every glyph needs
+ * these steps:
+ * <ol>
+ *     <li>{@link #startGlyph()}, once per glyph.</li>
+ *     <li>{@link #fit} for a simple glyph. For a composite glyph, which is made of others, it's needed for each of its parts, and then once more for all of them together if the composite glyph has
+ *     own instructions.</li>
+ *     <li>If {@link #fit} returned false, draw the glyph without instructions. If {@link #isExhausted()} is true then, don't use this object anymore.</li>
+ * </ol>
+ *
+ * Every glyph starts with the same state, so the result never depends on the glyphs before it. The object contains the points of the current glyph, so only one thread at a time can use it.
  */
 public final class GlyphFitter {
 
@@ -45,6 +54,7 @@ public final class GlyphFitter {
      * @param fpgm Defines functions.
      * @param prep Prepares everything for a size.
      * @param scale 1/64 pixels per unit of the font, with 16 bits behind the point.
+     * @param pixelsPerEm Size of the em square in pixels. Programs can ask for it, and have exceptions for some sizes.
      * @return NULL if the programs are broken, or if the font doesn't want instructions for this size.
      */
     @Nullable
@@ -66,7 +76,8 @@ public final class GlyphFitter {
     }
 
     /**
-     * Has to be called before the first part of every glyph.
+     * Resets what the last glyph left behind, and the limit for how long the programs of a glyph can run. Has to be called once per glyph, before its first part. Otherwise, the limit counts for all
+     * glyphs together, and {@link #isExhausted()} becomes true for a font that works.
      */
     public void startGlyph() {
         this.interpreter.setBudget(MAX_INSTRUCTIONS);
@@ -88,14 +99,19 @@ public final class GlyphFitter {
     }
 
     /**
-     * Runs the instructions of a glyph.
+     * Runs the instructions of a glyph and replaces its points with the result.
      *
-     * @param x Positions of the points, with the phantom points at the end. They are units of the font for a simple glyph, and 1/64 pixels for a composite one, because its parts got their positions already. The result
-     * always is in 1/64 pixels.
-     * @param start Index of the first point. The indexes in the contours count from the start of the array.
-     * @param contourEnds Index of the point behind the last one for every contour.
+     * @param x Positions of the points, with the {@link #PHANTOM_POINTS phantom points} at the end. They are units of the font for a simple glyph, and 1/64 pixels for a composite one, because its
+     * parts got their positions already. The result always is in 1/64 pixels.
+     * @param y Like X, with Y going up.
+     * @param onCurve If the points are on the curve, and not control points. Instructions can change that too.
+     * @param start Index of the first point.
+     * @param end Index behind the last phantom point.
+     * @param contourEnds Index of the point behind the last one for every contour, counted from the start of the array and not from the first point. The phantom points don't belong to a contour.
+     * @param firstContour Where the contours of these points start in the array before.
      * @param code Empty if the glyph has no instructions. Then it only gets scaled.
-     * @return False if the program is broken.
+     * @param composite If the points come from other glyphs that got fitted already.
+     * @return False if the program is broken or runs too long. The arrays are unchanged then.
      */
     public boolean fit(double @NotNull [] x, double @NotNull [] y, boolean @NotNull [] onCurve, int start, int end, int @NotNull [] contourEnds, int firstContour, int contourCount, @NotNull FontTable code, boolean composite) {
         GlyphZone zone = this.points.glyph;

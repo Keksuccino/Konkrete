@@ -11,8 +11,20 @@ import static de.keksuccino.persephone.media.util.ByteAccess.INTS;
 import static de.keksuccino.persephone.media.util.ByteAccess.SHORTS;
 
 /**
- * Predicts inter blocks (section 7.11.3 of the specification). One object per thread, because it has scratch memory.<br><br>
+ * Predicts inter blocks (section 7.11.3 of the specification). An inter block copies its pixels from a reference frame, and its motion vector tells from where. This class only
+ * makes the prediction, {@link SuperblockReconstructor} adds the residual. One object per thread, because it has scratch memory.<br><br>
  *
+ * There are some special kinds of inter blocks:
+ * <ul>
+ *     <li><b>Intra block copy:</b> copies the pixels from the current frame, where it's already decoded. That's for recordings of a screen, where things like text often
+ *     repeat.</li>
+ *     <li><b>Compound:</b> mixes the predictions from two reference frames, see {@link CompoundBlender}.</li>
+ *     <li><b>Inter-intra:</b> mixes the prediction from a reference frame with an intra prediction, see {@link PixelBlender}.</li>
+ *     <li><b>Warped:</b> doesn't only move the pixels, but also rotates, scales or shears them, see {@link WarpModel}. The block has its own model (local warp), or uses the one
+ *     of the frame for its reference frame (global motion).</li>
+ *     <li><b>Overlapped (OBMC):</b> also predicts the top and the left side of the block with the motion vectors of the neighbor blocks there, and blends both. That hides the
+ *     edges between the blocks.</li>
+ * </ul>
  * Blocks can reach over the right and the bottom edge of the frame. Only the part inside of the frame gets predicted, rounded up to a multiple of 8 pixels in width.
  */
 final class InterReconstructor {
@@ -54,7 +66,7 @@ final class InterReconstructor {
     }
 
     /**
-     * Predicts all planes of an inter block, including intra block copy, compound, inter-intra, warped and overlapped prediction.
+     * Predicts all planes of an inter block, no matter which of the kinds in {@link InterReconstructor} it is.
      *
      * @param position Index of the inter int of the block, see {@link BlockCommands}.
      * @return Index of the first int after the prediction, so of the number of transform blocks if the block has any.

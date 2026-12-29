@@ -19,9 +19,11 @@ final class EventState {
     AssStyle lastStyle;
     /** The look at the end of the line. It decides about the box behind all lines (border style 4). */
     final TextStyle lastLook = new TextStyle();
+    /** The {@link TextRun#fade} at the end of the line. Only for the box behind all lines (border style 4). */
     int lastFade;
     /** 1 to 9 like the number pad. */
     int alignment;
+    /** Number of the character set, from the style or {@code \fe}. Only {@link LineShaper#AUTOMATIC_DIRECTION} matters: the first letter decides about the direction of the text then. */
     int encoding;
     boolean avoidsCollisions;
     boolean hasPosition;
@@ -32,14 +34,16 @@ final class EventState {
     double originY;
     /** If the script cuts the event off somewhere. Without that, the rectangle is the whole video. */
     boolean hasClip;
-    /** The visible rectangle, or the invisible one. */
+    /** The rectangle where the event is visible. If {@link #clipInverse} is true, it's the one where it isn't. */
     int clipLeft;
     int clipTop;
     int clipRight;
     int clipBottom;
     boolean clipInverse;
+    /** The clip with a drawing, which counts together with the rectangle. Null if there is none. */
     @Nullable
     AssShape shapeClip;
+    /** What the coordinates of {@link #shapeClip} have to get multiplied with, to get units of the script. */
     double shapeClipScale;
     boolean shapeClipInverse;
     /** How far the scrolling effect of the event has moved the text already. */

@@ -4,7 +4,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The film grain that the noise of a plane gets cut out of: LumaGrain, CbGrain or CrGrain of the specification (section 7.18.3.3).
+ * A small area of film grain. {@link GrainRows} cuts blocks out of it at random places, until there is enough noise for a whole plane. The specification calls it
+ * LumaGrain, CbGrain or CrGrain (section 7.18.3.3).
  */
 final class GrainTemplate {
 
@@ -47,10 +48,16 @@ final class GrainTemplate {
     }
 
     /**
-     * Generates white noise and runs the auto-regressive filter over it.
+     * Generates random noise and runs the auto-regressive filter over it. That filter adds a part of the samples above it and on its left to every sample. This gives the
+     * noise its structure, so it looks like the grain of a film and not like single random pixels. The result only depends on the parameters.
      *
-     * @param coefficients The rows above the sample from top to bottom, then the samples on the left side of it, then the luma coefficient.
-     * @param luma The luma grain if the chroma grain depends on it.
+     * @param seed Start value of the random numbers.
+     * @param scaleShift Every step makes the noise half as strong (grain_scale_shift).
+     * @param coefficients How much of its neighbors every sample gets: first the rows above the sample from top to bottom, then the samples on the left side of it, then
+     *                     the average of the luma grain. That's {@code 2 * lag * (lag + 1)} values, and one more for the luma grain.
+     * @param lag How far the filter reaches, 0 to 3: this many rows up, this many samples to the left, and in the rows above also to the right.
+     * @param shift Number of fractional bits of the coefficients.
+     * @param luma The luma grain if the chroma grain depends on it, otherwise NULL.
      */
     void generate(int seed, int scaleShift, int @NotNull [] coefficients, int lag, int shift, @Nullable GrainTemplate luma) {
         fillWithNoise(this.grain, this.width * this.height, seed, 4 + scaleShift);

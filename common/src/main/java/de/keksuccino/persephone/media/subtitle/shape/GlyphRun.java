@@ -61,7 +61,8 @@ public final class GlyphRun {
     }
 
     /**
-     * Gives invisible characters the glyph of a space, but without a width. If the font has no space or removed the glyph, they disappear, and their cluster moves on to a neighbor.
+     * Gives invisible characters the glyph of a space, but without a width. If the font has no space or removed the glyph, they disappear, and {@link #passClusterOn(int, int, int)} decides what
+     * happens to their cluster.
      *
      * @param start The first glyph that came out of the buffer.
      */
@@ -83,6 +84,9 @@ public final class GlyphRun {
     }
 
     /**
+     * Gives the cluster of a glyph that disappears to the glyph on its left, or to the one on its right if there is none. Nothing happens if another glyph has the same cluster.<br>
+     * The neighbor only gets it if it's lower than its own one, because a cluster has the index of its first character. If it's higher, the index doesn't appear in the run anymore.
+     *
      * @param removed The glyph that disappears.
      * @param end The end of the glyphs from start on that are in front of it and stay.
      */

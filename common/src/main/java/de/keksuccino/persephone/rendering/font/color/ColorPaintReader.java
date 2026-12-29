@@ -90,7 +90,9 @@ public final class ColorPaintReader {
     }
 
     /**
-     * Doesn't check if the glyph can get read.
+     * If the font has colors for a glyph. {@link #read(int)} can still return NULL, because this doesn't check if the glyph is broken or empty.
+     *
+     * @param glyph the ID of the glyph in the font, not a character
      */
     public boolean hasGlyph(int glyph) {
         return (this.findPaint(glyph) >= 0) || (this.findSimpleGlyph(glyph) >= 0);
@@ -99,6 +101,7 @@ public final class ColorPaintReader {
     /**
      * Reads the picture of a glyph.
      *
+     * @param glyph the ID of the glyph in the font, not a character
      * @return NULL if the glyph has no colors, is broken, or has nothing to draw
      */
     @Nullable

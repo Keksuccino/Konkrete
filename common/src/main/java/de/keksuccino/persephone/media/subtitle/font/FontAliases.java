@@ -22,7 +22,10 @@ final class FontAliases {
     }
 
     /**
-     * All other names of the group, the best one first.
+     * Finds the names of fonts that can replace a font that isn't installed, the best one first. It doesn't check if these are installed.
+     *
+     * @param name Upper and lower case don't matter.
+     * @return Empty if there is no replacement.
      */
     @NotNull
     static List<String> find(@NotNull String name) {

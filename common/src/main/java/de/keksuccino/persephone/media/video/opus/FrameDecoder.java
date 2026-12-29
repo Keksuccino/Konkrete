@@ -187,7 +187,9 @@ final class FrameDecoder {
     }
 
     /**
-     * Section 4.5.1.4.
+     * Decodes the redundant CELT frame with 5 ms that {@link #readRedundancy(boolean)} found behind the SILK part, to {@link #transition} (section 4.5.1.4).
+     *
+     * @param offset Where the redundant frame starts in the data.
      */
     private void decodeRedundantFrame(byte @NotNull [] data, int offset, @NotNull Configuration configuration, int codedChannels) {
         this.extraRange.start(data, offset, this.redundantBytes);
@@ -238,9 +240,12 @@ final class FrameDecoder {
     }
 
     /**
-     * Section 4.4.
+     * Makes up the sound for a missing frame, or for a switch without a redundant frame (section 4.4). What was active last goes on: SILK, CELT, or both after a hybrid frame. Without any frame
+     * before, it's silence.
      *
-     * @param samples Length of a CELT frame.
+     * @param samples Length of a CELT frame: 120, 240, 480 or 960.
+     * @param output Gets the samples. They replace what is there.
+     * @param start Where to start in the output arrays.
      */
     private void conceal(int samples, float @NotNull [] @NotNull [] output, int start) {
         if (this.previousMode == null) {

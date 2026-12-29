@@ -9,7 +9,8 @@ import java.util.Arrays;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
- * Super resolution (section 7.16 of the specification): stretches the rows of a frame to their final width. One object per thread, because it has scratch memory.
+ * Super resolution (section 7.16 of the specification): stretches the rows of a frame to their final width. That's for frames that the encoder made smaller to save data, see
+ * {@link de.keksuccino.persephone.media.video.av1.Av1Constants#SUPERRES_NUM}. One object per thread, because it has scratch memory.
  */
 public final class SuperResolution {
 
@@ -17,7 +18,7 @@ public final class SuperResolution {
     /** Unused bytes in front of and behind the scratch row, filled with copies of its first and last pixel. The filter reads up to 4 pixels before and 11 after a row. */
     private static final int PADDING = 16;
 
-    /** Upscale_Filter */
+    /** Upscale_Filter: 8 taps for each of the 64 positions between two pixels. */
     private static final short[] FILTERS = {
             0, 0, 0, 128, 0, 0, 0, 0, 0, 0, -1, 128, 2, -1, 0, 0,
             0, 1, -3, 127, 4, -2, 1, 0, 0, 1, -4, 127, 6, -3, 1, 0,

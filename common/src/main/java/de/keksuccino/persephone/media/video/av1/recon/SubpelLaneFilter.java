@@ -11,7 +11,7 @@ package de.keksuccino.persephone.media.video.av1.recon;
  * </ul>
  * H is between 2976 and 17376 (it has the bias of the rows), L between -7056 and 23184. So all sums fit into lanes with 16 bits.<br><br>
  *
- * The filters write to the outputs of {@link PredictionWriter#write(long, long, byte[], int, long[], int)}.<br><br>
+ * The filters write to the outputs of {@link PredictionWriter#write(long, long, byte[], int, long[], int)}. The interfaces in {@link SubpelPredictor} explain the parameters.<br><br>
  *
  * The JIT compiler moves the bounds checks of all 16 to 32 array accesses of a row in front of the loop. They are only cheap if every index is the row number times {@link SubpelSums#ROW}
  * plus a constant. With a start index as a parameter, the checks would take longer than the filter itself for low blocks. That's why every strip has its own array.

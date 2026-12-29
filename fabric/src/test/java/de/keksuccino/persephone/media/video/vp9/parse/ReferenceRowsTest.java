@@ -11,7 +11,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Too few rows would only make pictures wrong if the threads have bad luck, so other tests can't find that.
+ * Checks how many rows of its reference frames a block waits for. With too few of them, the picture only gets wrong if another thread is slow at the right moment, so tests that decode whole videos
+ * can miss that.
  */
 class ReferenceRowsTest {
 

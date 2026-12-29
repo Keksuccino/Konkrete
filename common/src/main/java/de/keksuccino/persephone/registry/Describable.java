@@ -51,7 +51,8 @@ public interface Describable {
     }
 
     /**
-     * The identifier of what people should use instead of this. If this isn't NULL, it is deprecated. It still has to work, but user interfaces can warn about it.
+     * The identifier of what people should use instead of this entry, or NULL if there is nothing better. An entry with a successor is deprecated. It still has to work, but user interfaces can warn
+     * about it.
      */
     @Nullable
     default String getSuccessor() {
@@ -59,7 +60,9 @@ public interface Describable {
     }
 
     /**
-     * If lists should offer this. Every new list asks again, so the answer can depend on what the user does right now. It always has to work, no matter what this returns.
+     * If lists where people can pick something should show this entry. Return false to hide it, for example while it makes no sense. Every new list asks again, so the answer can change at any time.
+     *
+     * <p>Hidden entries still have to work, because texts and files can already use them.</p>
      */
     default boolean isShownInLists() {
         return true;

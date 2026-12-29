@@ -9,7 +9,8 @@ import org.jetbrains.annotations.NotNull;
  *
  * @param fontName Can start with an @ for vertical text.
  * @param fontSize Can be 0 or negative in broken scripts.
- * @param secondaryColor The color of karaoke text before it's its turn.
+ * @param primaryColor The color of the text.
+ * @param secondaryColor Only for karaoke: the color of the text until it gets sung.
  * @param borderColor The color of the border, and of the box with border style 3.
  * @param shadowColor The color of the shadow, and of the box with border style 4.
  * @param weight Weight of the font: 400 is normal, 700 is bold. Only {@link #DEFAULT} has another one.

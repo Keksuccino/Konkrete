@@ -5,7 +5,8 @@ import java.lang.reflect.Type;
 import java.util.Objects;
 
 /**
- * A named JSON object used to organize related configuration values.
+ * A group of values in a {@link JsonConfig}. Get one from {@link JsonConfig#section(String)}. In the file, it's a JSON object with the name of the section, so the same key can exist in multiple
+ * sections.
  */
 public class ConfigSection {
 
@@ -18,7 +19,14 @@ public class ConfigSection {
     }
 
     /**
-     * Defines a value and infers its stored type from the default value.
+     * Defines a value with a default in this section. Good for numbers, booleans, texts, enums and own classes. Call this only once for every key and keep the returned object.
+     *
+     * <p><b>Don't use this for lists, maps and other types with parameters.</b> It only knows the class of the default value, so after a restart, the saved value can't get read anymore, or its
+     * entries have the wrong type. Use {@link #option(String, Type, Object)} for them.</p>
+     *
+     * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link JsonConfig#save()} or when any
+     *                     value changes.
+     * @throws IllegalArgumentException If the key is blank or already defined in this section, or if the default can't get stored as JSON.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull T defaultValue) {
@@ -26,7 +34,18 @@ public class ConfigSection {
     }
 
     /**
-     * Defines a value with an explicit type. This overload supports parameterized types from a Gson TypeToken.
+     * Defines a value with a default and a certain type in this section. Lists, maps and other types with parameters need this, with a type from a Gson {@link com.google.gson.reflect.TypeToken}:
+     *
+     * <pre>{@code
+     * Type type = new TypeToken<List<String>>() {}.getType();
+     * ConfigValue<List<String>> names = section.option("names", type, List.of());
+     * }</pre>
+     *
+     * <p>Call this only once for every key and keep the returned object.</p>
+     *
+     * @param defaultValue The value until something else gets set, and also if the file has a value of the wrong type. It only gets written into the file by {@link JsonConfig#save()} or when any
+     *                     value changes.
+     * @throws IllegalArgumentException If the key is blank or already defined in this section, or if the default can't get stored as JSON.
      */
     @NotNull
     public <T> ConfigValue<T> option(@NotNull String key, @NotNull Type type, @NotNull T defaultValue) {
@@ -34,7 +53,12 @@ public class ConfigSection {
     }
 
     /**
-     * Defines a value that is absent until explicitly set and can be read with a call-site fallback.
+     * Defines a value without a default in this section. Good for things that can be missing, like the last joined server.
+     *
+     * <p>While nobody set it, {@link ConfigValue#getValueOrNull()} returns {@code null}, {@link ConfigValue#getValueOrDefault(Object)} returns the given fallback, and {@link ConfigValue#getValue()}
+     * throws an exception. Setting it to {@code null} removes it again. Call this only once for every key and keep the returned object.</p>
+     *
+     * @throws IllegalArgumentException If the key is blank or already defined in this section.
      */
     @NotNull
     public <T> ConfigValue<T> optional(@NotNull String key, @NotNull Class<T> type) {
@@ -42,7 +66,10 @@ public class ConfigSection {
     }
 
     /**
-     * Defines an optional value with a parameterized or otherwise non-Class type.
+     * Defines a list, a map or another type with parameters as value without a default in this section. Everything else is the same as for {@link #optional(String, Class)}.
+     *
+     * @param type Comes from a Gson {@link com.google.gson.reflect.TypeToken}, see {@link #option(String, Type, Object)} for an example.
+     * @throws IllegalArgumentException If the key is blank or already defined in this section.
      */
     @NotNull
     public <T> ConfigValue<T> optional(@NotNull String key, @NotNull Type type) {

@@ -107,14 +107,14 @@ public final class FileType {
     // ---------------------------------------- Checks ----------------------------------------
 
     /**
-     * Only looks at the extension, in any case.
+     * Only looks at the extension, not at the content of the file. Upper and lower case don't matter. {@link FileTypeGroup#detect(Path)} also looks at the content.
      */
     public boolean matchesName(@NotNull Path file) {
         return PathUtils.hasExtension(file, this.suffixes);
     }
 
     /**
-     * Only looks at the extension, in any case.
+     * Only looks at the extension. Upper and lower case don't matter.
      *
      * @param fileName A file name, or a path with any separators, like the path of an {@link Identifier}.
      */

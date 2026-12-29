@@ -41,10 +41,23 @@ import java.util.zip.ZipOutputStream;
 /**
  * Creates, unpacks and reads ZIP files.
  *
- * <p>New ZIP files are written like with {@link FileUtils#write(Path, FileUtils.ContentWriter)}, so a failed or cancelled operation never leaves a broken ZIP file behind or
- * destroys the old one. They include empty directories and modification times. Links inside of directories are left out, because ZIP files can't store them.</p>
+ * <p>New ZIP files replace an existing one as a whole, there is no way to add files to it. They are written like with {@link FileUtils#write(Path, FileUtils.ContentWriter)}, so a failed or cancelled
+ * operation never leaves a broken ZIP file behind or destroys the old one. They include empty directories and modification times, but no permissions. Links inside of directories are left out, because
+ * Java can't store them in ZIP files.</p>
  *
- * <p>Unpacking is safe for ZIP files from untrusted sources: nothing ever gets written outside of the target directory. Damaged files get noticed and never replace good ones.</p>
+ * <p>When unpacking, nothing ever gets written outside of the target directory, and damaged files never replace good ones. <b>That alone doesn't make ZIP files from untrusted sources safe</b>, like
+ * downloads or files from other players. They can have gigantic content, programs, or files that replace important ones in the target directory. So always set a size limit for them, and check all
+ * names before unpacking anything:</p>
+ *
+ * <pre>{@code
+ * UserPathResolver resolver = UserPathResolver.forGameDirectory().protection(PathProtection.MINECRAFT).build();
+ * UserPathResolver.ResolvedPath target = resolver.resolve(input);
+ * for (ZipEntry entry : ZipUtils.listEntries(zipFile)) target.resolveRelativeChild(entry.getName()).requireCreateAccess();
+ * ZipUtils.unzip(zipFile, target.path(), FileConflictStrategy.FAIL, null, 256L * 1024L * 1024L, null);
+ * }</pre>
+ *
+ * <p>This rejects ZIP files that have programs in them, would change protected files like the mods, or would replace a file that exists already. The check of the names throws a
+ * {@link SecurityException} then. That's an unchecked exception, so don't forget to catch it.</p>
  *
  * <p>Every method opens and closes the ZIP file on its own. Use {@link ReleasableZipFile} to read many files out of the same one over time.</p>
  */
@@ -64,7 +77,7 @@ public final class ZipUtils {
     // ---------------------------------------- Creating ----------------------------------------
 
     /**
-     * Packs a file, or a directory with everything in it. The file or directory itself is at the top level of the ZIP file.
+     * Packs a file, or a directory with everything in it, into a new ZIP file. An existing ZIP file gets replaced. The file or directory itself is at the top level of the ZIP file.
      *
      * @see #zipContent(Path, Path) to leave out the directory itself.
      */
@@ -73,9 +86,12 @@ public final class ZipUtils {
     }
 
     /**
-     * Packs multiple files and directories. All of them are at the top level of the ZIP file, so their names have to be different.
+     * Packs multiple files and directories into a new ZIP file. An existing ZIP file gets replaced. All of them are at the top level of the ZIP file, so their names have to be different, otherwise it
+     * fails with a {@link ZipException}.
      *
      * @param filter Decides what gets packed out of directories. Gets the path of every file and directory inside of them.
+     * @param progress Counts the packed bytes. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException}, and an existing ZIP file stays as it
+     *                 was.
      */
     public static void zip(@NotNull Collection<Path> sources, @NotNull Path zipFile, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress progress) throws IOException {
         List<PackedFile> files = new ArrayList<>();
@@ -86,10 +102,12 @@ public final class ZipUtils {
     }
 
     /**
-     * Packs multiple files and directories with full control over their paths in the ZIP file.
+     * Packs multiple files and directories into a new ZIP file, with full control over their paths in it. An existing ZIP file gets replaced.
      *
-     * @param sources The files and directories by their paths in the ZIP file, like {@code textures/image.png}.
+     * @param sources The files and directories by their paths in the ZIP file, like {@code textures/image.png}. With an empty path, only the content of the directory gets packed.
      * @param filter Decides what gets packed out of directories. Gets the path of every file and directory inside of them.
+     * @param progress Counts the packed bytes. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException}, and an existing ZIP file stays as it
+     *                 was.
      */
     public static void zip(@NotNull Map<String, Path> sources, @NotNull Path zipFile, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress progress) throws IOException {
         List<PackedFile> files = new ArrayList<>();
@@ -100,15 +118,18 @@ public final class ZipUtils {
     }
 
     /**
-     * Packs everything in the directory, but not the directory itself.
+     * Packs everything in the directory, but not the directory itself, into a new ZIP file. An existing ZIP file gets replaced.
      */
     public static void zipContent(@NotNull Path directory, @NotNull Path zipFile) throws IOException {
         zipContent(directory, zipFile, null, null);
     }
 
     /**
+     * Packs everything in the directory that the filter accepts, but not the directory itself, into a new ZIP file. An existing ZIP file gets replaced.
+     *
      * @param filter Decides what gets packed. Gets the path of every file and directory inside the directory.
-     * @see #zipContent(Path, Path)
+     * @param progress Counts the packed bytes. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException}, and an existing ZIP file stays as it
+     *                 was.
      */
     public static void zipContent(@NotNull Path directory, @NotNull Path zipFile, @Nullable Predicate<Path> filter, @Nullable FileTaskProgress progress) throws IOException {
         zip(Map.of("", directory), zipFile, filter, progress);
@@ -188,9 +209,12 @@ public final class ZipUtils {
     // ---------------------------------------- Unpacking ----------------------------------------
 
     /**
-     * Unpacks a ZIP file and replaces existing files.
+     * Unpacks a ZIP file. Permanently replaces files that exist already, and everything else in the target directory stays.
      *
-     * @see #unzip(Path, Path, FileConflictStrategy, Predicate, long, FileTaskProgress)
+     * <p><b>Only use this for ZIP files that you trust</b>, like the ones of your own mod, because it has no size limit. A tiny ZIP file can have enough content to fill the whole drive. For all
+     * others, there is {@link #unzip(Path, Path, FileConflictStrategy, Predicate, long, FileTaskProgress)}.</p>
+     *
+     * @param targetDirectory Gets created if it doesn't exist.
      */
     public static void unzip(@NotNull Path zipFile, @NotNull Path targetDirectory) throws IOException {
         unzip(zipFile, targetDirectory, FileConflictStrategy.OVERWRITE, null, Long.MAX_VALUE, null);
@@ -198,16 +222,23 @@ public final class ZipUtils {
 
     /**
      * Unpacks a ZIP file. Creates the target directory if it doesn't exist.<br>
-     * Looks for dangerous entries and conflicts with existing files before it writes the first file. But if something fails later, for example because of damaged files, the
-     * files that got unpacked so far stay.
+     * Looks for dangerous entries and conflicts with existing files before it writes the first file. But if something fails later, for example because of damaged files, or if it gets cancelled, the
+     * files that got unpacked so far stay, and files that got replaced are gone.
+     *
+     * <p>Nothing gets written outside of the target directory, but everything in it can get replaced, and programs get unpacked as well. So for ZIP files from untrusted sources, set a size limit and
+     * check all names before, see {@link ZipUtils}.</p>
      *
      * @param conflicts What to do with files that exist already.
-     * @param filter Decides what gets unpacked. Gets the full path of every entry, like {@code textures/image.png}. Paths of directories end with a {@code /}.
-     * @param maxBytes How many bytes all unpacked files can have together, with 1 KB on top for every file and directory. Small ZIP files can have gigantic content, so always
-     *                 set a limit for files from untrusted sources.
+     * @param filter Decides what gets unpacked. Gets the full path of every entry, like {@code textures/image.png}. Paths of directories end with a {@code /}. The paths can still have {@code .} and
+     *               {@code ..} in them, so a check like {@code startsWith("mods/")} doesn't keep files out of a directory. Check names before calling this and not in the filter, because a
+     *               {@link SecurityException} from it gets turned into a {@link ZipException}.
+     * @param maxBytes How many bytes all unpacked files can have together. Every file and directory counts as 1 KB more than its size, so countless empty files can't get around the limit. Small ZIP
+     *                 files can have gigantic content, so always set a limit for files from untrusted sources.
+     * @param progress Counts the unpacked bytes. The total size gets added automatically. Cancelling throws a {@link java.util.concurrent.CancellationException}.
      * @throws ZipException If the file is damaged or no ZIP file, has entries that lead out of the target directory, has files whose names only differ in upper and lower case and the drive can't keep
      *                      them apart, or its content is bigger than allowed or doesn't fit on the drive.
-     * @throws FileAlreadyExistsException If a file exists already and the conflict strategy is {@link FileConflictStrategy#FAIL}, or if a file is in the way of a directory or the other way around.
+     * @throws FileAlreadyExistsException If a file exists already and the conflict strategy is {@link FileConflictStrategy#FAIL}, if a file is in the way of a directory, or if a directory is in the way
+     *                                    of a file and the strategy is neither {@link FileConflictStrategy#SKIP} nor {@link FileConflictStrategy#RENAME}.
      */
     public static void unzip(@NotNull Path zipFile, @NotNull Path targetDirectory, @NotNull FileConflictStrategy conflicts, @Nullable Predicate<String> filter, long maxBytes, @Nullable FileTaskProgress progress) throws IOException {
         try (ZipFile zip = open(zipFile)) {
@@ -297,7 +328,12 @@ public final class ZipUtils {
     // ---------------------------------------- Reading ----------------------------------------
 
     /**
-     * @return All entries of the ZIP file, with their names, sizes and modification times. Doesn't unpack anything.
+     * Reads what is in a ZIP file, without unpacking anything.
+     *
+     * <p>The names and sizes come from the ZIP file without any checks. Names can have {@code ..} in them or be complete paths, so never use them as a path on the drive without
+     * {@link PathUtils#resolveInside(Path, String)} or a {@link UserPathResolver}.</p>
+     *
+     * @return A mutable list with all files and directories in the ZIP file, with their names, sizes and modification times.
      */
     @NotNull
     public static List<ZipEntry> listEntries(@NotNull Path zipFile) throws IOException {
@@ -307,7 +343,7 @@ public final class ZipUtils {
     }
 
     /**
-     * Reads a single file out of the ZIP file, without unpacking the rest.
+     * Reads a single file out of the ZIP file, without unpacking the rest. Opens the ZIP file again with every call, so use a {@link ReleasableZipFile} to read many files.
      *
      * @param entryName The full path of the file in the ZIP file, like {@code textures/image.png}.
      * @param maxBytes How many bytes the unpacked file can have.
@@ -325,8 +361,13 @@ public final class ZipUtils {
     }
 
     /**
-     * @see #readEntry(Path, String, long)
-     * @see FileUtils#readText(Path)
+     * Reads a single text file out of the ZIP file, with the same encodings as {@link FileUtils#readText(Path)}. Opens the ZIP file again with every call, so use a {@link ReleasableZipFile} to read
+     * many files.
+     *
+     * @param entryName The full path of the file in the ZIP file, like {@code texts/readme.txt}.
+     * @param maxBytes How many bytes the unpacked file can have.
+     * @return The text, or NULL if the ZIP file has no such file.
+     * @throws IOException If the ZIP file can't get read, the file in it is damaged, or the unpacked file has more bytes than allowed.
      */
     @Nullable
     public static String readEntryAsText(@NotNull Path zipFile, @NotNull String entryName, long maxBytes) throws IOException {
@@ -335,7 +376,8 @@ public final class ZipUtils {
     }
 
     /**
-     * @return How many bytes all files have together after unpacking them. Relies on what the ZIP file says about itself, which can be wrong on purpose.
+     * @return How many bytes all files have together after unpacking them. Relies on what the ZIP file says about itself, which can be wrong on purpose. So this is only an estimate, for example for a
+     *         dialog, and never replaces the size limit when unpacking.
      */
     public static long getUnpackedSize(@NotNull Path zipFile) throws IOException {
         long size = 0L;

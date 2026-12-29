@@ -29,8 +29,16 @@ import java.util.function.UnaryOperator;
  * Checks if there is a newer version of a mod on Modrinth or GitHub. Only tells about it and never downloads or installs anything.
  *
  * <pre>{@code
- * UpdateChecker.modrinth("my-mod").installedMod("mymod").checkAsync().thenAcceptAsync(update -> update.ifPresent(this::showUpdate), ClientExecutor.INSTANCE);
+ * UpdateChecker.modrinth("my-mod").installedMod("mymod").checkAsync().whenCompleteAsync((update, failure) -> {
+ *     if (failure != null) {
+ *         LOGGER.warn("Failed to check for updates", failure);
+ *     } else {
+ *         update.ifPresent(this::showUpdate);
+ *     }
+ * }, ClientExecutor.INSTANCE);
  * }</pre>
+ *
+ * <p>Always call {@link #installedMod(String)} or {@link #installedVersion(String)} before checking. Without the installed version, there is nothing to compare with, so every check fails.</p>
  *
  * <p>Both websites only allow a limited number of requests (GitHub only 60 per hour), so checking once per launch is best.</p>
  */
@@ -55,7 +63,7 @@ public final class UpdateChecker {
     }
 
     /**
-     * Only finds versions for the current mod loader and Minecraft version.
+     * Looks at the versions of a project on Modrinth. Only finds versions for the current mod loader and Minecraft version.
      *
      * @param project The ID or the name of the project in its URL, like {@code my-mod}.
      */
@@ -66,6 +74,9 @@ public final class UpdateChecker {
     }
 
     /**
+     * Looks at the versions of a project on Modrinth, also for other mod loaders and Minecraft versions than the current ones.
+     *
+     * @param project The ID or the name of the project in its URL, like {@code my-mod}.
      * @param loaders The versions have to support at least one of these, like {@code fabric}. An empty list allows all of them.
      * @param minecraftVersions The versions have to support at least one of these, like {@code 26.4}. An empty list allows all of them.
      */
@@ -84,7 +95,7 @@ public final class UpdateChecker {
     }
 
     /**
-     * Looks at the releases of a repository. They have no information about mod loaders and Minecraft versions, so this is best for mods that only have one file per release.
+     * Looks at the newest 100 releases of a repository on GitHub. They have no information about mod loaders and Minecraft versions, so this is best for mods that only have one file per release.
      */
     @NotNull
     public static UpdateChecker gitHub(@NotNull String owner, @NotNull String repository) {
@@ -109,6 +120,9 @@ public final class UpdateChecker {
         return this.installedVersion(Services.PLATFORM.getModVersion(modId));
     }
 
+    /**
+     * Sets the version to compare with. {@link #installedMod(String)} is easier for loaded mods, because it finds the version by itself.
+     */
     @NotNull
     public UpdateChecker installedVersion(@NotNull String version) {
         this.installedVersion = Objects.requireNonNull(version);
@@ -125,9 +139,11 @@ public final class UpdateChecker {
     }
 
     /**
-     * For mods with version numbers that don't start with the version of the mod.
+     * Only needed if the version numbers on the website start with something that looks like the version of the mod but isn't, like the Minecraft version in {@code 26.4-1.4.2}. Versions like
+     * {@code mc26.4-1.4.2} and {@code 1.4.2-fabric} work without this, see {@link VersionUtils}.
      *
-     * @param reader Gets the version number of a release, like {@code mc26.4-1.4.2}, and returns the version of the mod, like {@code 1.4.2}.
+     * @param reader Gets the version number of a release, like {@code 26.4-1.4.2}, and returns the version of the mod, like {@code 1.4.2}. Doesn't get the installed version, so that one already has
+     * to look like the result.
      */
     @NotNull
     public UpdateChecker readVersionsWith(@NotNull UnaryOperator<String> reader) {
@@ -138,7 +154,13 @@ public final class UpdateChecker {
     // ---------------------------------------- Checking ----------------------------------------
 
     /**
-     * Like {@link #check()}, but runs in the background.
+     * Asks the website for the newest version in the background. Never blocks, so it is safe in the main thread.
+     *
+     * <p><b>Nobody logs failures</b>, so always handle them, for example with {@code whenCompleteAsync}. They are normal, because the user could have no internet connection. The same things can go
+     * wrong as in {@link #check()}.</p>
+     *
+     * @return The newest version, or an empty {@link Optional} if there is none that is newer than the installed one. Arrives in a background thread, so use methods like {@code thenAcceptAsync}
+     * with {@link ClientExecutor#INSTANCE} to continue in the main thread.
      */
     @NotNull
     public BackgroundTask<Optional<UpdateInfo>> checkAsync() {
@@ -146,9 +168,12 @@ public final class UpdateChecker {
     }
 
     /**
-     * Blocks until the website answered, so don't use this in the main thread.
+     * Asks the website for the newest version. Blocks until it answered, so never use this in the main thread. {@link #checkAsync()} does the same in the background.
      *
-     * @return The newest version, or nothing if the installed one is up to date.
+     * @return The newest version, or empty if there is none that is newer than the installed one. Also empty if the website has no version for the mod loader and Minecraft version, or if it only
+     * has pre-releases and {@link #includePreReleases()} wasn't called. So this doesn't always mean that the mod is up to date.
+     * @throws IOException If the website can't be reached, doesn't know the project, got too many requests, or sends something unexpected.
+     * @throws IllegalStateException If nobody set the installed version.
      */
     @NotNull
     public Optional<UpdateInfo> check() throws IOException {

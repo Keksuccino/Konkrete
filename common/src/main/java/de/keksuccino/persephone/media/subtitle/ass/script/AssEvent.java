@@ -4,7 +4,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A line of dialogue, a sign, or a part of one. While an event is visible, {@link AssEvents} always gives the same object for it, so it's a good key for caches. Only the end can change then, if it was unknown.
+ * A line of dialogue, a sign, or a part of one. It never changes. While an event is visible, {@link AssEvents} always gives the same object for it, so it's a good key for caches.<br><br>
+ *
+ * There is one exception: if the end was unknown and a new packet tells it, the event gets a new object. Caches treat it like another event then.
  */
 public final class AssEvent {
 
@@ -50,7 +52,8 @@ public final class AssEvent {
     }
 
     /**
-     * In milliseconds, always greater than 0. The event isn't visible anymore when it's over.
+     * In milliseconds, always greater than 0. The event isn't visible anymore when it's over. If its end is unknown, it lasts until the next event starts, or for more than three weeks as long as
+     * there is no next one.
      */
     public long getDuration() {
         return this.duration;
@@ -76,16 +79,24 @@ public final class AssEvent {
     }
 
     /**
-     * 0 if the margin of the style counts, like for the other margins. That's the last style of the line, not the one of the event.
+     * How far the text stays away from the left edge, in units of the script. This also limits how wide lines can get. 0 if the margin of the style counts. That's the style at the end of the text,
+     * which isn't always {@link #getStyle()}, because {@code \r} can change it.
      */
     public int getMarginLeft() {
         return this.marginLeft;
     }
 
+    /**
+     * How far the text stays away from the right edge, in units of the script. 0 if the margin of the style counts, see {@link #getMarginLeft()}.
+     */
     public int getMarginRight() {
         return this.marginRight;
     }
 
+    /**
+     * How far the text stays away from the bottom or top edge, in units of the script. The alignment decides which one it is, and text in the middle has no such margin. 0 if the margin of the style
+     * counts, see {@link #getMarginLeft()}.
+     */
     public int getMarginVertical() {
         return this.marginVertical;
     }

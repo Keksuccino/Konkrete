@@ -25,7 +25,8 @@ final class LineBreaker {
      * Sets {@link Glyph#lineBreak}, {@link Glyph#hidden} and {@link Glyph#trimmed}, and starts new segments at the starts of lines.
      *
      * @param maxWidth In pixels.
-     * @param unicode If lines can also be broken between characters of scripts without spaces.
+     * @param wrapStyle See {@link de.keksuccino.persephone.media.subtitle.ass.script.AssLine#getWrapStyle()}.
+     * @param unicode If lines can also be broken in the middle of text without spaces, like Chinese and Japanese. Otherwise only after spaces.
      */
     void breakLines(@NotNull ShapedLine line, double maxWidth, int wrapStyle, boolean unicode) {
         this.possibleEnds = unicode ? findPossibleEnds(line) : null;

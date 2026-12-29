@@ -40,6 +40,8 @@ public final class GuiTextures {
      *
      * @param u where the part starts in the texture, in pixels
      * @param v where the part starts in the texture, in pixels
+     * @param textureWidth the size of the whole texture, in pixels
+     * @param textureHeight the size of the whole texture, in pixels
      */
     public static void blit(@NotNull GuiGraphicsExtractor graphics, @NotNull Identifier texture, float x, float y, float u, float v, float width, float height, float textureWidth, float textureHeight, int color) {
         blit(graphics, GuiPipeline.TEXTURED, texture, x, y, u, v, width, height, width, height, textureWidth, textureHeight, color);
@@ -50,8 +52,12 @@ public final class GuiTextures {
      *
      * @param u where the part starts in the texture, in pixels
      * @param v where the part starts in the texture, in pixels
+     * @param width the size on the screen, in GUI units
+     * @param height the size on the screen, in GUI units
      * @param regionWidth the size of the part in the texture, in pixels
      * @param regionHeight the size of the part in the texture, in pixels
+     * @param textureWidth the size of the whole texture, in pixels
+     * @param textureHeight the size of the whole texture, in pixels
      */
     public static void blit(@NotNull GuiGraphicsExtractor graphics, @NotNull GuiPipeline pipeline, @NotNull Identifier texture, float x, float y, float u, float v, float width, float height, float regionWidth, float regionHeight, float textureWidth, float textureHeight, int color) {
         TextureHandle handle = getHandle(texture);
@@ -59,8 +65,14 @@ public final class GuiTextures {
     }
 
     /**
-     * Draws a texture that doesn't have to be in the texture manager.
+     * Draws a texture that doesn't have to be in the texture manager. Unlike the other methods, this one takes the edges of the area and not its size.
      *
+     * <p>The GPU reads the texture later in the frame, so never close it right after this call. Free it with {@link de.keksuccino.persephone.rendering.texture.TextureReleaser#close(AutoCloseable)},
+     * which waits until the frame is done.</p>
+     *
+     * @param sampler how the GPU reads the texture, for example {@code RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)}. See also {@link TextureSamplers}.
+     * @param maxX the right edge of the area. Nothing shows up if it's smaller than {@code minX}, so swap {@code minU} and {@code maxU} to mirror the texture, and never the edges.
+     * @param maxY the bottom edge of the area. Nothing shows up if it's smaller than {@code minY}.
      * @param minU from 0 to 1. Bigger than {@code maxU} to mirror the texture.
      * @param minV from 0 to 1. Bigger than {@code maxV} to turn the texture upside down.
      */
@@ -69,8 +81,17 @@ public final class GuiTextures {
     }
 
     /**
-     * Same as {@link #blit(GuiGraphicsExtractor, GuiPipeline, Identifier, float, float, float, float, float, float, float, float, float, float, int)}, but mirrors the part horizontally.
-     * A negative scale in the pose doesn't work for that, because the GPU doesn't draw the back of textures.
+     * Draws a part of the texture, mirrored horizontally, and stretches it to the area. A negative width or a negative scale in the pose doesn't work for that, because the GPU doesn't draw the back
+     * of textures.
+     *
+     * @param u where the part starts in the texture, in pixels
+     * @param v where the part starts in the texture, in pixels
+     * @param width the size on the screen, in GUI units
+     * @param height the size on the screen, in GUI units
+     * @param regionWidth the size of the part in the texture, in pixels
+     * @param regionHeight the size of the part in the texture, in pixels
+     * @param textureWidth the size of the whole texture, in pixels
+     * @param textureHeight the size of the whole texture, in pixels
      */
     public static void blitMirrored(@NotNull GuiGraphicsExtractor graphics, @NotNull Identifier texture, float x, float y, float u, float v, float width, float height, float regionWidth, float regionHeight, float textureWidth, float textureHeight, int color) {
         blit(graphics, GuiPipeline.TEXTURED, texture, x, y, u + regionWidth, v, width, height, -regionWidth, regionHeight, textureWidth, textureHeight, color);
@@ -89,7 +110,7 @@ public final class GuiTextures {
     }
 
     /**
-     * Fills the area with the texture without distorting its corners.
+     * Fills the area with the texture without distorting its corners, for example for the background of a panel or a button that can have any size.
      */
     public static void blitNineSliced(@NotNull GuiGraphicsExtractor graphics, @NotNull Identifier texture, @NotNull NineSlice slice, float x, float y, float width, float height, int color) {
         if (!(width > 0.0F) || !(height > 0.0F)) return;

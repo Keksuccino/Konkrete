@@ -68,7 +68,10 @@ public final class AudioPacketLengths {
     }
 
     /**
-     * Returns the number of samples per channel in the next packet, or 0 if the packet is broken. Only allowed if {@link #getSampleRate()} isn't 0.
+     * Returns the number of samples per channel in the next packet, or 0 if the packet is broken.<br>
+     * <b>{@link #getSampleRate()} has to get called at least once before</b>, because that reads the headers of the codec. Without them, Vorbis packets would get counted like Opus packets. If it
+     * returns 0, this method can't be used at all.<br>
+     * Has to get all packets of the track in their order, because the length of a Vorbis packet depends on the one before it. To go on at another position, call {@link #moveTo(boolean)} first.
      *
      * @param size Size of the packet. It's enough if the first two bytes are there.
      */

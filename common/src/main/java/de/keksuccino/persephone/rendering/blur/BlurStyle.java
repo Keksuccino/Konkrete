@@ -39,6 +39,8 @@ public record BlurStyle(float radius, @NotNull CornerRadii corners, float ellips
 
     /**
      * A rectangle with sharp corners and no tint.
+     *
+     * @param radius how strong the blur is, in GUI units. 2.6 is a good start, and 0 doesn't blur at all.
      */
     @NotNull
     public static BlurStyle of(float radius) {
@@ -86,6 +88,10 @@ public record BlurStyle(float radius, @NotNull CornerRadii corners, float ellips
         return new BlurStyle(this.radius, this.corners, safeExponent, this.tint, this.opacity, this.headerHeight, this.headerTint);
     }
 
+    /**
+     * Mixes a color into the blur, as much as its alpha channel says: {@code 0x26000000} makes the area a bit darker, and {@code 0xFF000000} is so opaque that nothing of the blur is left. Colors
+     * without alpha, like {@code 0x000000}, change nothing. A header has its own tint, see {@link #withHeader(float, int)}.
+     */
     @NotNull
     public BlurStyle withTint(int tint) {
         return new BlurStyle(this.radius, this.corners, this.ellipseExponent, tint, this.opacity, this.headerHeight, this.headerTint);

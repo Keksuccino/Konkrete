@@ -113,14 +113,16 @@ public enum AssTagType {
     INVERSE_SHAPE_CLIP,
 
     /**
-     * {@code \k}: the text up to the next karaoke tag switches from the secondary to the primary color. The value is how long that takes in milliseconds, which is when the next one starts. It can have a fraction and be larger than an int.<br><br>
+     * {@code \k}: the text up to the next karaoke tag is a syllable. It has the secondary color, and switches to the primary one at once when its time comes. The value is how long the syllable lasts
+     * in milliseconds, so when the time of the next one comes. It can have a fraction and be larger than an int.<br><br>
      *
-     * All karaoke tags only leave something behind for the next character or drawing: the kind, a delay and a duration. This one adds the duration that is there to the delay, and sets the kind and the duration.
+     * All karaoke tags only leave something behind for the next character or drawing: the kind, a delay and a duration. This one adds the duration that is there to the delay, and sets the kind and
+     * the duration.
      */
     KARAOKE,
-    /** {@code \kf} and {@code \K}: the color fills the text from left to right during that time. Otherwise like {@link #KARAOKE}. */
+    /** {@code \kf} and {@code \K}: the primary color fills the syllable from left to right as long as it lasts. Otherwise like {@link #KARAOKE}. */
     KARAOKE_FILL,
-    /** {@code \ko}: the text has no border until then. Otherwise like {@link #KARAOKE}. */
+    /** {@code \ko}: the syllable also has no border until its time comes. Otherwise like {@link #KARAOKE}. */
     KARAOKE_BORDER,
     /** {@code \kt}: the next karaoke starts at this time in milliseconds since the start of the event. Sets the delay, removes the duration, and the end of the karaoke before doesn't matter anymore. */
     KARAOKE_START,

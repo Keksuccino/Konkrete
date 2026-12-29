@@ -5,21 +5,44 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 
 /**
- * Replaces placeholders in raw values like URLs and file paths, which can get read every frame. Every value should have its own instance.
+ * Replaces placeholders in values that aren't formatted text, like URLs and file paths, and is fast enough for every
+ * frame. {@link PlaceholderParser#replacePlaceholders(String)} is the wrong method for them, because it converts
+ * {@code &} formatting codes, so {@code &embed} in a URL would become {@code §embed}.
  *
- * <p>Raw values are not formatted text, so they must not use the default parse, which converts "&" formatting codes to
- * "§" and would turn URL parameters like "&embed" into "§embed". The formatting-preserving parse bypasses the placeholder
- * cache, so it only runs when the cached default parse of the value changes. That keeps per-frame calls as cheap as a
- * normal cached parse. Because the default parse is the change check, a placeholder result that only switches between
- * an "&" code and the matching "§" code is not seen as a change.</p>
+ * <pre>{@code
+ * private final RawValuePlaceholderResolver urlResolver = new RawValuePlaceholderResolver();
  *
- * <p>Instances can be shared between threads: every resolution gets published as one immutable snapshot.</p>
+ * // In every frame
+ * String url = this.urlResolver.resolve(this.rawUrl);
+ * }</pre>
+ *
+ * <p><b>Keep one instance for every value</b>, for example in a field next to it. An instance only remembers its last
+ * value, so with a new one for every call, or a single one for many values, they get parsed completely every time,
+ * which is slow.</p>
+ *
+ * <p>If a value only gets read once, {@link PlaceholderParser#replacePlaceholdersPreservingFormattingCodes(String)} is
+ * enough.</p>
+ *
+ * <p>Works in every thread, and threads can share an instance.</p>
+ *
+ * <p>How it works: The parse that keeps {@code &} characters never uses cached results, so it's slow. That's why this
+ * does the normal parse first, which is cached, and the slow one only if the result of the normal one changed. The only
+ * change it can't notice is a placeholder that switches between a code with {@code &} and the same one with
+ * {@code §}.</p>
  */
 public final class RawValuePlaceholderResolver {
 
     @Nullable
     private volatile Resolution lastResolution;
 
+    /**
+     * Returns the value with all placeholders and variables replaced, and with its {@code &} characters as they are.
+     * Call it again every time you need the value, because placeholders can return something new at any time.
+     *
+     * <p>The result isn't always a valid URL or path, so check it before you use it. Placeholders that can't get
+     * replaced stay in it, and if the value is longer than {@link PlaceholderParser#MAX_TEXT_LENGTH}, it's an error
+     * text.</p>
+     */
     @NotNull
     public String resolve(@NotNull String rawValue) {
         Objects.requireNonNull(rawValue);

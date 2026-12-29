@@ -8,9 +8,10 @@ import java.nio.file.Path;
 /**
  * The time a player spends in a local world or on a server, see {@link LevelSessions}. Changing the dimension doesn't start a new one.
  *
- * @param name The name of the world, or the name of the server in the server list.
+ * @param name The name of the world, or the name of the server in the server list. If the server has no name, it's the address, or an empty text if that's unknown too.
  * @param directory The absolute path of the world folder. NULL for servers.
- * @param address The address of the server, like the player entered it. NULL for local worlds, and if the address is unknown.
+ * @param address The address of the server, normally like the player entered it. If the game doesn't know that, it's the one of the network connection, like {@code mc.example.com/203.0.113.5:25565}
+ *                or only the IP and the port. So the same server can have different addresses. NULL for local worlds, and if there is no address at all.
  * @param newWorld If the local world got created right before joining it. Always FALSE for servers.
  */
 public record LevelSession(@NotNull String name, @Nullable Path directory, @Nullable String address, boolean newWorld) {

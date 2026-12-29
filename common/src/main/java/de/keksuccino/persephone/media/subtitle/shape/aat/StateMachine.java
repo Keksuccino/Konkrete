@@ -3,7 +3,7 @@ package de.keksuccino.persephone.media.subtitle.shape.aat;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 
 /**
- * Walks through the glyphs of a text and does what a state table says. The meaning of the entries depends on the kind of table.
+ * Walks through the glyphs of a text and does what a {@link StateTable} says. The meaning of the entries depends on the kind of table, so every kind has a subclass.
  */
 abstract class StateMachine {
 
@@ -30,7 +30,7 @@ abstract class StateMachine {
     private long remainingSteps;
 
     /**
-     * Has to happen before the first table of every text.
+     * Sets the text for the next tables, and starts counting the work again. Has to be called before the first table of every text.
      */
     final void startText(GlyphBuffer buffer) {
         this.buffer = buffer;
@@ -49,12 +49,18 @@ abstract class StateMachine {
     }
 
     /**
-     * The same for something that can touch all glyphs. That's much faster than going through the states.
+     * Counts the work of an operation that can go through the whole buffer, like merging clusters. A glyph counts much less here than a step through the states, because such loops are fast. If it's
+     * too much, the next call of {@link #spend(int)} returns false.
      */
     final void spendForText() {
         this.remainingSteps -= 1 + (this.buffer.length >> 4);
     }
 
+    /**
+     * Goes through the text with one table, until the end or until it was too much work.
+     *
+     * @param backwards If it starts at the last glyph of the buffer.
+     */
     final void run(StateTable states, boolean backwards) {
         if (!states.canStart(this.buffer)) {
             return;

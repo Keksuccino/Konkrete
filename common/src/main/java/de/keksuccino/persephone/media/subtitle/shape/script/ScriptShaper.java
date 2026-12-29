@@ -10,28 +10,50 @@ import de.keksuccino.persephone.media.subtitle.shape.unicode.Compositions;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The steps of shaping that depend on the script. This class itself is for all scripts that don't need anything special, like Latin, Cyrillic, Greek and Japanese. Every font and script has its own object.
+ * The steps of shaping that depend on the script. This class itself is for all scripts that don't need anything special, like Latin, Cyrillic, Greek and Japanese. Every combination of font, script,
+ * language and options has its own object, which gets used for all of its texts. The methods get called in this order:
+ * <ol>
+ *     <li>Once at the start: {@link #collectFeatures(FeatureMap.Builder)}, {@link #overrideFeatures(FeatureMap.Builder)} and {@link #initialize(FeatureMap, OpenTypeFont)}.</li>
+ *     <li>For every text, first {@link #prepareText(GlyphBuffer)}. While the characters get mapped to glyphs, {@link #decompose(Compositions, int)}, then {@link #reorderMarks(GlyphBuffer, int, int)},
+ *     then {@link #compose(Compositions, int, int)}.</li>
+ *     <li>{@link #setMasks(GlyphBuffer)}, which is the last step that can look at the characters.</li>
+ *     <li>{@link #finishStage(int, GlyphBuffer, LookupEngine)} after every stage of substitutions.</li>
+ *     <li>{@link #finish(GlyphBuffer, OpenTypeFont)}, when the glyphs have their positions.</li>
+ * </ol>
+ *
+ * Fonts with a <code>morx</code> table don't need the steps of the subclasses, because that table does all of this itself.
  */
 public class ScriptShaper {
 
     /** What happens to the advances of marks, which normally don't move the next letter away. */
     public enum MarkAdvances {
 
+        /** Marks keep the advances of the font. */
         KEEP,
         /** Removes them before <code>GPOS</code>, so that a font can still give a width to a mark. */
         CLEAR_BEFORE_POSITIONING,
+        /** Removes them after all positions of the font, so marks never have a width. */
         CLEAR_AFTER_POSITIONING
 
     }
 
-    /** How characters with marks get mapped to glyphs. */
+    /**
+     * What happens to characters with marks when they get mapped to glyphs. In all modes, characters that the font doesn't have get taken apart if it has the parts, and marks behind a letter get
+     * sorted.
+     */
     public enum CompositionMode {
 
-        /** Characters stay as they are. */
+        /** Characters stay as they are if the font has them, also with marks behind them. Nothing gets combined. */
         NONE,
-        /** Takes the characters of the text if the font has them, and composes everything that isn't a single character. */
+        /**
+         * Characters without marks behind them stay as they are if the font has them. A character with marks behind it gets taken apart, and then everything gets combined again as far as the font has
+         * glyphs for it.
+         */
         COMPOSED,
-        /** The same, but takes characters apart even if the font has them, because the shaper has to see the single parts. */
+        /**
+         * All characters get taken apart, even if the font has them, because the shaper has to see the single parts. Then they get combined again, as far as the font has glyphs for it and
+         * {@link ScriptShaper#compose(Compositions, int, int)} allows it.
+         */
         DECOMPOSED_FIRST
 
     }
@@ -42,7 +64,9 @@ public class ScriptShaper {
     private static final String UNIVERSAL_JOINED = "adlm chrs elym gara khar mand mani mong nkoo ougr phag phlp rohg sidt sogd sogo yezi";
 
     /**
-     * @param gsubScript The tag of the script that the font uses for its substitutions, or 0.
+     * Makes the shaper for a script. Most scripts only get their special rules if the font knows the script, otherwise the changed order of the glyphs would make the text wrong.
+     *
+     * @param gsubScript The result of {@link FeatureMap.Builder#getSubstitutionScript()}: the tag of the script that the font uses for its substitutions, or 0.
      */
     @NotNull
     public static ScriptShaper create(@NotNull Character.UnicodeScript script, int gsubScript) {
@@ -120,6 +144,8 @@ public class ScriptShaper {
     }
 
     /**
+     * Takes a character apart into a letter and a mark. Shapers can change this for characters that fonts want to have in another way.
+     *
      * @return See {@link Compositions#decompose(int)}.
      */
     public long decompose(@NotNull Compositions compositions, int codepoint) {
@@ -127,6 +153,8 @@ public class ScriptShaper {
     }
 
     /**
+     * Combines a letter and a mark. Shapers can change this for characters that fonts want to have in another way.
+     *
      * @return See {@link Compositions#compose(int, int)}.
      */
     public int compose(@NotNull Compositions compositions, int first, int second) {
@@ -140,13 +168,19 @@ public class ScriptShaper {
     }
 
     /**
-     * Decides which glyphs get which features. The characters are still known, and the glyphs already, too.
+     * Switches features on for single glyphs, by adding the bits of {@link FeatureMap#getMask(String)} to {@link GlyphBuffer#masks}. Never replace the masks, because they already have the features
+     * that are on for all glyphs.<br><br>
+     *
+     * All characters have their glyphs here. It's the last step where {@link GlyphBuffer#codepoints} is valid, so everything that later steps need to know about the characters has to be stored now,
+     * see {@link GlyphBuffer#setScriptData(int, int)}.
      */
     public void setMasks(@NotNull GlyphBuffer buffer) {
     }
 
     /**
-     * Gets called after the substitutions of every stage.
+     * Gets called after the substitutions of every stage, for example to change the order of the glyphs.
+     *
+     * @param stage The number that {@link FeatureMap.Builder#endStage()} returned for the stage when the features got collected.
      */
     public void finishStage(int stage, @NotNull GlyphBuffer buffer, @NotNull LookupEngine engine) {
     }

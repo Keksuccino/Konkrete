@@ -21,21 +21,39 @@ import java.util.TreeSet;
 import java.util.concurrent.CancellationException;
 
 /**
- * A request to a web server. Most simple cases have a shortcut in {@link WebUtils}.
+ * A request to a web server with all options, like sending data, logging in, headers and limits. Nothing gets sent before one of these methods gets called:
+ * <ul>
+ *     <li>{@link #fetchAsync(WebResponse.Reader)} loads the answer in the background. The right one for the main thread.</li>
+ *     <li>{@link #fetch(WebResponse.Reader)} blocks until the answer is loaded. The right one for code that already runs in the background.</li>
+ *     <li>{@link #send()} also blocks, and is only for code that needs the status, the headers or error pages.</li>
+ * </ul>
  *
  * <pre>{@code
  * // Blocks, so never do this in the main thread
  * JsonElement project = WebRequest.get("https://api.example.com/projects").query("name", name).bearerAuth(token).fetch(WebResponse::readJson);
  *
  * // Runs in the background and continues in the main thread
- * WebRequest.post(url).body(WebBody.json(settings)).fetchAsync(WebResponse::readText).thenAcceptAsync(answer -> ..., ClientExecutor.INSTANCE);
+ * WebRequest.post(url).body(WebBody.json(settings)).fetchAsync(WebResponse::readText).whenCompleteAsync((answer, failure) -> {
+ *     if (failure != null) {
+ *         LOGGER.error("Failed to send the settings", failure);
+ *     } else {
+ *         this.showAnswer(answer);
+ *     }
+ * }, ClientExecutor.INSTANCE);
  * }</pre>
  *
+ * <p>Other classes are the better choice for some things: {@link WebUtils} has shortcuts for loading something without any options. {@link WebDownload} is for files that belong on the drive, and
+ * continues if the connection breaks. {@link WebCache} is for content that is needed again and again, because every request asks the server again.</p>
+ *
+ * <p>What to know about all requests:</p>
  * <ul>
- *     <li>Redirects get followed, but never from {@code https} to {@code http}. Logins never get sent to another server.</li>
+ *     <li><b>URLs that come from other players, servers or downloaded content always need {@link #blockLocalAddresses()}</b> and fitting {@link #limits(WebLimits)}. Otherwise, they could reach the
+ *     router or other devices of the user, or load huge amounts of data.</li>
+ *     <li>Redirects get followed, but never from {@code https} to {@code http}. Logins never get sent to another server, and another scheme or port already counts as another server. So always use
+ *     the {@code https} URL right away, because the login gets lost if the server first has to redirect from {@code http} to it.</li>
  *     <li>Temporary failures get tried again, see {@link #retry(WebRetry)}.</li>
  *     <li>Domains with an underscore don't work, because Java's HTTP client doesn't support them.</li>
- *     <li>All requests stop when their thread gets interrupted, and when the game closes.</li>
+ *     <li>All requests stop when their thread gets interrupted, and when Java exits, which is later than {@link de.keksuccino.persephone.lifecycle.ClientHooks#onShutdown(Runnable)}.</li>
  *     <li>Invalid URLs don't throw exceptions before the request gets sent, so there is only one place that has to handle failures.</li>
  * </ul>
  */
@@ -72,6 +90,8 @@ public final class WebRequest {
     }
 
     /**
+     * Creates a request, but doesn't send it yet.
+     *
      * @param url A {@code http://} or {@code https://} URL. Characters that are not allowed in URLs get escaped automatically.
      */
     @NotNull
@@ -79,13 +99,19 @@ public final class WebRequest {
         return new WebRequest(method, url);
     }
 
+    /**
+     * Creates a request that loads something, but doesn't send it yet.
+     *
+     * @param url A {@code http://} or {@code https://} URL. Characters that are not allowed in URLs get escaped automatically.
+     */
     @NotNull
     public static WebRequest get(@NotNull String url) {
         return of(WebMethod.GET, url);
     }
 
     /**
-     * Only asks for the headers, for example to check the size of a file. See {@link RemoteFileInfo} for that.
+     * Creates a request that only asks for the headers. {@link RemoteFileInfo#fetch(String)} is the better choice for the size, type or name of a file, because it reads them out of the headers, and
+     * also works with servers that don't support this method.
      */
     @NotNull
     public static WebRequest head(@NotNull String url) {
@@ -126,7 +152,10 @@ public final class WebRequest {
     /**
      * Sets a header and replaces existing ones with the same name.
      *
-     * @throws IllegalArgumentException If the name or value isn't allowed.
+     * <p>If the server redirects the request, the headers also get sent to the other server, except for {@code Authorization}, {@code Cookie} and {@code Proxy-Authorization}. So use
+     * {@link #apiKey(String, String)} for all other headers with a key or another secret.</p>
+     *
+     * @throws IllegalArgumentException If the name or value isn't allowed. Check headers that users can choose with {@link #isHeaderAllowed(String, String)} first.
      */
     @NotNull
     public WebRequest header(@NotNull String name, @NotNull String value) {
@@ -135,9 +164,10 @@ public final class WebRequest {
     }
 
     /**
-     * Adds a header. Existing ones with the same name stay.
+     * Adds a header. Existing ones with the same name stay. Never use this for secrets, because it also gets sent to other servers if the request gets redirected, see
+     * {@link #header(String, String)}.
      *
-     * @throws IllegalArgumentException If the name or value isn't allowed.
+     * @throws IllegalArgumentException If the name or value isn't allowed. Check headers that users can choose with {@link #isHeaderAllowed(String, String)} first.
      */
     @NotNull
     public WebRequest addHeader(@NotNull String name, @NotNull String value) {
@@ -147,9 +177,9 @@ public final class WebRequest {
     }
 
     /**
-     * For headers that users can choose. Not allowed are headers that get set automatically, like {@code Host}, and characters that have a special meaning or are no ASCII.
+     * Checks a header that a user can choose before it gets added. Not allowed are headers that get set automatically, like {@code Host}, and characters that have a special meaning or are no ASCII.
      *
-     * @return If {@link #header(String, String)} accepts this.
+     * @return If {@link #header(String, String)} accepts this. It throws an exception otherwise.
      */
     public static boolean isHeaderAllowed(@NotNull String name, @NotNull String value) {
         return findHeaderProblem(name, value) == null;
@@ -233,7 +263,10 @@ public final class WebRequest {
     }
 
     /**
-     * {@link WebLimits#GENERAL} by default.
+     * Limits how big the answer can get and how long everything can take. If the server goes over the limits, the request fails with a {@link WebSizeLimitException} or a
+     * {@link java.net.http.HttpTimeoutException}.
+     *
+     * <p>{@link WebLimits#GENERAL} by default, which allows 256 MB and 5 minutes. Use {@link WebLimits#TEXT} for text and JSON.</p>
      */
     @NotNull
     public WebRequest limits(@NotNull WebLimits limits) {
@@ -242,9 +275,13 @@ public final class WebRequest {
     }
 
     /**
-     * How often to try it again if the connection breaks, the server is overloaded or there were too many requests. By default, requests use {@link WebRetry#DEFAULT} if it is safe to send
-     * them twice (see {@link WebMethod#isRepeatable()}), and never get tried again otherwise. Setting this also allows it for all other methods. Independent of this, Java itself repeats safe
-     * requests once if the server closes the connection without any answer.
+     * How often to try it again if the connection breaks, the server is overloaded or there were too many requests. By default, requests use {@link WebRetry#DEFAULT} if it is safe to send them
+     * twice (see {@link WebMethod#isRepeatable()}), and never get tried again otherwise. Setting this also allows it for all other methods.
+     *
+     * <p>Timeouts, unknown domains and servers that can't be reached fail right away, no matter what is set here, because trying it again would most likely only take longer. All tries together
+     * still have to fit into the overall timeout of the {@link #limits(WebLimits)}.</p>
+     *
+     * <p>Independent of this, Java itself repeats {@code GET} and {@code HEAD} requests once if the server closes the connection without any answer.</p>
      */
     @NotNull
     public WebRequest retry(@NotNull WebRetry retry) {
@@ -266,7 +303,13 @@ public final class WebRequest {
     }
 
     /**
-     * By default, redirects get followed.
+     * If the request should go on to the new URL when the server redirects it. By default, it does that up to 10 times in a row, and fails after that. It also fails with an
+     * {@link UnsafeUrlException} if a redirect leads from {@code https} to {@code http}, or to something that is no web URL.
+     *
+     * <p>With FALSE, the answer is the redirect itself, with the new URL in its {@code Location} header. Use {@link #send()} then, because {@link #fetch(WebResponse.Reader)} throws a
+     * {@link WebStatusException} for redirects.</p>
+     *
+     * <p>Like in browsers, a {@code POST} request turns into a {@code GET} request without its body if it gets redirected with the status 301, 302 or 303. Only 307 and 308 keep both.</p>
      */
     @NotNull
     public WebRequest followRedirects(boolean followRedirects) {
@@ -275,7 +318,13 @@ public final class WebRequest {
     }
 
     /**
-     * Blocks URLs that lead to the computer or network of the user, also after redirects. Always use this for URLs that come from other players, servers or downloaded content.
+     * Blocks URLs that lead to the computer or network of the user, like {@code localhost} or a router, also after redirects. <b>Always use this for URLs that come from other players, servers or
+     * downloaded content.</b> By default, nothing gets blocked.
+     *
+     * <p>Only knows the addresses that are reserved for local networks. A device of the user with a public address, which is common with IPv6, doesn't get blocked.</p>
+     *
+     * <p>If a URL gets blocked, sending the request fails with an {@link UnsafeUrlException}. Such URLs also need fitting {@link #limits(WebLimits)}, because this doesn't stop their servers from
+     * sending huge amounts of data.</p>
      */
     @NotNull
     public WebRequest blockLocalAddresses() {
@@ -284,7 +333,9 @@ public final class WebRequest {
     }
 
     /**
-     * @param progress Counts the bytes of the {@link #body(WebBody)} that got sent, and can stop the request at any time. Reading the answer doesn't count.
+     * Shows how much of a big {@link #body(WebBody)} got sent already, and can stop the request.
+     *
+     * @param progress Counts the sent bytes. Reading the answer doesn't count. Cancelling it stops the request at any time, which then fails with a {@link CancellationException}.
      */
     @NotNull
     public WebRequest progress(@NotNull FileTaskProgress progress) {
@@ -344,9 +395,15 @@ public final class WebRequest {
     // ---------------------------------------- Sending ----------------------------------------
 
     /**
-     * Sends the request and waits for the answer. {@link #fetch(WebResponse.Reader)} is easier in most cases.
+     * Sends the request and blocks until the server starts to answer, so never use this in the main thread. Only for code that needs the status, the headers or error pages.
+     * {@link #fetch(WebResponse.Reader)} is better for everything else:
+     * <ul>
+     *     <li>It closes the answer by itself. The answer of this method has to get closed, best with try-with-resources. Otherwise, the connection stays open.</li>
+     *     <li>It throws an exception for error pages. This method returns them like every other answer, see {@link WebResponse#requireSuccess()}.</li>
+     *     <li>It also tries it again if the connection breaks while reading the content. Here, that just fails.</li>
+     * </ul>
      *
-     * @return The answer, also if it is an error page. Has to get closed, best with try-with-resources.
+     * @return The answer, also if it is an error page.
      * @throws IOException If there is no answer.
      * @throws CancellationException If the progress got cancelled.
      */
@@ -363,10 +420,12 @@ public final class WebRequest {
     }
 
     /**
-     * Sends the request, waits for the answer and reads it.
+     * Sends the request, waits for the answer and reads it. Blocks until all of that is done, so never use this in the main thread. {@link #fetchAsync(WebResponse.Reader)} does the same in the
+     * background.
      *
-     * @param reader Reads the answer, like {@code WebResponse::readText}. The answer gets closed after that. If the connection breaks while reading and the request gets tried again,
-     * the reader starts again with a new answer.
+     * @param reader Reads the answer in the calling thread, like {@code WebResponse::readText}. Has to read everything that is needed, and must never return the response or its stream, because both
+     * get closed right after that. Use {@link #send()} if something needs the stream. If the connection breaks while reading and the request gets tried again, the reader starts again with a new
+     * answer.
      * @throws WebStatusException If the server answers with an error.
      * @throws IOException If there is no answer or it can't get read.
      * @throws CancellationException If the progress got cancelled.
@@ -398,8 +457,17 @@ public final class WebRequest {
     }
 
     /**
-     * Like {@link #fetch(WebResponse.Reader)}, but runs in the background. Cancelling the returned task stops the request.<br>
-     * Changing the options after this has no effect.
+     * Sends the request and reads the answer in the background. Never blocks, so it is safe in the main thread.
+     *
+     * <ul>
+     *     <li>The reader runs in a background thread, and the result arrives there too. Use methods like {@code thenAcceptAsync} with
+     *     {@link de.keksuccino.persephone.threading.ClientExecutor#INSTANCE} to continue in the main thread.</li>
+     *     <li><b>Nobody logs failures</b>, so always handle them, for example with {@code whenCompleteAsync}. The same things can go wrong as in {@link #fetch(WebResponse.Reader)}.</li>
+     *     <li>Cancelling the returned task stops the request. That doesn't work with futures that got created from it, like the one that {@code thenAccept} returns.</li>
+     *     <li>Changing the options of the request after this has no effect.</li>
+     * </ul>
+     *
+     * @param reader Reads the answer, like {@code WebResponse::readText}. Must never return the response or its stream, because both get closed right after that.
      */
     @NotNull
     public <T> BackgroundTask<T> fetchAsync(@NotNull WebResponse.Reader<T> reader) {

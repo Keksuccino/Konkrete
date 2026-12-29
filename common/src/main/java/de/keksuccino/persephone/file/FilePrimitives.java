@@ -51,7 +51,8 @@ final class FilePrimitives {
     // ---------------------------------------- Changing files ----------------------------------------
 
     /**
-     * Creates something at a temporary path next to the target, and only moves it to the target once it is complete.
+     * Creates something at a temporary path next to the target, and only moves it to the target once it is complete. If anything fails, the temporary path gets deleted and the target stays as it was.
+     * The parent directory of the target has to exist.
      *
      * @param creator Creates the file or directory at the temporary path it gets.
      * @return Where it ended up, or NULL if it got skipped because of a conflict.
@@ -75,13 +76,15 @@ final class FilePrimitives {
     }
 
     /**
-     * Moves a file, link or complete directory to a target on the same drive, and solves conflicts in the same step. Never merges directories.
+     * Moves a file, link or complete directory to a target on the same drive, and solves conflicts in the same step. The parent directory of the target has to exist.
      *
-     * <p>Systems can't check if a path is free and move something there in one step. So without the lock, two threads could choose the same free path,
-     * and one of them would replace the file of the other one. That's why conflicts have to get solved here, even if they got checked before.</p>
+     * <p>Systems can't check if a path is free and move something there in one step. So without the lock, two threads could choose the same free path, and one of them would replace the file of the
+     * other one. That's why conflicts have to get solved here, even if they got checked before.</p>
      *
      * @return Where it ended up, or NULL if it got skipped because of a conflict.
      * @throws AtomicMoveNotSupportedException If the target is on another drive. Nothing has changed then.
+     * @throws FileAlreadyExistsException If both are directories, no matter which strategy, because this never merges them. The caller has to do that. Also if a file would replace a directory, and
+     *                                    for every conflict with {@link FileConflictStrategy#FAIL}.
      */
     @Nullable
     static Path settle(@NotNull Path source, @NotNull Path target, @NotNull FileConflictStrategy conflicts) throws IOException {
@@ -181,7 +184,9 @@ final class FilePrimitives {
     }
 
     /**
-     * Deletes a file, a link or an empty directory, if it exists.
+     * Deletes a file, a link or an empty directory, if it exists. Also deletes read-only files.
+     *
+     * @throws DirectoryNotEmptyException If something is in the directory.
      */
     static void deleteSingle(@NotNull Path path) throws IOException {
         retryIfLocked(() -> {
@@ -255,7 +260,10 @@ final class FilePrimitives {
     }
 
     /**
-     * Like {@link #createFileLike(Path, Path)}, but for directories.
+     * Creates an empty directory that never has more permissions than the template, so nobody can look into a private directory while it gets filled. Its owner can always read and write it. Once it
+     * is complete, the caller has to copy the real permissions with {@link #copyPermissionsQuietly(Path, Path)}.
+     *
+     * @param template Has to exist, unlike the one of {@link #createFileLike(Path, Path)}.
      */
     static void createDirectoryLike(@NotNull Path template, @NotNull Path directory) throws IOException {
         if (supportsPosixPermissions(template)) {
@@ -439,6 +447,10 @@ final class FilePrimitives {
         }
     }
 
+    /**
+     * Finds out if the file system of a directory keeps names apart that only differ in upper and lower case. Creates a file in the directory for a moment, because that also depends on the drive and
+     * not only on the system. So the directory has to exist and be writable.
+     */
     static boolean isCaseSensitive(@NotNull Path directory) throws IOException {
         Path upperCase = createTempPath(directory.resolve("PERSEPHONE"));
         Files.createFile(upperCase);

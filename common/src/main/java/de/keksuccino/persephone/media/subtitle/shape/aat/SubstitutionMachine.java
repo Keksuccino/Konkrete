@@ -5,7 +5,8 @@ import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphDigest;
 
 /**
- * The state tables of <code>morx</code>, which replace, move, remove and add glyphs.
+ * The state tables of <code>morx</code>, which replace, move, remove and add glyphs. Before {@link #run(int, StateTable)}, {@link StateMachine#startText} has to be called for every text, and
+ * {@link #digest} has to be filled.
  */
 final class SubstitutionMachine extends StateMachine {
 
@@ -15,24 +16,30 @@ final class SubstitutionMachine extends StateMachine {
     static final int LIGATURE = 2;
     static final int INSERTION = 5;
 
-    /** Flags of entries. */
+    /** Flags of entries. Every type of subtable has flags of its own, so some have the same number. */
     private static final int MARK_LAST = 0x2000;
     private static final int PERFORM_ACTION = 0x2000;
     private static final int INSERT_BEFORE_CURRENT = 0x0800;
     private static final int INSERT_BEFORE_MARKED = 0x0400;
 
-    /** Bits of a ligature action. */
+    /** Bits of a ligature action, see {@link #combine(int, int, boolean)}. */
     private static final int LAST = 0x80000000;
     private static final int STORE = 0x40000000;
 
     /** The longest part of a text that gets rearranged. */
     private static final int MAX_RANGE = 64;
-    /** For every verb, how many glyphs move from the start to the end (upper half), and from the end to the start. 3 stands for two glyphs that also change places with each other. */
+    /**
+     * For every verb (the lowest 4 bits of the flags), how many glyphs move from the start to the end (upper half), and from the end to the start. 3 stands for two glyphs that also change places with
+     * each other.
+     */
     private static final int[] VERBS = {0x00, 0x10, 0x01, 0x11, 0x20, 0x30, 0x02, 0x03, 0x12, 0x13, 0x21, 0x31, 0x22, 0x32, 0x23, 0x33};
 
     private static final int MAX_COMPONENTS = 64;
 
-    /** All glyphs that are or were in the text. */
+    /**
+     * All glyphs that are or were in the text, so that subtables without any of their glyphs can be skipped. Has to be cleared and filled with all glyphs before the first subtable of a text. New
+     * glyphs get added by {@link #setGlyph(int, int)}.
+     */
     final GlyphDigest digest = new GlyphDigest();
     private int type;
     /** The remembered glyph, or the start of the part to rearrange. */
@@ -43,6 +50,11 @@ final class SubstitutionMachine extends StateMachine {
     private final int[] components = new int[MAX_COMPONENTS];
     private int componentCount;
 
+    /**
+     * Goes through the text with one subtable, from the start of the buffer to its end. For the other direction, the caller has to turn the buffer around.
+     *
+     * @param type The type of the subtable, for example {@link #LIGATURE}.
+     */
     void run(int type, StateTable states) {
         this.type = type;
         this.mark = 0;
@@ -52,6 +64,9 @@ final class SubstitutionMachine extends StateMachine {
         this.run(states, false);
     }
 
+    /**
+     * Replaces a glyph. Everything in here has to use this instead of changing the buffer directly, otherwise {@link #digest} doesn't know the new glyph.
+     */
     void setGlyph(int i, int glyph) {
         this.buffer.glyphs[i] = glyph;
         this.digest.add(glyph);
@@ -72,6 +87,10 @@ final class SubstitutionMachine extends StateMachine {
         }
     }
 
+    /**
+     * Moves glyphs from the start of a part of the text to its end, the other way around, or both. Fonts do that for example to move a vowel in front of its letter. The flags can remember the current
+     * glyph as the start or the end of the part, and their lowest 4 bits tell which glyphs move, see {@link #VERBS}.
+     */
     private void rearrange(int flags) {
         GlyphBuffer buffer = this.buffer;
         int next = Math.min(this.position + 1, buffer.length);
@@ -105,6 +124,12 @@ final class SubstitutionMachine extends StateMachine {
         }
     }
 
+    /**
+     * Replaces the remembered glyph and the current one. The entry has the number of a {@link LookupTable} for each of them, or {@link #NOTHING}. With the flag {@link #MARK}, the current glyph gets
+     * remembered after that.<br><br>
+     *
+     * If there is no remembered glyph yet, the first one of the text counts. At the end of the text, the last glyph counts as the current one, but nothing happens there without a remembered one.
+     */
     private void replace(int entry, int flags, boolean atEnd) {
         if (atEnd && !this.hasMark) {
             return;
@@ -126,6 +151,13 @@ final class SubstitutionMachine extends StateMachine {
         }
     }
 
+    /**
+     * Replaces several glyphs with a ligature. With the flag {@link #MARK}, the current glyph gets remembered as a part of a possible ligature. With {@link #PERFORM_ACTION}, the entry points to a
+     * list of actions, one for every part, from the last one to the first.<br><br>
+     *
+     * Every action adds a number to a sum, which depends on the glyph of its part. If the action has the bit {@link #STORE} or {@link #LAST}, the sum is the place of the ligature in the list of the
+     * table. The ligature replaces the glyph of this part, and all parts behind it become {@link GlyphBuffer#DELETED_GLYPH}. {@link #LAST} also ends the list.
+     */
     private void combine(int entry, int flags, boolean atEnd) {
         if ((flags & MARK) != 0) {
             // Entries that stay at a glyph must not add it twice
@@ -170,6 +202,10 @@ final class SubstitutionMachine extends StateMachine {
         } while ((value & LAST) == 0);
     }
 
+    /**
+     * Adds glyphs next to the remembered glyph and next to the current one, each time in front of it or behind it. The flags tell how many there are, and the entry tells where they are in the list of
+     * the table. With the flag {@link #MARK}, the current glyph gets remembered for later entries.
+     */
     private void insert(int entry, int flags) {
         int previousMark = this.mark;
         if ((flags & MARK) != 0) {

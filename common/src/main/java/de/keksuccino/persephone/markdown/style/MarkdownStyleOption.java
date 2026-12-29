@@ -8,10 +8,11 @@ import java.util.Objects;
 import java.util.function.IntSupplier;
 
 /**
- * One value of a {@link MarkdownStyle}, like a color, a size or a mode.<br>
- * Every option has a key that names it, a group it gets shown in, and the value each {@link MarkdownLook} gives it.
- * The typed subclasses read and write the value without boxing it, and {@link #getValue()} and {@link #setValue(Object)}
- * handle the options of all types alike.
+ * One value of a {@link MarkdownStyle}, like a color, a size or a mode. The fields of the style have a type with its own getter and setter, like {@link FloatOption#get()} and
+ * {@link FloatOption#set(float)}. That's all most code needs, because the renderer notices every change on its own.<br><br>
+ *
+ * Menus and saved data can handle the options of all types the same way: {@link #getKey()} is the name, {@link #getGroup()} is the group to show it in, {@link #getType()} tells which values it has,
+ * and {@link #getValue()} and {@link #setValue(Object)} read and change it.
  */
 public abstract class MarkdownStyleOption<T> {
 
@@ -42,7 +43,7 @@ public abstract class MarkdownStyleOption<T> {
     }
 
     /**
-     * Returns what a renderer has to do again after the value of the option changed.
+     * Returns how much work a renderer has after the option changed. It does that work on its own.
      */
     @NotNull
     public Impact getImpact() {
@@ -52,17 +53,28 @@ public abstract class MarkdownStyleOption<T> {
     @NotNull
     public abstract Type getType();
 
+    /**
+     * Returns the current value, for code that handles all options the same way. It's NULL for colors and fonts that are unset.<br>
+     * Don't save colors that {@linkplain ColorOption#isFollowing() follow} something, like the theme. This only returns the color they have right now, so they would be fixed colors after loading them.
+     */
     public abstract T getValue();
 
+    /**
+     * Sets the value, for code that handles all options the same way. Colors stop following the theme then.
+     *
+     * @param value NULL unsets fonts and {@linkplain ColorOption#isOptional() optional} colors.
+     * @throws NullPointerException If the value is NULL and the option can't be unset.
+     */
     public abstract void setValue(T value);
 
     /**
-     * Returns the value the given look gives the option. For a color that follows the theme, this is the color the theme has right now.
+     * Returns the value the option has in the given look, without changing anything. It's NULL for colors and fonts that are unset in the look. For a color that follows the theme, it's the color
+     * the theme has right now.
      */
     public abstract T getLookValue(@NotNull MarkdownLook look);
 
     /**
-     * Gives the option the value of the given look.
+     * Sets the option to the value it has in the given look, for example to reset it. Colors that follow the theme in that look do it again after this.
      */
     public void applyLook(@NotNull MarkdownLook look) {
         this.setValue(this.getLookValue(look));
@@ -101,17 +113,17 @@ public abstract class MarkdownStyleOption<T> {
     }
 
     /**
-     * What a changed option makes outdated, from the cheapest to the most expensive thing to do again.
+     * How much work a renderer has after an option changed, from the least to the most. It does that on its own before the next frame, so code that only changes options has nothing to do with this.
      */
     public enum Impact {
 
-        /** Nothing. The value gets read while drawing. */
+        /** Nothing, because the value only gets read while drawing. */
         DRAW,
-        /** The cached render components of fragments, which hold the colors and formats of the text itself. */
+        /** Every visible word needs a new text component, because the value is a part of its color or its format. */
         COMPONENTS,
-        /** The lines, because the value decides where lines wrap or how big and where lines and fragments are. */
+        /** All lines have to wrap again, because the value changes the size or the position of something. */
         LAYOUT,
-        /** The fragments, because the value changes how wide their text gets measured. */
+        /** The whole text has to get read and measured again, because the value changes how wide words are. Also includes {@link #LAYOUT}. */
         PARSE
 
     }
@@ -290,9 +302,14 @@ public abstract class MarkdownStyleOption<T> {
     }
 
     /**
-     * A color. An optional color can be unset, which means that whatever it overrides keeps its own color.<br>
-     * A color either is fixed or follows a source, like a color of the theme. The option keeps the last color of its source,
-     * and {@link MarkdownStyle#updateFollowedColors()} reads all sources again, so reading the color while drawing costs nothing.
+     * A color. It either is fixed or follows something that can change, like the theme:
+     * <ul>
+     *     <li>{@link #set(DrawableColor)} gives it a fixed color.</li>
+     *     <li>{@link #follow(IntSupplier)} lets it follow something. The renderer asks for the new color at the start of every frame, so the option can still return the old one before that.</li>
+     * </ul>
+     * Applying a look replaces both.<br><br>
+     *
+     * {@linkplain #isOptional() Optional} colors can also be unset. Then text keeps the color it has without the option, and other things, like frames and backgrounds, don't get drawn.
      */
     public static final class ColorOption extends MarkdownStyleOption<DrawableColor> {
 
@@ -360,7 +377,10 @@ public abstract class MarkdownStyleOption<T> {
         }
 
         /**
-         * Gives the option a fixed color. NULL unsets an optional color.
+         * Gives the option a fixed color, so it doesn't follow anything anymore.
+         *
+         * @param color NULL unsets the color, which only works if it is {@linkplain #isOptional() optional}.
+         * @throws NullPointerException If the color is NULL, but not optional.
          */
         public void set(@Nullable DrawableColor color) {
             if ((color == null) && !this.optional) throw new NullPointerException("The color is not optional: " + this.getKey());
@@ -371,7 +391,9 @@ public abstract class MarkdownStyleOption<T> {
         }
 
         /**
-         * Makes the color follow the given source of ARGB values from now on.
+         * Lets the color follow something that can change from now on, until {@link #set(DrawableColor)} or a look gives it another color.
+         *
+         * @param source Returns the current color as ARGB value. The renderer calls it at the start of every frame, so it has to be fast.
          */
         public void follow(@NotNull IntSupplier source) {
             this.source = Objects.requireNonNull(source);
@@ -444,7 +466,8 @@ public abstract class MarkdownStyleOption<T> {
     }
 
     /**
-     * The identifier of a font of Minecraft, like "minecraft:uniform". The font can be unset, which means that whatever it is for keeps its own font.
+     * The identifier of a font that Minecraft or a resource pack has, like "minecraft:uniform". Smooth fonts don't work here. NULL means that there is no special font, so the text has the same one
+     * as the text around it.
      */
     public static final class FontOption extends MarkdownStyleOption<Identifier> {
 

@@ -9,18 +9,22 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Finds out the transform types of transform blocks (sections 5.11.40, 5.11.47 and 5.11.48 of the specification). They are only coded for luma.
+ * Finds out the transform types of transform blocks (sections 5.11.40, 5.11.47 and 5.11.48 of the specification). A type is the combination of a vertical and a horizontal
+ * transform, like ADST_DCT. They are only coded for luma.
  */
 final class TransformTypeParser {
 
-    /** Transform sets (get_tx_set). The numbers of the intra and inter sets are independent of each other. */
+    /**
+     * The sets of types that a transform block can have (get_tx_set). Larger transform blocks have smaller sets, so their type needs fewer bits. {@link #INTRA_SET_TYPES} and
+     * {@link #INTER_SET_TYPES} have the types of every set. The numbers of the intra and inter sets are independent of each other.
+     */
     private static final int SET_DCT_ONLY = 0;
     private static final int SET_INTRA_1 = 1;
     private static final int SET_INTRA_2 = 2;
     private static final int SET_INTER_1 = 1;
     private static final int SET_INTER_2 = 2;
     private static final int SET_INTER_3 = 3;
-    /** Tx_Type_In_Set_Intra and Tx_Type_In_Set_Inter: one bit per transform type. */
+    /** The types of every set (Tx_Type_In_Set_Intra and Tx_Type_In_Set_Inter): bit n is set if the type n is in the set. */
     private static final int[] INTRA_SET_TYPES = {0x0001, 0x0E0F, 0x020F};
     private static final int[] INTER_SET_TYPES = {0x0001, 0xFFFF, 0x0FFF, 0x0201};
     /** Tx_Type_Intra_Inv_Set1 and so on: the transform type of every symbol. */
@@ -39,7 +43,7 @@ final class TransformTypeParser {
             Av1Constants.IDTX, Av1Constants.V_DCT, Av1Constants.H_DCT, Av1Constants.DCT_DCT, Av1Constants.ADST_DCT, Av1Constants.DCT_ADST, Av1Constants.FLIPADST_DCT,
             Av1Constants.DCT_FLIPADST, Av1Constants.ADST_ADST, Av1Constants.FLIPADST_FLIPADST, Av1Constants.ADST_FLIPADST, Av1Constants.FLIPADST_ADST
     };
-    /** Filter_Intra_Mode_To_Intra_Dir. */
+    /** The normal intra mode that each of the 5 filter intra modes counts as in the context of the type (Filter_Intra_Mode_To_Intra_Dir). */
     private static final byte[] FILTER_INTRA_MODES = {
             Av1Constants.DC_PRED, Av1Constants.V_PRED, Av1Constants.H_PRED, Av1Constants.D157_PRED, Av1Constants.DC_PRED
     };
@@ -60,7 +64,9 @@ final class TransformTypeParser {
     }
 
     /**
-     * get_tx_set of the specification.
+     * Which types a transform block with this size can have (get_tx_set of the specification).
+     *
+     * @return One of the SET constants for intra or inter blocks. With {@link #SET_DCT_ONLY}, the type isn't in the bitstream.
      */
     private int txSet(Block block, int txSize) {
         int sqrUp = Av1Tables.TX_SIZE_SQR_UP[txSize];

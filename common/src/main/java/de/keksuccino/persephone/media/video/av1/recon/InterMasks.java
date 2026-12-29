@@ -46,7 +46,7 @@ final class InterMasks {
             }
     };
 
-    /** Ii_Weights_1d. */
+    /** Ii_Weights_1d: the weights of intra prediction for blocks with a size of 128. They get lower with the distance to the edge that the prediction comes from. */
     private static final byte[] INTER_INTRA_WEIGHTS = {
             60, 58, 56, 54, 52, 50, 48, 47, 45, 44, 42, 41, 39, 38, 37, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 22, 21, 20,
             19, 19, 18, 18, 17, 16, 16, 15, 15, 14, 14, 13, 13, 12, 12, 12, 11, 11, 10, 10, 10, 9, 9, 9, 8, 8, 8, 8, 7, 7, 7, 7,
@@ -97,9 +97,14 @@ final class InterMasks {
     }
 
     /**
-     * WedgeMasks of the specification. A row has as many bytes as the block is wide.
+     * Returns a mask that splits a block into two parts with a straight line (WedgeMasks of the specification), for example along the edge of a moving object. The weight is 64
+     * on one side of the line and 0 on the other one, with a soft transition between them. It's the weight of the first prediction in compound blocks, and the one of the intra
+     * prediction in inter-intra blocks. A row has as many bytes as the block is wide in its plane.
      *
+     * @param sign 0 or 1, swaps both sides.
+     * @param wedge Number of the line, 0 to 15. It decides about the direction and the position.
      * @param chroma If the mask is for the chroma planes, where every weight is the average of 4 luma weights.
+     * @return The mask, which is shared by all blocks, so never change it. NULL for block sizes without wedges, see {@link Av1Tables#WEDGE_BITS}.
      */
     static byte[] wedge(int blockSize, int sign, int wedge, boolean chroma) {
         return (chroma ? CHROMA_WEDGES : WEDGES)[wedgeIndex(blockSize, sign, wedge)];
@@ -108,7 +113,7 @@ final class InterMasks {
     /**
      * The weights of the intra prediction in an inter-intra block without wedge. Its mask is the top left part of a square mask, and a row has {@code size} bytes.
      *
-     * @param mode interintra_mode.
+     * @param mode interintra_mode, one of the II constants like {@link Av1Constants#II_V_PRED}.
      * @param size The larger one of width and height: 4, 8, 16 or 32.
      */
     static byte[] interIntra(int mode, int size) {
@@ -150,7 +155,7 @@ final class InterMasks {
     }
 
     /**
-     * initialise_wedge_mask_table of the specification.
+     * Fills {@link #WEDGES} and {@link #CHROMA_WEDGES} (initialise_wedge_mask_table of the specification).
      */
     private static void createWedges() {
         byte[][] masters = createMasterMasks();

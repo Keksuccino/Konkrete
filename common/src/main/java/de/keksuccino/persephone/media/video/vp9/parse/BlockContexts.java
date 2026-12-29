@@ -6,9 +6,18 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * What the syntax of a block needs to know about the blocks directly above and on the left. There is one entry per 8 luma pixels: for the row above as wide as the frame, for the column on the
- * left as high as a superblock. Most of it is packed into one int per entry, so a block only has to read and write a single value per position.<br>
- * Entries without an available block have default values that give the contexts of unavailable neighbors, so most contexts don't have to check AvailU and AvailL.
+ * What the syntax of a block needs to know about the blocks directly above and on the left, mostly to calculate contexts. There is one entry per 8 luma pixels: for the row above as wide as the frame,
+ * for the column on the left as high as a superblock. Most of it is packed into one int per entry, so a block only has to read and write a single value per position.<br>
+ * Entries without an available block have default values that give the contexts of unavailable neighbors, so most contexts don't have to check AvailU and AvailL (if there is a block above and on the
+ * left).<br><br>
+ *
+ * The contexts are only right if these calls happen in this order:
+ * <ol>
+ *     <li>{@link #startTileColumn} at the start of a tile column.</li>
+ *     <li>{@link #startSuperblockRow()} at the start of every superblock row.</li>
+ *     <li>{@link #startBlock} for every block, before anything of it gets read.</li>
+ *     <li>{@link #finishBlock} after the block, when all of its fields have their final values.</li>
+ * </ol>
  */
 final class BlockContexts {
 
@@ -45,20 +54,27 @@ final class BlockContexts {
 
     private int[] aboveInfo = new int[0];
     private final int[] leftInfo = new int[8];
-    /** The motion vectors of part 2 of the blocks above and of part 1 of the blocks on the left, in the format of {@link MotionVectorMap}. Only for blocks smaller than 8x8. */
+    /**
+     * The motion vectors of the blocks above and on the left, in the format of {@link MotionVectorMap}. Only for blocks smaller than 8x8, because their parts have different ones.
+     * {@link MotionVectorMap} already has part 3 (bottom right), so this is the other part that touches the current block: part 2 (bottom left) of a block above, and part 1 (top right) of a block on
+     * the left.
+     */
     private long[] aboveMvs = new long[0];
     private final long[] leftMvs = new long[8];
-    /** The nearest intra modes, one entry per 4 luma pixels. Only for intra frames. */
+    /** The intra modes directly above and on the left, one entry per 4 luma pixels. Only for intra frames. */
     byte[] aboveModes = new byte[0];
     final byte[] leftModes = new byte[16];
-    /** AboveNonzeroContext and LeftNonzeroContext of the current superblock, see {@link ResidualParser}. */
+    /**
+     * AboveNonzeroContext and LeftNonzeroContext: which 4x4 blocks above and on the left have coefficients. {@link ResidualParser} explains the bits. The first one has an int for every superblock
+     * column of the frame, the second one only belongs to the current superblock.
+     */
     int[] aboveNonzero = new int[0];
     int leftNonzero;
 
     private boolean isIntraFrame;
 
     /**
-     * clear_above_context. It only has to happen once per tile column, because the tiles below each other depend on each other.
+     * Forgets all blocks above and makes room for the frame (clear_above_context). It only has to happen once per tile column, because the tiles below each other depend on each other.
      */
     void startTileColumn(int miCols, boolean isIntraFrame) {
         this.isIntraFrame = isIntraFrame;
@@ -76,7 +92,7 @@ final class BlockContexts {
     }
 
     /**
-     * clear_left_context.
+     * Forgets all blocks on the left (clear_left_context), because every superblock row starts at the left edge of the tile.
      */
     void startSuperblockRow() {
         Arrays.fill(this.leftInfo, UNAVAILABLE);
@@ -84,6 +100,9 @@ final class BlockContexts {
         this.leftNonzero = 0;
     }
 
+    /**
+     * Loads the neighbors of a block. The methods for contexts without a position belong to the block of the last call.
+     */
     void startBlock(int miRow, int miCol) {
         this.above = this.aboveInfo[miCol];
         this.left = this.leftInfo[miRow & 7];
@@ -174,33 +193,45 @@ final class BlockContexts {
     // For the prediction of motion vectors. The first two candidates are always directly above or on the left
 
     /**
-     * mode_2_counter of the block above, 0 if there is none.
+     * mode_2_counter of the block above, a number for its mode that the context of inter_mode needs. 0 if there is no block.
      */
     int aboveModeCounter(int miCol) {
         return (this.aboveInfo[miCol] >> MODE_COUNTER_SHIFT) & MODE_COUNTER_MASK;
     }
 
     /**
-     * mode_2_counter of the block on the left, 0 if there is none.
+     * mode_2_counter of the block on the left, like {@link #aboveModeCounter}.
      *
-     * @param miRow Can be below the superblock, there is never a block then.
+     * @param miRow Has to be in the current superblock row. Can be below the frame, there is never a block then.
      */
     int leftModeCounter(int miRow) {
         return (this.leftInfo[miRow & 7] >> MODE_COUNTER_SHIFT) & MODE_COUNTER_MASK;
     }
 
+    /**
+     * If the block above is an inter block smaller than 8x8, so {@link #abovePart} has its motion vectors.
+     */
     boolean hasAbovePart(int miCol) {
         return (this.aboveInfo[miCol] & SMALL_INTER) != 0;
     }
 
+    /**
+     * If the block on the left is an inter block smaller than 8x8, so {@link #leftPart} has its motion vectors.
+     */
     boolean hasLeftPart(int miRow) {
         return (this.leftInfo[miRow & 7] & SMALL_INTER) != 0;
     }
 
+    /**
+     * The motion vectors at the bottom left of the block above. Only valid if {@link #hasAbovePart}, otherwise they belong to an older block.
+     */
     long abovePart(int miCol) {
         return this.aboveMvs[miCol];
     }
 
+    /**
+     * The motion vectors at the top right of the block on the left. Only valid if {@link #hasLeftPart}, otherwise they belong to an older block.
+     */
     long leftPart(int miRow) {
         return this.leftMvs[miRow & 7];
     }

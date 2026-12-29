@@ -26,7 +26,8 @@ public abstract class NumberProperty<N extends Number & Comparable<N>> extends M
     }
 
     /**
-     * Only changes what user interfaces offer. To limit all values that get set, also use {@code setSetProcessor(inputBehavior::clamp)}.
+     * Changes what user interfaces offer, but doesn't limit the number itself. To limit all values that get set or loaded, also use {@code setSetProcessor(inputBehavior::clamp)}. See
+     * {@link NumericInputBehavior} for text that players enter.
      */
     @NotNull
     public NumberProperty<N> setInputBehavior(@NotNull NumericInputBehavior<N> inputBehavior) {

@@ -31,7 +31,8 @@ final class ArabicForms {
     }
 
     /**
-     * Unicode knows the letters of every form. Marks have a space or a line below them there, which only are a place to show them on.
+     * Creates a table with the letter for every form from the first to the last one. Forms that stand for more than one letter stay as they are. For marks like vowel points, Unicode adds a space or a
+     * connecting line that they are shown on, which gets removed here.
      */
     @NotNull
     private static char[] findLetters(int first, int last) {

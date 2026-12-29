@@ -15,8 +15,16 @@ public interface RenderableTexture {
     Identifier MISSING_TEXTURE = MissingTextureAtlasSprite.getLocation();
 
     /**
-     * Where the texture is in the texture manager, or NULL if there is nothing to render, for example because it's still loading.<br>
-     * Only call this once per frame and keep the result, because the next call can already return something else.
+     * Returns the location to draw the texture with, or NULL if there is nothing to render, for example because it's still loading.
+     *
+     * <p><b>Call this in every frame that shows the texture, also while it returns NULL.</b> Animations only go on and videos only keep decoding their pictures while something asks for the
+     * texture, so with a location from an earlier frame, they would stand still. Within one frame, only call it once and keep the result, because the next call can already return something
+     * else.</p>
+     *
+     * <p>Only call it in the main thread and never inside of a render pass, because it can upload pixels to the GPU. Screens and the HUD are fine.</p>
+     *
+     * <p>Own implementations have to return NULL until there is something to render. If a location isn't registered in the texture manager yet, Minecraft searches a file for it and shows the
+     * {@link #MISSING_TEXTURE} if there is none.</p>
      */
     @Nullable
     Identifier getTextureLocation();

@@ -10,10 +10,19 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
- * Runs tasks with another executor, but always one after another and in the order they came in, no matter which threads they come from. A failing task doesn't stop the ones after it.
+ * Runs tasks one after another and in the order they came in, but in the threads of another executor. For tasks that must not overlap or overtake each other, for example so an older state never
+ * overwrites a newer one in a file:
  *
- * <p>Every task gets its own turn in the other executor, so many tasks can't block it. Every turn also runs all older tasks that are still waiting. That way, nothing gets stuck if the other
- * executor forgets a turn, like {@code Minecraft.getInstance()} does with all of its tasks when the player leaves a world.</p>
+ * <pre>{@code
+ * private final Executor saver = new SerialExecutor(task -> BackgroundTask.start("MyMod-Saver", Executors.callable(task)));
+ *
+ * this.saver.execute(() -> this.save(state));
+ * }</pre>
+ *
+ * <p>{@link DaemonThreads#newPool} with one thread does the same with an own thread, which is better for heavy work. See {@link BackgroundTask} for an overview of all classes for threads.</p>
+ *
+ * <p>Tasks can come from every thread. If one fails, that gets logged, and the next one still runs. If the other executor forgets a task, like {@code Minecraft.getInstance()} does when the player
+ * leaves a world, the task runs as soon as a newer one comes in.</p>
  */
 public final class SerialExecutor implements Executor {
 
@@ -28,13 +37,16 @@ public final class SerialExecutor implements Executor {
     private boolean running = false;
 
     /**
-     * @param executor With {@code Runnable::run}, tasks run in the thread that adds them, except if another thread already runs tasks. That one also runs the new ones then.
+     * @param executor Runs the tasks. With {@code Runnable::run}, a task runs in the thread that adds it, before {@link #execute(Runnable)} returns. Only if another task still runs, {@code execute}
+     *                 returns right away, and the thread of that task runs the new one after it.
      */
     public SerialExecutor(@NotNull Executor executor) {
         this.executor = Objects.requireNonNull(executor);
     }
 
     /**
+     * Runs the task after all tasks that got added before it.
+     *
      * @throws RejectedExecutionException If the other executor doesn't accept tasks anymore.
      */
     @Override
@@ -57,6 +69,10 @@ public final class SerialExecutor implements Executor {
         }
     }
 
+    /**
+     * Every task has its own call of this in the other executor, so many tasks can't block it. A call also runs all older tasks that still wait, because the other executor could have forgotten their
+     * calls.
+     */
     private void runUntil(long number) {
         synchronized (this.tasks) {
             this.allowedNumber = Math.max(this.allowedNumber, number);

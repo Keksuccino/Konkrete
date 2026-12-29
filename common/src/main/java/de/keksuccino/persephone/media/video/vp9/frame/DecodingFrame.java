@@ -18,7 +18,17 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Everything that belongs to a frame while it gets decoded. The objects get reused for later frames, because they hold large arrays.
+ * Everything that belongs to a frame while it gets decoded. The objects get reused for later frames, because they hold large arrays. The steps always have this order:
+ * <ol>
+ *     <li>{@code Vp9FrameJob} and {@code Vp9Decoder} set {@link #header}, {@link #picture}, {@link #references}, {@link #tiles}, {@link #parseOnly} and {@link #skipLoopFilter}.</li>
+ *     <li>{@link FrameHistory#advance} sets everything that connects the frame with the ones before and after it.</li>
+ *     <li>{@link #prepare} runs on one thread, as soon as the frame isn't {@link #isWaiting() waiting} anymore.</li>
+ *     <li>Several threads parse the tiles and reconstruct the superblocks at the same time.</li>
+ *     <li>{@link #finishParsing()} runs once after the last tile. The reconstruction can still go on in the meantime.</li>
+ *     <li>{@link #release()} comes at the end, also if something failed.</li>
+ * </ol>
+ * After {@link #prepare}, threads may only write into the parts of the arrays that belong to their own tile or superblock, because nothing in here has a lock. The only exception is
+ * {@link SymbolCounts#add}, which all threads can call.
  */
 @ApiStatus.Internal
 public final class DecodingFrame {
@@ -29,7 +39,7 @@ public final class DecodingFrame {
     public final TileData tiles = new TileData();
     @NotNull
     public final FrameProbabilities probabilities = new FrameProbabilities();
-    /** The sum of all tiles. */
+    /** How often every symbol appeared, the sum of all tiles. The parsers count on their own first. */
     @NotNull
     public final SymbolCounts counts = new SymbolCounts();
     @NotNull
@@ -43,7 +53,10 @@ public final class DecodingFrame {
     /** The reference frames, with the reference frame as index (LAST_FRAME = 1 to ALTREF_FRAME = 3). All of them are NULL for intra frames. */
     public final Vp9Frame[] references = new Vp9Frame[4];
 
-    /** If only later frames need something from the frame, so it doesn't get any pixels. */
+    /**
+     * If the frame only gets parsed and not reconstructed, because the computer is too slow for the video. Later frames can still need its probabilities, motion vectors and segment ids. The picture
+     * has the pixels of an older frame then, so it must never get shown or used as reference.
+     */
     public boolean parseOnly;
     /** If the loop filter gets left out to save time. */
     public boolean skipLoopFilter;
@@ -51,22 +64,22 @@ public final class DecodingFrame {
     // What the frame takes over from the frames before it, and what it produces for the ones after it. FrameHistory sets all of them, and release() gives them back.
     /** The probabilities that the frame starts with. */
     public ProbabilityContext initialProbabilities;
-    /** NULL if the frame doesn't save its probabilities. */
+    /** The set of probabilities that the frame saves for later ones. NULL if it doesn't save any. */
     @Nullable
     public ProbabilityContext savedProbabilities;
     /** NULL if the frame doesn't use the ones of the last frame. */
     @Nullable
     public MotionVectorMap previousMotionVectors;
-    /** NULL for intra frames. */
+    /** The motion vectors of this frame, which the parser fills. NULL for intra frames. */
     @Nullable
     public MotionVectorMap motionVectors;
     /** NULL if the frame doesn't need them, or if all of them are 0. */
     @Nullable
     public SegmentIdMap previousSegmentIds;
-    /** NULL if the frame doesn't have new ones. */
+    /** The new segment ids of this frame, which the parser fills. NULL if the frame doesn't have new ones. */
     @Nullable
     public SegmentIdMap segmentIds;
-    /** If the last frame was a key frame. */
+    /** If the frame right before this one was a key frame. Coefficients adapt faster then. */
     public boolean afterKeyFrame;
 
     /** The quantizers of every segment, at {@code segment id * 4}: DC and AC of luma, then DC and AC of chroma. */
@@ -102,6 +115,8 @@ public final class DecodingFrame {
 
     /**
      * Sets up the frame for decoding, once it's not {@link #isWaiting() waiting} anymore. {@link #header}, {@link #picture}, {@link #references}, {@link #tiles} and the states have to be set.
+     *
+     * @param decoder Only gets used to read the compressed header, so any one is fine that isn't in use.
      */
     public void prepare(@NotNull BoolDecoder decoder) {
         this.probabilities.load(this.initialProbabilities);
@@ -152,7 +167,8 @@ public final class DecodingFrame {
     }
 
     /**
-     * Gives back everything that doesn't belong to the object itself. If the frame failed, the frames that wait for its results get to know it.
+     * Gives back everything that doesn't belong to the object itself. Always has to get called at the end, also if the frame failed or never got decoded. The frames that wait for its results get to
+     * know it then, otherwise they would wait forever.
      */
     public void release() {
         this.inter.clearPictures();

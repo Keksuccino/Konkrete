@@ -8,11 +8,12 @@ import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
 import de.keksuccino.persephone.media.video.decoder.pixel.BasicIntraPredictor;
 
 /**
- * Reconstructs intra blocks: predicts every transform block and adds its residual. One object per thread, because it has scratch memory.
+ * Reconstructs intra blocks, which only use pixels of the same frame: predicts every transform block from the pixels around it, and adds its residual. One object per thread, because
+ * it has scratch memory.
  */
 final class IntraReconstructor {
 
-    /** Mode_To_Angle for the directional modes. */
+    /** Mode_To_Angle: the angle in degrees for the directional modes, see {@link DirectionalIntraPredictor#predict}. */
     private static final short[] MODE_TO_ANGLE = {0, 90, 180, 45, 135, 113, 157, 203, 67};
     private static final int ANGLE_STEP = 3;
     /** Values of {@link #mode} for blocks that don't use their normal mode. */
@@ -39,7 +40,7 @@ final class IntraReconstructor {
     private int frameHeight4;
     /** An intra mode, {@link #MODE_FILTER} or {@link #MODE_PALETTE}. All directional modes with other angles than 90 and 180 are D45_PRED here. */
     private int mode;
-    /** pAngle of directional modes. */
+    /** The angle of directional modes in degrees (pAngle). */
     private int angle;
     private int filterMode;
     private boolean smoothNeighbor;

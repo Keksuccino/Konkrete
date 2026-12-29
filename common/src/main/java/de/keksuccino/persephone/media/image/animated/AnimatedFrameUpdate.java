@@ -5,9 +5,10 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.ByteBuffer;
 
 /**
- * A frame that is ready to get shown, with only the pixels of the canvas that changed since the frame before it. They are in up to two rectangles.
+ * A frame that is ready to get shown. It only has the pixels of the image that changed since the frame before it, in up to two rectangles. So all updates have to get drawn onto the same texture, in the
+ * order they came in.
  *
- * @see AnimatedFrameStream
+ * <p>Comes from {@link AnimatedFrameStream#poll()}, and has to go back to {@link AnimatedFrameStream#recycle} after using it.</p>
  */
 public final class AnimatedFrameUpdate {
 
@@ -117,6 +118,9 @@ public final class AnimatedFrameUpdate {
         return this.rectangles[index * 4 + 3];
     }
 
+    /**
+     * How many pixels all rectangles have together.
+     */
     public long getPixelCount() {
         long count = 0L;
         for (int i = 0; i < this.rectangleCount; i++) {
@@ -126,17 +130,28 @@ public final class AnimatedFrameUpdate {
     }
 
     /**
-     * If this replaces all pixels of the canvas, so there is no need to upload an update before it if both would get shown at the same time.
+     * If this has all pixels of the canvas, so it doesn't matter what the texture showed before.
+     *
+     * <p>That's good to know if the game is slower than the animation, and several updates have to get shown in the same frame of the game. The one before this one doesn't have to get uploaded then,
+     * because nobody would see it. It still has to go to {@link AnimatedFrameStream#recycle}.</p>
+     *
+     * @param canvasWidth {@link AnimatedFrameStream#getWidth()}
+     * @param canvasHeight {@link AnimatedFrameStream#getHeight()}
      */
     public boolean replacesCanvas(int canvasWidth, int canvasHeight) {
         return !this.contentUnchanged && (this.rectangleCount == 1) && (this.rectangles[0] == 0) && (this.rectangles[1] == 0) && (this.rectangles[2] == canvasWidth) && (this.rectangles[3] == canvasHeight);
     }
 
     /**
-     * The pixels of all rectangles as RGBA bytes without premultiplied alpha, one rectangle after another, row by row and without gaps. Don't change them, and don't use them anymore after
-     * {@link AnimatedFrameStream#recycle}.
+     * The pixels of all rectangles as RGBA bytes without premultiplied alpha, one rectangle after another, row by row and without gaps. Check {@link #isContentUnchanged()} first, because there is
+     * nothing to upload if it's true.
      *
-     * @return NULL if nothing changed.
+     * <p>Only the first {@code getPixelCount() * 4} bytes belong to this update. The buffer can be longer, and what comes after them is garbage.</p>
+     *
+     * <p>Don't change the pixels, and <b>never use them after {@link AnimatedFrameStream#recycle} or {@link AnimatedFrameStream#close()}</b>. Their memory can be freed then, and reading it can crash
+     * the game.</p>
+     *
+     * @return NULL if there are no rectangles, or if the update got recycled.
      */
     @Nullable
     public ByteBuffer getPixels() {
@@ -166,7 +181,7 @@ public final class AnimatedFrameUpdate {
     }
 
     /**
-     * If the frame looks exactly like the one before it, so there is nothing to upload.
+     * If the frame looks exactly like the one before it, so there is nothing to upload. It still has to stay visible for its delay.
      */
     public boolean isContentUnchanged() {
         return this.contentUnchanged;

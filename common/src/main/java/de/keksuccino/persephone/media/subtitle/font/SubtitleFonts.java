@@ -26,7 +26,10 @@ public final class SubtitleFonts {
     private final Supplier<SystemFonts> systemFonts;
     private final List<FontSource> newSources = new ArrayList<>();
     private final List<OpenTypeFont> ownFonts = new ArrayList<>();
-    /** The own copies of system fonts that are in use. */
+    /**
+     * For every font of the {@link SystemFonts} that this track uses, the copy that gets used instead. The index of the system fonts stays in the memory until the game exits, so everything that its
+     * own objects load would never get freed. There is only one copy per font, so the same font also is the same {@link SelectedFont}.
+     */
     private final Map<OpenTypeFont, OpenTypeFont> systemCopies = new IdentityHashMap<>();
     private final Map<Request, FontSelection> selections = new HashMap<>();
     /** Makes sure that there is only one object for the same font. */
@@ -55,16 +58,21 @@ public final class SubtitleFonts {
     }
 
     /**
-     * Language of the text, which decides about the look of Chinese characters in fonts that aren't from the video. Has to be set before the first {@link #select(String, int, boolean)}.
+     * Language of the text, which decides about the look of Chinese characters in fonts that aren't from the video. Has to be set before the first {@link #select(String, int, boolean)}, because
+     * characters that already have a font keep it. If the language changes later, the text gets a mix of both looks.
      *
-     * @param language Code like "ja", "jpn", "zh-Hant" or "zh-TW". NULL if it's unknown.
+     * @param language Code like "ja", "jpn", "zh-Hant" or "zh-TW". NULL if it's unknown, then the Japanese look comes first.
      */
     public void setLanguage(@Nullable String language) {
         this.language = language;
     }
 
     /**
-     * Finds a font.
+     * Finds the font for a text. There always is a result. It looks for the name in the fonts of the video and the script first, then in the fonts of the system. After that come other fonts with the
+     * same sizes ({@link FontAliases}), and the fonts of Persephone.<br><br>
+     *
+     * The first request for a font that didn't come with the video can take a few seconds, because the names of all fonts of the computer have to be read for it. So never call this in the render
+     * thread of the game.
      *
      * @param name Name of the family, full name or PostScript name, as it stands in the script. An "@" at the start means vertical text.
      * @param weight 400 is normal, 700 is bold. The values 0, 1 and -1 of ASS have to be converted before.
@@ -138,7 +146,8 @@ public final class SubtitleFonts {
     }
 
     /**
-     * Windows knows TrueType fonts by their full name, and PostScript fonts by their PostScript name. If a name is only the other one of them, it doesn't count.
+     * If a name stands for this single font, not for its family. TrueType fonts only count with their full name, like "Arial Bold", and fonts with PostScript outlines only with their PostScript name,
+     * like "MyriadPro-Bold". That's how Windows finds them, and scripts rely on it. A name that is both always counts.
      */
     private static boolean isFontName(@NotNull OpenTypeFont font, @NotNull String name) {
         boolean fullName = containsName(font.getNames().fullNames(), name);
@@ -147,7 +156,8 @@ public final class SubtitleFonts {
     }
 
     /**
-     * How far away a font is from a request. The numbers are the ones of the renderer that ASS files are made for, so they always pick the same font of a family.
+     * How far away a font is from a request. 0 is an exact match, and smaller is better. The numbers are the ones of libass, which many players use for ASS files. Don't change them, otherwise scripts
+     * get another font of a family here than in these players.
      */
     private static int getDistance(@NotNull OpenTypeFont font, int weight, boolean italic) {
         int distance = 0;
@@ -163,6 +173,10 @@ public final class SubtitleFonts {
         return !font.isBold() && weight > font.getWeight() + FAKE_BOLD_DIFFERENCE;
     }
 
+    /**
+     * Decides if bold and italic have to be faked, because the font itself is too light or not italic. The same font with the same fakes always gives the same object, so comparing them with
+     * <code>==</code> is enough. That only works if nobody else creates a {@link SelectedFont}.
+     */
     @NotNull
     SelectedFont prepare(@NotNull OpenTypeFont font, int weight, boolean italic) {
         SelectedFont selected = new SelectedFont(font, isFakeBold(font, weight), italic && !font.isItalic());

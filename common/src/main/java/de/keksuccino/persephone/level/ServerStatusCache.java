@@ -12,8 +12,11 @@ import java.util.concurrent.CompletableFuture;
  * Pings servers in the background, to show if they are online, how many players they have and so on. Only works on the client, but in every thread.
  *
  * <pre>{@code
+ * // In every frame
  * ServerInfo info = ServerStatusCache.get("mc.example.com");
- * if (info.isOnline()) drawText(info.motd());
+ * // Is "Pinging..." until the first ping is done, and tells what's wrong if the server is offline
+ * drawText(info.motd());
+ * if (info.isOnline()) drawText(info.playerCount());
  * }</pre>
  */
 public final class ServerStatusCache {
@@ -25,9 +28,12 @@ public final class ServerStatusCache {
     }
 
     /**
-     * Never blocks, so it can get called in every frame. Servers get pinged again every 30 seconds, but only while something asks for them. The old info stays available until the new one is there.
+     * Returns what the server told about itself the last time. Never blocks, so it can get called in every frame. Servers get pinged again every 30 seconds, but only while something asks for them.
+     * The old info stays available until the new one is there.
      *
      * @param address The address like players enter it in the server list, with or without port.
+     * @return Has the state {@link ServerInfo.State#PINGING} until the first ping is done, which can take up to a minute if the server is offline. {@link ServerInfo#isOnline()} is FALSE during that
+     *         time too, so check the state before showing a server as offline.
      */
     @NotNull
     public static ServerInfo get(@NotNull String address) {

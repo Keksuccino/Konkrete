@@ -33,6 +33,8 @@ public final class LineWrapper {
     // ---------------------------------------- Font of Minecraft ----------------------------------------
 
     /**
+     * Wraps a component for the font of Minecraft.
+     *
      * @return At least one line. Blank lines stay.
      */
     @NotNull
@@ -41,6 +43,8 @@ public final class LineWrapper {
     }
 
     /**
+     * Wraps multiple lines for the font of Minecraft.
+     *
      * @return At least one line for every given one. Blank lines stay.
      */
     @NotNull
@@ -64,7 +68,9 @@ public final class LineWrapper {
     // ---------------------------------------- Smooth Fonts ----------------------------------------
 
     /**
-     * Works like {@link #wrap(List, float, SmoothFont, float)}, for a single component.
+     * Wraps a component for a smooth font. Works like {@link #wrap(List, float, SmoothFont, float)}, and also only in the main thread.
+     *
+     * @param size The size the text gets drawn with, in GUI units like {@link de.keksuccino.persephone.rendering.font.TextSettings#DEFAULT_SIZE}, and not a scale.
      */
     @NotNull
     public static List<Component> wrap(@NotNull Component text, float maxWidth, @NotNull SmoothFont font, float size) {
@@ -72,10 +78,13 @@ public final class LineWrapper {
     }
 
     /**
-     * Wraps lines for a smooth font. Also breaks them between Chinese and Japanese characters, and between the words of languages without spaces, like Thai. Wrap them again when {@link SmoothFont#getRevision()} changes.
+     * Wraps lines for a smooth font. Also breaks them between Chinese and Japanese characters, and between the words of languages without spaces, like Thai. Only works in the main thread, like everything
+     * with smooth fonts.
      *
-     * @param maxWidth How wide the lines can be. Every line has at least one character, even if that is wider.
-     * @param size The size of the text.
+     * <p>If you keep the result, wrap the lines again when {@link SmoothFont#getRevision()} changes, because text can get another width while the game runs.</p>
+     *
+     * @param maxWidth How wide the lines can be, in GUI units. Every line has at least one character, even if that is wider.
+     * @param size The size the text gets drawn with, in GUI units like {@link de.keksuccino.persephone.rendering.font.TextSettings#DEFAULT_SIZE}, and not a scale.
      * @return At least one line for every given one. Blank lines stay.
      */
     @NotNull
@@ -192,8 +201,10 @@ public final class LineWrapper {
     }
 
     /**
-     * @param size The size of the text.
-     * @return The width of the widest line in a smooth font, or 0 if there are no lines.
+     * Measures lines in a smooth font. Only works in the main thread.
+     *
+     * @param size The size the text gets drawn with, in GUI units like {@link de.keksuccino.persephone.rendering.font.TextSettings#DEFAULT_SIZE}, and not a scale.
+     * @return The width of the widest line in GUI units, or 0 if there are no lines.
      */
     public static float getMaxWidth(@NotNull Iterable<? extends Component> lines, @NotNull SmoothFont font, float size) {
         float maxWidth = 0.0F;

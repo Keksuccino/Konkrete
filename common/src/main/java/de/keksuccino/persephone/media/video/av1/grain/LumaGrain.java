@@ -22,6 +22,14 @@ final class LumaGrain {
         this.table.update(scaling, params.grainScaling, true, params.clipToRestrictedRange ? 16 : 0, params.clipToRestrictedRange ? 235 : 255);
     }
 
+    /**
+     * Writes a row of luma pixels with their noise into the target.<br>
+     * Where two blocks of noise overlap, this also overwrites the next row of the target for a moment. So the rows have to be done from the top to the bottom, at least
+     * the 32 rows of the same block. It can write up to 31 bytes more than the width.
+     *
+     * @param stride Distance between two rows of the target.
+     * @param y Number of the row in the picture.
+     */
     void writeRow(byte @NotNull [] source, int sourcePosition, byte @NotNull [] target, int position, int stride, int width, int y) {
         // The target holds the noise until the pixels replace it
         GrainRows.writeLuma(this.template.grain, this.seed, y >> 5, y & 31, target, position, stride, width, this.overlap);

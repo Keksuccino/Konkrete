@@ -12,7 +12,9 @@ final class StateTable {
 
     /** The classes that exist in all tables. */
     static final int END_OF_TEXT = 0;
+    /** Glyphs that the table doesn't have a class for. */
     private static final int OUT_OF_BOUNDS = 1;
+    /** {@link GlyphBuffer#DELETED_GLYPH}. */
     private static final int DELETED = 2;
 
     /** Good fonts have less. Broken ones would fill the memory otherwise. */
@@ -33,10 +35,11 @@ final class StateTable {
     private final int actionFlags;
     /** The lookup tables that were needed already. */
     private LookupTable[] lookups = new LookupTable[0];
-    /** The glyphs at which something can happen in the first state. */
+    /** The glyphs at which the table does something in the first state. All others can be skipped there. Can also contain glyphs that don't belong to it, like every digest. */
     final GlyphDigest starters = new GlyphDigest();
-    /** If something also happens there at glyphs that don't have a class. */
+    /** If the table also does something in the first state at glyphs that it doesn't have a class for. Then no glyph can be skipped. */
     final boolean startsAnywhere;
+    /** If the table also does something in the first state at the end of the text. */
     private final boolean startsAtEnd;
 
     /**
@@ -81,7 +84,11 @@ final class StateTable {
     }
 
     /**
-     * If the table has something to do for a text. Even if it could start at unknown glyphs or at the end, it needs at least one glyph that it knows.
+     * If it's worth going through a text with this table. False if the table could start at unknown glyphs or at the end of the text, but the text has no glyph with a class that does something in the
+     * first state.<br><br>
+     *
+     * For all other tables, it's always true, even if they have nothing to do. Checking them isn't worth it, because {@link StateMachine#run(StateTable, boolean)} skips all glyphs that aren't in
+     * {@link #starters} very fast.
      */
     boolean canStart(GlyphBuffer buffer) {
         if (!this.startsAnywhere && !this.startsAtEnd) {

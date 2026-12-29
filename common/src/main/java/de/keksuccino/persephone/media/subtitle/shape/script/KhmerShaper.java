@@ -53,7 +53,9 @@ final class KhmerShaper extends SyllabicShaper {
             "rest"
     });
 
+    /** The options of the features that only see one syllable. */
     private static final int PER_SYLLABLE = FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS | FeatureMap.PER_SYLLABLE;
+    /** The options of the features that can also see the syllables next to it. That's something else than {@link FeatureMap#GLOBAL}. */
     private static final int GLOBAL = FeatureMap.MANUAL_NON_JOINERS | FeatureMap.MANUAL_JOINERS;
     private static final int VOWEL_SIGN_E = 0x17C1;
 

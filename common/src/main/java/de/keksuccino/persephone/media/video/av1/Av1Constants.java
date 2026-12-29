@@ -21,7 +21,7 @@ public final class Av1Constants {
     public static final int MAX_TILE_COLS = 64;
     public static final int MAX_TILE_ROWS = 64;
 
-    /** The denominator of super resolution that stands for no scaling, and the numerator of all others. */
+    /** The 8 in {@code coded width = final width * 8 / superres_denom}, the formula of super resolution. Frames without scaling have it as denominator too, so the fraction is 1. */
     public static final int SUPERRES_NUM = 8;
 
     // Reference frames
@@ -34,9 +34,16 @@ public final class Av1Constants {
     public static final int BWDREF_FRAME = 5;
     public static final int ALTREF2_FRAME = 6;
     public static final int ALTREF_FRAME = 7;
+    /** Number of slots in which the decoder keeps frames that later frames can use as reference. */
     public static final int NUM_REF_FRAMES = 8;
+    /** Number of reference frames of every inter frame, {@link #LAST_FRAME} to {@link #ALTREF_FRAME}. Several of them can be in the same slot. */
     public static final int REFS_PER_FRAME = 7;
+    /** Length of arrays with the reference frame as index. It's one more than {@link #REFS_PER_FRAME}, because index 0 is {@link #INTRA_FRAME}. */
     public static final int TOTAL_REFS_PER_FRAME = 8;
+    /**
+     * The value of {@link de.keksuccino.persephone.media.video.av1.header.FrameHeader#primaryRefFrame} for frames that don't take over anything from an older frame, like
+     * its probabilities. It's not {@link #ALTREF_FRAME}, although both are 7: that field counts from 0, which is {@link #LAST_FRAME}.
+     */
     public static final int PRIMARY_REF_NONE = 7;
 
     // Block sizes

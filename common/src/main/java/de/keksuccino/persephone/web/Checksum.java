@@ -14,6 +14,9 @@ import java.util.regex.Pattern;
 /**
  * The hash a file should have. Shows if a file is complete and if nobody changed it.
  *
+ * <p>MD5 and SHA-1 only find broken files. To find files that somebody manipulated, it has to be a SHA-256 or SHA-512 hash from a trusted place, like the code of the mod. A hash from the same
+ * server as the file doesn't help against that, because whoever can change the file there can change the hash too.</p>
+ *
  * @param hash A hex string in lower case.
  */
 public record Checksum(@NotNull HashAlgorithm algorithm, @NotNull String hash) {
@@ -80,6 +83,11 @@ public record Checksum(@NotNull HashAlgorithm algorithm, @NotNull String hash) {
         return onlyChecksum;
     }
 
+    /**
+     * Checks if the file has this hash. Reads the whole file, so never do this with big files in the main thread.
+     *
+     * @throws IOException If the file doesn't exist or can't get read.
+     */
     public boolean matches(@NotNull Path file) throws IOException {
         return this.algorithm.matches(file, this.hash);
     }

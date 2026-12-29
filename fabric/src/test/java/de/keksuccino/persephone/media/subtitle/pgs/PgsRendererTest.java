@@ -70,7 +70,7 @@ class PgsRendererTest {
     }
 
     /**
-     * They are at the start of another part of the disc, where the epoch of the part before goes on.
+     * Display sets with EPOCH_CONTINUE are at the start of another part of the disc, where the epoch of the part before goes on.
      */
     @Test
     void epochsCanContinueInTheNextPartOfADisc() {

@@ -61,7 +61,8 @@ public final class LoopFilterInfo {
     }
 
     /**
-     * Has to get called before the first block of a frame.
+     * Decides if the frame gets filtered, and makes room for its superblocks. Has to get called before the first block of a frame. The header and {@link DecodingFrame#skipLoopFilter} have to be set
+     * before.
      */
     public void prepare(@NotNull DecodingFrame frame) {
         this.enabled = (frame.header.loopFilterLevel != 0) && !frame.skipLoopFilter;
@@ -79,7 +80,8 @@ public final class LoopFilterInfo {
     }
 
     /**
-     * Has to get called before the first block of a superblock.
+     * Deletes the edges and levels that an older frame left in a superblock. Has to get called before its first block, because {@link #addBlock} only adds edges. Must not get called if the filter
+     * isn't {@link #isEnabled() enabled}, because there is no room for the superblock then.
      *
      * @param row Superblock row in the frame.
      */

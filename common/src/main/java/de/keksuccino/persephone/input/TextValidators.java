@@ -20,11 +20,13 @@ import java.util.function.Predicate;
  */
 public final class TextValidators {
 
-    /** Accepts text that only has spaces. */
+    /** Accepts everything that has at least one character, even if it's only a space. Use {@link #NOT_BLANK} to reject text that only has spaces. */
     public static final Predicate<String> NOT_EMPTY = text -> (text != null) && !text.isEmpty();
+    /** Accepts text that has at least one character besides spaces, tabs and line breaks. */
     public static final Predicate<String> NOT_BLANK = text -> !StringUtils.isBlank(text);
+    /** Whole numbers from {@link Integer#MIN_VALUE} to {@link Integer#MAX_VALUE}, without spaces and without a decimal point. */
     public static final Predicate<String> INTEGER = MathUtils::isInteger;
-    /** Whole numbers and ones with a decimal point. */
+    /** Whole numbers, numbers with a decimal point like {@code -12.5}, and ones like {@code 1e3}. Without spaces, and not {@code NaN}, {@code Infinity} or numbers that are too big for a double. */
     public static final Predicate<String> DECIMAL = MathUtils::isFiniteNumber;
     /** Everything that {@link DrawableColor#parse(String)} understands, like {@code #FF8800}. */
     public static final Predicate<String> COLOR = text -> (text != null) && (DrawableColor.parse(text) != null);

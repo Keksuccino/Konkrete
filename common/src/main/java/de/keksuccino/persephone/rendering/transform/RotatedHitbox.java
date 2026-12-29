@@ -14,7 +14,7 @@ import org.joml.Matrix3x2f;
  * }</pre>
  *
  * <p>The hitbox only remembers the rotation. The rectangle is a parameter, so it can move and change its size at any time.
- * Rectangles that can't be seen because they get looked at exactly from the side count as not rotated.</p>
+ * Rectangles that can't be seen because they get looked at exactly from the side, like with a tilt of 90 degrees, count as not rotated.</p>
  */
 public final class RotatedHitbox {
 
@@ -63,7 +63,15 @@ public final class RotatedHitbox {
     }
 
     /**
-     * The right and bottom edges don't belong to the rectangle.
+     * True if the mouse is over the rotated rectangle. The right and bottom edges don't belong to it.
+     *
+     * <p>If the pose also got moved or scaled before {@link PoseUtils#rotateAndTilt(Matrix3x2f, float, float, float, float, float)}, the position of the mouse has to be converted for that first,
+     * because the hitbox only knows the rotation.</p>
+     *
+     * @param mouseX the position on the screen. One that already belongs to the rotated pose, like from {@link de.keksuccino.persephone.rendering.GuiMouse}, would get rotated twice.
+     * @param mouseY see {@code mouseX}
+     * @param x the position of the rectangle without the rotation. The center of the rectangle has to be the center that it got rotated around.
+     * @param y see {@code x}
      */
     public boolean contains(double mouseX, double mouseY, double x, double y, double width, double height) {
         return GeometryUtils.isInRect(this.toLocalX(mouseX, mouseY, x, y, width, height), this.toLocalY(mouseX, mouseY, x, y, width, height), x, y, width, height);
@@ -72,6 +80,11 @@ public final class RotatedHitbox {
     /**
      * Turns a point of the screen into the X coordinate it would have if the rectangle wasn't rotated, for example to find out where a slider got clicked.
      * The point can be outside of the rectangle, like when the mouse leaves it while dragging.
+     *
+     * @param mouseX the position on the screen, not one that already belongs to the rotated pose
+     * @param mouseY see {@code mouseX}
+     * @param x the position of the rectangle without the rotation
+     * @param y see {@code x}
      */
     public double toLocalX(double mouseX, double mouseY, double x, double y, double width, double height) {
         if (!this.transformed) return mouseX;
@@ -81,7 +94,7 @@ public final class RotatedHitbox {
     }
 
     /**
-     * Same as {@link #toLocalX(double, double, double, double, double, double)}, but for the Y coordinate.
+     * Turns a point of the screen into the Y coordinate it would have if the rectangle wasn't rotated, see {@link #toLocalX(double, double, double, double, double, double)}.
      */
     public double toLocalY(double mouseX, double mouseY, double x, double y, double width, double height) {
         if (!this.transformed) return mouseY;

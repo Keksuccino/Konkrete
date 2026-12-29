@@ -3,16 +3,21 @@ package de.keksuccino.persephone.media.subtitle.shape.opentype;
 import de.keksuccino.persephone.media.subtitle.font.FontTable;
 
 /**
- * Lookups that call other lookups when a sequence of glyphs matches: contextual and chained contextual ones. They look the same in <code>GSUB</code> and <code>GPOS</code>.<br><br>
+ * Lookups that call other lookups when a sequence of glyphs matches, for example to replace a letter only in front of a certain other one. There are two types, which look the same in
+ * <code>GSUB</code> and <code>GPOS</code>:
+ * <ul>
+ *     <li>Contextual: a rule is a sequence of glyphs, which is called the input, and a list of lookups that get applied to some of them.</li>
+ *     <li>Chained contextual: the rule can also have glyphs that have to be in front of the input (backtrack) and behind it (lookahead). They don't get changed.</li>
+ * </ul>
  *
- * There are three formats. Format 1 lists glyphs, format 2 lists classes of glyphs, and both have a set of rules for every first glyph or class. Format 3 is a single rule with coverage tables.
+ * Both have three formats. Format 1 lists glyphs, format 2 lists classes of glyphs, and both have a set of rules for every first glyph or class. Format 3 is a single rule with coverage tables.
  */
 final class Contexts {
 
     /** Longer sequences never match. */
     static final int MAX_LENGTH = 64;
 
-    /** Results of {@link #peekSecond()}. */
+    /** Results of {@link #peekSecond(int, int)}. */
     private static final int NO_SECOND = -1;
     private static final int UNKNOWN_SECOND = -2;
 
@@ -29,6 +34,9 @@ final class Contexts {
         this.matcher = matcher;
     }
 
+    /**
+     * Sets the table that has the next subtables. Has to be called before {@link #apply(int)} and {@link #applyChained(int)}.
+     */
     void setTable(FontTable table) {
         this.table = table;
     }
@@ -47,6 +55,12 @@ final class Contexts {
         return result;
     }
 
+    /**
+     * Applies the first rule of a contextual subtable that matches at the next glyph of the buffer, and moves the buffer behind the input.
+     *
+     * @param subtable Where the subtable starts.
+     * @return False if no rule matches. Then nothing changed. True doesn't mean that the lookups of the rule changed anything.
+     */
     boolean apply(int subtable) {
         FontTable table = this.table;
         int glyph = this.buffer.glyphs[this.buffer.index];
@@ -111,6 +125,12 @@ final class Contexts {
         return false;
     }
 
+    /**
+     * Applies the first rule of a chained contextual subtable that matches at the next glyph of the buffer, and moves the buffer behind the input.
+     *
+     * @param subtable Where the subtable starts.
+     * @return False if no rule matches. Then nothing changed. True doesn't mean that the lookups of the rule changed anything.
+     */
     boolean applyChained(int subtable) {
         FontTable table = this.table;
         int glyph = this.buffer.glyphs[this.buffer.index];
@@ -257,7 +277,9 @@ final class Contexts {
     }
 
     /**
-     * @param start Where the glyphs behind the input start.
+     * If the glyphs behind the input match.
+     *
+     * @param start Where they start.
      */
     boolean matchLookahead(int start, int count, int mode, int classes, int values, int base) {
         int position = start - 1;
@@ -272,13 +294,15 @@ final class Contexts {
     }
 
     /**
-     * The glyphs before the input, starting with the one next to it.
+     * If the glyphs in front of the input match, starting with the one next to it.
      */
     private boolean matchBacktrack(int count, int mode, int classes, int values, int base) {
         return this.matchBacktrack(this.buffer.outputLength, count, mode, classes, values, base);
     }
 
     /**
+     * If the glyphs in front of a certain place match, starting with the one next to it.
+     *
      * @param end Behind the first glyph to compare.
      */
     boolean matchBacktrack(int end, int count, int mode, int classes, int values, int base) {

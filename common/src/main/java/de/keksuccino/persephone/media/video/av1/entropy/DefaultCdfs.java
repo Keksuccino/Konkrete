@@ -4,7 +4,8 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * The default values of all CDFs (section 9.4 of the AV1 specification), in the order of {@link Cdfs}. Every CDF ends with a comma. The 32768 and the counter that every CDF
- * has at its end in the specification are left out.
+ * has at its end in the specification are left out.<br>
+ * The CDFs have no names here and nothing checks them, so a missing or additional value moves everything behind it to the wrong place.
  */
 final class DefaultCdfs {
 

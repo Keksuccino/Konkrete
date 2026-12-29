@@ -5,7 +5,10 @@ package de.keksuccino.persephone.media.video.container;
  */
 public enum TrackFlag {
 
-    /** One of the tracks that the file wants to get played if nobody chooses something else. */
+    /**
+     * The track can get played if nobody chooses something else. In many files, all tracks have this flag, and in others none, so it doesn't tell which one is the main track.
+     * {@link Demuxer#getAudioTrack()} is the right way to get that.
+     */
     DEFAULT,
     /** Subtitles that should get shown even if the user didn't ask for any, because they only translate signs and parts in foreign languages. */
     FORCED,

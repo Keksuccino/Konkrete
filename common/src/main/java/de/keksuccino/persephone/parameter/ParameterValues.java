@@ -8,13 +8,17 @@ import java.util.Map;
 /**
  * The values that someone entered for some {@link Parameter}s, always as text. This class reads them, so numbers, booleans and so on look the same everywhere.
  *
+ * <p>Placeholders get one in {@link de.keksuccino.persephone.placeholder.Placeholder#getReplacementFor}. Everything else that has parameters creates one from the texts of the user with
+ * {@link #ParameterValues(Map)}. If they can contain placeholders, these have to get replaced before that.</p>
+ *
  * <ul>
  *     <li>The normal methods return the default value of the parameter if its value is missing or invalid, so they always have a result.</li>
  *     <li>The ones that start with {@code tryGet} return NULL then, for everything that has to tell the user about invalid values.</li>
  *     <li>The ones with a name instead of a {@link Parameter} return the given fallback then.</li>
  * </ul>
  *
- * <p>Whitespace in numbers and booleans never matters. The {@linkplain Parameter#getMin() limits} of parameters don't change the numbers, they are only there for editors.</p>
+ * <p>Whitespace in numbers and booleans never matters. The {@linkplain Parameter#getMin() limits} of parameters don't change the numbers, they are only there for editors and their warnings.
+ * So check numbers yourself if the wrong ones would break something.</p>
  */
 public class ParameterValues {
 
@@ -26,7 +30,7 @@ public class ParameterValues {
     }
 
     /**
-     * @param params Get copied.
+     * @param params The values by the real names of their parameters. Legacy names get ignored, so convert them with {@link ParameterList#toRealNames(Map)} if there can be some. Gets copied.
      */
     public ParameterValues(@NotNull Map<String, String> params) {
         this.params.putAll(params);
@@ -51,7 +55,7 @@ public class ParameterValues {
     // ---------------------------------------- With Default Value ----------------------------------------
 
     /**
-     * Only returns the default value if the value is missing, because every text is valid.
+     * Returns the value as text, or the default value of the parameter if it is missing. An empty value isn't missing, and there are no invalid ones, because every text is fine.
      */
     @NotNull
     public final String getString(@NotNull Parameter parameter) {
@@ -60,30 +64,52 @@ public class ParameterValues {
     }
 
     /**
-     * 0 if the default value isn't valid either, like for all numbers.
+     * Returns the value as whole number, or the default value of the parameter if it is missing or invalid. That's also the case for decimals like {@code 5.0}, and for numbers that are too big for an
+     * {@code int}. If the default value isn't valid either, the result is 0.
+     *
+     * <p>The number can be outside of the {@linkplain Parameter#getMin() limits} of the parameter.</p>
      */
     public final int getInt(@NotNull Parameter parameter) {
         Integer number = this.tryGetInt(parameter);
         return (number != null) ? number : parameter.defaultInt;
     }
 
+    /**
+     * Returns the value as whole number, or the default value of the parameter if it is missing or invalid. That's also the case for decimals like {@code 5.0}. If the default value isn't valid either,
+     * the result is 0.
+     *
+     * <p>The number can be outside of the {@linkplain Parameter#getMin() limits} of the parameter.</p>
+     */
     public final long getLong(@NotNull Parameter parameter) {
         Long number = this.tryGetLong(parameter);
         return (number != null) ? number : parameter.defaultLong;
     }
 
+    /**
+     * Returns the value as decimal number, or the default value of the parameter if it is missing or invalid. That's also the case for {@code NaN} and infinite numbers. If the default value isn't valid
+     * either, the result is 0.
+     *
+     * <p>The number can be outside of the {@linkplain Parameter#getMin() limits} of the parameter.</p>
+     */
     public final float getFloat(@NotNull Parameter parameter) {
         float number = ParameterSyntax.parseFloat(this.getValue(parameter), Float.NaN);
         return !Float.isNaN(number) ? number : parameter.defaultFloat;
     }
 
+    /**
+     * Returns the value as decimal number, or the default value of the parameter if it is missing or invalid. That's also the case for {@code NaN} and infinite numbers. If the default value isn't valid
+     * either, the result is 0.
+     *
+     * <p>The number can be outside of the {@linkplain Parameter#getMin() limits} of the parameter.</p>
+     */
     public final double getDouble(@NotNull Parameter parameter) {
         double number = ParameterSyntax.parseDouble(this.getValue(parameter), Double.NaN);
         return !Double.isNaN(number) ? number : parameter.defaultDouble;
     }
 
     /**
-     * FALSE if the default value isn't valid either.
+     * Returns if the value is {@code true}, or the default value of the parameter if it is missing or something else than {@code true} and {@code false}. If the default value isn't valid either, the
+     * result is FALSE.
      */
     public final boolean getBoolean(@NotNull Parameter parameter) {
         Boolean value = this.tryGetBoolean(parameter);
@@ -91,7 +117,10 @@ public class ParameterValues {
     }
 
     /**
-     * @return Always the {@link ParameterOption#value()} of one of the options, no matter how the user wrote it. Without a default value, it's the one of the first option.
+     * Returns the option that the user picked, or the default value of the parameter if the value is missing or no option. Without a default value, it's the first option.
+     *
+     * @return Always the {@link ParameterOption#value()} of one of the options, no matter how the user wrote it, so it can get compared with {@code equals}.
+     * @throws IllegalArgumentException If the parameter has no options.
      */
     @NotNull
     public final String getChoice(@NotNull Parameter parameter) {
@@ -136,7 +165,7 @@ public class ParameterValues {
     }
 
     /**
-     * @see #getChoice(Parameter)
+     * Returns the {@link ParameterOption#value()} of the option that the user picked, no matter how it's written, or NULL if the value is missing or no option.
      */
     @Nullable
     public final String tryGetChoice(@NotNull Parameter parameter) {

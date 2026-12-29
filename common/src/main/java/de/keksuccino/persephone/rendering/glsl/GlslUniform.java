@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 /**
  * A uniform that a shader declares in its code and that has no meaning for the renderer, so a mod has to set its value. See {@link GlslUniformSource}.
  *
+ * <p><b>Values can only get set while {@link GlslUniformSource#provide(GlslUniform)} runs.</b> At any other time, the {@code set} methods throw an {@link IllegalStateException}. Use
+ * {@link GlslShader#setUniform(String, float...)} everywhere else.</p>
+ *
  * <p>All methods that set a value convert it to the type of the uniform: decimals lose everything behind the dot for {@code int}, and everything except 0 is {@code true} for {@code bool}.
  * Vectors, matrices (column by column) and arrays take one number after the other. Missing numbers are 0, and numbers that are too much get ignored.</p>
  */
@@ -112,12 +115,20 @@ public final class GlslUniform {
         this.put(3, w);
     }
 
+    /**
+     * Sets all numbers of a vector, a matrix (column by column) or an array. Missing numbers are 0, and numbers that are too much get ignored. Only works while
+     * {@link GlslUniformSource#provide(GlslUniform)} runs.
+     */
     public void set(float @NotNull [] values) {
         for (int i = 0; i < values.length; i++) {
             this.put(i, values[i]);
         }
     }
 
+    /**
+     * Sets all numbers of a vector, a matrix (column by column) or an array. Missing numbers are 0, and numbers that are too much get ignored. Only works while
+     * {@link GlslUniformSource#provide(GlslUniform)} runs.
+     */
     public void set(int @NotNull [] values) {
         for (int i = 0; i < values.length; i++) {
             this.put(i, values[i]);

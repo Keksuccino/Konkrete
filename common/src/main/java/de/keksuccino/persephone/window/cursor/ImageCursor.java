@@ -24,6 +24,7 @@ import java.nio.file.Path;
  * A mouse cursor made from an image.
  *
  * <pre>{@code
+ * // Only once, not in every frame
  * ImageCursor cursor = ImageCursor.load(Identifier.fromNamespaceAndPath("mymod", "textures/sword_cursor.png"), 0, 0);
  * // In every frame in which it should be visible
  * MouseCursors.selectForFrame(cursor);
@@ -34,7 +35,8 @@ import java.nio.file.Path;
  * <p>The hotspot is the pixel of the image that points at things, counted from the top left corner. Hotspots outside of the image get moved to its edge.
  * Images can have any size, but some systems can't show big ones. Up to 64x64 works everywhere.</p>
  *
- * <p>Cursors have to get created in the main thread. They are native objects, so close the ones you don't need anymore. All other ones get closed when the game closes.</p>
+ * <p>Cursors have to get created in the main thread. They are native objects, so create each one only once, keep it, and close the ones you don't need anymore. All other ones get closed when the game
+ * closes.</p>
  */
 public final class ImageCursor implements MouseCursor, AutoCloseable {
 
@@ -47,7 +49,12 @@ public final class ImageCursor implements MouseCursor, AutoCloseable {
     }
 
     /**
+     * Creates a cursor from an image that is already loaded. Only call this in the main thread, and only once for each cursor, because every call creates a new native one.
+     *
      * @param image Stays open and can get closed right after this.
+     * @param hotspotX The horizontal position of the pixel that points at things, starting with 0 at the left.
+     * @param hotspotY The vertical position of the pixel that points at things, starting with 0 at the top.
+     * @throws IOException If the system can't create the cursor.
      */
     @NotNull
     public static ImageCursor create(@NotNull NativeImage image, int hotspotX, int hotspotY) throws IOException {
@@ -65,7 +72,12 @@ public final class ImageCursor implements MouseCursor, AutoCloseable {
     }
 
     /**
+     * Creates a cursor from a PNG image. Only call this in the main thread, and only once for each cursor, because every call creates a new native one.
+     *
      * @param in A PNG image. Gets closed.
+     * @param hotspotX The horizontal position of the pixel that points at things, starting with 0 at the left.
+     * @param hotspotY The vertical position of the pixel that points at things, starting with 0 at the top.
+     * @throws IOException If the image can't get read, or if the system can't create the cursor.
      */
     @NotNull
     public static ImageCursor load(@NotNull InputStream in, int hotspotX, int hotspotY) throws IOException {
@@ -75,7 +87,12 @@ public final class ImageCursor implements MouseCursor, AutoCloseable {
     }
 
     /**
+     * Creates a cursor from a PNG file on the drive. Only call this in the main thread, and only once for each cursor, because every call reads the file and creates a new native cursor.
+     *
      * @param file A PNG image.
+     * @param hotspotX The horizontal position of the pixel that points at things, starting with 0 at the left.
+     * @param hotspotY The vertical position of the pixel that points at things, starting with 0 at the top.
+     * @throws IOException If the file doesn't exist or can't get read, or if the system can't create the cursor.
      */
     @NotNull
     public static ImageCursor load(@NotNull Path file, int hotspotX, int hotspotY) throws IOException {
@@ -83,7 +100,16 @@ public final class ImageCursor implements MouseCursor, AutoCloseable {
     }
 
     /**
+     * Creates a cursor from an image in the resources of mods and resource packs. Only call this in the main thread, and only once for each cursor, because every call reads the image and creates a
+     * new native cursor.
+     *
+     * <p>Only works after the resources got loaded for the first time, so never in the initializer of a mod. The cursor keeps its image when they get loaded again. If resource packs should be able to
+     * change it, close it and load a new one with every {@link de.keksuccino.persephone.lifecycle.ClientHooks#RELOAD_FINISH}.</p>
+     *
      * @param resource A PNG image, with the full path, like {@code textures/cursor.png}.
+     * @param hotspotX The horizontal position of the pixel that points at things, starting with 0 at the left.
+     * @param hotspotY The vertical position of the pixel that points at things, starting with 0 at the top.
+     * @throws IOException If the resource doesn't exist or can't get read, or if the system can't create the cursor.
      */
     @NotNull
     public static ImageCursor load(@NotNull Identifier resource, int hotspotX, int hotspotY) throws IOException {

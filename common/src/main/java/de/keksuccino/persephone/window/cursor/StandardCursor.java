@@ -21,24 +21,34 @@ public enum StandardCursor implements MouseCursor {
     CROSSHAIR(SDLMouse.SDL_SYSTEM_CURSOR_CROSSHAIR, () -> CursorTypes.CROSSHAIR),
     /** Something loads, but the player can go on. */
     PROGRESS(SDLMouse.SDL_SYSTEM_CURSOR_PROGRESS),
-    /** For the top left and bottom right corner. */
+    /** An arrow in both directions, for the top left and bottom right corner. */
     RESIZE_NWSE(SDLMouse.SDL_SYSTEM_CURSOR_NWSE_RESIZE),
-    /** For the top right and bottom left corner. */
+    /** An arrow in both directions, for the top right and bottom left corner. */
     RESIZE_NESW(SDLMouse.SDL_SYSTEM_CURSOR_NESW_RESIZE),
+    /** An arrow in both directions, for the left and right edge. */
     RESIZE_HORIZONTAL(SDLMouse.SDL_SYSTEM_CURSOR_EW_RESIZE, () -> CursorTypes.RESIZE_EW),
+    /** An arrow in both directions, for the top and bottom edge. */
     RESIZE_VERTICAL(SDLMouse.SDL_SYSTEM_CURSOR_NS_RESIZE, () -> CursorTypes.RESIZE_NS),
     /** For things that can move in all directions. */
     MOVE(SDLMouse.SDL_SYSTEM_CURSOR_MOVE, () -> CursorTypes.RESIZE_ALL),
     NOT_ALLOWED(SDLMouse.SDL_SYSTEM_CURSOR_NOT_ALLOWED, () -> CursorTypes.NOT_ALLOWED),
     /** For links, buttons and everything else that is clickable. */
     POINTING_HAND(SDLMouse.SDL_SYSTEM_CURSOR_POINTER, () -> CursorTypes.POINTING_HAND),
+    /** Only for the top left corner. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_NWSE}, which is the better choice if it should always look the same. */
     RESIZE_TOP_LEFT(SDLMouse.SDL_SYSTEM_CURSOR_NW_RESIZE),
+    /** Only for the top edge. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_VERTICAL}, which is the better choice if it should always look the same. */
     RESIZE_TOP(SDLMouse.SDL_SYSTEM_CURSOR_N_RESIZE),
+    /** Only for the top right corner. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_NESW}, which is the better choice if it should always look the same. */
     RESIZE_TOP_RIGHT(SDLMouse.SDL_SYSTEM_CURSOR_NE_RESIZE),
+    /** Only for the right edge. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_HORIZONTAL}, which is the better choice if it should always look the same. */
     RESIZE_RIGHT(SDLMouse.SDL_SYSTEM_CURSOR_E_RESIZE),
+    /** Only for the bottom right corner. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_NWSE}, which is the better choice if it should always look the same. */
     RESIZE_BOTTOM_RIGHT(SDLMouse.SDL_SYSTEM_CURSOR_SE_RESIZE),
+    /** Only for the bottom edge. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_VERTICAL}, which is the better choice if it should always look the same. */
     RESIZE_BOTTOM(SDLMouse.SDL_SYSTEM_CURSOR_S_RESIZE),
+    /** Only for the bottom left corner. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_NESW}, which is the better choice if it should always look the same. */
     RESIZE_BOTTOM_LEFT(SDLMouse.SDL_SYSTEM_CURSOR_SW_RESIZE),
+    /** Only for the left edge. Some systems show an arrow in one direction for it, others the same one as {@link #RESIZE_HORIZONTAL}, which is the better choice if it should always look the same. */
     RESIZE_LEFT(SDLMouse.SDL_SYSTEM_CURSOR_W_RESIZE);
 
     private static final StandardCursor[] VALUES = values();

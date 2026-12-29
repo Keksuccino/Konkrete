@@ -11,11 +11,15 @@ import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * Motion field estimation (section 7.9 of the specification) and storage of the motion vectors that later frames read (section 7.19).<br><br>
+ * Helps to predict motion vectors with the ones of the reference frames. Objects usually go on moving in the same way, so the motion vectors of up to 3 reference frames get
+ * moved to the place where their pixels should be in the current frame (projected). {@link MvPredictor} uses them as candidates for its blocks. That's the motion field
+ * estimation of section 7.9 of the specification.<br>
+ * The class also saves the motion vectors of the current frame, so later frames can do the same with them (section 7.19).<br><br>
  *
- * Both have one int per 8x8 luma pixels: {@code row << 19 | (column & 0x1FFF) << 6 | info}. Motion vectors that get saved are never larger than 12 bits plus sign. The
- * info of a saved motion vector is its reference frame. The info of a projected one is the distance to the frame it pointed to (1 to 31), so it can be scaled for every
- * reference frame when somebody reads it, instead of storing it for all 7 of them. In both cases 0 means that there is no motion vector.
+ * So there are two arrays: {@link #field} has the projected motion vectors for the current frame, and {@link Av1Frame#savedMvs} the ones of a frame for later frames. Both
+ * have one int per 8x8 luma pixels: {@code row << 19 | (column & 0x1FFF) << 6 | info}. Row and column are in units of 1/8 luma pixels. Motion vectors that get saved are never
+ * larger than 12 bits plus sign. The info of a saved motion vector is its reference frame. The info of a projected one is the distance to the frame it pointed to (1 to 31),
+ * so it can be scaled for every reference frame when somebody reads it, instead of storing it for all 7 of them. In both cases 0 means that there is no motion vector.
  */
 public final class MotionField {
 
@@ -26,21 +30,25 @@ public final class MotionField {
     private static final int ROWS_PER_ROW64 = 8;
     /** MAX_OFFSET_WIDTH: how far a motion vector can move away from its group of 8 columns. */
     private static final int MAX_OFFSET_WIDTH = 8;
-    /** LAST_FRAME, up to 2 of the 3 backward references and LAST2_FRAME. */
+    /** Enough for LAST_FRAME, 2 of the 3 backward references and LAST2_FRAME. {@link #prepareProjection} never uses more than 3 of them together. */
     private static final int MAX_SOURCES = 4;
 
-    /** Projected motion vectors of the current frame. */
+    /**
+     * The projected motion vectors for the current frame, in the format from the Javadoc of the class. <b>Always call {@link #ensureRow(int)} before reading from a row.</b>
+     * Until then, it has the motion vectors of an earlier frame. If {@link #sourceCount} is 0, that never changes, so nobody may read anything from it.
+     */
     int @NotNull [] field = new int[0];
     /** Width of {@link #field} and {@link #savedMvs}, in units of 8 luma pixels. */
     int width;
     /** Factors for {@link MvMath#project(int, int)}, to scale a projected motion vector for a reference frame: {@code [reference frame * 32 + info]}. */
     final int[] factors = new int[8 * 32];
-    /** The number of reference frames whose motion vectors get projected. */
+    /** The number of reference frames whose motion vectors get projected, 0 to 3. With 0, {@link #field} has no valid values for this frame. */
     int sourceCount;
 
     private int height;
     /** The motion vectors that get projected, in the order of the specification: later ones replace earlier ones. */
     private final int[][] sourceMvs = new int[MAX_SOURCES][];
+    /** 1 for sources that come after the current frame, -1 for LAST_FRAME and LAST2_FRAME, which normally come before it. */
     private final int[] sourceSigns = new int[MAX_SOURCES];
     /** The distance between a source and the reference frames that it used, or 0 if their motion vectors can't get projected: {@code [source * 8 + reference frame]}. */
     private final int[] sourceDistances = new int[MAX_SOURCES * 8];
@@ -53,6 +61,10 @@ public final class MotionField {
     /** Bit n is set if motion vectors of reference frame n get saved: only the ones that point to an earlier frame. */
     private int savedReferences;
 
+    /**
+     * Sets the object up for a new frame. If the frame uses the motion vectors of its reference frames ({@link FrameHeader#useRefFrameMvs}), they have to be parsed completely
+     * already.
+     */
     public void prepare(@NotNull DecodingFrame frame) {
         FrameHeader header = frame.header;
         this.width = header.miCols >> 1;
@@ -113,7 +125,12 @@ public final class MotionField {
     }
 
     /**
-     * @return The output of the projection process (section 7.9.2): if the motion vectors of the reference frame can be used.
+     * Adds a reference frame to the ones whose motion vectors get projected.
+     *
+     * @param source The number of the reference frame, for example LAST_FRAME.
+     * @param sign 1 for reference frames that come after the current frame, -1 for LAST_FRAME and LAST2_FRAME, which normally come before it.
+     * @return If the frame counts as one of the up to 3 sources (the output of the projection process, section 7.9.2). False for intra frames and frames with another size.
+     *     True for frames that are more than {@link MvMath#MAX_FRAME_DISTANCE} frames away, although nothing gets projected from them.
      */
     private boolean addSource(@NotNull DecodingFrame frame, int source, int sign) {
         FrameHeader header = frame.header;
@@ -135,7 +152,10 @@ public final class MotionField {
     }
 
     /**
-     * Makes sure that the motion vectors for a row with a height of 64 luma pixels got projected. Thread-safe, tiles can call it for the same row at the same time.
+     * Makes sure that the motion vectors for a row with a height of 64 luma pixels got projected, so {@link #field} can be read there. Does nothing if that's already done.
+     * Thread-safe, tiles can call it for the same row at the same time.
+     *
+     * @param row64 Number of the row, counted in units of 64 luma pixels.
      */
     public void ensureRow(int row64) {
         if ((this.sourceCount == 0) || (this.finishedRows.get(row64) != 0)) return;
@@ -155,7 +175,7 @@ public final class MotionField {
     }
 
     /**
-     * The projection process (section 7.9.2) for one row of 8x8 pixels.
+     * Projects the motion vectors of a source for one row of 8x8 pixels (the projection process, section 7.9.2).
      */
     private void projectRow(int source, int y, int startY, int endY) {
         int[] field = this.field;
@@ -199,10 +219,16 @@ public final class MotionField {
         }
     }
 
+    /**
+     * The row (vertical part) of a motion vector in the format of this class. {@link BlockCommands#mvRow(int)} is for another format.
+     */
     static int mvRow(int value) {
         return value >> 19;
     }
 
+    /**
+     * The column (horizontal part) of a motion vector in the format of this class. {@link BlockCommands#mvColumn(int)} is for another format.
+     */
     static int mvColumn(int value) {
         return (value << 13) >> 19;
     }

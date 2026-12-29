@@ -229,6 +229,7 @@ final class TextContent implements FormattedCharSink {
         return this.codepoints;
     }
 
+    /** The style of a character as a number: flags like {@link #BOLD}, and its color in the lowest 24 bits. {@link #resolveColor} reads the color. */
     int style(int index) {
         return this.styles[index];
     }
@@ -271,7 +272,9 @@ final class TextContent implements FormattedCharSink {
     }
 
     /**
-     * See {@link FontVariant}.
+     * Returns the ordinal of the {@link FontVariant} for a style.
+     *
+     * @param style the number from {@link #style(int)}
      */
     static int variant(int style) {
         return (((style & BOLD) != 0) ? FontVariant.BOLD_FLAG : 0) | (((style & ITALIC) != 0) ? FontVariant.ITALIC_FLAG : 0);

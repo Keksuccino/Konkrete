@@ -48,7 +48,7 @@ enum Bandwidth {
     }
 
     /**
-     * The differences between the primary pitch lag and the lags of the subframes (tables 32 to 36).
+     * The probabilities of the contours (table 32). A contour tells how the pitch changes within a frame, and its number is a row in {@link #contourOffsets(int)}.
      *
      * @param subframes 2 or 4.
      */
@@ -57,6 +57,11 @@ enum Bandwidth {
         return (subframes == SilkDecoder.MAX_SUBFRAMES) ? this.longContour : this.shortContour;
     }
 
+    /**
+     * For every contour, the differences between the pitch lag of the frame and the ones of its subframes (tables 33 to 36).
+     *
+     * @param subframes 2 or 4.
+     */
     byte @NotNull [] @NotNull [] contourOffsets(int subframes) {
         return (subframes == SilkDecoder.MAX_SUBFRAMES) ? this.longContourOffsets : this.shortContourOffsets;
     }

@@ -14,11 +14,11 @@ import java.util.Arrays;
  */
 public final class InterFrameInfo {
 
-    /** MAX_FRAME_DISTANCE. */
+    /** MAX_FRAME_DISTANCE: larger distances between two frames count as this one. */
     private static final int MAX_DISTANCE = 31;
-    /** The first 3 rows of Quant_Dist_Weight. */
+    /** The ratios between two distances at which the weights change (the first 3 rows of Quant_Dist_Weight). */
     private static final int[][] DISTANCE_RATIOS = {{2, 3}, {2, 5}, {2, 7}};
-    /** Quant_Dist_Lookup. */
+    /** The two weights for every range of ratios, together always 16 (Quant_Dist_Lookup). */
     private static final byte[][] DISTANCE_WEIGHTS = {{9, 7}, {11, 5}, {12, 4}, {13, 3}};
 
     final Av1Frame[] pictures = new Av1Frame[8];
@@ -27,13 +27,16 @@ public final class InterFrameInfo {
     final int[] lastY = new int[8 * 2];
     /** If a reference frame has the same size as the current frame. */
     final boolean[] unscaled = new boolean[8];
-    /** xScale and yScale: size of the reference frame relative to the current frame, 1 << 14 is the same size. */
+    /** xScale and yScale: size of the reference frame relative to the current frame, {@code 1 << 14} is the same size. */
     final int[] scaleX = new int[8];
     final int[] scaleY = new int[8];
     /** If blocks with a global motion mode get warped with {@link #globalWarps}, as long as they are large enough. */
     final boolean[] globalWarpUsable = new boolean[8];
     final WarpModel[] globalWarps = new WarpModel[8];
-    /** FwdWeight for every pair of reference frames, at first * 8 + second. BckWeight is 16 - FwdWeight. */
+    /**
+     * How much the first prediction counts if a block mixes two reference frames with COMPOUND_DISTANCE, in 1/16 (FwdWeight). The frame that is closer in time counts
+     * more. The index is {@code first * 8 + second}. The second prediction gets the rest, 16 minus this (BckWeight).
+     */
     final byte[] forwardWeights = new byte[8 * 8];
 
     public InterFrameInfo() {
@@ -65,7 +68,7 @@ public final class InterFrameInfo {
     }
 
     /**
-     * is_scaled of the specification.
+     * If a reference frame has another size than the current frame (is_scaled of the specification).
      */
     public boolean isScaled(int reference) {
         return !this.unscaled[reference];
@@ -90,7 +93,7 @@ public final class InterFrameInfo {
     }
 
     /**
-     * The distance weights process (section 7.11.3.15 of the specification) for all pairs of reference frames.
+     * Calculates {@link #forwardWeights} for all pairs of reference frames (the distance weights process, section 7.11.3.15 of the specification).
      */
     private void setDistanceWeights(@NotNull FrameHeader header) {
         SequenceHeader sequence = header.sequence;

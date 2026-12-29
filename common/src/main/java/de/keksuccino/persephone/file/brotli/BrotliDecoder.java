@@ -69,9 +69,9 @@ public final class BrotliDecoder {
     }
 
     /**
-     * Decompresses a complete stream. It can read more bytes than the compressed data has.
+     * Decompresses a complete stream. Reads ahead, so nothing that comes after the compressed data can be read from the stream anymore. The caller has to close it.
      *
-     * @param size how many bytes the result has
+     * @param size how many bytes the result has. They get reserved in the memory right away, so check sizes that come from a file first.
      * @throws IOException if the data is broken or cut off, or if the result has another size
      */
     public static byte @NotNull [] decode(@NotNull InputStream in, int size) throws IOException {

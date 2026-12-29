@@ -6,7 +6,10 @@ import java.io.IOException;
 import java.util.Arrays;
 
 /**
- * Collects the data of a normal font file, with big-endian numbers. If the expected size was right, everything gets written to its final place only once.
+ * Collects the data of a normal font file, with big-endian numbers. If the expected size was right, everything gets written to its final place only once.<br><br>
+ *
+ * Always call {@link #reserve} before writing, because the write methods never make the array larger. Without it, they can fail with an {@link IndexOutOfBoundsException}, which looks like a broken
+ * font to the {@link Woff2Reader}. Reserving can replace {@link #data}, so never keep the old array in a variable.
  */
 final class FontWriter {
 

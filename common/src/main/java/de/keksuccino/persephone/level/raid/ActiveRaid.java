@@ -20,11 +20,14 @@ import org.jetbrains.annotations.Nullable;
  * }</pre>
  *
  * <p>The server only sends this to players whose game asks for it, which starts with the first call or listener. So there is no raid until the answer is there, which comes as
- * {@link RaidEvent.Type#ENTERED}.</p>
+ * {@link RaidEvent.Type#ENTERED}. It stops 10 seconds after the last call, but never while there is a listener.</p>
  */
 public final class ActiveRaid {
 
-    /** Everything that happens to the raids the player is in. {@link #get()} already returns the new state then. */
+    /**
+     * Everything that happens to the raids the player is in. {@link #get()} already returns the new state then. Remove the listeners when nobody needs them anymore, because the server has to send all
+     * changes for as long as there are any.
+     */
     public static final LevelHook<RaidEvent> EVENTS = new LevelHook<>("raid event", ActiveRaid::use);
 
     private static final ClientRaids RAIDS = new ClientRaids(LevelTopicClient::getSession);
@@ -49,9 +52,12 @@ public final class ActiveRaid {
     }
 
     /**
-     * Works in every thread. The raid still exists for some seconds after it ended.
+     * Returns the raid whose raid bar the player sees right now. Works in every thread, and is fast enough for every frame. The raid still exists for some seconds after it ended.
      *
-     * @return NULL if the player is not in the area of a raid, or if the server doesn't tell it.
+     * <p>The first call only asks the server, and returns NULL until the answer is there. So this only works for code that calls it again and again, or while {@link #EVENTS} has a listener. After 10
+     * seconds without a call or a listener, it starts from the beginning.</p>
+     *
+     * @return NULL if the player is not in the area of a raid, if the server didn't answer yet, or if it doesn't have Persephone.
      */
     @Nullable
     public static RaidSnapshot get() {

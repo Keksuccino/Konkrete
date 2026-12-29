@@ -8,8 +8,8 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
 
 /**
- * The CDEF filter process (section 7.15.3 of the specification) for blocks without a primary strength. Their direction is always 0, so all of them use the same neighbors:
- * the 2 pixels on the left, on the right, above and below.<br><br>
+ * The CDEF filter process (section 7.15.3 of the specification) for blocks without a primary strength. {@link CdefFilter} explains the terms. The direction of these blocks is
+ * always 0, so all of them use the same neighbors: the 2 pixels on the left, on the right, above and below.<br><br>
  *
  * That's why this class can filter long runs of blocks at once, row by row, with loops that the JIT compiler turns into vector instructions. It also needs only half of the
  * constrain functions: the result for a pixel and its right neighbor is the same as the one for the neighbor and its left neighbor, just with the other sign, and the same
@@ -70,20 +70,24 @@ final class CdefCrossFilter {
         this.start();
     }
 
-    /** Has to get called before the first block of a stripe. */
+    /** Has to get called before the first block of a stripe. Otherwise, the filter can take pixels of the stripe before for the ones it already knows from the row of blocks above. */
     void start() {
         Arrays.fill(this.knownRows, -1);
     }
 
     /**
-     * Filters some blocks of a row of blocks.
+     * Filters the blocks in the columns from {@code columns[from]} to {@code columns[to - 1]}. All of them are in the same row of blocks and have the same strength.<br>
+     * It's faster to go through the rows of blocks from the top to the bottom, because the filter still knows some rows of pixels from the row of blocks above. But the result
+     * is the same in any order.
      *
      * @param firstRow The first row of the blocks in the source.
-     * @param columns The columns of all blocks from left to right. There should be no large gaps between them, because this also calculates everything in between.
+     * @param columns Columns of blocks from left to right. There should be no large gaps between them, because this also calculates everything in between.
      * @param columnCount Number of columns of 8x8 luma pixels of the picture.
      * @param pictureRow Index of the first pixel of the first row of the picture that the blocks are in.
      * @param top If the blocks are at the top of the picture.
      * @param bottom If the blocks are at the bottom of the picture.
+     * @param strength The secondary strength: 1, 2 or 4.
+     * @param damping The damping of the plane.
      */
     void filter(@NotNull CdefSource source, int firstRow, int[] columns, int from, int to, int columnCount, @NotNull Av1Frame picture, int pictureRow, boolean top, boolean bottom, int strength, int damping) {
         this.prepare(columnCount + 3);

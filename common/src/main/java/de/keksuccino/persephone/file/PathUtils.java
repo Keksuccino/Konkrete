@@ -23,6 +23,10 @@ public final class PathUtils {
     private PathUtils() {
     }
 
+    /**
+     * @return The extension without the dot and the way it is written, like {@code png}, or an empty string if there is none. Only the last part counts, so {@code a.tar.gz} has {@code gz}. Use
+     *         {@link #hasExtension(Path, String...)} to compare extensions, because it ignores upper and lower case.
+     */
     @NotNull
     public static String getExtension(@NotNull Path file) {
         return getExtension(getFileName(file), 0);
@@ -30,7 +34,8 @@ public final class PathUtils {
 
     /**
      * @param fileName A file name or a path with any separators.
-     * @return The extension the way it is written, or an empty string if there is none.
+     * @return The extension without the dot and the way it is written, like {@code png}, or an empty string if there is none. Only the last part counts, so {@code a.tar.gz} has {@code gz}. Use
+     *         {@link #hasExtension(String, String...)} to compare extensions, because it ignores upper and lower case.
      */
     @NotNull
     public static String getExtension(@NotNull String fileName) {
@@ -43,6 +48,9 @@ public final class PathUtils {
         return (dot >= 0) ? fileName.substring(dot + 1) : "";
     }
 
+    /**
+     * @return Only the name of the file, without its extension and without parent directories. Names like {@code .gitignore} stay complete.
+     */
     @NotNull
     public static String getNameWithoutExtension(@NotNull Path file) {
         return getNameWithoutExtension(getFileName(file), 0);
@@ -50,7 +58,7 @@ public final class PathUtils {
 
     /**
      * @param fileName A file name or a path with any separators.
-     * @return Only the name, without parent directories.
+     * @return Only the name of the file, without its extension and without parent directories. Names like {@code .gitignore} stay complete.
      */
     @NotNull
     public static String getNameWithoutExtension(@NotNull String fileName) {
@@ -63,13 +71,18 @@ public final class PathUtils {
         return fileName.substring(nameStart, (dot >= 0) ? dot : fileName.length());
     }
 
+    /**
+     * @param extensions The extensions to check for, with or without the dot. Upper and lower case don't matter. Can have multiple parts, like {@code tar.gz}.
+     * @return If the name of the file has one of the extensions. FALSE if no extensions are given.
+     */
     public static boolean hasExtension(@NotNull Path file, @NotNull String... extensions) {
         return hasExtension(getFileName(file), 0, extensions);
     }
 
     /**
-     * @param extensions The extensions to check for, in any case. Can have multiple parts, like {@code tar.gz}.
-     * @return If the name has one of the extensions.
+     * @param fileName A file name or a path with any separators.
+     * @param extensions The extensions to check for, with or without the dot. Upper and lower case don't matter. Can have multiple parts, like {@code tar.gz}.
+     * @return If the name has one of the extensions. FALSE if no extensions are given.
      */
     public static boolean hasExtension(@NotNull String fileName, @NotNull String... extensions) {
         return hasExtension(fileName, findNameStart(fileName), extensions);
@@ -84,12 +97,19 @@ public final class PathUtils {
         return false;
     }
 
+    /**
+     * Only changes the path and never renames the file on the drive. If the name has no extension, it gets the new one.
+     *
+     * @param extension The new extension. An empty string only removes the old one.
+     */
     @NotNull
     public static Path replaceExtension(@NotNull Path file, @NotNull String extension) {
         return file.resolveSibling(replaceExtension(getFileName(file), 0, extension));
     }
 
     /**
+     * Replaces the extension of a file name or path. If the name has no extension, it gets the new one.
+     *
      * @param extension The new extension. An empty string only removes the old one.
      */
     @NotNull
@@ -103,6 +123,10 @@ public final class PathUtils {
         return ((dot >= 0) ? fileName.substring(0, dot) : fileName) + toSuffix(extension);
     }
 
+    /**
+     * Adds the extension to the name if it doesn't have it yet. Other extensions stay, so {@code notes.txt} becomes {@code notes.txt.json}. Only changes the path and never renames the file on the
+     * drive, and a file with the new name can exist already.
+     */
     @NotNull
     public static Path ensureExtension(@NotNull Path file, @NotNull String extension) {
         return hasExtension(file, extension) ? file : file.resolveSibling(getFileName(file) + toSuffix(extension));
@@ -117,8 +141,14 @@ public final class PathUtils {
     }
 
     /**
-     * Turns any text into a file name that works on Windows, macOS and Linux. Replaces forbidden characters (which includes path separators),
-     * removes dots and spaces at the end, changes names that Windows reserves for devices, and shortens names that are too long.
+     * Turns any text into a file name that works on Windows, macOS and Linux. Replaces forbidden characters (which includes path separators), removes dots and spaces at the end, changes names that
+     * Windows reserves for devices, and shortens names that are too long.
+     *
+     * <p>Only for a single name, not for a path. The result never leads out of a directory, but it can still be a problem if the text comes from users, downloads or other players:</p>
+     * <ul>
+     *     <li>It can be the name of a program, like {@code run.bat}. {@link FileTypeRules#isProgramName(String)} finds those.</li>
+     *     <li>Different texts can have the same result, so there can be a file with that name already. {@link FileConflictStrategy} decides what happens to it.</li>
+     * </ul>
      *
      * @return The cleaned name, which is never empty. Valid names stay unchanged.
      */
@@ -141,6 +171,10 @@ public final class PathUtils {
         return sanitizeFileName(fileName).equals(fileName);
     }
 
+    /**
+     * Replaces all backslashes with {@code /}. For paths as text, for example ones that users write or that are in a config. Use {@link #toPortableString(Path)} for a real {@link Path}, because on
+     * macOS and Linux, names can have backslashes in them.
+     */
     @NotNull
     public static String normalizeSeparators(@NotNull String path) {
         return path.replace('\\', '/');
@@ -156,9 +190,12 @@ public final class PathUtils {
     }
 
     /**
-     * Compares the paths only by their names, without looking at the file system, so neither of them has to exist.
+     * Makes a path relative to a directory, for example to show or save a shorter path. Neither of them has to exist.
      *
-     * @return The path relative to the directory, with {@code /} as separator, an empty string for the directory itself, or NULL if the path is outside the directory.
+     * <p>Only compares the names, so links that lead out of the directory still count as inside. Never use this to check if a path is allowed, that's what {@link #isInside(Path, Path)} and
+     * {@link #resolveInside(Path, String)} are for.</p>
+     *
+     * @return The relative path with {@code /} as separator, an empty string for the directory itself, or NULL if the path is outside the directory.
      */
     @Nullable
     public static String getRelativePath(@NotNull Path directory, @NotNull Path path) {
@@ -168,7 +205,8 @@ public final class PathUtils {
     }
 
     /**
-     * Checks where the path really leads to, with all links resolved. The path doesn't have to exist.
+     * Checks if a path is inside of a directory. Looks at where both really lead to, with all links resolved. The path doesn't have to exist.<br>
+     * Use {@link #resolveInside(Path, String)} for relative paths that come from users, configs or downloads.
      *
      * @return If the path is the directory itself or somewhere inside it. FALSE if that can't get checked, for example because of broken links.
      */
@@ -181,11 +219,16 @@ public final class PathUtils {
     }
 
     /**
-     * Resolves a path that comes from an untrusted source, like a user, a config or a download, inside a directory.
-     * Use a {@link ConfinedPathResolver} directly to resolve multiple paths, or to check a path again right before using it, and a {@link UserPathResolver} for paths that users type.
+     * Resolves a relative path that comes from an untrusted source, like a user, a config or a download, and makes sure that it stays inside of a directory. The path doesn't have to exist.
      *
-     * @throws SecurityException If the path is absolute or leads out of the directory, through {@code ..} or through links.
-     * @throws java.nio.file.InvalidPathException If the system doesn't support a character in the path.
+     * <p>Everything inside of the directory is allowed, so never use this for the game directory, because mods and other files that get started are in it. A {@link UserPathResolver} with a
+     * {@link PathProtection} can protect those, and it also understands complete paths, like users type them.</p>
+     *
+     * <p>Use a {@link ConfinedPathResolver} directly to resolve multiple paths, or to check a path again right before using it.</p>
+     *
+     * @throws SecurityException If the path is empty or absolute, is the directory itself, or leads out of it, through {@code ..} or through links. It's an unchecked exception, so don't forget to
+     *                           catch it.
+     * @throws java.nio.file.InvalidPathException If the system doesn't support a character in the path. Also unchecked.
      */
     @NotNull
     public static Path resolveInside(@NotNull Path directory, @NotNull String relativePath) throws IOException {

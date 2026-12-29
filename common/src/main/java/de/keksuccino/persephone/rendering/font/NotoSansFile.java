@@ -20,7 +20,10 @@ public enum NotoSansFile {
     TRADITIONAL_CHINESE("noto_sans_tc"),
     /** Emojis and symbols without colors. */
     EMOJI("noto_sans_emoji"),
-    /** Its outlines are only the parts of the pictures, so it needs somebody who can put them together. */
+    /**
+     * Emojis with colors. The outlines of its glyphs are only the single shapes of the pictures, which {@link de.keksuccino.persephone.rendering.font.color.ColorPaintReader} and
+     * {@link de.keksuccino.persephone.rendering.font.color.ColorPainter} put together. Code that only draws outlines, like the subtitles, has to use {@link #EMOJI} instead.
+     */
     COLOR_EMOJI("noto_color_emoji"),
     ARABIC("noto_sans_arabic", 0x0600, 0x06FF, 0x0750, 0x077F, 0x0870, 0x08FF, 0xFB50, 0xFDFF, 0xFE70, 0xFEFC, 0x10EFD, 0x10EFF),
     ARMENIAN("noto_sans_armenian", 0x0530, 0x058F, 0xFB13, 0xFB17),

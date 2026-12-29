@@ -8,6 +8,12 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 /**
  * Gives the loop restoration filters the unfiltered pixels of a unit, including the ones around it (get_source_sample, section 7.17.6 of the specification).<br><br>
  *
+ * {@link #startStripe} comes first. After that, every unit from the left to the right needs these calls:
+ * <ol>
+ *     <li>{@link #nextUnit}</li>
+ *     <li>If the unit gets filtered: {@link #keepRightPixels()}, and then the filter, which gets the rows from {@link #load}.</li>
+ *     <li>{@link #finishUnit}</li>
+ * </ol>
  * Only the part of the unit inside of one stripe gets filtered at a time. Its rows are numbered from 0 to {@link #height} - 1, the rows around it reach from -3 to
  * {@link #height} + 2. The filters write their results directly into the picture, row after row from top to bottom. That works because they load every row before they
  * overwrite it, and because {@link #keepRightPixels()} saves the pixels that the next unit still needs unfiltered.
@@ -64,7 +70,13 @@ final class RestorationRows {
         this.firstColumn = true;
     }
 
-    /** Goes on with the next unit to the right. */
+    /**
+     * Goes to the next unit to the right, or to the first one after {@link #startStripe}. Has to get called for every unit, also for the ones that don't get filtered.
+     * Otherwise, all units after them are at the wrong position.
+     *
+     * @param width Width of the unit in pixels.
+     * @param lastColumn If the picture ends behind the unit.
+     */
     void nextUnit(int width, boolean lastColumn) {
         if (this.width > 0) {
             this.firstColumn = false;
@@ -78,7 +90,7 @@ final class RestorationRows {
         this.lastColumn = lastColumn;
     }
 
-    /** Has to get called before a unit gets filtered. */
+    /** Saves the last pixels of every row for the next unit. Has to get called before the unit gets filtered, otherwise the next one reads pixels that are filtered already. */
     void keepRightPixels() {
         if (this.lastColumn) return;
         int position = this.offset + this.width - 8;

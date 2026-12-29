@@ -12,7 +12,9 @@ final class PostFilter {
 
     /** The filter reads up to this many samples before the current one. */
     static final int MAX_DISTANCE = 1024;
-    /** The factors g0, g1 and g2 of all tapsets. */
+    /**
+     * The factors g0, g1 and g2 of all tapsets. g0 is for the sample one period before, g1 and g2 are for its neighbors on both sides. So the higher the tapset, the less these neighbors count.
+     */
     private static final float[][] TAPS = {{0.3066406250F, 0.2170410156F, 0.1296386719F}, {0.4638671875F, 0.2680664062F, 0.0F}, {0.7998046875F, 0.1000976562F, 0.0F}};
     private static final int FADE = Bands.SHORT_BLOCK;
 
@@ -31,10 +33,11 @@ final class PostFilter {
     }
 
     /**
-     * Filters one frame. The samples before it have to be the filtered ones.
+     * Filters one frame. The samples before it have to be the filtered ones. The first 120 samples still use the parameters of the last call.
      *
-     * @param period 15 to 1022.
+     * @param period 15 to 1022 samples. With a gain of 0, it can be anything.
      * @param gain 0 switches the filter off.
+     * @param tapset 0 to 2, see {@link #TAPS}.
      */
     void apply(float @NotNull [] signal, int start, int samples, int period, float gain, int tapset) {
         this.applyNext(signal, start, FADE);

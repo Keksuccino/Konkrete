@@ -1,7 +1,8 @@
 package de.keksuccino.persephone.media.video.vp9.entropy;
 
 /**
- * The binary trees of all symbols that aren't just bits (section 9.3.1 of the specification), in the format of {@link de.keksuccino.persephone.media.video.vpx.BoolDecoder#tree}.
+ * The binary trees of the symbols with more than two values (section 9.3.1 of the specification), in the format of {@link de.keksuccino.persephone.media.video.vpx.BoolDecoder#tree}. Two symbols are
+ * missing here: the transform size, which {@link de.keksuccino.persephone.media.video.vp9.parse.TileParser} reads in a loop, and the tokens, which {@link CoefficientReader} has its own tree for.
  */
 public final class SymbolTrees {
 

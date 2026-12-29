@@ -62,6 +62,8 @@ final class Resampler {
     }
 
     /**
+     * Converts the next samples of the channel. They continue right behind the ones of the last call.
+     *
      * @param length At least the delay of the bandwidth. The output has 48 / kilohertz times as many samples.
      */
     void resample(@NotNull Bandwidth bandwidth, short @NotNull [] input, int length, float @NotNull [] output, int outputOffset) {

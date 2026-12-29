@@ -5,8 +5,17 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Turns the results of the inverse MDCT into the samples of one output channel: overlaps the blocks (RFC 6716, section 4.3.7), applies the post-filter and the de-emphasis (section 4.3.7.2). It keeps the
- * samples of the last frames, which the post-filter and the concealment need.<br><br>
+ * Turns the results of the inverse MDCT into the samples of one output channel: overlaps the blocks (RFC 6716, section 4.3.7), applies the post-filter and the de-emphasis (section 4.3.7.2). It keeps
+ * the samples of the last frames, which the post-filter and the concealment need. The de-emphasis undoes a filter of the encoder, which made high frequencies louder than low ones.<br><br>
+ *
+ * Every frame needs these steps in this order. A wrong order gives wrong sound, but no exception:
+ * <ol>
+ *     <li>{@link #startFrame(int)}</li>
+ *     <li>Writing the results of the inverse MDCT to {@link #signal}</li>
+ *     <li>{@link #overlap(int)} for every block</li>
+ *     <li>{@link PostFilter#apply(float[], int, int, int, float, int)}</li>
+ *     <li>{@link #finishFrame(int, float[], int)}</li>
+ * </ol>
  *
  * Blocks only overlap by 120 samples, so the window is 1 in the middle of longer ones and 0 at both ends. The first and the last 60 different samples of a block (see {@link InverseMdct}) are the ones
  * that get mirrored and overlap with the blocks before and after it. So a block with N samples starts 60 samples after the start of its part of the signal, and ends 60 samples behind the end of it.
@@ -41,7 +50,8 @@ final class ChannelOutput {
     }
 
     /**
-     * Makes space for a frame. The blocks of it have to be written to the signal behind {@link #position} and {@link #HALF_OVERLAP} after that.
+     * Makes space for a frame. This can change {@link #position}, so only read it after this. The first block of the frame has to be written to {@link #signal} at {@code position + HALF_OVERLAP}, and
+     * all others right behind it.
      */
     void startFrame(int samples) {
         if ((this.position + samples + HALF_OVERLAP) <= this.signal.length) return;

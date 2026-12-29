@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class CodecSetup {
 
+    /** Used if there is no setup data, or if it's broken. */
     static final byte[] NONE = new byte[0];
     /** Object type indication of Vorbis. It isn't registered, but all programs use the same one. */
     static final int VORBIS_OBJECT_TYPE = 0xDD;
@@ -33,6 +34,8 @@ final class CodecSetup {
     /**
      * Turns a "vpcC" box (VP Codec ISO Media File Format Binding) into the list of features of VP9: the profile, the level, the bits per channel and the chroma subsampling, each with an id, a length and
      * a value. All values have the same meaning in both formats.
+     *
+     * @return Empty if the box is broken or has an unknown version.
      */
     static byte @NotNull [] toVp9Features(byte @NotNull [] box) {
         if (!isVpxRecord(box)) return NONE;
@@ -40,7 +43,7 @@ final class CodecSetup {
     }
 
     /**
-     * Returns the colors in a "vpcC" box.
+     * Returns the colors in a "vpcC" box, or {@link ColorInfo#UNKNOWN} if the box is broken or has an unknown version.
      */
     @NotNull
     static ColorInfo toColorInfo(byte @NotNull [] box) {
@@ -58,6 +61,8 @@ final class CodecSetup {
     /**
      * Turns a "dOps" box (Encapsulation of Opus in ISO Base Media File Format, section 4.3.2) into the identification header of Opus (RFC 7845, section 5.1). Both have the same fields in the same order,
      * but the box has another version number and stores its numbers with the highest byte first.
+     *
+     * @return Empty if the box is broken or has an unknown version.
      */
     static byte @NotNull [] toOpusHead(byte @NotNull [] box) {
         if (box.length < OPUS_BOX_SIZE || box[0] != 0) return NONE;
@@ -69,7 +74,7 @@ final class CodecSetup {
     }
 
     /**
-     * Returns the number of channels in an identification header of Opus.
+     * Returns the number of channels in an identification header of Opus. Only for complete ones, so not for the empty array that {@link #toOpusHead(byte[])} returns for broken boxes.
      */
     static int getOpusChannels(byte @NotNull [] opusHead) {
         return opusHead[OPUS_CHANNELS] & 0xFF;
@@ -78,6 +83,8 @@ final class CodecSetup {
     /**
      * Brings the three headers of Vorbis into the format of Matroska: the number of headers minus one, the sizes of the first two (each is the sum of its bytes, and the first one that isn't 255 ends it),
      * and then the headers. Most files have that already, but some have a 16-bit size in front of every header instead.
+     *
+     * @return The given array itself if it already has this format. Empty if the headers are broken.
      */
     static byte @NotNull [] toXiphLacing(byte @NotNull [] headers) {
         if (headers.length == 0 || headers[0] == XIPH_LACING) return headers;

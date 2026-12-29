@@ -50,12 +50,15 @@ public final class InverseMdct {
     }
 
     /**
-     * Writes the N samples from N / 2 to 3 N / 2.
+     * Turns a spectrum into the samples in the middle of its block. With N as the length from the constructor, N bins go in and N samples come out. The block also has N / 2 samples before and N / 2
+     * samples behind them, but those are only mirrored copies. The caller has to make them on its own while it overlaps the blocks, see the description of this class.<br>
+     * Several threads can use the same object at the same time, if each of them has its own work array.
      *
-     * @param first The first bin in the spectrum.
-     * @param step Distance between two bins, for blocks that are interleaved.
-     * @param output Can be the array of the spectrum.
-     * @param work Scratch memory with at least N values.
+     * @param first Index of the first bin in the spectrum.
+     * @param step Distance between two bins, for blocks that are interleaved. Otherwise 1.
+     * @param output Gets the N samples. Can be the array of the spectrum.
+     * @param outputStart Index of the first sample in the output.
+     * @param work Scratch memory with at least N values. It must be another array than the spectrum and the output, otherwise values get overwritten before they are used.
      */
     public void transform(float @NotNull [] spectrum, int first, int step, float @NotNull [] output, int outputStart, float @NotNull [] work) {
         if (step == 1) {

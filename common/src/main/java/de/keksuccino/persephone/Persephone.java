@@ -9,14 +9,19 @@ import de.keksuccino.persephone.rendering.glsl.GlslInputTracker;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+/**
+ * The main class of Persephone, which registers its own content when the game starts. Other mods only need the constants.
+ */
 public class Persephone {
 
 	private static final Logger LOGGER = LogManager.getLogger();
 
 	public static final String MOD_ID = "persephone";
 	public static final String VERSION = "2.0.0";
+	/** The ID of the mod loader, {@code fabric} or {@code neoforge}. */
 	public static final String MOD_LOADER = Services.PLATFORM.getPlatformName();
 
+	/** Gets called by the loader modules of Persephone when the game starts. Never call this yourself, mods can use the library without it, and a second call throws an exception. */
 	public static void init() {
 
 		if (Services.PLATFORM.isOnClient()) {

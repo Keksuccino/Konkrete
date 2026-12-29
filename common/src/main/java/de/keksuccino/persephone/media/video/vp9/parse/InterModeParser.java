@@ -12,7 +12,7 @@ import de.keksuccino.persephone.media.video.vpx.BoolDecoder;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Reads the reference frames, modes and motion vectors of inter blocks (inter_block_mode_info and everything below it, sections 6.4.16 to 6.4.21 of the specification).
+ * Reads the reference frames, modes and motion vectors of inter blocks (inter_block_mode_info and everything below it, in section 6.4 of the specification).
  */
 final class InterModeParser {
 
@@ -59,7 +59,7 @@ final class InterModeParser {
         this.predictor.clearFrame();
     }
 
-    /** inter_block_mode_info. */
+    /** Reads everything about the current block that only inter blocks have (inter_block_mode_info). */
     void read() {
         Block block = this.block;
         this.readRefFrames();
@@ -79,7 +79,7 @@ final class InterModeParser {
         }
     }
 
-    /** ref_frames. */
+    /** Reads the one or two reference frames of the block (ref_frames). */
     private void readRefFrames() {
         Block block = this.block;
         block.refFrame1 = 0;
@@ -109,14 +109,14 @@ final class InterModeParser {
         return bit;
     }
 
-    /** inter_mode. */
+    /** Reads where the motion vector of the block or part comes from (inter_mode), {@link Vp9Constants#NEARESTMV} to {@link Vp9Constants#NEWMV}. */
     private int readInterMode(int context) {
         int symbol = this.decoder.tree(SymbolTrees.INTER_MODE, this.probabilities, Probabilities.INTER_MODE + (context * 3));
         this.counts[SymbolCounts.INTER_MODE + (context * 4) + symbol]++;
         return Vp9Constants.NEARESTMV + symbol;
     }
 
-    /** interp_filter. */
+    /** Reads the filter for motion vectors that point between pixels (interp_filter), or takes the one of the frame. */
     private int readInterpFilter() {
         if (this.header.interpFilter != Vp9Constants.SWITCHABLE) return this.header.interpFilter;
         int context = this.contexts.interpFilterContext();
@@ -150,7 +150,7 @@ final class InterModeParser {
     }
 
     /**
-     * assign_mv: finds the motion vectors for the mode.
+     * Finds the motion vectors for the mode, and stores them in the block (assign_mv).
      *
      * @param part The part of a block smaller than 8x8, or {@link MvPredictor#WHOLE_BLOCK}.
      */
@@ -188,7 +188,8 @@ final class InterModeParser {
     }
 
     /**
-     * append_sub8x8_mvs: the prediction for a part of a block. The parts before it are candidates too. Unlike the prediction for whole blocks, it keeps the full precision.
+     * Finds the motion vector for NEARESTMV or NEARMV of a part of a small block (append_sub8x8_mvs). The parts before it are candidates too. Unlike the prediction for whole blocks, it keeps the full
+     * precision.
      */
     private int predictPart(int refFrame, int reference, int part, boolean nearest) {
         int[] mvs = this.block.mvs;
@@ -209,7 +210,8 @@ final class InterModeParser {
     }
 
     /**
-     * lower_mv_precision. The specification clamps the motion vector once more afterwards, but that never changes it, because it's already inside of stricter limits.
+     * Rounds a predicted motion vector towards 0 to 1/4 pixels, unless it can have 1/8 pixels (lower_mv_precision). The specification clamps it once more afterwards, but that never changes it,
+     * because it's already inside of stricter limits.
      */
     private int lowerPrecision(int mv) {
         if (this.usesHighPrecision(mv)) return mv;
@@ -220,13 +222,16 @@ final class InterModeParser {
         return BlockCommands.packMv(row, column);
     }
 
-    /** use_mv_hp. */
+    /** If a motion vector can have 1/8 pixels (use_mv_hp). The frame has to allow it, and the predicted motion vector has to be shorter than 8 pixels in both directions. */
     private boolean usesHighPrecision(int mv) {
         return this.header.allowHighPrecisionMv && (Math.abs(BlockCommands.mvRow(mv)) < MAX_PRECISE_MV) && (Math.abs(BlockCommands.mvColumn(mv)) < MAX_PRECISE_MV);
     }
 
     /**
-     * read_mv: reads the difference to the prediction.
+     * Reads the difference to a prediction (read_mv).
+     *
+     * @return The complete motion vector, so the prediction with the difference.
+     * @throws IllegalStateException If it's too long, which only happens with broken data.
      */
     private int readMv(int prediction) {
         boolean highPrecision = this.usesHighPrecision(prediction);
@@ -240,7 +245,12 @@ final class InterModeParser {
         return BlockCommands.packMv(row, column);
     }
 
-    /** read_mv_component. */
+    /**
+     * Reads the difference to the prediction in one direction (read_mv_component). {@link Probabilities#MV_COMPONENTS} explains how it's stored.
+     *
+     * @param component 0 for the row, 1 for the column.
+     * @return The difference in 1/8 pixels, never 0.
+     */
     private int readMvComponent(int component, boolean highPrecision) {
         BoolDecoder decoder = this.decoder;
         byte[] probabilities = this.probabilities;

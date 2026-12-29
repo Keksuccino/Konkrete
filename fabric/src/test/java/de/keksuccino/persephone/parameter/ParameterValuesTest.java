@@ -21,7 +21,7 @@ class ParameterValuesTest {
     private static final Parameter BOOLEAN = Parameter.builder(NAME, ParameterType.BOOLEAN).defaultValue(" TRUE").build();
     private static final Parameter CHOICE = Parameter.builder(NAME, ParameterType.CHOICE).option("current").option("max", "maximum", "limit").defaultValue("Maximum").build();
     private static final Parameter TEXT = Parameter.builder(NAME, ParameterType.TEXT).defaultValue("default").build();
-    /** Without a default value, and also without a valid one for numbers and booleans. */
+    /** Has no default value, so the getters for numbers return 0 for invalid values, and the one for booleans returns FALSE. */
     private static final Parameter NO_DEFAULT = Parameter.builder(NAME, ParameterType.TEXT).build();
 
     @ParameterizedTest

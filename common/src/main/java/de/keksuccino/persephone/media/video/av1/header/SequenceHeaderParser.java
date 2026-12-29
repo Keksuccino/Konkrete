@@ -27,7 +27,7 @@ public final class SequenceHeaderParser {
     }
 
     /**
-     * Parses the payload of a sequence header OBU.
+     * Parses the payload of a sequence header OBU. HDR video doesn't fail here, see {@link SequenceHeader#getColors()}.
      *
      * @throws VideoFormatException If the header is broken, or if the decoder doesn't support the video.
      */
@@ -166,7 +166,7 @@ public final class SequenceHeaderParser {
     }
 
     /**
-     * color_config of the specification (section 5.5.2).
+     * Reads the bit depth, the chroma format and the colors (color_config of the specification, section 5.5.2).
      */
     private static void readColorConfig(@NotNull BitReader bits, @NotNull SequenceHeader header) throws VideoFormatException {
         boolean highBitdepth = bits.readFlag();

@@ -6,7 +6,22 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * The constrained directional enhancement filter (section 7.15 of the specification). One object per thread, because it has scratch memory.<br><br>
+ * CDEF, the constrained directional enhancement filter (section 7.15 of the specification). It removes the noise that the compression leaves around sharp edges, by mixing
+ * every pixel with its neighbors. It uses the ones along the edge and not the ones across it, so the edge stays sharp. One object per thread, because it has scratch
+ * memory.<br><br>
+ *
+ * These are the terms that all CDEF classes use:
+ * <ul>
+ *     <li><b>Direction:</b> the one of 8 directions that the edges in a block run along. {@link CdefDirection} finds it for every block of 8x8 luma pixels, and the chroma
+ *     blocks use the same one.</li>
+ *     <li><b>Taps:</b> the neighbors that a pixel gets mixed with. The primary taps are 1 and 2 pixels away in the direction of the block, on both sides. The secondary
+ *     taps are the same in the two directions that are 45 degrees next to it.</li>
+ *     <li><b>Strength:</b> how much the taps can change a pixel, 0 to 15 for the primary and 0, 1, 2 or 4 for the secondary ones. With 0, they don't get used. A frame has
+ *     up to 8 sets of strengths, and every block of 64x64 luma pixels uses one of them (cdef_idx), see {@link CdefInfo}.</li>
+ *     <li><b>Damping:</b> how fast a tap loses its effect when it differs more from the pixel, 3 to 6 for luma and 1 less for chroma. A tap that differs a lot is probably
+ *     on the other side of an edge, so it has to be ignored. {@link CdefTaps} has the formula (constrain).</li>
+ * </ul>
+ * Blocks without coefficients (skip) don't get filtered at all.<br><br>
  *
  * It works on a copy of the unfiltered stripe ({@link CdefSource}) and writes into the frame, so the order of the blocks doesn't matter. There are several ways to filter a
  * block, and all of them have the same result:
@@ -78,7 +93,7 @@ public final class CdefFilter {
         if (this.needsChroma) this.chroma.finish();
     }
 
-    /** Fills the list with all blocks of the stripe that aren't skip and have strengths, row by row. */
+    /** Fills the list with all blocks of the stripe that have coefficients and any strength above 0, row by row. */
     private void findBlocks(@NotNull DecodingFrame frame) {
         FrameHeader header = frame.header;
         int columns = header.miCols >> 1;
@@ -165,7 +180,11 @@ public final class CdefFilter {
         return nextDirection;
     }
 
-    /** Steps 4 and 5 of the CDEF block process (section 7.15.1): luma blocks with a clear direction get filtered more. */
+    /**
+     * Lowers the primary strength of luma blocks without a clear direction (steps 4 and 5 of the CDEF block process, section 7.15.1).
+     *
+     * @param variance How clear the direction is, see {@link CdefDirection#find}. With 0, the block has no primary strength anymore.
+     */
     private static int adjustStrength(int strength, int variance) {
         if (variance == 0) return 0;
         int varianceStrength = ((variance >> 6) != 0) ? Math.min(31 - Integer.numberOfLeadingZeros(variance >> 6), 12) : 0;

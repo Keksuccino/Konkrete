@@ -8,10 +8,21 @@ import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import java.util.Arrays;
 
 /**
- * The inverse transforms of AV1 (section 7.13 of the specification) for 8-bit video. One object per thread, because it has scratch memory.<br><br>
+ * The inverse transforms of AV1 (section 7.13 of the specification) for 8-bit video. The video doesn't store the difference between the prediction and the real pixels (the
+ * residual) directly. It has coefficients, which tell how much of certain patterns is in there, from coarse to fine ones. The inverse transform turns them back into pixels
+ * and adds them to the prediction. One object per thread, because it has scratch memory.<br><br>
  *
- * Most blocks have few coefficients, all of them near the top left corner. So everything here depends on the last row and column with coefficients: rows without any
- * coefficient get skipped, and the 1D transforms have shorter versions for inputs that end with zeros.<br><br>
+ * It first transforms all rows and then all columns, and each of them can use another kind of transform:
+ * <ul>
+ *     <li>DCT: patterns made of cosine waves.</li>
+ *     <li>ADST: patterns that get stronger from one side to the other. That fits if the prediction gets worse with the distance to the edge that it comes from. The FLIPADST
+ *     types are the same with swapped sides.</li>
+ *     <li>Identity: no transform, the coefficients only get scaled.</li>
+ * </ul>
+ * Lossless blocks use the Walsh-Hadamard transform instead.<br><br>
+ *
+ * Most blocks have few coefficients, all of them near the top left corner. So everything here depends on the last row and column with coefficients: the rows after the last
+ * one get skipped, and the 1D transforms have shorter versions for inputs that end with zeros.<br><br>
  *
  * The specification clamps to 16 bits in the middle of the transforms. The fast code can't do that, but the sum of the absolute coefficients is an upper limit for every
  * value in there, so it shows if clamping could ever make a difference. The few blocks where it could go to {@link ClampingInverseTransform}.
@@ -32,7 +43,7 @@ final class InverseTransform {
     /** Bit masks of the transform types with FLIPADST. */
     private static final int FLIPPED_ROWS = (1 << Av1Constants.FLIPADST_DCT) | (1 << Av1Constants.FLIPADST_ADST) | (1 << Av1Constants.V_FLIPADST) | (1 << Av1Constants.FLIPADST_FLIPADST);
     private static final int FLIPPED_COLUMNS = (1 << Av1Constants.DCT_FLIPADST) | (1 << Av1Constants.ADST_FLIPADST) | (1 << Av1Constants.H_FLIPADST) | (1 << Av1Constants.FLIPADST_FLIPADST);
-    /** Transform_Row_Shift */
+    /** Transform_Row_Shift: how many bits the results of the row transforms get shifted to the right, for every transform size. */
     private static final int[] ROW_SHIFT = {0, 1, 2, 2, 2, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2};
     /** The factors of the identity transforms with 12 fractional bits, by log2 of the size. */
     private static final int[] IDENTITY_SCALE = {0, 0, 5793, 8192, 11586, 16384};
@@ -87,7 +98,7 @@ final class InverseTransform {
         }
     }
 
-    /** Round2 */
+    /** Round2 of the specification: divides by {@code 1 << bits} and rounds. */
     static int round(int value, int bits) {
         return (value + (1 << (bits - 1))) >> bits;
     }

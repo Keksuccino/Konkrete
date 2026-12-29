@@ -3,11 +3,11 @@ package de.keksuccino.persephone.media.video.decoder;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Calculates how to turn the YUV pixels of a video into RGB pixels.
+ * Calculates how to turn the YUV pixels of a video into RGB pixels, for shaders and everything else that does it on its own. {@link DecodedPicture#toArgb()} converts a whole picture.
  */
 public final class YuvMatrix {
 
-    /** Three rows with four numbers. */
+    /** Length of the array of {@link #create}: three rows with four numbers. */
     public static final int VALUES = 12;
 
     // Matrix coefficients of ITU-T H.273. From FCC to BT.601, all of them use the weights of BT.601.
@@ -21,9 +21,21 @@ public final class YuvMatrix {
     }
 
     /**
-     * Returns three rows that turn {@code (Y, U, V, 1)} into red, green and blue, one row after the other. All colors go from 0 to 1, results outside of that have to get clamped.
+     * Returns three rows with four numbers each, which turn {@code (Y, U, V, 1)} into red, green and blue:
+     * <pre>{@code
+     * float[] m = YuvMatrix.create(colors, height);
+     * float red = (m[0] * y) + (m[1] * u) + (m[2] * v) + m[3];
+     * float green = (m[4] * y) + (m[5] * u) + (m[6] * v) + m[7];
+     * float blue = (m[8] * y) + (m[9] * u) + (m[10] * v) + m[11];
+     * }</pre>
+     * Y, U and V have to be from 0 to 1, so a byte has to get divided by 255. The results are for 0 to 1 too, but they can be outside of that and have to get clamped. For monochrome videos, U and V
+     * don't matter.<br><br>
      *
-     * @param height Height of the video, because videos often don't tell which colors they use.
+     * This only knows BT.601, BT.709 and RGB. Videos with any other matrix, like the one of BT.2020, get the numbers of BT.709, so their colors aren't right.
+     *
+     * @param height The original height of the video, also if it gets shown in another size. It only matters if the video doesn't tell its colors: up to a height of 576 it gets BT.601 then, and
+     *               BT.709 above it.
+     * @return An array with {@link #VALUES} numbers, one row after the other.
      */
     public static float @NotNull [] create(@NotNull VideoColors colors, int height) {
         // Limited range uses 16 to 235 for luma and 16 to 240 for chroma. Zero chroma is 128 in both ranges.
@@ -61,7 +73,9 @@ public final class YuvMatrix {
     }
 
     /**
-     * The matrix coefficients that a video without color information most likely uses.
+     * The matrix coefficients that a video without color information most likely uses: BT.601 up to a height of 576, and BT.709 above it.
+     *
+     * @param height The original height of the video.
      */
     public static int guess(int height) {
         return (height <= MAX_SD_HEIGHT) ? MATRIX_BT_601 : MATRIX_BT_709;

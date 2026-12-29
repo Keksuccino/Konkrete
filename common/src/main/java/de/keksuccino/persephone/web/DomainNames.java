@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  */
 final class DomainNames {
 
-    /** Every part of a domain has up to 63 characters, but some systems allow underscores, even though the official rules don't. */
+    /** Allows underscores, because some systems use them, even though the official rules don't. Doesn't check that every part only has up to 63 characters. */
     private static final Pattern ASCII_HOST = Pattern.compile("[a-z0-9_-]++(?:\\.[a-z0-9_-]++)*+\\.?");
     private static final Pattern IP_V6_HOST = Pattern.compile("\\[[0-9a-f:.]+]");
     /** All of these count as dots in domains. */

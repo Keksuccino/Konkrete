@@ -16,7 +16,10 @@ public final class RowCommands {
     public int @NotNull [] data;
     /** How many ints of {@link #data} are used. */
     public int size;
-    /** For every superblock of the tile row the index of its first int in {@link #data}. One more entry than superblocks, so the next entry is always the end. */
+    /**
+     * The index of the first int in {@link #data} for every superblock. The commands belong to one row of superblocks in a single tile, so index 0 is the superblock at the left edge of the tile.
+     * There is one more entry than superblocks, so the next entry is always the end.
+     */
     public int @NotNull [] superblockStarts = new int[64];
     /**
      * For every superblock and reference frame, how many luma rows of the reference frame have to be finished before the superblock can get reconstructed (0 for none),
@@ -32,7 +35,10 @@ public final class RowCommands {
     }
 
     /**
-     * Prepares the object for a new row.
+     * Prepares the object for a new row. The parser has to call it before it writes anything, because the object still has the commands of an older row. {@link #superblockStarts} also has old values
+     * afterwards, so the parser has to set all of them.
+     *
+     * @param superblocks Number of superblocks in the row, only the ones of this tile.
      */
     public void start(int superblocks) {
         this.size = 0;
@@ -44,7 +50,8 @@ public final class RowCommands {
     }
 
     /**
-     * Makes sure that {@code count} more ints fit into {@link #data} and returns the array.
+     * Makes sure that {@code count} more ints fit into {@link #data} and returns the array. It can be another one than before. {@link #size} stays the same, so whoever writes the ints has to increase
+     * it.
      */
     public int @NotNull [] ensure(int count) {
         if ((this.data.length - this.size) < count) this.data = Arrays.copyOf(this.data, Math.max(this.data.length * 2, this.size + count));

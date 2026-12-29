@@ -47,6 +47,8 @@ public final class PixelPalette {
 
     /**
      * Returns a copy of this palette with a different color for one character.
+     *
+     * @param code only ASCII characters
      */
     @NotNull
     public PixelPalette withColor(char code, int argb) {
@@ -87,6 +89,8 @@ public final class PixelPalette {
 
         /**
          * Sets a color without transparency. The highest 8 bits get ignored.
+         *
+         * @param code only ASCII characters
          */
         @NotNull
         public Builder rgb(char code, int rgb) {
@@ -95,12 +99,20 @@ public final class PixelPalette {
 
         /**
          * Sets a color with an alpha from 0 to 255. The highest 8 bits of the color get ignored.
+         *
+         * @param code only ASCII characters
          */
         @NotNull
         public Builder rgb(char code, int rgb, int alpha) {
             return this.argb(code, DrawableColor.withAlpha(rgb, alpha));
         }
 
+        /**
+         * Sets a color. Its highest 8 bits are the alpha, so {@code 0xE03A3A} would be invisible. Use {@link #rgb(char, int)} for colors without alpha.
+         *
+         * @param code only ASCII characters
+         * @throws IllegalArgumentException If it's another character.
+         */
         @NotNull
         public Builder argb(char code, int argb) {
             if (code >= CODE_COUNT) throw new IllegalArgumentException("Only ASCII characters can have a color: " + code);

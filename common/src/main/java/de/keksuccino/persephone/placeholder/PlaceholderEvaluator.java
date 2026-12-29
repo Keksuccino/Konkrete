@@ -369,7 +369,16 @@ final class PlaceholderEvaluator {
         /** The placeholders that a preview skipped, in the order they have in the text, or null if this isn't a preview. Can have the same one more than once. */
         @Nullable
         List<Placeholder> unavailable;
-        /** Where the next skipped placeholder gets inserted. The ones behind that come later in the text, or an earlier pass already found them. */
+        /**
+         * Where the next skipped placeholder gets inserted into {@link #unavailable}, so the list has the order of the text.
+         *
+         * <ul>
+         *     <li>A pass goes from the last placeholder of its text to the first one. Inserting all of them at the same index puts every one in front of the ones that come later in the text.</li>
+         *     <li>The parameters of a placeholder get replaced from the first to the last one. So the index moves behind everything that the parameters before added, and goes back after the last one.</li>
+         *     <li>The next pass starts at the same index as the one before. It finds the skipped placeholders that are still in the text again, and adds them in front of the old entries. That's why the
+         *     list can have the same one more than once, and only the first one of each counts.</li>
+         * </ul>
+         */
         int unavailableIndex;
 
         EvaluationState(@NotNull ParsingContext context) {

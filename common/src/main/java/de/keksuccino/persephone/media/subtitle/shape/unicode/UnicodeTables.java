@@ -189,9 +189,10 @@ final class UnicodeTables {
     };
 
     /**
-     * The same for characters where the Universal Shaping Engine needs something else. The files <code>IndicSyllabicCategory-Additional.txt</code> and <code>IndicPositionalCategory-Additional.txt</code> belong to
-     * its specification and are at <code>https://github.com/microsoft/font-tools/tree/main/USE</code>. A character that is only in one of them has its other value from Unicode. The hieroglyphs and the musical
-     * symbols of Balinese are left out, and Consonant_Final_Modifier is the same as Syllable_Modifier.
+     * Has the same format as {@link #SYLLABIC_DATA}, but only the characters where the Universal Shaping Engine needs other values than the ones of Unicode. An entry in here replaces both values. The
+     * files <code>IndicSyllabicCategory-Additional.txt</code> and <code>IndicPositionalCategory-Additional.txt</code> belong to the specification of this engine and are at
+     * <code>https://github.com/microsoft/font-tools/tree/main/USE</code>. A character that is only in one of them has its other value from Unicode. The hieroglyphs and the musical symbols of Balinese
+     * are left out, and Consonant_Final_Modifier is the same as Syllable_Modifier.
      */
     static final int[] UNIVERSAL_ADDITIONS = {
             0x03F5A21F, 0x03FE821F, 0x04005405, 0x04206005, 0x042C8857, 0x071983A3, 0x075983A3, 0x07800405, 0x07820805, 0x07B88057, 0x07B90063, 0x07BA0223, 0x07BD0C63, 0x07BF81C6, 0x07C00063, 0x07C3061F,
@@ -206,7 +207,11 @@ final class UnicodeTables {
             0xF1782418, 0xF2686C05, 0xF2760E23, 0xF2782418, 0xF2E87405, 0xF2F70463, 0xF2F80005, 0xF2F8A418, 0xF4807C05, 0xF4907C05, 0xF4A00C05, 0xF4A21A17, 0xF4A58005, 0xF4A82418
     };
 
-    /** The pairs of characters in <code>IndicShapingInvalidCluster.txt</code> of the same specification, sorted. The lowest 8 bits are the difference between the second and the first one, with a sign. */
+    /**
+     * The pairs of characters in <code>IndicShapingInvalidCluster.txt</code>, sorted. The file belongs to the specification of the Universal Shaping Engine, see {@link #UNIVERSAL_ADDITIONS}. The
+     * first character is in the upper 24 bits, and the lowest 8 bits are the difference between the second and the first one, with a sign. That's not a table of ranges, so {@link #find(int[], int)}
+     * can't search in it.
+     */
     static final int[] DISCOURAGED_VOWELS = {
             0x00090535, 0x00090536, 0x00090539, 0x00090540, 0x00090541, 0x00090544, 0x00090545, 0x00090546, 0x00090547, 0x0009054A, 0x00090551, 0x00090552, 0x00090634, 0x0009063F, 0x00090640, 0x00090641,
             0x00090642, 0x00090938, 0x00090F36, 0x00090F37, 0x00090F38, 0x00098539, 0x00098B38, 0x00098C56, 0x000A0539, 0x000A0543, 0x000A0547, 0x000A72CD, 0x000A72CE, 0x000A72D5, 0x000A73CE, 0x000A73CF,

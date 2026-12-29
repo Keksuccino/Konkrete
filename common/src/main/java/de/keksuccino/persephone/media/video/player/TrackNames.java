@@ -21,7 +21,9 @@ public final class TrackNames {
     }
 
     /**
-     * Returns the language of a track in the language of the game, together with its title or purpose if it has one, like "German" or "German - Commentary". Tracks that don't tell anything have a number.
+     * Returns the language of a track in the language of the game, together with its title or purpose if it has one, like "German" or "German - Commentary". If the file tells nothing about the track,
+     * the name only has its {@link TrackInfo#number()}, like "Track 3".<br>
+     * Several tracks can have the same name, so menus have to remember the {@link TrackInfo} and not the name. The name of the language doesn't change together with the language of the game.
      */
     @NotNull
     public static Component get(@NotNull TrackInfo track) {

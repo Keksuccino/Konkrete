@@ -6,8 +6,12 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayDeque;
 
 /**
- * Reuses the memory of frames, so playing a video doesn't allocate several megabytes per frame. All frames of a video sequence get the size of
- * its largest one so far, because some videos change the size of their frames all the time. Only wide and tall frames in the same sequence don't share their memory if they are large.
+ * Reuses the memory of frames, so playing a video doesn't allocate several megabytes per frame. Every decoder has a pool of its own. {@link #acquire} returns a frame, and the last
+ * {@link VideoFrame#release()} brings it back. All methods work on any thread.<br><br>
+ *
+ * All frames of a video sequence get the largest width and the largest height so far, because some videos change the size of their frames all the time. There is one exception: if a video mixes large
+ * frames that are very wide with ones that are very tall, a size that fits both would need many times the memory of a single one. Then the pool starts over with the size of the frame that it needs
+ * right now, and doesn't reuse the frames with the old size anymore.
  */
 @ApiStatus.Internal
 public final class FramePool<F extends VideoFrame> {
@@ -33,7 +37,10 @@ public final class FramePool<F extends VideoFrame> {
     }
 
     /**
-     * Returns a frame with memory for at least the given size. The caller owns one reference to it. Its pixels are leftovers of an older frame.
+     * Returns a frame with memory for at least the given size. The caller owns one reference to it, and has to release it. Its pixels are leftovers of an older frame.
+     *
+     * @param width Size of the picture in luma pixels, gets rounded up to the alignment of the pool.
+     * @param numPlanes 1 for monochrome video, otherwise 3.
      */
     @NotNull
     public synchronized F acquire(int width, int height, int numPlanes) {
@@ -57,8 +64,8 @@ public final class FramePool<F extends VideoFrame> {
     }
 
     /**
-     * Returns a frame with the same memory layout as another one. Unlike {@link #acquire(int, int, int)}, this never changes the size of the frames of the pool, because the other
-     * frame can still belong to the video sequence before the current one.
+     * Returns a frame with the same memory layout as another one, for a changed copy of it. The caller owns one reference to it. Unlike {@link #acquire(int, int, int)}, this never changes the size of
+     * the frames of the pool, because the other frame can still belong to the video sequence before the current one.
      */
     @NotNull
     public synchronized F acquireLike(@NotNull F other) {
@@ -78,7 +85,8 @@ public final class FramePool<F extends VideoFrame> {
     }
 
     /**
-     * Only for frames that the factory of this pool created.
+     * Puts a frame back after its last reference got released. If the pool uses another size by now or got closed, the memory of the frame gets freed instead. Only for frames that the factory of this
+     * pool created.
      */
     @SuppressWarnings("unchecked")
     synchronized void recycle(@NotNull VideoFrame frame) {

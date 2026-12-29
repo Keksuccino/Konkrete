@@ -39,19 +39,25 @@ public final class SymbolCounts {
     public static final int MV_JOINT = 316;
 
     // Components of motion vectors, like in Probabilities
+    /** The two components of motion vectors. {@link Probabilities#MV_COMPONENTS} explains their parts. All MV constants below are relative to a component here too. */
     public static final int MV_COMPONENTS = 320;
+    /** Number of counts per component. */
     public static final int MV_COMPONENT_SIZE = 51;
+    /** 2 symbols. Relative to the component. */
     public static final int MV_SIGN = 0;
-    /** 11 symbols. */
+    /** 11 symbols. Relative to the component. */
     public static final int MV_CLASS = 2;
+    /** 2 symbols. Relative to the component. */
     public static final int MV_CLASS0_BIT = 13;
-    /** 2 symbols, contexts [number of the bit, 0 to 9]. */
+    /** 2 symbols, contexts [number of the bit, 0 to 9]. Relative to the component. */
     public static final int MV_BITS = 15;
-    /** 4 symbols, contexts [mv_class0_bit]. */
+    /** 4 symbols, contexts [mv_class0_bit]. Relative to the component. */
     public static final int MV_CLASS0_FR = 35;
-    /** 4 symbols. */
+    /** 4 symbols. Relative to the component. */
     public static final int MV_FR = 43;
+    /** 2 symbols. Relative to the component. */
     public static final int MV_CLASS0_HP = 47;
+    /** 2 symbols. Relative to the component. */
     public static final int MV_HP = 49;
 
     private static final int LENGTH = MV_COMPONENTS + (2 * MV_COMPONENT_SIZE);
@@ -69,12 +75,13 @@ public final class SymbolCounts {
     static final int CHECKED = 4;
     static final int COEFFICIENT_SHIFT = 3;
 
+    /** The counts of everything except for coefficients, at the indexes of the constants above. */
     public final int @NotNull [] values = new int[LENGTH];
     /** 8 entries for every context of {@link Probabilities#COEFFICIENTS}, at {@code context << COEFFICIENT_SHIFT}. */
     final int @NotNull [] coefficients = new int[Probabilities.COEFFICIENT_CONTEXTS << COEFFICIENT_SHIFT];
 
     /**
-     * clear_counts.
+     * Sets all counts to 0 (clear_counts). This also deletes the probabilities that {@link CoefficientReader#startTile} stores in here, so always call it before that method.
      */
     public void clear() {
         Arrays.fill(this.values, 0);

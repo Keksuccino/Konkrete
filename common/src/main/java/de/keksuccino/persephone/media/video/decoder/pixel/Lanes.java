@@ -9,11 +9,16 @@ package de.keksuccino.persephone.media.video.decoder.pixel;
  */
 public final class Lanes {
 
+    /** Multiply with it to copy a number into both values. */
     public static final long ONE = 0x0000000100000001L;
     /** Added to both values before something separates them, so that none of them is negative anymore. */
     public static final long BIAS = 0x80000000L * ONE;
 
-    /** Index in this table is log2 of the transform size, see {@link #inputPosition}. */
+    /**
+     * Where the transforms expect their inputs. Input {@code n} of a transform with {@code 1 << sizeLog2} inputs has to be at {@code INPUT_POSITIONS[sizeLog2][n]} in the array, for sizes from 4 to
+     * 64. That's the position for the first of the four interleaved transforms, and the other ones follow directly behind it. So nobody has to multiply it with 4 again.<br>
+     * Up to a size of 16, the inputs are in their normal order. DCT32 and DCT64 want the even inputs first.
+     */
     public static final int[][] INPUT_POSITIONS = new int[7][];
 
     static {

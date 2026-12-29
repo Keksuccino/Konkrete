@@ -66,7 +66,8 @@ public final class MathUtils {
     }
 
     /**
-     * @return If text with a decimal point is a valid double, and text without one is a valid integer.
+     * Checks text without a decimal point with {@link #isInteger(String)}, and text with one with {@link #isDouble(String)}. {@link #isFiniteNumber(String)} is almost always the better choice,
+     * because this rule has surprising results: {@code 1.0e3} and {@code 5.0d} are valid, but {@code 1e3} and {@code 3000000000} are not.
      */
     @Contract("null -> false")
     public static boolean isIntegerOrDouble(@Nullable String text) {
@@ -188,35 +189,39 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #clamp(int, int, int)}.
+     * Limits the value to the range, and never throws an exception. Returns {@code max} if {@code min} is greater than {@code max}, like {@link #clamp(int, int, int)}.
      */
     public static long clamp(long value, long min, long max) {
         return Math.min(Math.max(value, min), max);
     }
 
     /**
-     * Works like {@link #clamp(int, int, int)}. {@code NaN} stays {@code NaN}, see {@link #finiteOr(float, float)}.
+     * Limits the value to the range, and never throws an exception. Returns {@code max} if {@code min} is greater than {@code max}, like {@link #clamp(int, int, int)}. {@code NaN} stays {@code NaN},
+     * see {@link #finiteOr(float, float)}.
      */
     public static float clamp(float value, float min, float max) {
         return Math.min(Math.max(value, min), max);
     }
 
     /**
-     * Works like {@link #clamp(int, int, int)}. {@code NaN} stays {@code NaN}, see {@link #finiteOr(double, double)}.
+     * Limits the value to the range, and never throws an exception. Returns {@code max} if {@code min} is greater than {@code max}, like {@link #clamp(int, int, int)}. {@code NaN} stays {@code NaN},
+     * see {@link #finiteOr(double, double)}.
      */
     public static double clamp(double value, double min, double max) {
         return Math.min(Math.max(value, min), max);
     }
 
     /**
-     * Limits the value to 0 to 1, the range of things like progress, opacity and volume.
+     * Limits the value to 0 to 1, the range of things like progress, opacity and volume. {@code NaN} stays {@code NaN}, for example for a progress that got calculated as 0 / 0, see
+     * {@link #finiteOr(float, float)}.
      */
     public static float clamp01(float value) {
         return clamp(value, 0.0F, 1.0F);
     }
 
     /**
-     * Limits the value to 0 to 1, the range of things like progress, opacity and volume.
+     * Limits the value to 0 to 1, the range of things like progress, opacity and volume. {@code NaN} stays {@code NaN}, for example for a progress that got calculated as 0 / 0, see
+     * {@link #finiteOr(double, double)}.
      */
     public static double clamp01(double value) {
         return clamp(value, 0.0D, 1.0D);
@@ -261,14 +266,18 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #approxEquals(float, float, float)}.
+     * Compares calculated numbers, which are almost never exactly equal, like {@link #approxEquals(float, float, float)}.
+     *
+     * @param epsilon The biggest difference that still counts as equal.
      */
     public static boolean approxEquals(double first, double second, double epsilon) {
         return (first == second) || (Math.abs(first - second) <= epsilon);
     }
 
     /**
-     * Works like {@link #approxEquals(float, float, float)}. Best for timestamps, because it is always exact.
+     * Checks if two numbers are close to each other. Best for timestamps, because it is always exact, unlike the versions for floats and doubles.
+     *
+     * @param epsilon The biggest difference that still counts as equal.
      */
     public static boolean approxEquals(long first, long second, long epsilon) {
         // The difference can be too big for a long, but always fits into an unsigned one
@@ -314,7 +323,7 @@ public final class MathUtils {
     }
 
     /**
-     * Rounds to the nearest multiple of the step. Values exactly between two multiples get rounded up.
+     * Rounds to the nearest multiple of the step. Values exactly between two multiples get rounded up, also negative ones, so with a step of 10, 5 becomes 10 and -5 becomes 0.
      *
      * @param step Has to be greater than 0.
      * @throws ArithmeticException If the result doesn't fit into an integer.
@@ -324,7 +333,7 @@ public final class MathUtils {
     }
 
     /**
-     * Rounds to the nearest multiple of the step. Values exactly between two multiples get rounded up.
+     * Rounds to the nearest multiple of the step. Values exactly between two multiples get rounded up, also negative ones, so with a step of 10, 5 becomes 10 and -5 becomes 0.
      *
      * @param step Has to be greater than 0.
      * @throws ArithmeticException If the result doesn't fit into a long.
@@ -335,7 +344,8 @@ public final class MathUtils {
     }
 
     /**
-     * Rounds to the nearest multiple of the step, without the typical rounding errors of steps like 0.1. Values exactly between two multiples get rounded up.
+     * Rounds to the nearest multiple of the step, without the typical rounding errors of steps like 0.1. Values exactly between two multiples get rounded up, also negative ones. {@code NaN} and
+     * infinite values stay the same.
      *
      * @param step Has to be greater than 0 and finite, and should have the same type as the value. A float step gets inaccurate when Java converts it to a double.
      */
@@ -344,7 +354,10 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #snapToStep(float, float)}.
+     * Rounds to the nearest multiple of the step, without the typical rounding errors of steps like 0.1. Values exactly between two multiples get rounded up, also negative ones. {@code NaN} and
+     * infinite values stay the same.
+     *
+     * @param step Has to be greater than 0 and finite. <b>Never use a float like {@code 0.1F}</b>, because Java converts it to 0.10000000149011612, and then 0.3 becomes 0.30000000447034836.
      */
     public static double snapToStep(double value, double step) {
         return StepRounding.roundToNearest(value, step);
@@ -371,7 +384,7 @@ public final class MathUtils {
     }
 
     /**
-     * Rounds down to a multiple of the step, without the typical rounding errors of steps like 0.1. The result is never greater than the value.
+     * Rounds down to a multiple of the step, without the typical rounding errors of steps like 0.1. The result is never greater than the value. {@code NaN} and infinite values stay the same.
      *
      * @param step Has to be greater than 0 and finite, and should have the same type as the value. A float step gets inaccurate when Java converts it to a double.
      */
@@ -380,7 +393,9 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #floorToStep(float, float)}.
+     * Rounds down to a multiple of the step, without the typical rounding errors of steps like 0.1. The result is never greater than the value. {@code NaN} and infinite values stay the same.
+     *
+     * @param step Has to be greater than 0 and finite. <b>Never use a float like {@code 0.1F}</b>, because Java converts it to 0.10000000149011612, which is another step.
      */
     public static double floorToStep(double value, double step) {
         return StepRounding.roundDown(value, step);
@@ -408,7 +423,7 @@ public final class MathUtils {
     }
 
     /**
-     * Rounds up to a multiple of the step, without the typical rounding errors of steps like 0.1. The result is never smaller than the value.
+     * Rounds up to a multiple of the step, without the typical rounding errors of steps like 0.1. The result is never smaller than the value. {@code NaN} and infinite values stay the same.
      *
      * @param step Has to be greater than 0 and finite, and should have the same type as the value. A float step gets inaccurate when Java converts it to a double.
      */
@@ -418,7 +433,9 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #ceilToStep(float, float)}.
+     * Rounds up to a multiple of the step, without the typical rounding errors of steps like 0.1. The result is never smaller than the value. {@code NaN} and infinite values stay the same.
+     *
+     * @param step Has to be greater than 0 and finite. <b>Never use a float like {@code 0.1F}</b>, because Java converts it to 0.10000000149011612, which is another step.
      */
     public static double ceilToStep(double value, double step) {
         return 0.0D - floorToStep(-value, step);
@@ -443,10 +460,12 @@ public final class MathUtils {
     }
 
     /**
-     * Formats a number without unneeded zeros and never uses the scientific notation. The decimal separator is always a dot, no matter which language the system uses.
-     * With 2 places, {@code 1.005} becomes {@code 1.01}, {@code 2.50} becomes {@code 2.5} and {@code 3.0} becomes {@code 3}.
+     * Formats a number without unneeded zeros and never uses the scientific notation. The decimal separator is always a dot, no matter which language the system uses. With 2 places, {@code 1.005}
+     * becomes {@code 1.01}, {@code 2.50} becomes {@code 2.5} and {@code 3.0} becomes {@code 3}.
      *
-     * @param maxPlaces How many decimal places the text can have, see {@link #round(double, int)}.
+     * @param maxPlaces How many decimal places the text can have, see {@link #round(double, int)}. Can't be negative.
+     * @return The number as text, or {@code NaN}, {@code Infinity} and {@code -Infinity} for values that are no finite number. Use {@link #finiteOr(double, double)} first if players shouldn't see
+     *         that.
      */
     @NotNull
     public static String formatDecimal(double value, int maxPlaces) {
@@ -470,7 +489,9 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #lerp(float, float, float)}.
+     * Blends between two values: a progress of 0 gives {@code from}, and 1 gives {@code to}. The progress doesn't get limited and is the last parameter, unlike in Minecraft's {@code Mth.lerp}.
+     *
+     * @see #lerp(float, float, float)
      */
     public static double lerp(double from, double to, double progress) {
         return (progress == 1.0D) ? to : (from + (to - from) * progress);
@@ -487,14 +508,20 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #inverseLerp(float, float, float)}.
+     * Calculates where the value is between two others: 0 for {@code from} and 1 for {@code to}. The value is the last parameter, unlike in Minecraft's {@code Mth.inverseLerp}, and the result doesn't
+     * get limited.
+     *
+     * @see #inverseLerp(float, float, float)
      */
     public static double inverseLerp(double from, double to, double value) {
         return (from == to) ? 0.0D : ((value - from) / (to - from));
     }
 
     /**
-     * Works like {@link #inverseLerp(float, float, float)}. Best for timestamps, for example to get the progress of an animation.
+     * Calculates where the value is between two others: 0 for {@code from} and 1 for {@code to}. The value is the last parameter, unlike in Minecraft's {@code Mth.inverseLerp}, and the result doesn't
+     * get limited. This version is the best one for timestamps, for example to get the progress of an animation.
+     *
+     * @see #inverseLerp(float, float, float)
      */
     public static float inverseLerp(long from, long to, long value) {
         // Subtracting the longs first is important, because timestamps are too big for floats
@@ -509,14 +536,16 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #remap(float, float, float, float, float)}.
+     * Converts a value from one range to another, so 5 in the range 0 to 10 becomes 50 in the range 0 to 100. Values outside of the first range end up outside of the second one, see
+     * {@link #remapClamped(double, double, double, double, double)}.
      */
     public static double remap(double value, double fromMin, double fromMax, double toMin, double toMax) {
         return lerp(toMin, toMax, inverseLerp(fromMin, fromMax, value));
     }
 
     /**
-     * Works like {@link #remap(float, float, float, float, float)}. Best for timestamps.
+     * Converts a value from one range to another, so 5 in the range 0 to 10 becomes 50 in the range 0 to 100. Values outside of the first range end up outside of the second one, see
+     * {@link #remapClamped(long, long, long, float, float)}. This version is the best one for timestamps.
      */
     public static float remap(long value, long fromMin, long fromMax, float toMin, float toMax) {
         return lerp(toMin, toMax, inverseLerp(fromMin, fromMax, value));
@@ -552,7 +581,7 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #smoothstep(float)}.
+     * Makes a progress start and end softly. Limits it to 0 to 1 first. See {@link Easing} for more curves.
      */
     public static double smoothstep(double progress) {
         double t = clamp01(progress);
@@ -576,7 +605,10 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #damp(float, float, float, float)}.
+     * Moves a value softly towards a target, fast at first and then slower and slower. It takes the same time at every frame rate, see {@link #damp(float, float, float, float)}.
+     *
+     * @param rate How fast it moves. After {@code 1 / rate} seconds, about 63% of the distance is done.
+     * @param deltaSeconds The time since the last call.
      */
     public static double damp(double current, double target, double rate, double deltaSeconds) {
         double decay = rate * deltaSeconds;
@@ -594,7 +626,9 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #approach(float, float, float)}.
+     * Moves a value towards a target with a constant speed, without going past it.
+     *
+     * @param maxStep How far the value can move in this call. It doesn't move if this is 0 or negative.
      */
     public static double approach(double current, double target, double maxStep) {
         double step = Math.max(maxStep, 0.0D);
@@ -602,14 +636,18 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #approach(float, float, float)}.
+     * Moves a value towards a target with a constant speed, without going past it.
+     *
+     * @param maxStep How far the value can move in this call. It doesn't move if this is 0 or negative.
      */
     public static int approach(int current, int target, int maxStep) {
         return (int) approach((long) current, target, maxStep);
     }
 
     /**
-     * Works like {@link #approach(float, float, float)}.
+     * Moves a value towards a target with a constant speed, without going past it.
+     *
+     * @param maxStep How far the value can move in this call. It doesn't move if this is 0 or negative.
      */
     public static long approach(long current, long target, long maxStep) {
         long step = Math.max(maxStep, 0L);
@@ -674,7 +712,7 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #angleDifference(float, float)}.
+     * @return How many degrees to turn to get from one angle to the other on the shortest way. Negative if that is backwards, and -180 if both ways are equally long.
      */
     public static double angleDifference(double fromDegrees, double toDegrees) {
         return wrapDegrees(toDegrees - fromDegrees);
@@ -690,7 +728,9 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #lerpAngle(float, float, float)}.
+     * Like {@link #lerp(double, double, double)}, but turns on the shortest way, so from 350 to 10 degrees it goes through 360 and not back through 180.
+     *
+     * @return The angle in degrees. It can be outside of 0 to 360, see {@link #normalizeDegrees(double)}.
      */
     public static double lerpAngle(double fromDegrees, double toDegrees, double progress) {
         return fromDegrees + (angleDifference(fromDegrees, toDegrees) * progress);
@@ -706,7 +746,9 @@ public final class MathUtils {
     }
 
     /**
-     * Works like {@link #approachAngle(float, float, float)}.
+     * Like {@link #approach(double, double, double)}, but turns on the shortest way.
+     *
+     * @return The angle in degrees. It can be outside of 0 to 360, see {@link #normalizeDegrees(double)}.
      */
     public static double approachAngle(double currentDegrees, double targetDegrees, double maxStep) {
         return approach(currentDegrees, currentDegrees + angleDifference(currentDegrees, targetDegrees), maxStep);

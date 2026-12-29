@@ -120,7 +120,8 @@ final class TagArguments {
     }
 
     /**
-     * Reads a color or an alpha like {@code &HFF}. There can be any number of these characters in front of it, also none.
+     * Reads a color or an alpha like {@code &HFF}. There can be any number of these characters in front of it, also none. <b>Check {@link #getCount()} before.</b> For a missing argument, this doesn't
+     * return 0 like the other methods, but reads one of an earlier tag.
      */
     int getHexadecimal(int index) {
         int start = this.starts[index];

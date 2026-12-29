@@ -1,7 +1,8 @@
 package de.keksuccino.persephone.util;
 
 /**
- * This supplier consumes (first class parameter) an object and returns (second class parameter) another one. Works like {@link java.util.function.Function}.
+ * The same as {@link java.util.function.Function}, but its method has another name. Only exists for the methods that use it, like {@link ObjectUtils#isTrueForAll}. For everything else, use
+ * {@code Function}. Lambdas and method references work with both.
  *
  * @param <C> The type of the object that gets consumed.
  * @param <R> The type of the object that gets returned.

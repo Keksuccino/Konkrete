@@ -83,7 +83,7 @@ class Mp4LayoutTest {
     }
 
     /**
-     * The one of the video can come after all others, and a fragment can have a single frame.
+     * The movie fragment of the video can come after the ones of all other tracks, and a fragment can have a single frame.
      */
     @Test
     void everyTrackCanHaveMovieFragmentsOfItsOwn() throws IOException {

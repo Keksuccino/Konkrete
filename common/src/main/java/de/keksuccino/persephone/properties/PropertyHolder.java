@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * An object with settings. Saves, loads, copies and resets all of them at once.
+ * An object with settings. Can write all of them into a {@link PropertyContainer}, read them from one, copy them and reset them at once.
  *
  * <pre>{@code
  * public class Panel implements PropertyHolder {
@@ -24,6 +24,14 @@ import java.util.function.Predicate;
  *     }
  *
  * }
+ *
+ * // Nothing gets saved on its own, so every container has to get into a file
+ * Panel panel = new Panel();
+ * PropertyContainer container = new PropertyContainer("panel");
+ * panel.serializeProperties(container);
+ * PropertyContainerSet panels = new PropertyContainerSet("my_panels");
+ * panels.putContainer(container);
+ * PropertiesParser.write(file, panels);
  * }</pre>
  */
 public interface PropertyHolder {
@@ -79,6 +87,8 @@ public interface PropertyHolder {
     }
 
     /**
+     * Writes the values of all properties into the container, also the ones that are default. This doesn't save the container, see {@link PropertiesParser#write} for that.
+     *
      * @see Property#serialize(PropertyContainer)
      */
     default void serializeProperties(@NotNull PropertyContainer container) {
@@ -86,6 +96,9 @@ public interface PropertyHolder {
     }
 
     /**
+     * Sets all properties to the values in the container. <b>Properties that the container doesn't have, or that have no valid value in it, go back to their default</b>, so this can't load only some
+     * of them. Everything in the container that isn't a property of this holder gets ignored.
+     *
      * @see Property#deserialize(PropertyContainer)
      */
     default void deserializeProperties(@NotNull PropertyContainer container) {

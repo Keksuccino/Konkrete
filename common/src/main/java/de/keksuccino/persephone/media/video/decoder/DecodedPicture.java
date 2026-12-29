@@ -4,24 +4,39 @@ import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * A finished picture of a video. The pixels stay valid until {@link #release()} gets called, which has to happen exactly once, because the memory gets reused.
+ * A finished picture of a video, with its pixels in YUV. {@link #toArgb()} turns them into RGB.<br><br>
+ *
+ * <b>{@link #release()} has to get called exactly once</b> as soon as nobody needs the pixels anymore, also for pictures that never get shown. The pixels stay valid until then, even if the decoder
+ * gets reset or closed in the meantime.<br><br>
+ *
+ * <b>Never change the pixels.</b> They aren't a copy, the decoder still uses them for the next pictures of the video.
  */
 public final class DecodedPicture {
 
     /** {@link #toArgb()} calculates with integers, this many of their bits are behind the decimal point. */
     private static final int FRACTION_BITS = 16;
 
-    /** The planes with 8-bit YUV 4:2:0 pixels, see {@link VideoFrame} for the memory layout. */
+    /**
+     * The planes with 8-bit YUV 4:2:0 pixels, see {@link VideoFrame} for the memory layout and an example. Only for reading, because the decoder uses the same memory for the next pictures. Copy the
+     * pixels to change something.
+     */
     @NotNull
     public final VideoFrame frame;
-    /** Size of the visible part in luma pixels. The chroma planes have half the size, rounded up. */
+    /** Width of the visible part in luma pixels. The chroma planes have half the size, rounded up. */
     public final int width;
+    /** Height of the visible part in luma pixels. The chroma planes have half the size, rounded up. */
     public final int height;
-    /** The timestamp that got passed to the decoder together with the data of the picture. */
+    /** The timestamp that got passed to the decoder together with the data of the picture, in the same unit. */
     public final long timestamp;
+    /** What the YUV pixels mean, for turning them into RGB. */
     @NotNull
     public final VideoColors colors;
 
+    /**
+     * Only for decoders.
+     *
+     * @param frame The picture takes over one reference to it.
+     */
     public DecodedPicture(@NotNull VideoFrame frame, int width, int height, long timestamp, @NotNull VideoColors colors) {
         this.frame = frame;
         this.width = width;
@@ -31,7 +46,8 @@ public final class DecodedPicture {
     }
 
     /**
-     * Converts the picture to RGB, for saving or showing it like any other image. That takes a while for large pictures, so it's not made for every picture of a video that plays.
+     * Converts the picture to RGB, for saving or showing it like any other image. That takes a while for large pictures, so it's not made for every picture of a video that plays. Only works before
+     * {@link #release()}, but the result is a copy that can be used after it.
      *
      * @return The pixels as {@code 0xAARRGGBB}, row by row from the top. All of them are opaque.
      */
@@ -67,6 +83,14 @@ public final class DecodedPicture {
         return Math.max(0, Math.min(255, value));
     }
 
+    /**
+     * Gives the pixels back to the decoder, which uses the memory for other pictures. Nobody may use them afterwards. Works on any thread, also after the decoder got closed.<br><br>
+     *
+     * Has to get called exactly once for every picture. Without it, the decoder has to allocate several megabytes for every new picture. Calling it twice is worse: the decoder can still need the
+     * frame, and loses it with the second call. Then other pictures get broken, or there is an {@link IllegalStateException} somewhere else.<br><br>
+     *
+     * If something else needs the pixels for longer, it can call {@link VideoFrame#retain()} on the {@link #frame} before this method, and {@link VideoFrame#release()} when it's done.
+     */
     public void release() {
         this.frame.release();
     }

@@ -8,16 +8,29 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
 /**
- * Decodes the LZW data of GIF frames row by row: reads it from the source of the image, decodes the color indices, walks the four passes of interlaced frames
- * and converts the indices through the color table to 8-bit ABGR pixels (the pixel layout of RGBA textures in memory).<br>
- * Every decoded row goes straight to a {@link RowConsumer}, so decoding needs no memory for whole frames: the LZW tables, one row of indices (plus room for the longest LZW string),
- * one row of pixels and a small read buffer.<br><br>
+ * Decodes the compressed data of GIF frames row by row to 8-bit ABGR pixels (the pixel layout of RGBA textures in memory). Every decoded row goes straight to a {@link RowConsumer}, so decoding
+ * needs no memory for whole frames, only for the LZW table, one row of indices (plus room for the longest LZW string), one row of pixels and a small read buffer.<br><br>
  *
- * Broken LZW data gets decoded as far as it goes, like browsers do it: invalid codes, an early end code or data that ends before the last pixel keep all pixels decoded so far,
- * the decoded part of a partial row included, and leave the rest of the frame untouched. Data after the last pixel gets ignored.
- * Columns right of the canvas get decoded (LZW data can't get skipped), but never handed over, and decoding stops right after the last visible row,
- * so rows below the canvas of frames that are not interlaced don't even get decoded. The last visible rows of interlaced frames come in their last pass,
- * so they get decoded almost completely, which the frame size limit of {@link GifReader} keeps in bounds.<br>
+ * GIF stores every pixel as an index, which is the number of a color in the color table. The indices are compressed with LZW, which gives strings of indices that already appeared a short code:
+ * <ul>
+ *     <li>The data is a row of codes. All codes below the clear code ({@code 1 << minimumCodeSize}) stand for a single index.</li>
+ *     <li>The clear code empties the table of strings, and the code after it (the end code) ends the data.</li>
+ *     <li>All higher codes stand for a string in the table. After every code, the table gets a new string with the next free code: the string of the previous code plus the first index of the
+ *     current one.</li>
+ *     <li>A code can also be the one that only gets added right now. Its string is the previous one plus the first index of the previous one. This is known as the KwKwK case.</li>
+ *     <li>Codes start with {@code minimumCodeSize + 1} bits and get longer when the table grows, up to 12 bits. With 4096 codes, the table is full and stays the same until the next clear code.</li>
+ * </ul>
+ * The rows of interlaced frames come in four passes: every 8th row from row 0 on, every 8th from row 4 on, every 4th from row 2 on, and every 2nd from row 1 on.<br><br>
+ *
+ * What happens with special frames:
+ * <ul>
+ *     <li>Broken data gets decoded as far as it goes, like browsers do it. If a code is invalid or the data ends too early, all pixels up to there get shown, and the rest of the frame stays
+ *     untouched.</li>
+ *     <li>Data after the last pixel gets ignored.</li>
+ *     <li>Columns to the right of the canvas get decoded, because LZW data can't get skipped, but they never get handed over.</li>
+ *     <li>Decoding stops right after the last visible row, so most frames don't need the rows below the canvas. Interlaced frames have some of their visible rows in the last pass, so nearly all of
+ *     their rows get decoded. The frame size limit of {@link GifReader} keeps that in bounds.</li>
+ * </ul>
  * Not thread-safe, every decoding thread needs its own instance.
  */
 final class GifFrameDecoder implements AnimatedFrameDecoder {

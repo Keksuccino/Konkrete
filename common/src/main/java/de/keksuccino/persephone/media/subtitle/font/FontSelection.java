@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The result of looking for a font by its name, weight and italic. One font is responsible for most of the text, and characters that it doesn't have come from others. The same request to the same
- * {@link SubtitleFonts} always gives the same object, and the same font is always the same {@link SelectedFont}, so comparing them with <code>==</code> is enough.
+ * The result of looking for a font by its name, weight and italic. One font is responsible for most of the text, and characters that it doesn't have come from others.<br><br>
+ *
+ * The same request to the same {@link SubtitleFonts} always gives the same object, until {@link SubtitleFonts#add(FontSource)} gets called. The same font always is the same {@link SelectedFont}, also
+ * after that. So comparing them with <code>==</code> is enough.
  */
 @ApiStatus.Internal
 public final class FontSelection {
@@ -68,7 +70,8 @@ public final class FontSelection {
     }
 
     /**
-     * If the name started with an "@". Then East Asian characters are rotated by 90 degrees for vertical text.
+     * If the text is vertical, because the name started with an "@". The fonts themselves don't change by that. Whoever draws the text has to turn the East Asian characters on their side, by 90
+     * degrees counterclockwise, and place them with {@link OpenTypeFont#getVerticalAdvance(int)}. They stand upright again when the script rotates the complete text.
      */
     public boolean isVertical() {
         return this.vertical;

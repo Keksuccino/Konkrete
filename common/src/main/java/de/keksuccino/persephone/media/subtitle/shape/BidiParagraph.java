@@ -4,11 +4,20 @@ import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 import java.util.Arrays;
 
 /**
- * Calculates the embedding levels of a paragraph. The rules X1 to I2 of UAX #9 are in the order of the specification.
+ * Finds out for every character of a paragraph if it gets read from left to right or from right to left. The result is one level per character: even levels go from left to right, odd ones from right
+ * to left, and higher levels are parts inside of other parts, like a number in a Hebrew sentence. Always use this class through {@link BidiText}.<br><br>
+ *
+ * It's an implementation of the Unicode Bidirectional Algorithm (UAX #9). The methods have the order of the specification, and the numbers of its rules in their docs. The rules for single lines are
+ * in {@link BidiText#reorder(int[], int, int, int, byte[], int[])}.<br><br>
+ *
+ * Some words of the specification: invisible control characters can start a part of the text that has its own direction. An embedding only sets the direction of the part, an override also forces it
+ * on every character, and an isolate has no influence on the text around it.<br><br>
+ *
+ * One object gets used for many paragraphs, and every call overwrites its arrays. So it's not thread-safe.
  */
 final class BidiParagraph {
 
-    /** max_depth of the specification. */
+    /** The highest level that control characters can cause. The ones that would go above it get ignored. It's max_depth in the specification. */
     private static final int MAX_DEPTH = 125;
     /** Rule N0 stops when more brackets than that are open at the same time. */
     private static final int MAX_OPEN_BRACKETS = 63;
@@ -48,19 +57,25 @@ final class BidiParagraph {
     /** The types while the rules change them. */
     private byte[] types = new byte[64];
     private byte[] levels = new byte[64];
-    /** For every isolate initiator with a matching PDI the index of that PDI, otherwise -1. */
+    /** For every character that starts an isolate the index of the one that ends it, which is called PDI. -1 if the isolate never ends, and for all other characters. */
     private int[] matchingPdis = new int[64];
     private boolean[] visited = new boolean[64];
-    /** The indices of the characters of an isolating run sequence. */
+    /** The indices of the characters of the isolating run sequence that gets resolved right now, see {@link #resolveSequences(boolean)}. */
     private int[] sequence = new int[64];
     private int sequenceLength;
-    /** The directional status stack: level, override type (or ON), and if it's an isolate. */
+    /**
+     * The embeddings, overrides and isolates that are open at a character: their level, the type that an override forces on all characters (or ON), and if it's an isolate. It's the directional status
+     * stack of the specification.
+     */
     private final byte[] stackLevels = new byte[MAX_DEPTH + 2];
     private final byte[] stackOverrides = new byte[MAX_DEPTH + 2];
     private final boolean[] stackIsolates = new boolean[MAX_DEPTH + 2];
-    /** The open brackets of rule N0 as positions in the sequence, and later the pairs that they form. */
+    /** The open brackets of rule N0 as positions in the sequence, used as a stack. The pairs are in {@link #closingBrackets}. */
     private final int[] openBrackets = new int[MAX_OPEN_BRACKETS];
-    /** For every position in the sequence with an opening bracket the position of the closing one, otherwise 0. */
+    /**
+     * For every position in the sequence with an opening bracket the position of the closing one, otherwise 0. {@link #resolveWeakTypes(byte)} uses the array for something else before that, so it has
+     * to be cleared before the brackets of every sequence.
+     */
     private int[] closingBrackets = new int[64];
 
     /**
@@ -101,6 +116,10 @@ final class BidiParagraph {
         return type == ON || type == WS || type == B || type == S || isIsolate(type) || type == PDI;
     }
 
+    /**
+     * Does the work for {@link BidiText#getLevels(int[], int, int, boolean, boolean, byte[])}, which has the same parameters and the same result. Text without anything from right to left doesn't need
+     * it.
+     */
     int getLevels(int[] codepoints, int start, int end, boolean automatic, boolean brackets, byte[] target) {
         this.codepoints = codepoints;
         this.start = start;
@@ -133,7 +152,7 @@ final class BidiParagraph {
     }
 
     /**
-     * Definition BD9. Uses the sequence array as the stack of open isolates.
+     * Finds the character that ends every isolate, for {@link #matchingPdis} (definition BD9). Uses the sequence array as the stack of open isolates.
      */
     private void findMatchingPdis() {
         int open = 0;
@@ -173,7 +192,7 @@ final class BidiParagraph {
     }
 
     /**
-     * Rules X1 to X8.
+     * Gives every character the level that the control characters for embeddings, overrides and isolates ask for, and the type that an override forces on it (rules X1 to X8).
      */
     private void resolveExplicitLevels() {
         int depth = 0;
@@ -240,7 +259,12 @@ final class BidiParagraph {
     }
 
     /**
-     * Rule X10: collects the isolating run sequences and applies the other rules to each of them.
+     * Finds out the direction of everything that the control characters don't decide about, and calculates the levels out of it. For that, it splits the paragraph into isolating run sequences (rule
+     * X10). Such a sequence has all characters of the same level that follow each other, even if an isolate is between them. The rules W1 to N2 get applied to each of them.<br><br>
+     *
+     * At the end, letters that go against the direction of their level get a higher one, and so do numbers (rules I1 and I2).
+     *
+     * @param brackets If rule N0 gets applied.
      */
     private void resolveSequences(boolean brackets) {
         Arrays.fill(this.visited, 0, this.length, false);
@@ -283,7 +307,7 @@ final class BidiParagraph {
     }
 
     /**
-     * Definition BD13.
+     * Collects the isolating run sequence that starts at a character in {@link #sequence} (definition BD13).
      *
      * @return The next character behind the sequence, or the length of the paragraph if there is none, or if the sequence ends with an open isolate.
      */
@@ -313,7 +337,10 @@ final class BidiParagraph {
     }
 
     /**
-     * Rules W1 to W7.
+     * Decides about marks and numbers in the sequence (rules W1 to W7). Marks take over the type of the character before them. Separators between digits and signs like % and $ next to them become a
+     * part of the number, all others become neutral like punctuation.
+     *
+     * @param first The direction that counts in front of the sequence.
      */
     private void resolveWeakTypes(byte first) {
         byte previous = first;
@@ -379,7 +406,11 @@ final class BidiParagraph {
     }
 
     /**
-     * Rule N0.
+     * Gives both brackets of a pair the same direction (rule N0). It's the one of the level if anything inside of the brackets has it, otherwise the one of the text in front of them. Pairs without
+     * any letters or numbers inside stay neutral.
+     *
+     * @param first The direction that counts in front of the sequence.
+     * @param embedding The direction of the level of the sequence.
      */
     private void resolveBrackets(byte first, byte embedding) {
         Arrays.fill(this.closingBrackets, 0, this.sequenceLength, 0);
@@ -419,6 +450,11 @@ final class BidiParagraph {
         }
     }
 
+    /**
+     * Finds the direction for one pair of brackets, see {@link #resolveBrackets(byte, byte)}.
+     *
+     * @return ON if nothing inside of them has a direction.
+     */
     private byte findBracketDirection(int opening, int closing, byte first, byte embedding) {
         boolean opposite = false;
         for (int i = opening + 1; i < closing; i++) {
@@ -469,7 +505,12 @@ final class BidiParagraph {
     }
 
     /**
-     * Rules N1 and N2.
+     * Gives spaces, punctuation and everything else without a direction the one of the text around it, if it's the same on both sides. Otherwise, they get the direction of the level (rules N1 and
+     * N2).
+     *
+     * @param first The direction that counts in front of the sequence.
+     * @param last The direction that counts behind the sequence.
+     * @param embedding The direction of the level of the sequence.
      */
     private void resolveNeutralTypes(byte first, byte last, byte embedding) {
         byte before = first;
@@ -493,7 +534,7 @@ final class BidiParagraph {
     }
 
     /**
-     * Rule L1 for the whole paragraph: tabs and spaces before them or at the end don't belong to the text around them.
+     * Gives tabs, the spaces before them and the spaces at the end the level of the paragraph, because they don't belong to the text around them (rule L1 for the whole paragraph).
      */
     private void resetSeparators() {
         boolean trailing = true;

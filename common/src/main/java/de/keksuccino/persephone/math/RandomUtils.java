@@ -26,7 +26,8 @@ public final class RandomUtils {
     }
 
     /**
-     * Works like {@link #randomInt(int, int)}.
+     * @param random Creates the random numbers. With the same seed, the results are the same every time.
+     * @return A number from {@code min} to {@code max}, both inclusive. Always {@code min} if {@code max} isn't greater.
      */
     public static int randomInt(@NotNull RandomGenerator random, int min, int max) {
         if (min >= max) return min;
@@ -43,7 +44,8 @@ public final class RandomUtils {
     }
 
     /**
-     * Works like {@link #randomLong(long, long)}.
+     * @param random Creates the random numbers. With the same seed, the results are the same every time.
+     * @return A number from {@code min} to {@code max}, both inclusive. Always {@code min} if {@code max} isn't greater.
      */
     public static long randomLong(@NotNull RandomGenerator random, long min, long max) {
         if (min >= max) return min;
@@ -61,7 +63,9 @@ public final class RandomUtils {
     }
 
     /**
-     * Works like {@link #randomFloat(float, float)}.
+     * @param random Creates the random numbers. With the same seed, the results are the same every time.
+     * @return A number from {@code min} (inclusive) to {@code max} (exclusive). Always {@code min} if {@code max} isn't greater.
+     * @throws IllegalArgumentException If one end of the range is infinite.
      */
     public static float randomFloat(@NotNull RandomGenerator random, float min, float max) {
         return (min < max) ? random.nextFloat(min, max) : min;
@@ -76,7 +80,9 @@ public final class RandomUtils {
     }
 
     /**
-     * Works like {@link #randomDouble(double, double)}.
+     * @param random Creates the random numbers. With the same seed, the results are the same every time.
+     * @return A number from {@code min} (inclusive) to {@code max} (exclusive). Always {@code min} if {@code max} isn't greater.
+     * @throws IllegalArgumentException If one end of the range is infinite.
      */
     public static double randomDouble(@NotNull RandomGenerator random, double min, double max) {
         return (min < max) ? random.nextDouble(min, max) : min;
@@ -92,7 +98,8 @@ public final class RandomUtils {
     }
 
     /**
-     * Works like {@link #chance(double)}.
+     * @param random Creates the random numbers. With the same seed, the results are the same every time.
+     * @param probability How likely it is to get {@code true}, from 0 (never) to 1 (always).
      */
     public static boolean chance(@NotNull RandomGenerator random, double probability) {
         return random.nextDouble() < probability;

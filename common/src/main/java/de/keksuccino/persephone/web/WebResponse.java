@@ -19,8 +19,11 @@ import java.util.Objects;
 import java.util.zip.GZIPInputStream;
 
 /**
- * The answer of a server. At first, only its headers are there. The content gets loaded while reading it, so it can only get read once.<br>
- * Has to get closed, except if {@link WebRequest#fetch(Reader)} does that already.
+ * The answer of a server. At first, only its status and headers are there. The content gets loaded while reading it, so reading blocks, and it can only get read once.
+ *
+ * <p>Answers of {@link WebRequest#send()} always have to get closed, best with try-with-resources. Otherwise, the connection stays open until the overall timeout of the {@link WebLimits} is over,
+ * or until the game exits if there is none. The {@code read} methods and closing the stream already close the answer, so this only matters for code that stops before that.
+ * {@link WebRequest#fetch(Reader)} always closes it.</p>
  */
 public final class WebResponse implements AutoCloseable {
 
@@ -64,7 +67,7 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * @return If the server didn't answer with an error.
+     * @return TRUE for the status codes 200 to 299. So this is also FALSE for redirects that didn't get followed, and for 304, which means that nothing changed.
      */
     public boolean isSuccessful() {
         return (this.statusCode >= 200) && (this.statusCode < 300);
@@ -140,8 +143,11 @@ public final class WebResponse implements AutoCloseable {
     // ---------------------------------------- Reading ----------------------------------------
 
     /**
+     * Makes sure that the answer isn't an error page. Call this after {@link WebRequest#send()} and before reading, because the {@code read} methods return error pages like normal content.
+     * {@link WebRequest#fetch(Reader)} already does this.
+     *
      * @return This response.
-     * @throws WebStatusException If the server answered with an error. Closes the response then.
+     * @throws WebStatusException If {@link #isSuccessful()} is FALSE. Has the start of the error page in it, and closes the response.
      */
     @NotNull
     public WebResponse requireSuccess() throws IOException {
@@ -157,7 +163,8 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * Compressed answers get unpacked automatically. The stream doesn't have to get closed if the response gets closed.
+     * Opens the content without loading all of it into the memory. Reading from the stream blocks until the next data arrives. Compressed answers get unpacked automatically. Closing the stream also
+     * closes the response, and the other way around, so only one of them has to get closed.
      *
      * @throws WebSizeLimitException If it is already clear that the content is bigger than allowed. Otherwise, reading from the stream throws this at some point.
      */
@@ -176,6 +183,11 @@ public final class WebResponse implements AutoCloseable {
         return this.stream = in;
     }
 
+    /**
+     * Loads the whole content into the memory and closes the response. Blocks until everything is there.
+     *
+     * @throws IOException If the connection breaks, or if the content is bigger or takes longer than the limits of the request allow.
+     */
     public byte @NotNull [] readBytes() throws IOException {
         try (this) {
             return this.openStream().readAllBytes();
@@ -183,7 +195,9 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * Reads everything together with the information about it.
+     * Loads the whole content into the memory, together with the information about it, and closes the response. Blocks until everything is there.
+     *
+     * @throws IOException If the connection breaks, or if the content is bigger or takes longer than the limits of the request allow.
      */
     @NotNull
     public WebContent readContent() throws IOException {
@@ -191,7 +205,9 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * @see WebContent#text()
+     * Loads the whole content as text and closes the response. Blocks until everything is there. Uses the encoding the server told, or UTF-8 if it didn't tell one.
+     *
+     * @throws IOException If the connection breaks, or if the content is bigger or takes longer than the limits of the request allow.
      */
     @NotNull
     public String readText() throws IOException {
@@ -199,7 +215,10 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * @see WebContent#lines()
+     * Loads the whole content as text, splits it into lines and closes the response. Blocks until everything is there.
+     *
+     * @return A mutable list with all lines of the {@link #readText() text}.
+     * @throws IOException If the connection breaks, or if the content is bigger or takes longer than the limits of the request allow.
      */
     @NotNull
     public List<String> readLines() throws IOException {
@@ -207,7 +226,9 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * @see WebContent#json()
+     * Loads the whole content as JSON and closes the response. Blocks until everything is there.
+     *
+     * @throws IOException If the content is empty or no valid JSON, if the connection breaks, or if the content is bigger or takes longer than the limits of the request allow.
      */
     @NotNull
     public JsonElement readJson() throws IOException {
@@ -215,7 +236,10 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * @see WebContent#json(Type)
+     * Loads the whole content as JSON, turns it into an object and closes the response. Blocks until everything is there.
+     *
+     * @throws IOException If the content is empty, no valid JSON or doesn't fit to the type, if the connection breaks, or if the content is bigger or takes longer than the limits of the request
+     * allow.
      */
     @NotNull
     public <T> T readJson(@NotNull Type type) throws IOException {
@@ -253,7 +277,10 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * Some servers send compressed answers even if nobody asked for them. If the caller set the header, it wants to take care of that by itself.
+     * Some servers send compressed answers even if nobody asked for them. If the request has an own {@code Accept-Encoding} header, the caller gets the packed data and has to unpack it by itself.
+     * Files like {@code .tar.gz} stay packed in downloads, see {@link #isPackedFile()}.
+     *
+     * @return If the content is packed with gzip and {@link #openStream()} has to unpack it.
      */
     boolean isPacked() {
         String encoding = this.getHeader("Content-Encoding");
@@ -382,7 +409,8 @@ public final class WebResponse implements AutoCloseable {
     }
 
     /**
-     * Turns the answer into something useful, like {@code WebResponse::readText}.
+     * Turns the answer into something useful, like {@code WebResponse::readText}. Must never return the response or its stream, because {@link WebRequest#fetch(Reader)} closes both right after
+     * that.
      */
     @FunctionalInterface
     public interface Reader<T> {

@@ -11,7 +11,10 @@ import org.jetbrains.annotations.Nullable;
  * How much the camera moved and turned from the last tick to this one, for example to let HUD elements swing. Only works in the main thread of the client.
  * The camera is the player, or the entity a spectator looks through.
  *
- * <p>Only costs something while something asks for it. So the first value after a while always is 0, and so are the ones right after the camera switched to another entity.</p>
+ * <p>Only costs something while something asks for it. So the first value after 5 seconds without a call always is 0, and so are the ones right after the camera switched to another entity. Always ask
+ * in every frame or tick, and not only once.</p>
+ *
+ * <p>The values only change once per tick, so things that move with them look jerky without some smoothing between the frames.</p>
  */
 public final class CameraMovement {
 
@@ -26,21 +29,23 @@ public final class CameraMovement {
     }
 
     /**
-     * @return In blocks per tick.
+     * @return How much the camera moved to the east (positive) or west (negative), in blocks per tick. This is the X axis of the world, no matter where the camera looks. For left and right as the
+     *         player sees it, the X and Z movement have to get rotated by the yaw of the camera.
      */
     public static double getDeltaX() {
         return use().deltaX;
     }
 
     /**
-     * @return In blocks per tick.
+     * @return How much the camera moved up (positive) or down (negative), in blocks per tick.
      */
     public static double getDeltaY() {
         return use().deltaY;
     }
 
     /**
-     * @return In blocks per tick.
+     * @return How much the camera moved to the south (positive) or north (negative), in blocks per tick. This is the Z axis of the world, no matter where the camera looks. For forwards and backwards
+     *         as the player sees it, the X and Z movement have to get rotated by the yaw of the camera.
      */
     public static double getDeltaZ() {
         return use().deltaZ;

@@ -5,7 +5,8 @@ import java.io.IOException;
 import java.util.Arrays;
 
 /**
- * The Cues of the video track: at which time which cluster starts to matter. They are only a hint for finding a cluster fast, so it doesn't matter if some of them are missing.
+ * The Cues of the video track, which are the index of the file. Every cue tells that there is a key frame at a certain time, in ticks of the segment, and in which cluster it is.<br>
+ * They are only a hint for finding a cluster fast. It doesn't matter if some of them are missing or wrong, because {@link SegmentSearch} also finds its key frames without them.
  */
 final class CueTable {
 
@@ -39,7 +40,7 @@ final class CueTable {
     }
 
     /**
-     * Index of the last cue at or before the time, or -1.
+     * Index of the last cue at or before the time, or -1. The time is in ticks of the segment.
      */
     int find(long time) {
         int index = Arrays.binarySearch(this.times, 0, this.size, time);

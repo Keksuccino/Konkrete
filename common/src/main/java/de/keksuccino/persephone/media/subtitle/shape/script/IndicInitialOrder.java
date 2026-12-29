@@ -8,6 +8,7 @@ import static de.keksuccino.persephone.media.subtitle.shape.script.IndicCharacte
 
 /**
  * The first reordering of Indic syllables: finds the base consonant, sorts everything else around it, and decides which consonants may get which forms. The steps have the order of the specification.
+ * Words like reph and half form are explained in the docs of the package {@link de.keksuccino.persephone.media.subtitle.shape.script script}.
  */
 final class IndicInitialOrder {
 
@@ -16,7 +17,10 @@ final class IndicInitialOrder {
     private final boolean oldRules;
     private final FeatureMap features;
     private final int viramaGlyph;
-    /** Old fonts and the ones for Malayalam have rules with a context that also count when it comes to the question what a font can do. */
+    /**
+     * If only rules without a context count when it comes to the question if the font has a form for a consonant, see {@link FeatureMap#wouldSubstitute(String, int[], int, boolean)}. False for fonts
+     * with the old rules and for all fonts for Malayalam, because they also have such forms in rules that look at the glyphs around them.
+     */
     private final boolean withoutContext;
     private final int rephMask;
     private final int preBaseMask;
