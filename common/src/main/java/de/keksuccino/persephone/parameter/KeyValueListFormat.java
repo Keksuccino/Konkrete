@@ -53,16 +53,28 @@ public record KeyValueListFormat(@NotNull String entrySeparator, @NotNull String
     }
 
     /**
-     * The opposite of {@link #parse(String)}. There is no way to escape separators, so keys can't have any of them, and values can't have the entry separator.
+     * The opposite of {@link #parse(String)}.
+     *
+     * @throws IllegalArgumentException If one of the entries can't stand in a list, see {@link #canWrite(String, String)}.
      */
     @NotNull
     public String write(@NotNull Iterable<Map.Entry<String, String>> entries) {
         StringBuilder list = new StringBuilder();
         for (Map.Entry<String, String> entry : entries) {
+            if (!this.canWrite(entry.getKey(), entry.getValue())) throw new IllegalArgumentException("The entry '" + entry.getKey() + "' with the value '" + entry.getValue() + "' can't have separators in it");
             if (!list.isEmpty()) list.append(this.entrySeparator);
             list.append(entry.getKey()).append(this.keySeparator).append(entry.getValue());
         }
         return list.toString();
+    }
+
+    /**
+     * If the entry would still be the same after reading it again, except for whitespace around the key and the value. There is no way to escape separators, so keys can't have any of them, and values can't have the entry separator.
+     */
+    public boolean canWrite(@NotNull String key, @NotNull String value) {
+        // Reading it again also finds separators that only exist where two parts meet, like a value that ends with the first half of one
+        List<Map.Entry<String, String>> entries = this.parse(key + this.keySeparator + value + this.entrySeparator);
+        return (entries.size() == 1) && entries.getFirst().equals(Map.entry(key.trim(), value.trim()));
     }
 
     private int findEntryEnd(@NotNull String list, int start) {

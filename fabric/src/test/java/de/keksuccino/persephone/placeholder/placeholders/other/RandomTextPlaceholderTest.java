@@ -30,7 +30,7 @@ class RandomTextPlaceholderTest {
     }
 
     private String replace(String... namesAndValues) {
-        return this.placeholder.getReplacementFor(DeserializedPlaceholderString.of("randomtext", namesAndValues));
+        return this.placeholder.getReplacementFor(DeserializedPlaceholderString.of("random_text", namesAndValues));
     }
 
     private void addSeconds(long seconds) {

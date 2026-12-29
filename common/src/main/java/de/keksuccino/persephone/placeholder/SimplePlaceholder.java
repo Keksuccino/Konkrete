@@ -45,8 +45,10 @@ public final class SimplePlaceholder extends Placeholder {
         this.availability = builder.availability;
         this.parameters = (builder.localizationKey != null) ? LocalizedPlaceholder.localize(builder.localizationKey, builder.parameters) : List.copyOf(builder.parameters);
         this.legacyIdentifiers = List.copyOf(builder.legacyIdentifiers);
-        this.displayName = builder.displayName;
-        this.description = builder.description;
+        String key = builder.localizationKey;
+        String nameKey = (key != null) ? (key + ".name") : null;
+        this.displayName = (builder.displayName != null) ? builder.displayName : () -> Translations.getName(nameKey, this.id);
+        this.description = (builder.description != null) ? builder.description : () -> (key != null) ? Translations.find(key + ".desc") : null;
         this.category = builder.category;
         this.successor = builder.successor;
         this.mainThreadOnly = builder.mainThreadOnly;
@@ -144,8 +146,10 @@ public final class SimplePlaceholder extends Placeholder {
         private final List<String> legacyIdentifiers = new ArrayList<>();
         @Nullable
         private String localizationKey;
+        @Nullable
         private Supplier<String> displayName;
-        private Supplier<String> description = () -> null;
+        @Nullable
+        private Supplier<String> description;
         private Category category = Category.OTHER;
         @Nullable
         private String successor;
@@ -157,7 +161,6 @@ public final class SimplePlaceholder extends Placeholder {
             this.id = Objects.requireNonNull(id);
             this.availability = List.copyOf(availability);
             this.replacement = Objects.requireNonNull(replacement);
-            this.displayName = () -> Translations.getName(null, id);
         }
 
         /**
@@ -189,13 +192,11 @@ public final class SimplePlaceholder extends Placeholder {
         }
 
         /**
-         * Takes the name, the description and the texts of all parameters from the language files, like {@link LocalizedPlaceholder} does it.
+         * Takes the name, the description and the texts of all parameters from the language files, like {@link LocalizedPlaceholder} does it. An own {@link #displayName} or {@link #description} still wins.
          */
         @NotNull
         public Builder localizationKey(@NotNull String localizationKey) {
             this.localizationKey = Objects.requireNonNull(localizationKey);
-            this.displayName = () -> Translations.getName(localizationKey + ".name", this.id);
-            this.description = () -> Translations.find(localizationKey + ".desc");
             return this;
         }
 

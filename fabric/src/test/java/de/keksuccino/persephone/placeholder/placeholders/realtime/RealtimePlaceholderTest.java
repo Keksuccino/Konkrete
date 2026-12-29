@@ -42,8 +42,8 @@ class RealtimePlaceholderTest {
         // There always is a time zone for every hour of the day, so this covers all of them
         for (int offset = -11; offset <= 12; offset++) {
             String timeZone = "UTC" + ((offset < 0) ? "" : "+") + offset;
-            DeserializedPlaceholderString twelveHours = DeserializedPlaceholderString.of("realtimehour", "timezone", timeZone, "twelve_hour_format", "true");
-            DeserializedPlaceholderString allHours = DeserializedPlaceholderString.of("realtimehour", "timezone", timeZone);
+            DeserializedPlaceholderString twelveHours = DeserializedPlaceholderString.of("realtime_hour", "timezone", timeZone, "twelve_hour_format", "true");
+            DeserializedPlaceholderString allHours = DeserializedPlaceholderString.of("realtime_hour", "timezone", timeZone);
             String result;
             int hour;
             do {

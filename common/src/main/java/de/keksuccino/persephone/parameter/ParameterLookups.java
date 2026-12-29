@@ -19,8 +19,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ParameterLookups {
 
-    /** The time zone of the system, and all others the computer knows. */
+    /**
+     * The elements of the layout in the editor. Only the mod that has the layouts knows them, so Persephone doesn't register this one, and it has no entries without such a mod.
+     * It has to respect {@link Parameter#getElementKinds()}.
+     */
+    public static final Identifier ELEMENTS = id("elements");
+    /** The time zone of the computer, which is called {@link #SYSTEM_TIME_ZONE}, and all others the computer knows. */
     public static final Identifier TIME_ZONES = id("time_zones");
+    public static final String SYSTEM_TIME_ZONE = "system";
     public static final Identifier ITEMS = id("items");
     public static final Identifier GAME_RULES = id("game_rules");
     public static final Identifier MODS = id("mods");

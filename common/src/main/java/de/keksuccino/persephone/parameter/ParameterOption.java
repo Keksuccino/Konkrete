@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * One of the values of a {@link ParameterType#CHOICE}.
  *
- * @param value What stands in the text. Can never change, because people already use it.
+ * @param value What stands in the text. If it has to change one day, the old one has to become one of the aliases.
  * @param aliases Other values that mean the same and still work, but that editors don't offer.
  */
 public record ParameterOption(@NotNull String value, @NotNull List<String> aliases) {

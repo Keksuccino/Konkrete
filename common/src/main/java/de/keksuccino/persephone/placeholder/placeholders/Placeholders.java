@@ -54,7 +54,7 @@ import java.util.function.UnaryOperator;
  * All placeholders of Persephone that work on the client and on dedicated servers. The ones that need the client are in {@link ClientPlaceholders}.
  *
  * <p>People use all of this in their texts, also the results for invalid parameters, so results can never change. Identifiers and the names of parameters can only change if the old ones become legacy ones, see
- * {@link Placeholder#getLegacyIdentifiers()} and {@link Parameter#getLegacyNames()}. FancyMenu had most of these placeholders before, so its old layouts need them.</p>
+ * {@link Placeholder#getLegacyIdentifiers()} and {@link Parameter#getLegacyNames()}. Most of these placeholders also stand in old layouts of FancyMenu.</p>
  */
 public final class Placeholders {
 

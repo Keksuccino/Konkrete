@@ -45,7 +45,7 @@ public final class LastWorldOrServerPlaceholder extends BuiltInPlaceholder {
     }
 
     /**
-     * Players mostly enter addresses without a port, but this always returned one, and texts of users can depend on that.
+     * Players mostly enter addresses without a port, but texts of users can depend on always getting one.
      */
     @NotNull
     private static String withPort(@NotNull String address) {

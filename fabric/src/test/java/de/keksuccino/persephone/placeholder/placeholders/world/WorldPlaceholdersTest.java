@@ -145,7 +145,7 @@ class WorldPlaceholdersTest {
     @ParameterizedTest
     @CsvSource({"bow, 0, 0.0", "bow, 10, 0.41666666", "bow, 20, 1.0", "bow, 1200, 1.0", "apple, 8, 0.25", "apple, 32, 1.0", "crossbow, 7200, 0.1"})
     void itemUseProgressShowsHowFarABowIsDrawn(String item, int ticks, String progress) throws ReflectiveOperationException {
-        WorldPlaceholder placeholder = assertInstanceOf(WorldPlaceholder.class, PlaceholderRegistry.getPlaceholder("player_item_use_progress_fm"));
+        WorldPlaceholder placeholder = assertInstanceOf(WorldPlaceholder.class, PlaceholderRegistry.getPlaceholder("player_item_use_progress"));
         ItemUser player = ItemUser.create(ItemStackUtils.createDisplayStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(item))), ticks);
 
         assertEquals(progress, placeholder.read(placeholder.getDefaultPlaceholderString(), player, null));

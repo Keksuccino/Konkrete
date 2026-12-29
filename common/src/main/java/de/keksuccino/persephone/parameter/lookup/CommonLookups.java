@@ -21,9 +21,6 @@ import java.util.List;
 @ApiStatus.Internal
 public final class CommonLookups {
 
-    /** What everything with a time zone calls the one of the computer. */
-    private static final String SYSTEM_TIME_ZONE = "system";
-
     private CommonLookups() {
     }
 
@@ -41,7 +38,7 @@ public final class CommonLookups {
     @NotNull
     static List<ParameterLookup.Entry> getTimeZones() {
         List<ParameterLookup.Entry> entries = new ArrayList<>();
-        entries.add(new ParameterLookup.Entry(SYSTEM_TIME_ZONE, Translations.getName("persephone.lookups.time_zones.system", SYSTEM_TIME_ZONE)));
+        entries.add(new ParameterLookup.Entry(ParameterLookups.SYSTEM_TIME_ZONE, Translations.getName("persephone.lookups.time_zones.system", ParameterLookups.SYSTEM_TIME_ZONE)));
         ZoneId.getAvailableZoneIds().stream().sorted().map(ParameterLookup.Entry::of).forEach(entries::add);
         return entries;
     }

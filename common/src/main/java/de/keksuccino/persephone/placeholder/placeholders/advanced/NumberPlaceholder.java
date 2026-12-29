@@ -6,7 +6,7 @@ import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.registry.Category;
-import org.apache.commons.lang3.StringUtils;
+import de.keksuccino.persephone.text.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.function.DoubleFunction;
@@ -80,8 +80,8 @@ public final class NumberPlaceholder extends BuiltInPlaceholder {
     @Nullable
     static String readNumber(@NotNull DeserializedPlaceholderString dps, @NotNull Parameter parameter) {
         String text = dps.getValue(parameter);
-        if (MathUtils.isDouble(text)) return text;
-        String withoutWhitespace = StringUtils.deleteWhitespace(text);
+        if ((text == null) || MathUtils.isDouble(text)) return text;
+        String withoutWhitespace = StringUtils.removeWhitespace(text);
         return MathUtils.isDouble(withoutWhitespace) ? withoutWhitespace : null;
     }
 

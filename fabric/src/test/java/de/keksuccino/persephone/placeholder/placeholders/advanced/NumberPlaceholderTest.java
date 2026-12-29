@@ -58,9 +58,9 @@ class NumberPlaceholderTest {
     @ParameterizedTest
     @CsvSource({"10,15,15,10", "1.50,1.5,1.50,1.50", "-1,-2,-1,-2", "1e3,999,1e3,999"})
     void comparingKeepsTheNumbersAsTheyAre(String first, String second, String max, String min) {
-        assertEquals(max, Placeholders.MAX_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("maxnum", "first", first, "second", second)));
-        assertEquals(min, Placeholders.MIN_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("minnum", "first", first, "second", second)));
-        assertNull(Placeholders.MAX_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("maxnum", "first", first)));
+        assertEquals(max, Placeholders.MAX_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("max_num", "first", first, "second", second)));
+        assertEquals(min, Placeholders.MIN_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("min_num", "first", first, "second", second)));
+        assertNull(Placeholders.MAX_NUMBER.getReplacementFor(DeserializedPlaceholderString.of("max_num", "first", first)));
     }
 
     /**

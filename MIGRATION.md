@@ -959,6 +959,7 @@ New, FancyMenu has nothing like it. Describes one value that users can set, with
 same classes later (issue 1849), which is also why nothing in it knows placeholders.
 
 - **`ParameterValues`** is the base class of `DeserializedPlaceholderString` and can also be the one for the values of actions and requirements. Its getters are the only place that reads numbers, booleans and choices.
+  Renamed values of actions and requirements need `ParameterList#toRealNames` before that, only placeholders do it on their own.
 - **`ParameterType`** says what a user interface should show for a value, for example a switch, a list or a file chooser. `ParameterList#isUsed` and `#getType` also need the other values, because some parameters
   only matter, or have another type, depending on them.
 - **`isValid` is only for warnings.** Values that aren't valid still get to the placeholder, and numbers outside of the range don't get changed.
@@ -1014,8 +1015,8 @@ Other places that have to change:
   `PlaceholderParser.preview`, which never replaces placeholders that don't work in the current place.
 - `ActionBridge` (`fancymenu.placeholders` in the browser) has some traps, because websites that already exist have to keep working:
   - It needs `getWithParams()`, with `getWithVars()` as second name for the same function.
-  - It fills the values into `DeserializedPlaceholderString` itself, but only the parser knows legacy names. So it has to convert every name with `PlaceholderRegistry.getParameters(placeholder).get(name)` and
-    `getName()`, or old names like `path` of `randomtext` stop working.
+  - It fills the values into `DeserializedPlaceholderString` itself, but only the parser knows legacy names. So it has to call `PlaceholderRegistry.getParameters(placeholder).toRealNames(values)` first, or old names
+    like `path` of `randomtext` stop working.
   - It demands all value names. Only demand the parameters that aren't `isOptional()`.
   - It answers with `placeholder.getIdentifier()`, which is the new identifier now. Return the one from the request instead, because websites can compare it.
 - `AiExportTypeWriter#writePlaceholder` can write the type, the options and the description of every parameter now. Its example should come from the version without editor.
@@ -1138,8 +1139,8 @@ They can extend `LocalizedPlaceholder`. `BuiltInPlaceholder` is only for Perseph
 
 Their parameters:
 
-- **Elements** (`id`, `element_identifier`, `background_identifier`): `ParameterType.ELEMENT_ID` with `elementKinds` and a `lookup` that FancyMenu registers. It gets the parameter and the editor in its context, and has to
-  return the elements of the layout that fit to the kinds, with the best one first, because that becomes the value of new placeholders.
+- **Elements** (`id`, `element_identifier`, `background_identifier`): `ParameterType.ELEMENT_ID` with `elementKinds`. FancyMenu has to register `ParameterLookups.ELEMENTS`, which gets the parameter and the editor in its
+  context, and has to return the elements of the layout that fit to the kinds, with the best one first, because that becomes the value of new placeholders.
 - **`getvariable`, `list_get` and the other list placeholders, `vanillabuttonlabel`:** `ParameterType.LOOKUP` with own lookups for variables, list variables and the widgets of the screen.
 - **`audio_element_current_track`:** `display_name_mappings` is a `KEY_VALUE_LIST` with `new KeyValueListFormat("%:%", "=>")`, optional and empty by default. Its `find` replaces `AudioTrackPlaceholder#getDisplayNameForTrack`.
 - **`output_as_timestamp`** of the playtime placeholders only matters while `show_percentage` is off, so it needs `onlyWhen("show_percentage", "false")`.

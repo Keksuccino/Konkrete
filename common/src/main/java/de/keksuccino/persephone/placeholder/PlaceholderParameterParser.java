@@ -54,8 +54,6 @@ final class PlaceholderParameterParser {
      */
     @NotNull
     static Map<String, String> parse(@NotNull String placeholder, int identifierStart, @NotNull ParameterList parameters) {
-        if (parameters.isEmpty()) return new HashMap<>(0);
-        // The values of the parameters get replaced in the order of this map, and placeholders with side effects can depend on it, so it has to stay a normal hash map
         Map<String, String> params = new HashMap<>();
         findPositions(placeholder, identifierStart, parameters).forEach((name, position) -> params.put(name, position.cut(placeholder)));
         return params;
@@ -66,6 +64,7 @@ final class PlaceholderParameterParser {
      */
     @NotNull
     static Map<String, Position> findPositions(@NotNull String placeholder, int identifierStart, @NotNull ParameterList parameters) {
+        // The values of the parameters get replaced in the order of this map, and placeholders with side effects can depend on it, so it has to stay a normal hash map
         Map<String, Position> positions = new HashMap<>();
         int identifierEnd = parameters.isEmpty() ? -1 : placeholder.indexOf(QUOTE, identifierStart);
         if (identifierEnd < 0) return positions;

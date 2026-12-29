@@ -269,4 +269,22 @@ public final class StringUtils {
         return CharacterFilter.allowing(keepCharacters).replaceForbidden(text, replacement);
     }
 
+    /**
+     * Also removes the whitespace between other characters. Use {@link String#strip()} to only remove it around the text.
+     */
+    @NotNull
+    public static String removeWhitespace(@NotNull String text) {
+        int length = text.length();
+        for (int i = 0; i < length; i++) {
+            if (!Character.isWhitespace(text.charAt(i))) continue;
+            StringBuilder result = new StringBuilder(length).append(text, 0, i);
+            for (int j = i + 1; j < length; j++) {
+                char c = text.charAt(j);
+                if (!Character.isWhitespace(c)) result.append(c);
+            }
+            return result.toString();
+        }
+        return text;
+    }
+
 }

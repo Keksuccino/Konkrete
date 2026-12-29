@@ -4,6 +4,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -91,6 +92,22 @@ public final class ParameterList implements Iterable<Parameter> {
 
     public boolean isEmpty() {
         return this.parameters.isEmpty();
+    }
+
+    /**
+     * Renames all {@linkplain Parameter#getLegacyNames() legacy names} to the real ones. Everything that gets its values from somewhere else than the text of a placeholder needs this, for example from a file or a script.
+     *
+     * @return A new map in the same order. If a parameter stands there with multiple names, the real one wins. Names without a parameter stay the way they are.
+     */
+    @NotNull
+    public Map<String, String> toRealNames(@NotNull Map<String, String> values) {
+        Map<String, String> renamed = new LinkedHashMap<>();
+        values.forEach((name, value) -> {
+            Parameter parameter = this.get(name);
+            String realName = (parameter != null) ? parameter.getName() : name;
+            if (realName.equals(name) || !values.containsKey(realName)) renamed.put(realName, value);
+        });
+        return renamed;
     }
 
     /**

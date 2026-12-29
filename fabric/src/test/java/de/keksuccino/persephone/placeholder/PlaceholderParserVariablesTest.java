@@ -126,7 +126,7 @@ class PlaceholderParserVariablesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"$$a", "$$$", "Coins: $$coins", "$$coins and more text", "{\"placeholder\":\"playername\"}"})
+    @ValueSource(strings = {"$$a", "$$$", "Coins: $$coins", "$$coins and more text", "{\"placeholder\":\"player_name\"}"})
     void textWithPlaceholdersOrReferencesContainsPlaceholders(String text) {
         assertTrue(PlaceholderParser.containsPlaceholders(text));
     }

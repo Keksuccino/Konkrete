@@ -15,9 +15,11 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KeyValueListFormatTest {
 
@@ -108,6 +110,23 @@ class KeyValueListFormatTest {
     void valuesCanHaveTheKeySeparator() {
         List<Map.Entry<String, String>> entries = List.of(Map.entry("url", "https://a:80"), Map.entry("", ":"));
         assertEquals(entries, SIMPLE.parse(SIMPLE.write(entries)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("getFormats")
+    void entriesNeverChangeWhileWritingThem(KeyValueListFormat format) {
+        assertTrue(format.canWrite("key", "value" + format.keySeparator() + "value"));
+        assertTrue(format.canWrite(" key ", ""));
+        assertFalse(format.canWrite("key" + format.keySeparator(), "value"));
+        assertFalse(format.canWrite("key" + format.entrySeparator(), "value"));
+        assertFalse(format.canWrite("key", "value" + format.entrySeparator() + "value"));
+        assertThrows(IllegalArgumentException.class, () -> format.write(List.of(Map.entry("a", "1"), Map.entry("b", "x" + format.entrySeparator() + "x"))));
+    }
+
+    @Test
+    void separatorsCantStartInAValue() {
+        assertFalse(new KeyValueListFormat("%:%", "=>").canWrite("a", "b%:"));
+        assertTrue(new KeyValueListFormat("%:%", "=>").canWrite("a", "50%"));
     }
 
     @Test

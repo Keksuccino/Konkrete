@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.placeholder.placeholders.realtime;
 
 import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterLookups;
 import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
@@ -20,7 +21,6 @@ import java.util.function.Function;
  */
 public class RealtimePlaceholder extends BuiltInPlaceholder {
 
-    private static final String SYSTEM_TIME_ZONE = "system";
     /** Empty for names that aren't valid. */
     private static final BoundedConcurrentCache<String, Optional<TimeZone>> TIME_ZONES = new BoundedConcurrentCache<>(256, 65_536L, (name, timeZone) -> 64L + name.length());
 
@@ -59,7 +59,7 @@ public class RealtimePlaceholder extends BuiltInPlaceholder {
 
     @NotNull
     static TimeZone getTimeZone(@NotNull String name) {
-        if (name.isBlank() || SYSTEM_TIME_ZONE.equalsIgnoreCase(name)) return TimeZone.getDefault();
+        if (name.isBlank() || ParameterLookups.SYSTEM_TIME_ZONE.equalsIgnoreCase(name)) return TimeZone.getDefault();
         Optional<TimeZone> timeZone = TIME_ZONES.get(name);
         if (timeZone == null) {
             timeZone = parseTimeZone(name);

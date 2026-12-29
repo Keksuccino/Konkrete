@@ -18,7 +18,7 @@ public final class SharedParameters {
     public static final Parameter SLOT = builder("slot", ParameterType.INTEGER).range(0, 42).defaultValue("0").build();
     /** The address of a server that doesn't have to be the current one. */
     public static final Parameter SERVER = builder("ip", ParameterType.SERVER_ADDRESS).example("mc.example.com:25565").build();
-    public static final Parameter TIME_ZONE = builder("timezone", ParameterType.LOOKUP).lookup(ParameterLookups.TIME_ZONES).defaultValue("system").example("Europe/Berlin").optional().build();
+    public static final Parameter TIME_ZONE = builder("timezone", ParameterType.LOOKUP).lookup(ParameterLookups.TIME_ZONES).defaultValue(ParameterLookups.SYSTEM_TIME_ZONE).example("Europe/Berlin").optional().build();
     public static final Parameter TWELVE_HOUR_FORMAT = flag("twelve_hour_format", false);
     /** Returns text components as JSON instead of text with formatting codes. */
     public static final Parameter AS_JSON = flag("as_json", false);

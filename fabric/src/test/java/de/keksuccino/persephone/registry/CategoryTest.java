@@ -47,6 +47,9 @@ class CategoryTest {
         List<Category> all = Category.getAll();
         assertTrue(all.contains(category));
         assertEquals(all.size(), new HashSet<>(all).size());
+        // The list belongs to the caller
+        all.clear();
+        assertTrue(Category.getAll().contains(category));
     }
 
     @Test

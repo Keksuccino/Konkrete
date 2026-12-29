@@ -68,6 +68,15 @@ public final class Parameter {
     private final Predicate<String> validator;
     @Nullable
     private final String localizationKey;
+    // The default value the way ParameterValues reads it. It gets read in every frame, so it only gets parsed once.
+    final int defaultInt;
+    final long defaultLong;
+    final float defaultFloat;
+    final double defaultDouble;
+    final boolean defaultBoolean;
+    /** NULL without options. */
+    @Nullable
+    final String defaultChoice;
 
     private Parameter(@NotNull Builder builder) {
         this.name = builder.name;
@@ -94,6 +103,14 @@ public final class Parameter {
         this.typeOverrides = List.copyOf(builder.typeOverrides);
         this.validator = builder.validator;
         this.localizationKey = builder.localizationKey;
+        this.defaultInt = ParameterSyntax.parseInt(this.defaultValue, 0);
+        this.defaultLong = ParameterSyntax.parseLong(this.defaultValue, 0L);
+        this.defaultFloat = ParameterSyntax.parseFloat(this.defaultValue, 0.0F);
+        this.defaultDouble = ParameterSyntax.parseDouble(this.defaultValue, 0.0D);
+        this.defaultBoolean = Boolean.TRUE.equals(ParameterSyntax.parseBoolean(this.defaultValue));
+        ParameterOption defaultOption = (this.defaultValue != null) ? this.findOption(this.defaultValue) : null;
+        if ((defaultOption == null) && !this.options.isEmpty()) defaultOption = this.options.getFirst();
+        this.defaultChoice = (defaultOption != null) ? defaultOption.value() : null;
         if (this.canHaveType(ParameterType.CHOICE) && this.options.isEmpty()) throw new IllegalArgumentException("The parameter '" + this.name + "' needs options");
         if (this.canHaveType(ParameterType.LOOKUP) && (this.lookup == null)) throw new IllegalArgumentException("The parameter '" + this.name + "' needs a lookup");
         // Also catches NaN, which is neither lower nor higher than anything
@@ -140,7 +157,7 @@ public final class Parameter {
     }
 
     /**
-     * Old names that still have to work, because people already use them. Values with these names end up in {@link ParameterValues} with the {@linkplain #getName() real name}, so nothing else has to care about them.
+     * Old names that still have to work, because people already use them. Placeholders always get their values with the {@linkplain #getName() real name}. Everything else has to use {@link ParameterList#toRealNames} for that.
      */
     @NotNull
     public List<String> getLegacyNames() {
@@ -531,6 +548,7 @@ public final class Parameter {
             this.name = checkName(name);
             this.type = Objects.requireNonNull(type);
             if (type == ParameterType.SERVER_ADDRESS) this.lookup = ParameterLookups.SERVERS;
+            if (type == ParameterType.ELEMENT_ID) this.lookup = ParameterLookups.ELEMENTS;
         }
 
         private Builder(@NotNull Parameter parameter) {

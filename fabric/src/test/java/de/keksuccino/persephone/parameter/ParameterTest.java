@@ -55,6 +55,7 @@ class ParameterTest {
         assertEquals(new KeyValueListFormat(",", ":"), parameter.getListFormat());
         assertNull(parameter.getLookup());
         assertEquals(ParameterLookups.SERVERS, Parameter.builder("a", ParameterType.SERVER_ADDRESS).build().getLookup());
+        assertEquals(ParameterLookups.ELEMENTS, Parameter.builder("a", ParameterType.ELEMENT_ID).build().getLookup());
         assertTrue(Parameter.builder("a", ParameterType.TEXT).hidden().build().isOptional());
     }
 
@@ -67,7 +68,8 @@ class ParameterTest {
         Parameter complete = createComplete();
         Parameter copy = complete.toBuilder().build();
         for (Field field : Parameter.class.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers())) continue;
+            // The other ones only hold the parsed default value
+            if (Modifier.isStatic(field.getModifiers()) || !Modifier.isPrivate(field.getModifiers())) continue;
             assertNotEquals(getValue(field, minimal), getValue(field, complete), () -> "createComplete() has to change " + field.getName());
             assertEquals(getValue(field, complete), getValue(field, copy), field.getName());
         }

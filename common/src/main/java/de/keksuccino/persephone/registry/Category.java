@@ -3,6 +3,7 @@ package de.keksuccino.persephone.registry;
 import de.keksuccino.persephone.text.Translations;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,7 +85,7 @@ public final class Category {
      */
     @NotNull
     public static List<Category> getAll() {
-        return List.copyOf(CATEGORIES.values());
+        return new ArrayList<>(CATEGORIES.values());
     }
 
     @NotNull

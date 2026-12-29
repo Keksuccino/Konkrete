@@ -115,6 +115,14 @@ class StringUtilsTest {
     }
 
     @Test
+    void removesAllWhitespace() {
+        assertEquals("abc", StringUtils.removeWhitespace(" a\tb \n c "));
+        assertEquals("", StringUtils.removeWhitespace(" \r\n"));
+        String text = "abc";
+        assertSame(text, StringUtils.removeWhitespace(text));
+    }
+
+    @Test
     void replacesEverythingExceptSomeCharacters() {
         assertEquals("** ********", StringUtils.replaceAllExcept("my password", "*", " "));
         assertEquals("*a", StringUtils.replaceAllExcept("😀a", "*", "a"));

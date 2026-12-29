@@ -18,7 +18,7 @@ import java.util.Map;
  */
 public class ParameterValues {
 
-    /** The value of every parameter by its name. Empty if there are none. Parameters that are missing in the text are missing here too. */
+    /** The value of every parameter by its real name, see {@link ParameterList#toRealNames(Map)}. Empty if there are none. Parameters that are missing in the text are missing here too. */
     @NotNull
     public final LinkedHashMap<String, String> params = new LinkedHashMap<>();
 
@@ -64,22 +64,22 @@ public class ParameterValues {
      */
     public final int getInt(@NotNull Parameter parameter) {
         Integer number = this.tryGetInt(parameter);
-        return (number != null) ? number : ParameterSyntax.parseInt(parameter.getDefaultValue(), 0);
+        return (number != null) ? number : parameter.defaultInt;
     }
 
     public final long getLong(@NotNull Parameter parameter) {
         Long number = this.tryGetLong(parameter);
-        return (number != null) ? number : ParameterSyntax.parseLong(parameter.getDefaultValue(), 0L);
+        return (number != null) ? number : parameter.defaultLong;
     }
 
     public final float getFloat(@NotNull Parameter parameter) {
         float number = ParameterSyntax.parseFloat(this.getValue(parameter), Float.NaN);
-        return !Float.isNaN(number) ? number : ParameterSyntax.parseFloat(parameter.getDefaultValue(), 0.0F);
+        return !Float.isNaN(number) ? number : parameter.defaultFloat;
     }
 
     public final double getDouble(@NotNull Parameter parameter) {
         double number = ParameterSyntax.parseDouble(this.getValue(parameter), Double.NaN);
-        return !Double.isNaN(number) ? number : ParameterSyntax.parseDouble(parameter.getDefaultValue(), 0.0D);
+        return !Double.isNaN(number) ? number : parameter.defaultDouble;
     }
 
     /**
@@ -87,7 +87,7 @@ public class ParameterValues {
      */
     public final boolean getBoolean(@NotNull Parameter parameter) {
         Boolean value = this.tryGetBoolean(parameter);
-        return (value != null) ? value : Boolean.TRUE.equals(ParameterSyntax.parseBoolean(parameter.getDefaultValue()));
+        return (value != null) ? value : parameter.defaultBoolean;
     }
 
     /**
@@ -97,8 +97,8 @@ public class ParameterValues {
     public final String getChoice(@NotNull Parameter parameter) {
         String choice = this.tryGetChoice(parameter);
         if (choice != null) return choice;
-        ParameterOption defaultOption = parameter.findOption(parameter.getDefaultValue());
-        return ((defaultOption != null) ? defaultOption : parameter.getOptions().getFirst()).value();
+        if (parameter.defaultChoice == null) throw new IllegalArgumentException("The parameter '" + parameter.getName() + "' has no options");
+        return parameter.defaultChoice;
     }
 
     // ---------------------------------------- With NULL ----------------------------------------

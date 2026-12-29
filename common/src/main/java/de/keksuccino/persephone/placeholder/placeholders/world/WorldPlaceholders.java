@@ -157,7 +157,7 @@ public final class WorldPlaceholders {
     }
 
     /**
-     * All of these had {@code _fm} at the end of their identifier when they only existed in FancyMenu.
+     * Texts from FancyMenu have {@code _fm} at the end of these identifiers.
      */
     private static void registerClientState(@NotNull String id, @NotNull Category category, @NotNull Supplier<String> value) {
         register(new ClientStatePlaceholder(id, category, PlaceholderAvailability.WORLD, false, value).withLegacyIdentifiers(id + "_fm"));

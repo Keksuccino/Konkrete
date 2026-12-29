@@ -51,8 +51,8 @@ class ServerPlaceholdersTest {
     void motdsNeedAValidLine() {
         ServerMotdPlaceholder placeholder = new ServerMotdPlaceholder();
 
-        assertNull(placeholder.getReplacementFor(DeserializedPlaceholderString.of("servermotd", "ip", "localhost")));
-        assertNull(placeholder.getReplacementFor(DeserializedPlaceholderString.of("servermotd", "ip", "localhost", "line", "first")));
+        assertNull(placeholder.getReplacementFor(DeserializedPlaceholderString.of("server_motd", "ip", "localhost")));
+        assertNull(placeholder.getReplacementFor(DeserializedPlaceholderString.of("server_motd", "ip", "localhost", "line", "first")));
     }
 
     @Test
@@ -79,7 +79,7 @@ class ServerPlaceholdersTest {
     void unknownVersionsShowNothing() {
         TestPlaceholders.setMainThread(Thread.currentThread());
         try {
-            assertEquals("Version: !", PlaceholderParser.replacePlaceholders("Version: " + DeserializedPlaceholderString.of("serverversion", "ip", "localhost") + "!"));
+            assertEquals("Version: !", PlaceholderParser.replacePlaceholders("Version: " + DeserializedPlaceholderString.of("server_version", "ip", "localhost") + "!"));
         } finally {
             TestPlaceholders.setMainThread(null);
         }

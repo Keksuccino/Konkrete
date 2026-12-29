@@ -39,8 +39,8 @@ class PlayerPlaceholdersTest {
     void deathMessagesKeepTheirFormattingCodesUntilTheNextDeath() {
         AtomicReference<PlayerDeath> lastDeath = new AtomicReference<>();
         LastDeathMessagePlaceholder placeholder = new LastDeathMessagePlaceholder(lastDeath::get);
-        DeserializedPlaceholderString text = DeserializedPlaceholderString.of("lastdeathmessage");
-        DeserializedPlaceholderString json = DeserializedPlaceholderString.of("lastdeathmessage", "as_json_component", "true");
+        DeserializedPlaceholderString text = DeserializedPlaceholderString.of("last_death_message");
+        DeserializedPlaceholderString json = DeserializedPlaceholderString.of("last_death_message", "as_json_component", "true");
 
         assertEquals("", placeholder.getReplacementFor(text));
         assertEquals("", placeholder.getReplacementFor(json));

@@ -110,9 +110,9 @@ final class PlaceholderTemplate {
         DescribableRegistry.Registration<Placeholder> registration = PlaceholderRegistry.getRegistration(identifier);
         if (registration == null) return null;
         String raw = text.substring(start, end);
-        Map<String, String> params;
+        Map<String, PlaceholderParameterParser.Position> params;
         try {
-            params = PlaceholderParameterParser.parse(raw, identifierStart - start, registration.parameters());
+            params = PlaceholderParameterParser.findPositions(raw, identifierStart - start, registration.parameters());
         } catch (Exception ex) {
             PlaceholderEvaluator.logError("[PERSEPHONE] Failed to read the parameters of placeholder: " + raw, ex);
             return null;
@@ -123,8 +123,8 @@ final class PlaceholderTemplate {
             slots = new ParameterSlot[params.size()];
             int index = 0;
             // Placeholders get their parameters in the iteration order of the parsed ones, like ParsedPlaceholder#getReplacement() passes them
-            for (Map.Entry<String, String> parameter : params.entrySet()) {
-                ParameterSlot slot = compileParameter(parameter.getKey(), parameter.getValue(), context, registryRevision);
+            for (Map.Entry<String, PlaceholderParameterParser.Position> parameter : params.entrySet()) {
+                ParameterSlot slot = compileParameter(parameter.getKey(), parameter.getValue().cut(raw), context, registryRevision);
                 slots[index++] = slot;
                 weight += slot.weight;
             }

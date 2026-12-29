@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -106,6 +107,22 @@ class PlaceholderTest {
         assertEquals("{element=element_first, with_default=own, always_empty=, unknown_lookup=}", placeholder.getDefaultPlaceholderString(List.of("first", "second")).params.toString());
         assertEquals(withoutElement, placeholder.getDefaultPlaceholderString(List.of()).params.toString());
         assertEquals(withoutElement, placeholder.getDefaultPlaceholderString(null).params.toString());
+    }
+
+    /**
+     * The order of the calls must not matter, or an own name would sometimes get lost.
+     */
+    @Test
+    void ownNamesWinOverLocalizationKeys() {
+        SimplePlaceholder.Builder first = SimplePlaceholder.builder("placeholder_test_name", PlaceholderAvailability.EVERYWHERE, dps -> "").displayName(() -> "Name").description(() -> "Text").localizationKey("persephone_test.missing");
+        SimplePlaceholder.Builder last = SimplePlaceholder.builder("placeholder_test_name", PlaceholderAvailability.EVERYWHERE, dps -> "").localizationKey("persephone_test.missing").displayName(() -> "Name").description(() -> "Text");
+        for (SimplePlaceholder placeholder : new SimplePlaceholder[]{first.build(), last.build()}) {
+            assertEquals("Name", placeholder.getDisplayName());
+            assertEquals("Text", placeholder.getDescription());
+        }
+        SimplePlaceholder unnamed = SimplePlaceholder.builder("placeholder_test_name", PlaceholderAvailability.EVERYWHERE, dps -> "").localizationKey("persephone_test.missing").build();
+        assertEquals("Placeholder Test Name", unnamed.getDisplayName());
+        assertNull(unnamed.getDescription());
     }
 
     @Test

@@ -3,6 +3,7 @@ package de.keksuccino.persephone.parameter;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -117,6 +118,20 @@ class ParameterListTest {
         assertEquals(ParameterType.INTEGER, list.getType(search, values("mode", "last_lines")));
         assertEquals(ParameterType.REGEX, list.getType(search, values("use_regex", "true", "mode", "lines")));
         assertEquals(ParameterType.BOOLEAN, list.getType(REGEX, values("use_regex", "true")));
+    }
+
+    @Test
+    void renamesLegacyNames() {
+        ParameterList list = ParameterList.of(List.of(MODE, NAME));
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("type", "lines");
+        values.put("unknown", "1");
+        values.put("Older Name", "Alex");
+        assertEquals("{mode=lines, unknown=1, name=Alex}", list.toRealNames(values).toString());
+        values.put("name", "Steve");
+        assertEquals("{mode=lines, unknown=1, name=Steve}", list.toRealNames(values).toString());
+        assertEquals("Steve", new ParameterValues(list.toRealNames(values)).getString(NAME));
+        assertEquals(Map.of(), list.toRealNames(Map.of()));
     }
 
     @Test
