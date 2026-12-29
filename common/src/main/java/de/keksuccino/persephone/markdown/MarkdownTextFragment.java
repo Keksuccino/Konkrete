@@ -223,10 +223,10 @@ final class MarkdownTextFragment {
     }
 
     /**
-     * Returns if the text of the fragment gets set into cells of the same width, which is what the style can do with the text of code blocks.
+     * Returns if the text of the fragment gets set into cells of the same width, which is what the style can do with the text of code blocks if the font is made for that.
      */
     boolean hasFixedWidthCells() {
-        return (this.code != null) && this.code.block && this.renderer.style.codeBlockFixedWidth.get();
+        return (this.code != null) && this.code.block && this.renderer.style.codeBlockFixedWidth.get() && (MarkdownFixedWidthText.getCellWidth(this.renderer) > 0.0F);
     }
 
     /**

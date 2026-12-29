@@ -599,6 +599,7 @@ Also delete `textures/markdown/code_font.png` and `pixel_art.png`, the translati
 - All parts of a link change their color in the same frame, and links outside of the visible part of a scroll area don't react to the mouse.
 - The hand cursor comes from `requestCursor` of Minecraft, so it follows the option of the game for that.
 - Style options ignore values that aren't finite. The key `full_line_height` in old layouts gets ignored. It never had an effect in elements.
+- Code blocks only put their letters into cells of the same width if the font is made for that, or if `codeBlockCellWidth` has a value. Elements always use Minecraft's font, so nothing changes for them.
 - Rows of long tables that aren't visible don't get drawn.
 - Texts get measured again after resource reloads and when a smooth font finished loading.
 - Cells behind the last column of a table don't exist anymore, see the bugs below.

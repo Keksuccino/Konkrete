@@ -312,4 +312,21 @@ class MarkdownRendererTest {
         assertEquals(List.of("a@1.0", "字@0.0", "b@9.0"), this.font.drawnTexts);
     }
 
+    @Test
+    void fontsWithDifferentWidthsOnlyUseCellsIfTheirWidthIsSet() {
+        this.renderer.getStyle().codeBlockFixedWidth.set(true);
+        this.renderer.setText("```\ncode\n```");
+        this.frame();
+        assertTrue(this.renderer.fragments.getFirst().hasFixedWidthCells());
+        this.font.extraWidthOfM = 4;
+        this.font.revision++;
+        this.frame();
+        MarkdownTextFragment fragment = this.renderer.fragments.getFirst();
+        assertFalse(fragment.hasFixedWidthCells());
+        assertEquals(4.0F * this.font.characterWidth, fragment.unscaledTextWidth);
+        this.renderer.getStyle().codeBlockCellWidth.set(8.0F);
+        this.frame();
+        assertEquals(32.0F, this.renderer.fragments.getFirst().unscaledTextWidth);
+    }
+
 }

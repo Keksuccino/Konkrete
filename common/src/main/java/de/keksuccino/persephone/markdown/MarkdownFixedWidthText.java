@@ -27,7 +27,7 @@ final class MarkdownFixedWidthText {
     }
 
     /**
-     * Returns the width of a cell, which is the one the style sets, or the width of the letter "m" in the font of the renderer if the style sets none.
+     * Returns the width of a cell, which is the one the style sets, or the width of the letter "m" in the font of the renderer if the style sets none. 0 if the font isn't made for cells.
      */
     static float getCellWidth(@NotNull MarkdownRenderer renderer) {
         float cellWidth = renderer.style.codeBlockCellWidth.get();

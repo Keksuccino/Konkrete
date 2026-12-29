@@ -13,6 +13,8 @@ final class MarkdownTestFont implements MarkdownFont {
 
     int characterWidth = 6;
     int spacelessCharacterWidth = 10;
+    /** Makes this a font whose letters have different widths. */
+    int extraWidthOfM = 0;
     int revision = 0;
     float lineHeight = 9.0F;
     MarkdownFontMetrics metrics = MarkdownFontMetrics.MINECRAFT;
@@ -37,7 +39,7 @@ final class MarkdownTestFont implements MarkdownFont {
         String string = text.getString();
         this.measuredTexts.add(string);
         int width = 0;
-        for (int i = 0; i < string.length(); i++) width += MarkdownLineBreaks.isSpaceless(string.charAt(i)) ? this.spacelessCharacterWidth : this.characterWidth;
+        for (int i = 0; i < string.length(); i++) width += MarkdownLineBreaks.isSpaceless(string.charAt(i)) ? this.spacelessCharacterWidth : (this.characterWidth + ((string.charAt(i) == 'm') ? this.extraWidthOfM : 0));
         return width;
     }
 

@@ -27,7 +27,7 @@ final class MarkdownTextFont {
     private int revision = 0;
     @Nullable
     private MarkdownFontMetrics metrics = null;
-    /** The width of the letter "m" in the font of code. NaN until something needs it. */
+    /** See {@link #cellWidth()}. NaN until something needs it. */
     private float cellWidth = Float.NaN;
 
     /** Looks up which characters a font has. Tests replace it, because fonts get read from the resources of the game. */
@@ -163,10 +163,15 @@ final class MarkdownTextFont {
     }
 
     /**
-     * Returns the width of the letter "m" in the font of code, which is what the cells of fixed-width text are as wide as by default.
+     * Returns the width of the letter "m" in the font of code, which is what the cells of fixed-width text are as wide as by default.<br>
+     * Returns 0 if "n" has another width, because the letters of such a font aren't made for cells. Most of them are a lot narrower than "m", so there would be big gaps between them.
      */
     float cellWidth() {
-        if (Float.isNaN(this.cellWidth)) this.cellWidth = this.width(this.component(this.withCodeFont(Style.EMPTY), "m", false));
+        if (Float.isNaN(this.cellWidth)) {
+            Style style = this.withCodeFont(Style.EMPTY);
+            float width = this.width(this.component(style, "m", false));
+            this.cellWidth = (Math.abs(width - this.width(this.component(style, "n", false))) < 0.01F) ? width : 0.0F;
+        }
         return this.cellWidth;
     }
 

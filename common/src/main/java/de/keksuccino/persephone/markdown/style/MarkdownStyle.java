@@ -224,7 +224,10 @@ public final class MarkdownStyle {
     public final ColorOption codeBlockFrameBottomColor = this.optionalColor("code_block_frame_bottom_color", Group.CODE, Impact.DRAW, NONE, PIXEL_FRAME, this.theme(MarkdownTheme::textColor, 30));
     /** The color of the shadow below the upper edge of a code block, if it has one. */
     public final ColorOption codeBlockInnerShadowColor = this.optionalColor("code_block_inner_shadow_color", Group.CODE, Impact.DRAW, NONE, rgba(0, 0, 0, 102), NONE);
-    /** If every character of a code block stands in a cell of the same width, so the characters of its lines stand in columns. */
+    /**
+     * If every character of a code block stands in a cell of the same width, so the characters of its lines stand in columns. Fonts whose letters have different widths, like most smooth fonts, only do that
+     * if {@link #codeBlockCellWidth} has a value, because there would be big gaps between their letters.
+     */
     public final BooleanOption codeBlockFixedWidth = this.bool("code_block_fixed_width", Group.CODE, Impact.PARSE, false, true, false);
     /** The width of the cells of a code block with a fixed width. 0 makes them as wide as the letter "m" of the font, which is 6 in the Minecraft font. */
     public final FloatOption codeBlockCellWidth = this.size("code_block_cell_width", Group.CODE, Impact.PARSE, 0.0F, 0.0F, 0.0F, 0.0F);
