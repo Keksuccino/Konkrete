@@ -123,7 +123,6 @@ All methods take a `Path` instead of a `File` or `String`, and most of them thro
 | `FFMPEGDownloader#extractZip`, `#computeZipUncompressedSize`, `#activateInstall` | `ZipUtils.unzip`, `ZipUtils.getUnpackedSize`, `FileUtils.replaceDirectory` |
 | `FFMPEGDownloader#findBinary`, `#ensureExecutable`, `#formatBytes` | `FileFinder.findFile`, `FileUtils.setExecutable`, `FileUtils.formatSize` |
 | `Mp4Video#writeInputStreamToTempFile` | `TempPath.copyOf` |
-| `VideoPreviewWorld#create` (shutdown hook) | `TempPath.deleteOnExit` |
 | `RinkuVideoManager#extractResourceInternal` | `FileUtils.extractResource(FancyMenu.class, path, target, false)` |
 | `util/file/LocalSourcePathResolver`, `GameDirectoryActionPathResolver` | One `UserPathResolver` for both: `UserPathResolver.forGameDirectory().addMinecraftDirectory().relocatable(FancyMenu.MOD_DIR_PATH, FancyMenu.INSTANCE_DATA_DIR_PATH).protection(PathProtection.MINECRAFT).build()`. Leave out `addMinecraftDirectory()` for `createForGameDirectory` (`JsonPlaceholder`, `WindowHandler`). |
 | `ResolvedPath#allowedRoot` | `ResolvedPath.prefix()`, which is `.minecraft` or NULL for the game directory |
@@ -742,110 +741,15 @@ Remove `TextureManagerReleaseDispatcher::flushPendingReleases` from `ClientShutd
 - Images that are loaded but never rendered keep all of their pixels in the memory until they get closed.
 - Images that are bigger than the GPU allows don't get checked before creating the texture.
 
-## `media.video` (decoder)
+## `media.video`
 
-Covers `av1`, `vp9`, `vp8`, `webm`, `vorbis` and `VideoFormatException`. The player has its own section. FancyMenu only has AV1, VP9 and VP8 are new.
+FancyMenu's system for AV1 videos in WebM files (`util/video`) got ported to Persephone, which serves it now. FancyMenu doesn't use it anywhere yet, so there is nothing to switch. It only has to get
+removed:
 
-### Replacements
-
-| FancyMenu | Persephone |
-| --- | --- |
-| `util/video/VideoFormatException` | `media.video.VideoFormatException`, same problems and details |
-| `util/video/webm`, `util/video/vorbis` | `media.video.webm`, `media.video.vorbis`. Same class and method names, so changing the imports is enough. |
-| `util/video/av1/Av1Decoder` | `VideoDecoders.prepare` checks a video of any supported codec and creates its decoder. `media.video.av1.Av1Decoder` also still works on its own. The pictures are bit-identical. |
-| `util/video/av1/DecodedPicture` | `media.video.decoder.DecodedPicture`, for all codecs. `DecodedPicture#sequence` is `colors` (`VideoColors`), with only the color information. |
-| `util/video/av1/Av1Decoder.Degradation` | `media.video.decoder.Degradation` |
-| `util/video/av1/header/SequenceHeader#isHdr` | `getColors().hdr()` |
-| `util/video/av1/Av1DecoderWarmUp` | `VideoDecoders.warmUp`, for the given codecs or for all of them |
-| The HDR check and the frame rate calculation in `WebmMedia` | `WebmColorInfo.isHdr`, `WebmVideoTrack.framesPerSecond` |
-| `util/video/README.md` | The Javadoc of the package `media.video` |
-
-Only the player and the preview in `util/video` use these classes. Delete the three packages, `VideoFormatException`, the README and the tests in `util/video/av1`, `util/video/webm` and
-`util/video/vorbis`. New and without a counterpart in FancyMenu: `VideoReader` (reads pictures without playing them, for thumbnails), `VideoDecoders`, `VideoCodec`, `DecodedPicture.toArgb` and `YuvMatrix`.
-
-### Different behavior
-
-**Can break things:**
-
-- **Thread names:** They start with `Persephone-Video` instead of `FancyMenu-Video`. `VideoPreview` searches threads by that prefix for its check `threads after closing`, which would always
-  pass without the new name.
-
-**Smaller differences:**
-
-- The system property for the number of decoder threads is `persephone.video.threads`.
-- `VideoDecoder.submit` refuses more pictures once the ones that nobody picked up need 512 MB (about 40 pictures in 4K). The player never lets more than 12 wait.
-- The timestamp of a cluster has to be among its first 16 elements. It's the first or second one in normal files.
-- The classes in `media.video.decoder.frame`, `decoder.job` and `decoder.pixel` are shared by all codecs and only meant for decoders. Some of them were in `util/video/av1` with other names, like
-  `Av1FramePool` (`FramePool`) and `FrameJob` (`TiledFrameJob` and `Av1FrameJob`).
-- `av1.parse.Block`, `MvPredictor`, `ResidualParser`, `av1.recon.DecodedBlocks`, `InterReconstructor`, `IntraReconstructor` and `InverseTransform` are package-private.
-
-### FancyMenu bugs
-
-**Fixed by switching to the new classes:**
-
-- `ClusterFinder#readTime`: a broken or malicious WebM file with many clusters without a timestamp makes the demuxer go through the rest of the file for every one of them. 280 KB already take
-  more than 4 seconds, and twice the size takes four times as long.
-- `Av1Decoder#submit`: a packet of a few kilobytes with hundreds of large key frames fills the whole memory, because only the number of waiting pictures is limited (1000).
-- `Av1Decoder#submit`: after an `OutOfMemoryError`, the decoder ignores all following frames until `reset` gets called.
-
-## `media.video.player`
-
-Persephone's player also plays VP9 and VP8. Nothing in FancyMenu plays videos with `util/video/player` yet, only the dev-only preview in `util/video/preview`. So switching means deleting FancyMenu's copy and using Persephone's
-`VideoPlayer` from then on. Delete the package with its tests, `util/video/README.md` (its content is in the Javadoc of `VideoPlayer`), the shader
-`assets/minecraft/shaders/post/fancymenu_video.fsh`, and all `fancymenu.video_player.error.*` translations.
-
-### Replacements
-
-| FancyMenu | Persephone |
-| --- | --- |
-| `VideoPlayer#local`, `#location` | `VideoPlayer.ofFile` (takes a `Path`), `ofResource` |
-| `VideoPlayer#web` | `VideoPlayer.ofUrl`, also with other `WebLimits` |
-| `VideoPlayer#of(InputStream, name)`, `#of(ByteSource, name)` | `VideoPlayer.ofStream`, also for a stream that gets opened in the background, and `ofSource` |
-| Calculating the size of the video and calling `GuiGraphicsExtractor#blit` | `VideoPlayer#render` with a `VideoScaling` |
-| `VideoPlayer#warmUp` | `VideoPlayer.warmUp`, which takes the codecs that will get played, the most important one first. Without codecs, it prepares all of them, which takes longer. |
-| `VideoPlayerUpdater#getUpdateStartNanos`, `#getUpdateDurationNanos` | The same methods in `VideoPlayers` |
-
-Persephone has all hooks itself. Remove these calls:
-
-- `VideoPlayerUpdater.onFrameStart` in `MixinGameRenderer#before_render_FancyMenu`
-- `VideoPlayerUpdater::shutdown` in `ClientShutdownHandler#shutdown`
-- `VideoSoundEngineReloadHandler` in `AudioEngineReloadHandler#beforeSoundEngineReload` and `#afterSoundEngineReload`. The calls for `Mp4VideoSoundEngineReloadHandler` and
-  `MixinSoundEngine` have to stay.
-
-### Different behavior
-
-**Can break things:**
-
-- **No placeholder texture:** `VideoPlayer#getTextureLocation` returns NULL until the first picture is there and after closing the player, instead of a transparent texture. It still has to get called
-  for every frame in the meantime, otherwise the first picture never shows up.
-- **Unknown size:** `getAspectRatio` returns 0x0 instead of 10x10 as long as the video isn't loaded.
-- **Listeners:** They run at the start of the next frame instead of before the next client tick.
-
-**Smaller differences:**
-
-- `VideoPlayer` implements `media.Playable` and `rendering.texture.RenderableTexture`. New are `isPaused`, `setPausingWithGame` (the video pauses while a singleplayer world is paused) and
-  `VideoPlayerListener#onFailed`.
-- Players that never get closed cause a warning in development environments, with the place where they got created.
-- The error message for web videos says that the video wasn't found if the server answers with 404 or 410.
-- Temporary files are in `.persephone_temp` in the game directory.
-- The threads are called `Persephone-VideoPlayer`, `Persephone-VideoAudio` and `Persephone-VideoStreamLoader`.
-- The volume of the OpenAL listener doesn't get taken out of the volume anymore. Minecraft 26.4 never changes it, but versions that apply the master volume to the listener need that again.
-
-### Stays in FancyMenu
-
-- `util/video/preview`, which tests the player in an off-screen client. Apart from the new names, `VideoPreview#getTextureForFrame` and `VideoPreviewScreen` have to handle NULL as texture and an unknown size,
-  `VideoPreview#getVideoThreads` looks for the name `FancyMenu-Video`, and `VideoPreviewLog` only counts errors of `de.keksuccino.fancymenu` classes. It would fit better into Persephone.
-- `Mp4Video` and everything else that depends on WaterMedia.
-
-### FancyMenu bugs
-
-**Fixed by switching to the new classes:**
-
-- `VideoTexture#close` frees the texture with `Minecraft#schedule`. `Minecraft#disconnect` throws away all waiting tasks, so a video that gets closed at the same time never frees its GPU memory.
-- `VideoPlayerUpdater#shutdown` doesn't wait for the audio thread, so it can still use OpenAL while the game destroys the context. When the game crashes, `Minecraft#crash` destroys the context without
-  telling the players at all.
-- Videos can't play before the first resource reload is done, for example in the loading screen. The shader isn't loaded yet, so the player fails for good.
-- If the size of the pictures changes in the middle of a video and the GPU can't create the new texture, `VideoGpuTexture` has closed the old one already. The game crashes when something still draws it.
+- Delete `util/video` with its tests, `MixinLevelRenderer_VideoPreview` (also from `fancymenu.mixins.json`), the shader `assets/minecraft/shaders/post/fancymenu_video.fsh`, all
+  `fancymenu.video_player.error.*` translations, and the part about the video preview (`FANCYMENU_VIDEO_PREVIEW`) in `TESTING_GUIDELINES.md`.
+- Remove the calls of `VideoPreview` in `FancyMenu`, of `VideoPlayerUpdater` in `MixinGameRenderer` and `ClientShutdownHandler`, and of `VideoSoundEngineReloadHandler` in `AudioEngineReloadHandler`.
+- `Mp4Video`, `Mp4VideoSoundEngineReloadHandler` and everything else that depends on WaterMedia or Rinku doesn't belong to it and stays.
 
 ## `nbt`
 
