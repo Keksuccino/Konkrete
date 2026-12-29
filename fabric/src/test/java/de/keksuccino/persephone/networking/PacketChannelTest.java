@@ -109,14 +109,39 @@ class PacketChannelTest {
     }
 
     @Test
-    void clientsCantRunPacketsThatAreOnlyForClients() {
-        TestConnection connection = this.connect();
-        connection.server.clientbound("only_client", OnlyClient.class).register((packet, source) -> this.onClient.add("only_client"));
+    void packetsNeverRunOnTheWrongSide() {
+        this.checkSides(new TestConnection(PacketChannel.builder("test"), PacketChannel.builder("test")));
+        this.checkSides(new TestConnection(PacketChannel.builder("test")));
+    }
+
+    private void checkSides(TestConnection connection) {
+        for (PacketChannel channel : Set.copyOf(List.of(connection.client, connection.server))) {
+            channel.clientbound("only_client", OnlyClient.class).register((packet, source) -> this.onClient.add("only_client"));
+            channel.serverbound("only_server", OnlyServer.class).register((packet, player) -> this.onServer.add("only_server"));
+            channel.clientbound("both", Text.class).register((packet, source) -> this.onClient.add(packet.value()));
+            channel.serverbound("both", Text.class).register((packet, player) -> this.onServer.add(packet.value()));
+        }
         connection.join().deliver();
-        connection.sendRawToServer("only_client:{}");
-        connection.deliver();
-        assertTrue(this.onClient.isEmpty());
-        assertThrows(IllegalArgumentException.class, () -> connection.server.sendToServer(new OnlyClient()));
+        // Large ones arrive as chunks, which are another type of payload
+        for (String padding : List.of("", " ".repeat(WireLimits.MAX_SINGLE_MESSAGE_BYTES))) {
+            connection.sendRawToServer("only_client:" + padding + "{}");
+            connection.sendRawToClient("only_server:" + padding + "{}");
+            connection.deliver();
+            assertEquals(List.of(), this.onClient);
+            assertEquals(List.of(), this.onServer);
+
+            connection.sendRawToServer("only_server:" + padding + "{}");
+            connection.sendRawToServer("both:" + padding + "{\"value\":\"from client\"}");
+            connection.sendRawToClient("only_client:" + padding + "{}");
+            connection.sendRawToClient("both:" + padding + "{\"value\":\"from server\"}");
+            connection.deliver();
+            assertEquals(List.of("only_client", "from server"), this.onClient);
+            assertEquals(List.of("only_server", "from client"), this.onServer);
+            this.onClient.clear();
+            this.onServer.clear();
+        }
+        assertThrows(IllegalArgumentException.class, () -> connection.client.sendToServer(new OnlyClient()));
+        assertThrows(IllegalArgumentException.class, () -> connection.sendToClient(new OnlyServer()));
     }
 
     @Test
@@ -340,6 +365,9 @@ class PacketChannelTest {
     }
 
     private record OnlyClient() {
+    }
+
+    private record OnlyServer() {
     }
 
     private record Failing() {

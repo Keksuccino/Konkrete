@@ -83,7 +83,7 @@ final class ChannelSession {
     void sendHandshake() {
         if (this.handshakeSent) return;
         synchronized (this) {
-            if (!this.handshakeSent) this.handshakeSent = this.transmit(this.onServer ? this.channel.getHandshakeToClient() : this.channel.getHandshakeToServer()).isSent();
+            if (!this.handshakeSent) this.handshakeSent = this.transmit(this.channel.getHandshake()).isSent();
         }
     }
 

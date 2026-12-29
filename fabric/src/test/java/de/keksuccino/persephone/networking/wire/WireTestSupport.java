@@ -57,7 +57,7 @@ public final class WireTestSupport {
 
     static List<ChunkPayload> chunks(String message, UUID id) throws Exception {
         List<ChunkPayload> chunks = new ArrayList<>();
-        FORMAT.split(WireLimits.TO_SERVER, message, WireLimits.MAX_MESSAGE_BYTES, () -> id).forEach(payload -> chunks.add((ChunkPayload) payload));
+        FORMAT.split(message, WireLimits.MAX_MESSAGE_BYTES, () -> id).forEach(payload -> chunks.add((ChunkPayload) payload));
         return chunks;
     }
 

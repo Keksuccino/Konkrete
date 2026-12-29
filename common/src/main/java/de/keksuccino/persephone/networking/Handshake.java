@@ -43,7 +43,7 @@ final class Handshake {
     }
 
     /**
-     * Single values that make no sense get treated like missing ones, so newer versions can change them without breaking the whole handshake.
+     * Single values that make no sense get treated like missing ones, so newer versions of Persephone can change them without breaking the whole handshake.
      *
      * @throws JsonParseException If this isn't a JSON object.
      */

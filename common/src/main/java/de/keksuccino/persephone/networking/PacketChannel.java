@@ -56,8 +56,7 @@ public final class PacketChannel {
     private final PacketNetwork network;
     private final String modId;
     private final PayloadFormat payloadFormat;
-    private final List<CustomPacketPayload> handshakeToServer;
-    private final List<CustomPacketPayload> handshakeToClient;
+    private final List<CustomPacketPayload> handshake;
     private final int maxBytesFromClients;
     private final MessageRegistry<Connection> clientbound = new MessageRegistry<>("clientbound");
     private final MessageRegistry<ServerPlayer> serverbound = new MessageRegistry<>("serverbound");
@@ -68,19 +67,17 @@ public final class PacketChannel {
         this.network = network;
         this.modId = options.modId;
         this.payloadFormat = new PayloadFormat(options.modId);
-        String handshake = Handshake.NAME + NAME_SEPARATOR + Handshake.encode(options.protocolVersion, options.features);
-        this.handshakeToServer = this.splitHandshake(WireLimits.TO_SERVER, handshake);
-        this.handshakeToClient = this.splitHandshake(WireLimits.TO_CLIENT, handshake);
+        this.handshake = this.splitHandshake(Handshake.NAME + NAME_SEPARATOR + Handshake.encode(options.protocolVersion, options.features));
         this.maxBytesFromClients = options.maxBytesFromClients;
         this.clientReceiver = new MessageReceiver<>(this.modId, this.clientbound, options.serverReadyListeners);
         this.serverReceiver = new MessageReceiver<>(this.modId, this.serverbound, options.playerReadyListeners);
     }
 
     @NotNull
-    private List<CustomPacketPayload> splitHandshake(@NotNull String direction, @NotNull String handshake) {
+    private List<CustomPacketPayload> splitHandshake(@NotNull String handshake) {
         try {
             // Can't get split into chunks, because the other side only accepts them after the handshake
-            List<CustomPacketPayload> payloads = this.payloadFormat.split(direction, handshake, WireLimits.MAX_SINGLE_MESSAGE_BYTES);
+            List<CustomPacketPayload> payloads = this.payloadFormat.split(handshake, WireLimits.MAX_SINGLE_MESSAGE_BYTES);
             if (payloads != null) return payloads;
         } catch (CharacterCodingException ignore) {
             // Handled below
@@ -154,7 +151,7 @@ public final class PacketChannel {
      */
     @NotNull
     public PacketSendResult sendToServer(@NotNull Object packet) {
-        return this.send(this.serverbound, packet, WireLimits.TO_SERVER, this.network.getServerSession(this));
+        return this.send(this.serverbound, packet, this.maxBytesFromClients, this.network.getServerSession(this));
     }
 
     /**
@@ -162,15 +159,15 @@ public final class PacketChannel {
      */
     @NotNull
     public PacketSendResult sendToPlayer(@NotNull ServerPlayer player, @NotNull Object packet) {
-        return this.send(this.clientbound, packet, WireLimits.TO_CLIENT, this.network.getPlayerSession(this, player));
+        return this.send(this.clientbound, packet, WireLimits.MAX_MESSAGE_BYTES, this.network.getPlayerSession(this, player));
     }
 
     @NotNull
-    PacketSendResult send(@NotNull MessageRegistry<?> registry, @NotNull Object packet, @NotNull String direction, @Nullable ChannelSession session) {
+    PacketSendResult send(@NotNull MessageRegistry<?> registry, @NotNull Object packet, int maxBytes, @Nullable ChannelSession session) {
         MessageRegistry.Outgoing<Object> type = registry.getOutgoing(packet);
         if (session == null) return PacketSendResult.NOT_CONNECTED;
         if (!session.isReady()) return PacketSendResult.NOT_INSTALLED;
-        return this.encode(type, packet, direction).sendTo(session);
+        return this.encode(type, packet, maxBytes).sendTo(session);
     }
 
     /**
@@ -186,7 +183,7 @@ public final class PacketChannel {
         for (ServerPlayer player : players) {
             ChannelSession session = this.network.getPlayerSession(this, player);
             if ((session == null) || !session.isReady()) continue;
-            if (outgoing == null) outgoing = this.encode(type, packet, WireLimits.TO_CLIENT);
+            if (outgoing == null) outgoing = this.encode(type, packet, WireLimits.MAX_MESSAGE_BYTES);
             if (outgoing.sendTo(session).isSent()) sent++;
         }
         return sent;
@@ -202,8 +199,8 @@ public final class PacketChannel {
     }
 
     @NotNull
-    private <T> OutgoingPacket encode(@NotNull MessageRegistry.Outgoing<T> type, @NotNull T packet, @NotNull String direction) {
-        return OutgoingPacket.encode(this, direction, type.name(), "", type.codec(), packet);
+    private <T> OutgoingPacket encode(@NotNull MessageRegistry.Outgoing<T> type, @NotNull T packet, int maxBytes) {
+        return OutgoingPacket.encode(this, type.name(), "", type.codec(), packet, maxBytes);
     }
 
     /**
@@ -258,13 +255,8 @@ public final class PacketChannel {
     }
 
     @NotNull
-    List<CustomPacketPayload> getHandshakeToServer() {
-        return this.handshakeToServer;
-    }
-
-    @NotNull
-    List<CustomPacketPayload> getHandshakeToClient() {
-        return this.handshakeToClient;
+    List<CustomPacketPayload> getHandshake() {
+        return this.handshake;
     }
 
     int getMaxBytesFromClients() {

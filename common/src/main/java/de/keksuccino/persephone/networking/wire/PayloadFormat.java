@@ -36,20 +36,19 @@ public final class PayloadFormat {
     /**
      * Messages up to 30 KiB get sent as one payload, larger ones as chunks.
      *
-     * @param direction {@link WireLimits#TO_SERVER} or {@link WireLimits#TO_CLIENT}.
      * @return NULL if the message is larger than {@code maxBytes}.
      * @throws CharacterCodingException If the message has only one half of an emoji or similar character.
      */
     @Nullable
-    public List<CustomPacketPayload> split(@NotNull String direction, @NotNull String message, int maxBytes) throws CharacterCodingException {
-        return this.split(direction, message, maxBytes, UUID::randomUUID);
+    public List<CustomPacketPayload> split(@NotNull String message, int maxBytes) throws CharacterCodingException {
+        return this.split(message, maxBytes, UUID::randomUUID);
     }
 
     @Nullable
-    List<CustomPacketPayload> split(@NotNull String direction, @NotNull String message, int maxBytes, @NotNull Supplier<UUID> messageIds) throws CharacterCodingException {
+    List<CustomPacketPayload> split(@NotNull String message, int maxBytes, @NotNull Supplier<UUID> messageIds) throws CharacterCodingException {
         int messageBytes = StrictUtf8.countBytes(message, maxBytes);
         if (messageBytes == StrictUtf8.TOO_LONG) return null;
-        if (messageBytes <= WireLimits.MAX_SINGLE_MESSAGE_BYTES) return List.of(new MessagePayload(this.messageType, direction, message));
+        if (messageBytes <= WireLimits.MAX_SINGLE_MESSAGE_BYTES) return List.of(new MessagePayload(this.messageType, message));
         byte[] encoded = message.getBytes(StandardCharsets.UTF_8);
         UUID messageId = messageIds.get();
         int count = ChunkPayload.countChunks(messageBytes);

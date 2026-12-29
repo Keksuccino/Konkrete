@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class HandshakeTest {
 
     /**
-     * Other versions of mods read exactly this text, so it can never change.
+     * Other versions of Persephone read exactly this text, so it can never change.
      */
     @Test
     void textIsFixed() {

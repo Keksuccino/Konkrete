@@ -19,12 +19,12 @@ class PayloadFormatTest {
     private static final int MAX_SERVERBOUND_BYTES = 32767;
 
     /**
-     * Other versions of mods read exactly these bytes, so if this test fails, the change breaks the connection to all of them.
+     * Other versions of Persephone read exactly these bytes, so if this test fails, the change breaks the connection to all of them.
      */
     @Test
     void messagesHaveFixedBytes() throws Exception {
-        assertEquals("067365727665720b7365743a7b2261223a317d", HexFormat.of().formatHex(encodeSingle(WireLimits.TO_SERVER, "set:{\"a\":1}")));
-        assertEquals("06636c69656e7408783af09f9880c3bc", HexFormat.of().formatHex(encodeSingle(WireLimits.TO_CLIENT, "x:😀ü")));
+        assertEquals("0b7365743a7b2261223a317d", HexFormat.of().formatHex(encodeSingle("set:{\"a\":1}")));
+        assertEquals("08783af09f9880c3bc", HexFormat.of().formatHex(encodeSingle("x:😀ü")));
     }
 
     @Test
@@ -50,7 +50,7 @@ class PayloadFormatTest {
         for (String character : List.of("x", "ü", "€", "😀")) {
             int characterBytes = character.getBytes(StandardCharsets.UTF_8).length;
             String largestSingle = character.repeat(WireLimits.MAX_SINGLE_MESSAGE_BYTES / characterBytes);
-            byte[] bytes = encodeSingle(WireLimits.TO_SERVER, largestSingle);
+            byte[] bytes = encodeSingle(largestSingle);
             assertTrue(bytes.length <= MAX_SERVERBOUND_BYTES);
             assertEquals(largestSingle, WireTestSupport.decodeMessage(bytes).message());
 
@@ -88,7 +88,7 @@ class PayloadFormatTest {
 
     @Test
     void brokenMessagesGetReadCompletelyWithoutFailing() throws Exception {
-        byte[] valid = encodeSingle(WireLimits.TO_SERVER, "set:{}");
+        byte[] valid = encodeSingle("set:{}");
         assertInvalidMessage(new byte[0]);
         assertInvalidMessage(Arrays.copyOf(valid, valid.length - 1));
         assertInvalidMessage(Arrays.copyOf(valid, valid.length + 1));
@@ -96,18 +96,17 @@ class PayloadFormatTest {
         // Never ending VarInt
         assertInvalidMessage(new byte[]{-1, -1, -1, -1, -1, -1});
         // Negative length
-        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeUtf("server").writeVarInt(-1)));
+        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeVarInt(-1)));
         // Longer than the payload, and longer than allowed
-        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeUtf("server").writeVarInt(1000).writeByte('x')));
-        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeUtf("server").writeUtf("x".repeat(WireLimits.MAX_SINGLE_MESSAGE_BYTES + 1), 50_000)));
-        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeUtf("x".repeat(33)).writeUtf("set:{}")));
+        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeVarInt(1000).writeByte('x')));
+        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeUtf("x".repeat(WireLimits.MAX_SINGLE_MESSAGE_BYTES + 1), 50_000)));
         // Broken UTF-8
-        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeUtf("server").writeVarInt(2).writeBytes(new byte[]{(byte) 0xC3, 0x28})));
+        assertInvalidMessage(WireTestSupport.write(buffer -> buffer.writeVarInt(2).writeBytes(new byte[]{(byte) 0xC3, 0x28})));
     }
 
     @Test
     void replacementCharacterIsValidText() throws Exception {
-        assertEquals("x:\uFFFD", WireTestSupport.decodeMessage(encodeSingle(WireLimits.TO_SERVER, "x:\uFFFD")).message());
+        assertEquals("x:\uFFFD", WireTestSupport.decodeMessage(encodeSingle("x:\uFFFD")).message());
     }
 
     @Test
@@ -150,14 +149,14 @@ class PayloadFormatTest {
         assertNull(WireTestSupport.decodeMessage(bytes).message());
     }
 
-    private static byte[] encodeSingle(String direction, String message) throws Exception {
-        List<CustomPacketPayload> payloads = WireTestSupport.FORMAT.split(direction, message, WireLimits.MAX_MESSAGE_BYTES);
+    private static byte[] encodeSingle(String message) throws Exception {
+        List<CustomPacketPayload> payloads = WireTestSupport.FORMAT.split(message, WireLimits.MAX_MESSAGE_BYTES);
         assertEquals(1, payloads.size());
         return WireTestSupport.encode(WireTestSupport.FORMAT, payloads.getFirst());
     }
 
     private static List<CustomPacketPayload> split(String message, int maxBytes) throws CharacterCodingException {
-        return WireTestSupport.FORMAT.split(WireLimits.TO_SERVER, message, maxBytes);
+        return WireTestSupport.FORMAT.split(message, maxBytes);
     }
 
 }

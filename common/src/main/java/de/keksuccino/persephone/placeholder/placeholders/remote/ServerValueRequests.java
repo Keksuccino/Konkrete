@@ -34,10 +34,10 @@ public final class ServerValueRequests {
 
     @NotNull
     private static <Q> ServerValueSource<Q> register(@NotNull String name, @NotNull Class<Q> queryClass, @NotNull RequestHandler<Q, ServerValue> handler) {
-        return new PersephoneSource<>(PersephonePackets.CHANNEL.request(name, queryClass, ServerValue.class).timeout(TIMEOUT).maxPerSecond(MAX_PER_SECOND).register(handler));
+        return new RequestSource<>(PersephonePackets.CHANNEL.request(name, queryClass, ServerValue.class).timeout(TIMEOUT).maxPerSecond(MAX_PER_SECOND).register(handler));
     }
 
-    private record PersephoneSource<Q>(@NotNull RequestType<Q, ServerValue> type) implements ServerValueSource<Q> {
+    private record RequestSource<Q>(@NotNull RequestType<Q, ServerValue> type) implements ServerValueSource<Q> {
 
         @Override
         public boolean isAvailable() {

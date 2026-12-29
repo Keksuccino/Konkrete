@@ -49,7 +49,7 @@ public final class RequestType<Q, A> {
         CompletableFuture<A> future = new CompletableFuture<>();
         int id = session.getRequests().add(this, future, session.now() + this.timeoutNanos);
         if (id == PendingRequests.FULL) return this.failed(PacketRequestException.Reason.TOO_MANY_REQUESTS);
-        PacketSendResult result = OutgoingPacket.encode(this.channel, WireLimits.TO_SERVER, this.name, idPrefix(id), this.requestCodec, request).sendTo(session);
+        PacketSendResult result = OutgoingPacket.encode(this.channel, this.name, idPrefix(id), this.requestCodec, request, this.channel.getMaxBytesFromClients()).sendTo(session);
         if (!result.isSent()) {
             session.getRequests().remove(this, id);
             return this.failed(PacketRequestException.Reason.NOT_SENT);
@@ -69,11 +69,11 @@ public final class RequestType<Q, A> {
             answer = this.handler.answer(this.requestCodec.decode(message.substring(message.indexOf(PacketChannel.NAME_SEPARATOR) + 1)), player);
         } finally {
             // The client also has to know if there is no answer or if something failed, otherwise it would wait until the timeout
-            if (answer == null) OutgoingPacket.text(this.channel, WireLimits.TO_CLIENT, this.name, idPrefix(id)).sendTo(session);
+            if (answer == null) OutgoingPacket.text(this.channel, this.name, idPrefix(id), WireLimits.MAX_MESSAGE_BYTES).sendTo(session);
         }
         if (answer == null) return;
-        PacketSendResult result = OutgoingPacket.encode(this.channel, WireLimits.TO_CLIENT, this.name, idPrefix(id), this.answerCodec, answer).sendTo(session);
-        if (!result.isSent()) OutgoingPacket.text(this.channel, WireLimits.TO_CLIENT, this.name, idPrefix(id)).sendTo(session);
+        PacketSendResult result = OutgoingPacket.encode(this.channel, this.name, idPrefix(id), this.answerCodec, answer, WireLimits.MAX_MESSAGE_BYTES).sendTo(session);
+        if (!result.isSent()) OutgoingPacket.text(this.channel, this.name, idPrefix(id), WireLimits.MAX_MESSAGE_BYTES).sendTo(session);
     }
 
     private void receiveAnswer(@NotNull String message, @NotNull Connection connection, @NotNull ChannelSession session) throws Exception {

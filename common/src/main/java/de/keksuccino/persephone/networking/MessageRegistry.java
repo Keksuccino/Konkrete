@@ -6,7 +6,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Everything that can get sent in one direction. Both directions have their own registry, so a client can never make the server run something that only got registered for clients.
+ * Everything that can get sent in one direction. Both directions have their own registry, so a client can never make the server run something that only got registered for clients, and the other way
+ * around. Messages don't tell their direction, so this is what keeps them on the right side, also in singleplayer, where both sides run in the same process.
  */
 final class MessageRegistry<S> {
 

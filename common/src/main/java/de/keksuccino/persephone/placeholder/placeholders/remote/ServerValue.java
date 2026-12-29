@@ -4,7 +4,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The answer of the server to a query of a placeholder. Gets sent as JSON, so renaming anything here breaks the connection to other versions.
+ * The answer of the server to a query of a placeholder. Gets sent as JSON, so renaming anything here breaks the connection to other versions of Persephone.
  *
  * @param text Empty if there is no value, and also if the player isn't allowed to know it, so clients can't tell the difference.
  */

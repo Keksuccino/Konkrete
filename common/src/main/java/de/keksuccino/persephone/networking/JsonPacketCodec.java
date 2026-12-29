@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNull;
 
 record JsonPacketCodec<T>(@NotNull Class<T> packetClass, @NotNull Gson gson) implements PacketCodec<T> {
 
-    /** Without any settings, because other versions of a mod compare or read exactly this text. */
+    /** Never change its settings. The other side can have another version of Persephone, which still has to be able to read the text. */
     static final Gson DEFAULT_GSON = new Gson();
 
     @Override

@@ -1,6 +1,5 @@
 package de.keksuccino.persephone.networking;
 
-import de.keksuccino.persephone.networking.wire.WireLimits;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -27,11 +26,12 @@ final class OutgoingPacket {
 
     /**
      * @param prefix Gets added in front of the converted packet.
+     * @param maxBytes The limit for the whole message, including its name and the prefix.
      */
     @NotNull
-    static <T> OutgoingPacket encode(@NotNull PacketChannel channel, @NotNull String direction, @NotNull String name, @NotNull String prefix, @NotNull PacketCodec<T> codec, @NotNull T packet) {
+    static <T> OutgoingPacket encode(@NotNull PacketChannel channel, @NotNull String name, @NotNull String prefix, @NotNull PacketCodec<T> codec, @NotNull T packet, int maxBytes) {
         try {
-            return text(channel, direction, name, prefix + codec.encode(packet));
+            return text(channel, name, prefix + codec.encode(packet), maxBytes);
         } catch (Exception | StackOverflowError ex) {
             LOGGER.error("[PERSEPHONE] Failed to convert the packet '{}' of the mod '{}'!", name, channel.getModId(), ex);
             return new OutgoingPacket(null, PacketSendResult.FAILED);
@@ -39,10 +39,9 @@ final class OutgoingPacket {
     }
 
     @NotNull
-    static OutgoingPacket text(@NotNull PacketChannel channel, @NotNull String direction, @NotNull String name, @NotNull String text) {
-        int maxBytes = direction.equals(WireLimits.TO_SERVER) ? channel.getMaxBytesFromClients() : WireLimits.MAX_MESSAGE_BYTES;
+    static OutgoingPacket text(@NotNull PacketChannel channel, @NotNull String name, @NotNull String text, int maxBytes) {
         try {
-            List<CustomPacketPayload> payloads = channel.getPayloadFormat().split(direction, name + PacketChannel.NAME_SEPARATOR + text, maxBytes);
+            List<CustomPacketPayload> payloads = channel.getPayloadFormat().split(name + PacketChannel.NAME_SEPARATOR + text, maxBytes);
             if (payloads != null) return new OutgoingPacket(payloads, PacketSendResult.SENT);
             LOGGER.warn("[PERSEPHONE] The packet '{}' of the mod '{}' is too large to get sent! The limit is {} bytes.", name, channel.getModId(), maxBytes);
             return new OutgoingPacket(null, PacketSendResult.TOO_LARGE);

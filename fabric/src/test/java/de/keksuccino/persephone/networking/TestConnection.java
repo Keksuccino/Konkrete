@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.networking;
 
 import de.keksuccino.persephone.networking.wire.PayloadFormat;
+import de.keksuccino.persephone.networking.wire.WireLimits;
 import de.keksuccino.persephone.networking.wire.WireTestSupport;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.jetbrains.annotations.NotNull;
@@ -19,7 +20,7 @@ final class TestConnection {
 
     final AtomicLong clock = new AtomicLong();
     final PacketNetwork clientNetwork = new PacketNetwork(this.clock::get, Runnable::run);
-    final PacketNetwork serverNetwork = new PacketNetwork(this.clock::get, Runnable::run);
+    final PacketNetwork serverNetwork;
     final PacketChannel client;
     final PacketChannel server;
     final Object minecraftServer = new Object();
@@ -29,8 +30,18 @@ final class TestConnection {
     Object serverListener = new Object();
 
     TestConnection(@NotNull PacketChannel.Builder client, @NotNull PacketChannel.Builder server) {
+        this.serverNetwork = new PacketNetwork(this.clock::get, Runnable::run);
         this.client = client.build(this.clientNetwork);
         this.server = server.build(this.serverNetwork);
+    }
+
+    /**
+     * Like in singleplayer and for the host of a LAN world, where both sides run in the same process and share everything.
+     */
+    TestConnection(@NotNull PacketChannel.Builder shared) {
+        this.serverNetwork = this.clientNetwork;
+        this.client = shared.build(this.clientNetwork);
+        this.server = this.client;
     }
 
     /**
@@ -50,23 +61,23 @@ final class TestConnection {
     }
 
     PacketSendResult sendToClient(@NotNull Object packet) {
-        return this.server.send(this.server.getClientbound(), packet, "client", this.serverSession());
+        return this.server.send(this.server.getClientbound(), packet, WireLimits.MAX_MESSAGE_BYTES, this.serverSession());
     }
 
     /**
      * Sends something that the API would never send.
      */
     void sendRawToServer(@NotNull String message) {
-        this.sendRaw(this.client, this.toServer, "server", message);
+        this.sendRaw(this.client, this.toServer, message);
     }
 
     void sendRawToClient(@NotNull String message) {
-        this.sendRaw(this.server, this.toClient, "client", message);
+        this.sendRaw(this.server, this.toClient, message);
     }
 
-    private void sendRaw(@NotNull PacketChannel channel, @NotNull Side side, @NotNull String direction, @NotNull String message) {
+    private void sendRaw(@NotNull PacketChannel channel, @NotNull Side side, @NotNull String message) {
         try {
-            channel.getPayloadFormat().split(direction, message, 8 * 1024 * 1024).forEach(side::send);
+            channel.getPayloadFormat().split(message, WireLimits.MAX_MESSAGE_BYTES).forEach(side::send);
         } catch (Exception ex) {
             throw new AssertionError(ex);
         }

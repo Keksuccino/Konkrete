@@ -3,7 +3,7 @@ package de.keksuccino.persephone.networking.wire;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * The fixed numbers of the network format. Changing any of them makes different versions of a mod incompatible to each other.
+ * The fixed numbers of the network format. Changing any of them breaks the connection between different versions of Persephone.
  */
 @ApiStatus.Internal
 public final class WireLimits {
@@ -14,10 +14,6 @@ public final class WireLimits {
     public static final int MAX_SINGLE_MESSAGE_BYTES = 30 * 1024;
     public static final int MAX_CHUNK_DATA_BYTES = 30 * 1024;
     public static final int MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
-    static final int MAX_DIRECTION_BYTES = 32;
-
-    public static final String TO_SERVER = "server";
-    public static final String TO_CLIENT = "client";
 
     private WireLimits() {
     }
