@@ -5,6 +5,7 @@ import de.keksuccino.persephone.markdown.style.MarkdownLook;
 import de.keksuccino.persephone.markdown.style.MarkdownStyle;
 import de.keksuccino.persephone.markdown.style.MarkdownStyleOption;
 import de.keksuccino.persephone.rendering.DrawableColor;
+import de.keksuccino.persephone.rendering.widget.NavigableWidget;
 import de.keksuccino.persephone.text.TextCase;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
@@ -43,7 +44,7 @@ import java.util.function.Supplier;
  *     <li>Only works in the main thread. To only read Markdown text, without rendering it, use {@link MarkdownParser}, which works everywhere.</li>
  * </ul>
  */
-public final class MarkdownRenderer implements Renderable, GuiEventListener, NarratableEntry {
+public final class MarkdownRenderer implements Renderable, GuiEventListener, NarratableEntry, NavigableWidget {
 
     /** Longer texts get replaced by an error message, because at some point even the fastest renderer would freeze the game. */
     public static final int MAX_TEXT_LENGTH = 500_000;
@@ -554,6 +555,38 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     @Override
     public boolean isFocused() {
         return false;
+    }
+
+    /**
+     * Always FALSE, so clicking a link doesn't take the focus away from other widgets, like text fields.
+     */
+    @Override
+    public boolean isFocusable() {
+        return false;
+    }
+
+    /**
+     * @throws RuntimeException Always, because Markdown texts can't get focused.
+     */
+    @Override
+    public void setFocusable(boolean focusable) {
+        throw new RuntimeException("MarkdownRenderers are not focusable!");
+    }
+
+    /**
+     * Always FALSE, because Markdown texts can't get focused.
+     */
+    @Override
+    public boolean isNavigable() {
+        return false;
+    }
+
+    /**
+     * @throws RuntimeException Always, because the keyboard never can reach Markdown texts.
+     */
+    @Override
+    public void setNavigable(boolean navigable) {
+        throw new RuntimeException("MarkdownRenderers are not navigable!");
     }
 
     @Override

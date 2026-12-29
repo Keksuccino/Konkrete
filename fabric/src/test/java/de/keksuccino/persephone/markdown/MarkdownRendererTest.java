@@ -6,6 +6,7 @@ import de.keksuccino.persephone.markdown.style.MarkdownTheme;
 import de.keksuccino.persephone.rendering.DrawableColor;
 import de.keksuccino.persephone.rendering.font.SmoothFont;
 import de.keksuccino.persephone.rendering.font.SmoothFonts;
+import de.keksuccino.persephone.rendering.widget.NavigableWidget;
 import de.keksuccino.persephone.text.TextCase;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -120,6 +121,13 @@ class MarkdownRendererTest {
         change.accept(this.renderer);
         this.frame();
         assertNotSame(fragment, this.renderer.fragments.getFirst());
+    }
+
+    @Test
+    void clicksNeverTakeTheFocusFromOtherWidgets() {
+        NavigableWidget widget = this.renderer;
+        assertFalse(widget.isFocusable());
+        assertFalse(widget.isNavigable());
     }
 
     @Test
