@@ -110,13 +110,19 @@ final class LookupTable {
 
     /**
      * Adds all glyphs of the table that have certain values to a digest.
+     *
+     * @param end The end of the subtable. Broken fonts can have many of them that use the same lookup table far away, which would take seconds. So then, every glyph counts.
      */
-    void collectGlyphs(GlyphDigest digest, IntPredicate values) {
-        for (int i = 0; i < this.count; i++) {
-            int offset = this.data + i * (this.isSearched() ? this.entrySize : this.valueSize);
-            if (offset >= this.table.length()) {
-                return;
-            }
+    void collectGlyphs(GlyphDigest digest, int end, IntPredicate values) {
+        int size = this.isSearched() ? this.entrySize : this.valueSize;
+        // The format for all glyphs doesn't tell where it ends
+        int count = (this.format == ALL_GLYPHS) ? Math.min(this.count, (end - this.data) / size) : this.count;
+        if (this.data + (long) count * size > end) {
+            digest.addAll();
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            int offset = this.data + i * size;
             if (!this.isSearched()) {
                 if (values.test(this.read(offset))) {
                     digest.add(this.first + i);

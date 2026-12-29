@@ -2,7 +2,6 @@ package de.keksuccino.persephone.media.subtitle.shape.opentype;
 
 import de.keksuccino.persephone.media.subtitle.font.FontTable;
 import org.jetbrains.annotations.NotNull;
-import java.util.function.IntBinaryOperator;
 
 /**
  * The <code>kern</code> table, which older fonts have instead of <code>GPOS</code>: distances between pairs of glyphs. There is a version of Microsoft with 16-bit numbers in its headers, and one of Apple
@@ -59,7 +58,7 @@ public final class KerningTable {
     /**
      * Changes the distances between all neighbors.
      *
-     * @param mask See {@link LookupEngine#applyKerning(IntBinaryOperator, int, boolean)}.
+     * @param mask See {@link LookupEngine#applyKerning}.
      */
     public void apply(@NotNull LookupEngine engine, int mask, boolean backwards) {
         for (int i = 0; i < this.count; i++) {

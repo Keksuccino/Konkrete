@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.subtitle.shape.aat;
 import de.keksuccino.persephone.media.subtitle.font.FontTable;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphBuffer;
 import de.keksuccino.persephone.media.subtitle.shape.opentype.GlyphDigest;
+import java.util.Arrays;
 
 /**
  * A state table: has an entry for every state and every class of glyphs, with the next state, some flags, and what to do. The <code>kern</code> table uses an old format of it with smaller numbers.
@@ -13,6 +14,9 @@ final class StateTable {
     static final int END_OF_TEXT = 0;
     private static final int OUT_OF_BOUNDS = 1;
     private static final int DELETED = 2;
+
+    /** Good fonts have less. Broken ones would fill the memory otherwise. */
+    private static final int MAX_KEPT_LOOKUPS = 256;
 
     final FontTable table;
     /** Where the header starts. All offsets count from here. */
@@ -27,6 +31,8 @@ final class StateTable {
     private final int entrySize;
     private final int actionCount;
     private final int actionFlags;
+    /** The lookup tables that were needed already. */
+    private LookupTable[] lookups = new LookupTable[0];
     /** The glyphs at which something can happen in the first state. */
     final GlyphDigest starters = new GlyphDigest();
     /** If something also happens there at glyphs that don't have a class. */
@@ -36,6 +42,7 @@ final class StateTable {
     /**
      * @param entrySize In bytes.
      * @param actionCount How many numbers an entry has that say what to do. They are behind the flags, and 0xFFFF means nothing.
+     * @param actionFlags An entry only does something if it has one of these flags. 0 if it doesn't need any.
      */
     StateTable(FontTable table, int start, int end, boolean extended, int entrySize, int actionCount, int actionFlags) {
         this.table = table;
@@ -49,7 +56,7 @@ final class StateTable {
         this.classes = extended ? new LookupTable(table, start + table.i32(start + 4), 2) : new LookupTable(table, start + table.u16(start + 2));
         this.states = start + (extended ? table.i32(start + 8) : table.u16(start + 4));
         this.entries = start + (extended ? table.i32(start + 12) : table.u16(start + 6));
-        this.classes.collectGlyphs(this.starters, this::isStart);
+        this.classes.collectGlyphs(this.starters, this.end, this::isStart);
         if (this.isStart(DELETED)) {
             this.starters.add(GlyphBuffer.DELETED_GLYPH);
         }
@@ -106,8 +113,18 @@ final class StateTable {
      * The tables with replacements that contextual entries point to.
      */
     LookupTable getLookup(int index) {
-        int lookups = this.getArray(16);
-        return new LookupTable(this.table, lookups + this.table.i32(lookups + index * 4), 2);
+        if (index < this.lookups.length && this.lookups[index] != null) {
+            return this.lookups[index];
+        }
+        int offsets = this.getArray(16);
+        LookupTable lookup = new LookupTable(this.table, offsets + this.table.i32(offsets + index * 4), 2);
+        if (index < MAX_KEPT_LOOKUPS) {
+            if (index >= this.lookups.length) {
+                this.lookups = Arrays.copyOf(this.lookups, index + 1);
+            }
+            this.lookups[index] = lookup;
+        }
+        return lookup;
     }
 
     /**

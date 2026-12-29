@@ -111,7 +111,7 @@ public final class TinyFont {
         return Arrays.copyOf((tag + "  ").getBytes(StandardCharsets.US_ASCII), 4);
     }
 
-    private static byte[] ints(int... values) {
+    public static byte[] ints(int... values) {
         ByteBuffer buffer = ByteBuffer.allocate(values.length * 4);
         for (int value : values) buffer.putInt(value);
         return buffer.array();

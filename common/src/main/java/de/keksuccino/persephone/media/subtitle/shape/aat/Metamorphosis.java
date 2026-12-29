@@ -52,11 +52,7 @@ public final class Metamorphosis {
     private final List<Subtable> subtables = new ArrayList<>();
     private final SubstitutionMachine machine = new SubstitutionMachine();
 
-    /**
-     * @param features The <code>feat</code> table.
-     * @param languages The <code>ltag</code> table.
-     */
-    public Metamorphosis(@NotNull FontTable table, @Nullable FontTable features, @Nullable FontTable languages) {
+    private Metamorphosis(FontTable table, FontTable features, FontTable languages) {
         this.table = table;
         this.features = features;
         this.languages = languages;
@@ -73,6 +69,17 @@ public final class Metamorphosis {
         }
     }
 
+    /**
+     * @param table The <code>morx</code> table, or null if the font has none.
+     * @param features The <code>feat</code> table.
+     * @param languages The <code>ltag</code> table.
+     * @return Null if there is nothing that can be used, so that the font needs its other tables.
+     */
+    @Nullable
+    public static Metamorphosis of(@Nullable FontTable table, @Nullable FontTable features, @Nullable FontTable languages) {
+        return (table == null || table.u16(0) < 1 || table.u16(0) > 3) ? null : new Metamorphosis(table, features, languages);
+    }
+
     private void addSubtable(int chain, int start) {
         int coverage = this.table.i32(start + 4);
         if ((coverage & (VERTICAL | BOTH_DIRECTIONS)) == VERTICAL) {
@@ -82,7 +89,7 @@ public final class Metamorphosis {
         int end = start + this.table.i32(start);
         int features = this.table.i32(start + 8);
         StateTable states = switch (coverage & 0xFF) {
-            case SubstitutionMachine.REARRANGEMENT -> new StateTable(this.table, data, end, true, 4, 0, 0x0F);
+            case SubstitutionMachine.REARRANGEMENT -> new StateTable(this.table, data, end, true, 4, 0, 0x200F);
             case SubstitutionMachine.CONTEXTUAL -> new StateTable(this.table, data, end, true, 8, 2, 0);
             case SubstitutionMachine.INSERTION -> new StateTable(this.table, data, end, true, 8, 2, 0x3FF);
             case SubstitutionMachine.LIGATURE -> new StateTable(this.table, data, end, true, 6, 0, 0x2000);
@@ -93,7 +100,7 @@ public final class Metamorphosis {
         } else if ((coverage & 0xFF) == NONCONTEXTUAL) {
             LookupTable replacements = new LookupTable(this.table, data, 2);
             GlyphDigest starters = new GlyphDigest();
-            replacements.collectGlyphs(starters, glyph -> true);
+            replacements.collectGlyphs(starters, Math.min(end, this.table.length()), glyph -> true);
             this.subtables.add(new Subtable(chain, coverage, features, null, replacements, starters));
         }
     }
@@ -110,7 +117,8 @@ public final class Metamorphosis {
             int chain = this.chains[i];
             flags[i] = this.table.i32(chain);
             int feature = chain + 16;
-            for (int j = this.table.i32(chain + 8); j > 0 && feature > 0 && feature < this.table.length(); j--) {
+            int end = Math.min(this.table.length(), chain + this.table.i32(chain + 4));
+            for (int j = this.table.i32(chain + 8); j > 0 && feature < end; j--) {
                 if (this.isWanted(this.table.u16(feature), this.table.u16(feature + 2), vertical, ligatures, language)) {
                     flags[i] = flags[i] & this.table.i32(feature + 8) | this.table.i32(feature + 4);
                 }
@@ -137,7 +145,7 @@ public final class Metamorphosis {
      * @return Where a feature with at least one setting is in the table, or 0.
      */
     private int findFeature(int type) {
-        int count = (this.features == null) ? 0 : this.features.u16(4);
+        int count = (this.features == null) ? 0 : Math.min(this.features.u16(4), this.features.length() / 12);
         for (int i = 0; i < count; i++) {
             int feature = 12 + i * 12;
             if (this.features.u16(feature) == type) {

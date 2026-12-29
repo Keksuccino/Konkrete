@@ -16,9 +16,9 @@ abstract class StateMachine {
     /** Broken tables can stay at a glyph forever, so that's only possible this often. */
     private static final int MAX_REPEATS_PER_GLYPH = 64;
     private static final int MIN_MAX_REPEATS = 16384;
-    /** The limit for all work together, see {@link #spend(int)}. Good fonts need less than 1 % of it. */
-    private static final int MAX_STEPS_PER_GLYPH = 1 << 16;
-    private static final int EXTRA_STEPS = 1 << 22;
+    /** The limit for all work together, see {@link #spend(int)}. Good fonts need about 100 steps per glyph. */
+    private static final int MAX_STEPS_PER_GLYPH = 1 << 12;
+    private static final int EXTRA_STEPS = 1 << 20;
 
     GlyphBuffer buffer;
     StateTable states;
@@ -46,6 +46,13 @@ abstract class StateMachine {
     final boolean spend(int steps) {
         this.remainingSteps -= steps;
         return this.remainingSteps > 0L;
+    }
+
+    /**
+     * The same for something that can touch all glyphs. That's much faster than going through the states.
+     */
+    final void spendForText() {
+        this.remainingSteps -= 1 + (this.buffer.length >> 4);
     }
 
     final void run(StateTable states, boolean backwards) {

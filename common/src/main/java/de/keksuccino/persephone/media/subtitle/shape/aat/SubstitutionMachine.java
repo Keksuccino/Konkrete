@@ -58,8 +58,7 @@ final class SubstitutionMachine extends StateMachine {
     }
 
     private void mergeClusters(int start, int end) {
-        // It can touch all glyphs, but that's much faster than going through the states
-        this.spend(this.buffer.length >> 4);
+        this.spendForText();
         this.buffer.mergeClusters(start, end);
     }
 
@@ -194,7 +193,7 @@ final class SubstitutionMachine extends StateMachine {
         if (index == NOTHING || count == 0 || buffer.length == 0) {
             return 0;
         }
-        this.spend(buffer.length);
+        this.spendForText();
         int source = Math.min(i, buffer.length - 1);
         int original = buffer.glyphs[source];
         int target = (before || i > source) ? i : i + 1;

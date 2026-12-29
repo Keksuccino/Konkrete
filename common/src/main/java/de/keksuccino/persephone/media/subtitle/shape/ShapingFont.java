@@ -42,11 +42,9 @@ final class ShapingFont {
         this.positions = readLayout(gpos, true);
         FontTable kern = font.getTable("kern");
         this.kerning = (kern == null) ? null : new KerningTable(kern);
-        this.stateKerning = (kern == null) ? null : AppleKerning.ofKern(kern);
-        FontTable morx = font.getTable("morx");
-        this.metamorphosis = (morx == null) ? null : new Metamorphosis(morx, font.getTable("feat"), font.getTable("ltag"));
-        FontTable kerx = font.getTable("kerx");
-        this.extendedKerning = (kerx == null) ? null : AppleKerning.ofKerx(kerx, font.getTable("ankr"));
+        this.stateKerning = AppleKerning.ofKern(kern);
+        this.metamorphosis = Metamorphosis.of(font.getTable("morx"), font.getTable("feat"), font.getTable("ltag"));
+        this.extendedKerning = AppleKerning.ofKerx(font.getTable("kerx"), font.getTable("ankr"));
         // Only newer fonts are made for having it on all the time. They are the ones with a STAT table
         FontTable trak = (font.getTable("STAT") == null) ? null : font.getTable("trak");
         this.tracking = (trak == null) ? 0 : font.scale(Tracking.read(trak));

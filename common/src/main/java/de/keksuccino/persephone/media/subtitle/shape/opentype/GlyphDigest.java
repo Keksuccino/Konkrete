@@ -49,7 +49,7 @@ public final class GlyphDigest {
         return Long.rotateLeft((2L << (last - first)) - 1L, first);
     }
 
-    void addAll() {
+    public void addAll() {
         this.bits0 = -1L;
         this.bits1 = -1L;
         this.bits2 = -1L;

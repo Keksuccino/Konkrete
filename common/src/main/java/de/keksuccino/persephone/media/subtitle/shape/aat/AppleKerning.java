@@ -56,19 +56,22 @@ public final class AppleKerning {
     }
 
     /**
+     * @param table The <code>kerx</code> table, or null if the font has none.
      * @param anchors The <code>ankr</code> table.
+     * @return Null if there is nothing that can be used, so that the font needs its other tables.
      */
-    @NotNull
-    public static AppleKerning ofKerx(@NotNull FontTable table, @Nullable FontTable anchors) {
-        return new AppleKerning(table, true, (anchors == null) ? new FontTable(new byte[0]) : anchors);
+    @Nullable
+    public static AppleKerning ofKerx(@Nullable FontTable table, @Nullable FontTable anchors) {
+        return (table == null || table.u16(0) < 2 || table.u16(0) > 4) ? null : new AppleKerning(table, true, (anchors == null) ? new FontTable(new byte[0]) : anchors);
     }
 
     /**
-     * @return Null if the table has no states. The pairs in it are for {@link de.keksuccino.persephone.media.subtitle.shape.opentype.KerningTable}.
+     * @param table The <code>kern</code> table, or null if the font has none.
+     * @return Null if it has no states. The pairs in it are for {@link de.keksuccino.persephone.media.subtitle.shape.opentype.KerningTable}.
      */
     @Nullable
-    public static AppleKerning ofKern(@NotNull FontTable table) {
-        AppleKerning kerning = (table.u16(0) == 1) ? new AppleKerning(table, false, new FontTable(new byte[0])) : null;
+    public static AppleKerning ofKern(@Nullable FontTable table) {
+        AppleKerning kerning = (table != null && table.u16(0) == 1) ? new AppleKerning(table, false, new FontTable(new byte[0])) : null;
         return (kerning == null || kerning.subtables.isEmpty()) ? null : kerning;
     }
 
@@ -97,8 +100,8 @@ public final class AppleKerning {
      * @param classes Where the offsets of both class tables are, or 0.
      */
     private void addPairs(int start, int format, int coverage, int classes, int valueSize) {
-        // Pairs always have the order on the screen, so the ones of the other direction don't count
-        if ((coverage & BACKWARDS) == 0) {
+        // Pairs always have the order on the screen, so the ones of the other direction don't count. No font has pairs that move up and down
+        if ((coverage & (BACKWARDS | CROSS_STREAM)) == 0) {
             LookupTable left = (classes == 0) ? null : new LookupTable(this.table, start + this.table.i32(classes), valueSize);
             LookupTable right = (classes == 0) ? null : new LookupTable(this.table, start + this.table.i32(classes + 4), valueSize);
             this.subtables.add(new Subtable(start, format, coverage, null, left, right));
