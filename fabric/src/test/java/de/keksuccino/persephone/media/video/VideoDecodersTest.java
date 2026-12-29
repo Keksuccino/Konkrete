@@ -3,6 +3,8 @@ package de.keksuccino.persephone.media.video;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.av1.Av1Sample;
 import de.keksuccino.persephone.media.video.av1.Av1WarmUpVideo;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
@@ -13,8 +15,6 @@ import de.keksuccino.persephone.media.video.vp8.Vp8Sample;
 import de.keksuccino.persephone.media.video.vp8.Vp8WarmUpVideo;
 import de.keksuccino.persephone.media.video.vp9.Vp9Sample;
 import de.keksuccino.persephone.media.video.vp9.Vp9WarmUpVideo;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
-import de.keksuccino.persephone.media.video.webm.WebmVideoTrack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,7 +50,7 @@ class VideoDecodersTest {
                 for (VideoSample sample : List.of(SAMPLES.get(codec), WARM_UP_VIDEOS.get(codec))) {
                     expected.add(VideoDecoderTest.expected(sample));
                     results.add(CompletableFuture.supplyAsync(() -> {
-                        try (VideoDecoder decoder = VideoDecoders.prepare(track(codec, 0, NO_DATA, WebmColorInfo.UNKNOWN)).create()) {
+                        try (VideoDecoder decoder = VideoDecoders.prepare(track(codec, 0, NO_DATA, ColorInfo.UNKNOWN)).create()) {
                             return VideoDecoderTest.decode(decoder, sample.packets());
                         } catch (Exception ex) {
                             throw new IllegalStateException(ex);
@@ -68,10 +68,10 @@ class VideoDecodersTest {
     @ParameterizedTest
     @EnumSource
     void sizeOfTheVideoDecidesAboutUnknownColors(VideoCodec codec) throws Exception {
-        assertEquals(BT_709, decodeFirst(codec, 720, WebmColorInfo.UNKNOWN).matrixCoefficients());
-        assertEquals(BT_601, decodeFirst(codec, 480, WebmColorInfo.UNKNOWN).matrixCoefficients());
+        assertEquals(BT_709, decodeFirst(codec, 720, ColorInfo.UNKNOWN).matrixCoefficients());
+        assertEquals(BT_601, decodeFirst(codec, 480, ColorInfo.UNKNOWN).matrixCoefficients());
         // Without a size in the file, the pictures are all there is
-        assertEquals(VideoColors.UNSPECIFIED, decodeFirst(codec, 0, WebmColorInfo.UNKNOWN).matrixCoefficients());
+        assertEquals(VideoColors.UNSPECIFIED, decodeFirst(codec, 0, ColorInfo.UNKNOWN).matrixCoefficients());
         assertEquals(BT_601, decodeFirst(codec, 720, colors(BT_601, LIMITED_RANGE)).matrixCoefficients());
         assertEquals(BT_709, decodeFirst(codec, 720, colors(VideoColors.IDENTITY, LIMITED_RANGE)).matrixCoefficients());
     }
@@ -80,25 +80,25 @@ class VideoDecodersTest {
     void onlyTheFileKnowsTheRangeOfVp8() throws Exception {
         assertEquals(true, decodeFirst(VideoCodec.VP8, 720, colors(BT_709, FULL_RANGE)).fullRange());
         assertEquals(false, decodeFirst(VideoCodec.VP8, 720, colors(BT_709, LIMITED_RANGE)).fullRange());
-        assertEquals(false, decodeFirst(VideoCodec.VP8, 720, WebmColorInfo.UNKNOWN).fullRange());
+        assertEquals(false, decodeFirst(VideoCodec.VP8, 720, ColorInfo.UNKNOWN).fullRange());
         assertEquals(false, decodeFirst(VideoCodec.VP9, 720, colors(BT_709, FULL_RANGE)).fullRange());
     }
 
     @Test
     void unsupportedVp9VideosGetRefusedWithoutDecoding() {
         // The bit depth has the ID 3 in the codec private data
-        WebmVideoTrack track = track(VideoCodec.VP9, 720, new byte[]{3, 1, 10}, WebmColorInfo.UNKNOWN);
+        VideoTrackInfo track = track(VideoCodec.VP9, 720, new byte[]{3, 1, 10}, ColorInfo.UNKNOWN);
         assertEquals(Problem.BIT_DEPTH, assertThrows(VideoFormatException.class, () -> VideoDecoders.prepare(track)).getProblem());
     }
 
     @ParameterizedTest
     @EnumSource
     void hdrGetsRefusedWithoutDecoding(VideoCodec codec) {
-        WebmColorInfo colors = new WebmColorInfo(9, PQ, 9, LIMITED_RANGE, 0);
+        ColorInfo colors = new ColorInfo(9, PQ, 9, LIMITED_RANGE, 0);
         assertEquals(Problem.HDR, assertThrows(VideoFormatException.class, () -> VideoDecoders.prepare(track(codec, 720, NO_DATA, colors))).getProblem());
     }
 
-    private static VideoColors decodeFirst(VideoCodec codec, int height, WebmColorInfo colors) throws Exception {
+    private static VideoColors decodeFirst(VideoCodec codec, int height, ColorInfo colors) throws Exception {
         try (VideoDecoder decoder = VideoDecoders.prepare(track(codec, height, NO_DATA, colors)).create()) {
             byte[] packet = SAMPLES.get(codec).packets().getFirst();
             decoder.submit(packet, 0, packet.length, 0L);
@@ -108,13 +108,13 @@ class VideoDecodersTest {
         }
     }
 
-    private static WebmColorInfo colors(int matrixCoefficients, int range) {
-        return new WebmColorInfo(WebmColorInfo.UNSPECIFIED, WebmColorInfo.UNSPECIFIED, matrixCoefficients, range, 0);
+    private static ColorInfo colors(int matrixCoefficients, int range) {
+        return new ColorInfo(ColorInfo.UNSPECIFIED, ColorInfo.UNSPECIFIED, matrixCoefficients, range, 0);
     }
 
-    private static WebmVideoTrack track(VideoCodec codec, int height, byte[] codecPrivate, WebmColorInfo colors) {
+    private static VideoTrackInfo track(VideoCodec codec, int height, byte[] codecPrivate, ColorInfo colors) {
         int width = (height * 16) / 9;
-        return new WebmVideoTrack(1L, codec.getId(), codecPrivate, width, height, width, height, 0L, colors);
+        return new VideoTrackInfo(1L, codec, codecPrivate, width, height, width, height, 0L, colors);
     }
 
 }

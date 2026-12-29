@@ -9,6 +9,7 @@ import de.keksuccino.persephone.media.video.av1.header.ObuParser;
 import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
 import de.keksuccino.persephone.media.video.av1.header.SequenceHeaderParser;
 import de.keksuccino.persephone.media.video.av1.header.TileGroupHeader;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
@@ -16,7 +17,6 @@ import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
 import de.keksuccino.persephone.media.video.decoder.job.OutputJob;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommandPool;
 import de.keksuccino.persephone.media.video.decoder.job.ThreadedDecoder;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
@@ -33,7 +33,7 @@ public final class Av1Decoder extends ThreadedDecoder<Av1FrameJob> {
     @NotNull
     private final FramePool<Av1Frame> framePool;
     @NotNull
-    private final WebmColorInfo fileColors;
+    private final ColorInfo fileColors;
 
     private final FrameHeaderParser headerParser = new FrameHeaderParser();
     private final TileGroupHeader tileGroup = new TileGroupHeader();
@@ -61,7 +61,7 @@ public final class Av1Decoder extends ThreadedDecoder<Av1FrameJob> {
     private final ArrayDeque<FilmGrainSynthesizer> synthesizers = new ArrayDeque<>();
 
     public Av1Decoder() {
-        this(null, WebmColorInfo.UNKNOWN);
+        this(null, ColorInfo.UNKNOWN);
     }
 
     /**
@@ -69,15 +69,15 @@ public final class Av1Decoder extends ThreadedDecoder<Av1FrameJob> {
      *                 headers in the video data that are the same as this one.
      * @param fileColors The colors that the video file tells. The ones of the video data are more important.
      */
-    public Av1Decoder(@Nullable SequenceHeader sequence, @NotNull WebmColorInfo fileColors) {
+    public Av1Decoder(@Nullable SequenceHeader sequence, @NotNull ColorInfo fileColors) {
         this(sequence, fileColors, MAX_PENDING_BYTES);
     }
 
-    Av1Decoder(@Nullable SequenceHeader sequence, @NotNull WebmColorInfo fileColors, long maxPendingBytes) {
+    Av1Decoder(@Nullable SequenceHeader sequence, @NotNull ColorInfo fileColors, long maxPendingBytes) {
         this(sequence, fileColors, maxPendingBytes, new FramePool<>(Av1Frame::new, FRAME_ALIGNMENT));
     }
 
-    private Av1Decoder(@Nullable SequenceHeader sequence, @NotNull WebmColorInfo fileColors, long maxPendingBytes, @NotNull FramePool<Av1Frame> framePool) {
+    private Av1Decoder(@Nullable SequenceHeader sequence, @NotNull ColorInfo fileColors, long maxPendingBytes, @NotNull FramePool<Av1Frame> framePool) {
         super("AV1", framePool, maxPendingBytes);
         this.framePool = framePool;
         this.fileColors = fileColors;

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -40,6 +41,8 @@ final class AudioTrack {
     private PacketReader reader;
     @Nullable
     private AudioDecoder decoder;
+    /** The samples of the last packet, interleaved if there are two channels. */
+    private short[] samples;
     private long offset;
     /** Packets before this time in the file don't get decoded. */
     private long decodeFrom;
@@ -55,7 +58,7 @@ final class AudioTrack {
     private long end = -1L;
     private boolean brokenPacketLogged;
 
-    // What still has to get written into the buffer: first the silence, then the rest of the samples of the decoder
+    // What still has to get written into the buffer: first the silence, then the rest of the samples of the last packet
     private long silence;
     private int blockStart;
     private int blockEnd;
@@ -73,7 +76,10 @@ final class AudioTrack {
      */
     void start(long offset, long time) throws IOException {
         if (this.reader == null) this.reader = this.media.openAudioReader();
-        if (this.decoder == null) this.decoder = this.media.createAudioDecoder();
+        if (this.decoder == null) {
+            this.decoder = this.media.createAudioDecoder();
+            this.samples = new short[this.decoder.getMaxSamplesPerPacket() * this.decoder.getChannels()];
+        }
         synchronized (this.lock) {
             this.buffer.reset(time);
         }
@@ -135,7 +141,7 @@ final class AudioTrack {
 
     private void writePending() {
         if (this.silence > 0L) this.silence -= this.buffer.writeSilence(this.silence);
-        if ((this.silence == 0L) && (this.blockStart < this.blockEnd)) this.blockStart += this.buffer.write(this.decoder.getSamples(), this.blockStart, this.blockEnd - this.blockStart);
+        if ((this.silence == 0L) && (this.blockStart < this.blockEnd)) this.blockStart += this.buffer.write(this.samples, this.blockStart, this.blockEnd - this.blockStart);
     }
 
     private boolean hasPending() {
@@ -145,8 +151,8 @@ final class AudioTrack {
     private void decode(@NotNull MediaPacket packet) {
         int frames;
         try {
-            frames = this.decoder.decode(packet);
-        } catch (IOException | RuntimeException ex) {
+            frames = this.decoder.decode(packet.data(), packet.offset(), packet.size(), this.samples, 0);
+        } catch (RuntimeException ex) {
             // The next packet that works fills the gap with silence
             if (!this.brokenPacketLogged) LOGGER.warn("[PERSEPHONE] A part of the audio of a video is broken and gets skipped.", ex);
             this.brokenPacketLogged = true;
@@ -195,6 +201,7 @@ final class AudioTrack {
      */
     void release() {
         this.decoder = null;
+        this.samples = null;
         this.finished = false;
         this.ended = false;
     }

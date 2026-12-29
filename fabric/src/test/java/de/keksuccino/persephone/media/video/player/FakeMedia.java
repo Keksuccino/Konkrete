@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
@@ -306,24 +307,32 @@ final class FakeMedia implements MediaSource, Media {
 
     private final class SampleDecoder implements AudioDecoder {
 
-        private final short[] samples = new short[PACKET_FRAMES];
         private int lastPacket = -2;
 
         @Override
-        public int decode(@NotNull MediaPacket packet) {
-            byte[] data = packet.data();
-            int number = ((data[0] & 0xFF) << 24) | ((data[1] & 0xFF) << 16) | ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
+        public int getChannels() {
+            return 1;
+        }
+
+        @Override
+        public int getSampleRate() {
+            return SAMPLE_RATE;
+        }
+
+        @Override
+        public int getMaxSamplesPerPacket() {
+            return PACKET_FRAMES;
+        }
+
+        @Override
+        public int decode(byte @NotNull [] packet, int offset, int size, short @NotNull [] output, int outputOffset) {
+            int number = ((packet[0] & 0xFF) << 24) | ((packet[1] & 0xFF) << 16) | ((packet[2] & 0xFF) << 8) | (packet[3] & 0xFF);
             boolean ready = (number == 0) || (this.lastPacket == (number - 1));
             this.lastPacket = number;
             if (!ready) return 0;
             int count = Math.min(PACKET_FRAMES, FakeMedia.this.audioFrames - (number * PACKET_FRAMES));
-            for (int i = 0; i < count; i++) this.samples[i] = getSample((number * (long) PACKET_FRAMES) + i);
+            for (int i = 0; i < count; i++) output[outputOffset + i] = getSample((number * (long) PACKET_FRAMES) + i);
             return count;
-        }
-
-        @Override
-        public short @NotNull [] getSamples() {
-            return this.samples;
         }
 
         @Override

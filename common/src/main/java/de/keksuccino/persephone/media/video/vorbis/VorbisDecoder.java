@@ -1,17 +1,18 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Decodes Vorbis I audio, the packets of one audio track of a WebM file, to 16-bit samples. Not thread-safe.<br><br>
+ * Decodes Vorbis I audio, the packets of one audio track, to 16-bit samples. Not thread-safe.<br><br>
  *
  * Every packet is a block of samples that overlaps with its neighbors. So the first packet after creating the decoder and after {@link #reset()} gives no samples, it's only
  * needed for the next one. After that, every packet gives a quarter of its own block size plus a quarter of the previous block size.
  */
-public final class VorbisDecoder {
+public final class VorbisDecoder implements AudioDecoder {
 
     static final int MAX_CHANNELS = 2;
 
@@ -38,7 +39,7 @@ public final class VorbisDecoder {
     private final float[] work;
 
     /**
-     * @param codecPrivate The codec private data of the WebM track, which has the three Vorbis headers.
+     * @param codecPrivate The three Vorbis headers with Xiph lacing, see {@link VorbisHeaders}.
      */
     public VorbisDecoder(byte @NotNull [] codecPrivate) throws VideoFormatException {
         this.headers = new VorbisHeaders(codecPrivate);
@@ -58,37 +59,30 @@ public final class VorbisDecoder {
         this.work = new float[maxLength];
     }
 
+    @Override
     public int getChannels() {
         return this.headers.channels;
     }
 
-    /**
-     * Samples per second and channel.
-     */
+    @Override
     public int getSampleRate() {
         return this.headers.sampleRate;
     }
 
-    /**
-     * The largest number of samples per channel that {@link #decode(byte[], int, int, short[], int)} can write for one packet.
-     */
+    @Override
     public int getMaxSamplesPerPacket() {
         return this.headers.longBlockSize / 2;
     }
 
-    /**
-     * Forgets the previous packet. Has to be called before decoding continues at a different position.
-     */
+    @Override
     public void reset() {
         this.previousLength = 0;
     }
 
     /**
-     * Decodes an audio packet (section 4.3 of the specification).
-     *
-     * @param output Gets the samples, with the channels interleaved. There has to be enough space for {@link #getMaxSamplesPerPacket()} samples per channel.
-     * @return The number of samples per channel. It's 0 for the first packet after a reset and for broken packets, which are ignored.
+     * Section 4.3 of the specification. The first packet after a reset gives no samples.
      */
+    @Override
     public int decode(byte @NotNull [] packet, int offset, int size, short @NotNull [] output, int outputOffset) {
         VorbisHeaders.Mode mode = this.startPacket(packet, offset, size);
         if (mode == null) return 0;

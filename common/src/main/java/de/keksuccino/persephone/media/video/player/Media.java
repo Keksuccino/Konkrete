@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import org.jetbrains.annotations.NotNull;
 import java.io.Closeable;

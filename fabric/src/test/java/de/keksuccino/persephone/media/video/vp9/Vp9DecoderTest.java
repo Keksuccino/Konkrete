@@ -2,10 +2,10 @@ package de.keksuccino.persephone.media.video.vp9;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoderTest;
 import de.keksuccino.persephone.media.video.vpx.BitWriter;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,7 +46,7 @@ class Vp9DecoderTest extends VideoDecoderTest {
     @Override
     @NotNull
     protected VideoDecoder createDecoder(long maxPendingBytes) {
-        return new Vp9Decoder(WebmColorInfo.UNKNOWN, maxPendingBytes);
+        return new Vp9Decoder(ColorInfo.UNKNOWN, maxPendingBytes);
     }
 
     /** The only tile starts behind the headers, which have 13 bytes. Its first bit has to be 0. */

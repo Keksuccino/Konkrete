@@ -2,10 +2,10 @@ package de.keksuccino.persephone.media.video.vp8;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoderTest;
 import de.keksuccino.persephone.media.video.vpx.BoolEncoder;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
@@ -47,7 +47,7 @@ class Vp8DecoderTest extends VideoDecoderTest {
     @Override
     @NotNull
     protected VideoDecoder createDecoder(long maxPendingBytes) {
-        return new Vp8Decoder(WebmColorInfo.UNKNOWN, maxPendingBytes);
+        return new Vp8Decoder(ColorInfo.UNKNOWN, maxPendingBytes);
     }
 
     /** Makes the first partition longer than the packet. Everything behind the header is valid, no matter what it is. */

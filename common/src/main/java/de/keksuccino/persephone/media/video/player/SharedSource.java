@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
-import de.keksuccino.persephone.media.video.webm.ByteSource;
+import de.keksuccino.persephone.media.video.container.ByteSource;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.util.function.BooleanSupplier;
@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
  * A video from a {@link ByteSource} that already exists. All readers of the player share it, which is fine because all of them belong to its worker thread, and it gets
  * closed together with the player.
  */
-final class SharedSource extends WebmSource {
+final class SharedSource extends ContainerSource {
 
     private final ByteSource bytes;
 

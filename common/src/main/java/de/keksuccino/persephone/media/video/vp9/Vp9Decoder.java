@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.vp9;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
@@ -12,7 +13,6 @@ import de.keksuccino.persephone.media.video.vp9.frame.Vp9Frame;
 import de.keksuccino.persephone.media.video.vp9.header.FrameHeader;
 import de.keksuccino.persephone.media.video.vp9.header.FrameHeaderParser;
 import de.keksuccino.persephone.media.video.vp9.header.Superframe;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,7 +30,7 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     @NotNull
     private final FramePool<Vp9Frame> framePool;
     @NotNull
-    private final WebmColorInfo fileColors;
+    private final ColorInfo fileColors;
     private final RowCommandPool commandPool = new RowCommandPool(ROW_COMMANDS);
 
     private final Superframe superframe = new Superframe();
@@ -46,21 +46,21 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     private OutputJob output;
 
     public Vp9Decoder() {
-        this(WebmColorInfo.UNKNOWN);
+        this(ColorInfo.UNKNOWN);
     }
 
     /**
      * @param fileColors The colors that the video file tells. The ones of the video data are more important.
      */
-    public Vp9Decoder(@NotNull WebmColorInfo fileColors) {
+    public Vp9Decoder(@NotNull ColorInfo fileColors) {
         this(fileColors, MAX_PENDING_BYTES);
     }
 
-    Vp9Decoder(@NotNull WebmColorInfo fileColors, long maxPendingBytes) {
+    Vp9Decoder(@NotNull ColorInfo fileColors, long maxPendingBytes) {
         this(fileColors, maxPendingBytes, new FramePool<>(Vp9Frame::new, FRAME_ALIGNMENT));
     }
 
-    private Vp9Decoder(@NotNull WebmColorInfo fileColors, long maxPendingBytes, @NotNull FramePool<Vp9Frame> framePool) {
+    private Vp9Decoder(@NotNull ColorInfo fileColors, long maxPendingBytes, @NotNull FramePool<Vp9Frame> framePool) {
         super("VP9", framePool, maxPendingBytes);
         this.framePool = framePool;
         this.fileColors = fileColors;

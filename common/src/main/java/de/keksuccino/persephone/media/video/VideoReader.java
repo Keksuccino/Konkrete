@@ -1,13 +1,14 @@
 package de.keksuccino.persephone.media.video;
 
+import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
+import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.Demuxer;
+import de.keksuccino.persephone.media.video.container.FileByteSource;
+import de.keksuccino.persephone.media.video.container.Packet;
+import de.keksuccino.persephone.media.video.container.TrackType;
+import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
-import de.keksuccino.persephone.media.video.webm.ByteSource;
-import de.keksuccino.persephone.media.video.webm.FileByteSource;
-import de.keksuccino.persephone.media.video.webm.WebmAudioTrack;
-import de.keksuccino.persephone.media.video.webm.WebmDemuxer;
-import de.keksuccino.persephone.media.video.webm.WebmPacket;
-import de.keksuccino.persephone.media.video.webm.WebmVideoTrack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.Closeable;
@@ -17,7 +18,7 @@ import java.nio.channels.ClosedChannelException;
 import java.nio.file.Path;
 
 /**
- * Reads the pictures of a WebM video one after another, as fast as the computer can decode them. Good for thumbnails and for finding out what is in a file. It has no sound and
+ * Reads the pictures of a video one after another, as fast as the computer can decode them. Good for thumbnails and for finding out what is in a file. It has no sound and
  * doesn't care about the time, so it's not made for playing videos.
  * <pre>{@code
  * try (VideoReader reader = VideoReader.open(file)) {
@@ -41,7 +42,7 @@ public final class VideoReader implements Closeable {
     private static final long NO_TARGET = Long.MIN_VALUE;
     private static final byte[] NO_DATA = new byte[0];
 
-    private final WebmDemuxer demuxer;
+    private final Demuxer demuxer;
     private final VideoDecoder decoder;
     /** A picture that got decoded already, but comes after the one that got returned last. */
     @Nullable
@@ -56,10 +57,10 @@ public final class VideoReader implements Closeable {
     private volatile boolean closed;
 
     private VideoReader(@NotNull ByteSource source) throws IOException {
-        this.demuxer = new WebmDemuxer(source);
+        this.demuxer = Demuxers.open(source);
         try {
             this.decoder = VideoDecoders.prepare(this.demuxer.getVideoTrack()).create();
-            this.demuxer.setTrack(WebmPacket.TrackType.VIDEO);
+            this.demuxer.setTrack(TrackType.VIDEO);
         } catch (Throwable ex) {
             try {
                 this.demuxer.close();
@@ -91,7 +92,7 @@ public final class VideoReader implements Closeable {
      * What the file tells about the video: its size, frame rate and colors.
      */
     @NotNull
-    public WebmVideoTrack getVideoTrack() {
+    public VideoTrackInfo getVideoTrack() {
         return this.demuxer.getVideoTrack();
     }
 
@@ -99,7 +100,7 @@ public final class VideoReader implements Closeable {
      * What the file tells about the audio, or NULL if there is none that is supported.
      */
     @Nullable
-    public WebmAudioTrack getAudioTrack() {
+    public AudioTrackInfo getAudioTrack() {
         return this.demuxer.getAudioTrack();
     }
 
@@ -182,7 +183,7 @@ public final class VideoReader implements Closeable {
     }
 
     private void submitPacket() throws IOException {
-        WebmPacket packet = this.demuxer.readPacket();
+        Packet packet = this.demuxer.readPacket();
         if (packet == null) {
             this.ended = true;
         } else {

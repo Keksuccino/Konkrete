@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.decoder;
 
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -14,7 +14,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public record VideoColors(int matrixCoefficients, boolean fullRange, boolean monochrome, boolean chromaColocated, boolean hdr) {
 
-    public static final int UNSPECIFIED = WebmColorInfo.UNSPECIFIED;
+    public static final int UNSPECIFIED = ColorInfo.UNSPECIFIED;
     /** RGB video: the planes are green, blue and red. */
     public static final int IDENTITY = 0;
     /** Colors of a video that doesn't tell anything about them. */
@@ -24,7 +24,7 @@ public record VideoColors(int matrixCoefficients, boolean fullRange, boolean mon
      * Fills in the matrix from the file if the video data doesn't have it.
      */
     @NotNull
-    public VideoColors withMatrixFrom(@NotNull WebmColorInfo file) {
+    public VideoColors withMatrixFrom(@NotNull ColorInfo file) {
         // A picture with fewer chroma pixels can't be RGB, so this value in a file is always a mistake
         if ((this.matrixCoefficients != UNSPECIFIED) || (file.matrixCoefficients() == UNSPECIFIED) || (file.matrixCoefficients() == IDENTITY)) return this;
         return new VideoColors(file.matrixCoefficients(), this.fullRange, this.monochrome, this.chromaColocated, this.hdr);

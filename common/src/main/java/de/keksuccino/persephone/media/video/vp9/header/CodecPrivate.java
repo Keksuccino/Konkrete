@@ -5,7 +5,7 @@ import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The codec private data of VP9 tracks in WebM files: a list of features, each with an id (1 byte), a length (1 byte) and a value. Many files don't have it, and it only repeats what the key
+ * The codec private data of VP9 tracks: a list of features, each with an id (1 byte), a length (1 byte) and a value. Many files don't have it, and it only repeats what the key
  * frames say. So everything that looks strange gets ignored.
  */
 public final class CodecPrivate {

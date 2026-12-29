@@ -1,8 +1,8 @@
 package de.keksuccino.persephone.media.video.decoder;
 
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
 import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -63,8 +63,8 @@ class DecodedPictureTest {
         assertEquals(unknown, unknown.withMatrixFrom(file(IDENTITY)));
     }
 
-    private static WebmColorInfo file(int matrix) {
-        return new WebmColorInfo(UNSPECIFIED, UNSPECIFIED, matrix, 0, 0);
+    private static ColorInfo file(int matrix) {
+        return new ColorInfo(UNSPECIFIED, UNSPECIFIED, matrix, 0, 0);
     }
 
     private static DecodedPicture create(VideoColors colors, int width, int height, int planes, int... values) {

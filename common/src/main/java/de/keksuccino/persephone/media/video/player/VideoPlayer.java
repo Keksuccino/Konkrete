@@ -6,8 +6,8 @@ import de.keksuccino.persephone.media.Playable;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoDecoders;
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
-import de.keksuccino.persephone.media.video.webm.ByteSource;
 import de.keksuccino.persephone.platform.Services;
 import de.keksuccino.persephone.rendering.GuiTextures;
 import de.keksuccino.persephone.rendering.texture.RenderableTexture;
@@ -38,7 +38,7 @@ import java.util.function.BiConsumer;
 import java.util.function.DoubleSupplier;
 
 /**
- * Plays WebM videos with AV1, VP9 or VP8 pictures and Vorbis audio, completely in Java and without any other mod or native library:
+ * Plays WebM and MKV videos with AV1, VP9 or VP8 pictures and Vorbis audio, completely in Java and without any other mod or native library:
  *
  * <pre>{@code
  * VideoPlayer player = VideoPlayer.ofResource(Identifier.fromNamespaceAndPath("mymod", "videos/intro.webm"));
@@ -62,7 +62,7 @@ import java.util.function.DoubleSupplier;
  *
  * <h2>Supported Videos</h2>
  * <ul>
- *     <li><b>File:</b> WebM, but not MP4 or others.</li>
+ *     <li><b>File:</b> WebM and MKV, but not MP4 or others.</li>
  *     <li><b>Video:</b> AV1, VP9 and VP8 with 8-bit 4:2:0 colors and SDR. Not supported are other codecs, 10-bit, 12-bit, 4:2:2, 4:4:4 and HDR. Transparent videos play without their transparency.</li>
  *     <li><b>Audio:</b> Vorbis with mono or stereo, but not other codecs like Opus, and no surround sound. The video plays without sound then, see {@link #getAudioProblem()}.</li>
  *     <li><b>Size:</b> up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side.</li>

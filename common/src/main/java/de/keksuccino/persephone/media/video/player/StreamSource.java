@@ -1,7 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.file.TempPath;
-import de.keksuccino.persephone.media.video.webm.ByteSource;
+import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.threading.DaemonThreads;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier;
  *
  * The file gets deleted when the source gets closed. On Linux and macOS its name disappears right after opening it, and Windows also deletes it when the game crashes.
  */
-final class StreamSource extends WebmSource {
+final class StreamSource extends ContainerSource {
 
     private static final int COPY_BUFFER_SIZE = 64 * 1024;
     private static final int READ_BUFFER_SIZE = 32 * 1024;

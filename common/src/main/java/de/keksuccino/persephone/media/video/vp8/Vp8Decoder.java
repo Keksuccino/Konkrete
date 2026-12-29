@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.vp8;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
@@ -12,7 +13,6 @@ import de.keksuccino.persephone.media.video.vp8.frame.Vp8Frame;
 import de.keksuccino.persephone.media.video.vp8.header.FrameHeader;
 import de.keksuccino.persephone.media.video.vp8.header.FrameHeaderParser;
 import de.keksuccino.persephone.media.video.vp8.parse.ModeParser;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +26,7 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
     private static final int PLANES = 3;
     /** Initial number of ints for the commands of a row of macroblocks. Most rows of normal videos need less, even in Full HD. */
     private static final int ROW_COMMANDS = 1 << 11;
-    /** The range of {@link WebmColorInfo} for pixels that use all values from 0 to 255. */
+    /** The range of {@link ColorInfo} for pixels that use all values from 0 to 255. */
     private static final int FULL_RANGE = 2;
 
     @NotNull
@@ -46,21 +46,21 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
     private boolean starting = true;
 
     public Vp8Decoder() {
-        this(WebmColorInfo.UNKNOWN);
+        this(ColorInfo.UNKNOWN);
     }
 
     /**
      * @param fileColors The colors that the video file tells. The video data has no information about them.
      */
-    public Vp8Decoder(@NotNull WebmColorInfo fileColors) {
+    public Vp8Decoder(@NotNull ColorInfo fileColors) {
         this(fileColors, MAX_PENDING_BYTES);
     }
 
-    Vp8Decoder(@NotNull WebmColorInfo fileColors, long maxPendingBytes) {
+    Vp8Decoder(@NotNull ColorInfo fileColors, long maxPendingBytes) {
         this(fileColors, maxPendingBytes, new FramePool<>(Vp8Frame::new, FRAME_ALIGNMENT));
     }
 
-    private Vp8Decoder(@NotNull WebmColorInfo fileColors, long maxPendingBytes, @NotNull FramePool<Vp8Frame> framePool) {
+    private Vp8Decoder(@NotNull ColorInfo fileColors, long maxPendingBytes, @NotNull FramePool<Vp8Frame> framePool) {
         super("VP8", framePool, maxPendingBytes);
         this.framePool = framePool;
         this.colors = new VideoColors(VideoColors.UNSPECIFIED, fileColors.range() == FULL_RANGE, false, false, false).withMatrixFrom(fileColors);

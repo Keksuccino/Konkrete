@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "Τα βίντεο των %s bit δεν υποστηρίζονται ακόμα",
   "persephone.video_player.error.broken_data": "Αυτό το βίντεο είναι χαλασμένο",
   "persephone.video_player.error.chroma_format": "Τα βίντεο με χρώματα %s δεν υποστηρίζονται ακόμα",
+  "persephone.video_player.error.container": "Αυτό δεν είναι βίντεο WebM ή MKV",
   "persephone.video_player.error.encrypted": "Αυτό το βίντεο είναι κρυπτογραφημένο και δεν μπορεί να παίξει",
   "persephone.video_player.error.hdr": "Τα βίντεο HDR δεν υποστηρίζονται ακόμα",
   "persephone.video_player.error.loading_failed": "Δεν ήταν δυνατή η φόρτωση του βίντεο",
   "persephone.video_player.error.no_video_track": "Δεν υπάρχει βίντεο σε αυτό το αρχείο",
   "persephone.video_player.error.not_found": "Το βίντεο δεν βρέθηκε",
-  "persephone.video_player.error.not_webm": "Αυτό δεν είναι βίντεο WebM",
   "persephone.video_player.error.resolution": "Αυτό το βίντεο είναι πολύ μεγάλο (%sx%s)",
   "persephone.video_player.error.unexpected": "Κάτι πήγε στραβά κατά την αναπαραγωγή του βίντεο",
   "persephone.video_player.error.video_codec": "Αυτό το βίντεο χρησιμοποιεί τον κωδικοποιητή %s, αλλά προς το παρόν υποστηρίζονται μόνο οι AV1, VP9 και VP8"

@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "Los videos de %s bits todavía no son compatibles",
   "persephone.video_player.error.broken_data": "Este video está dañado",
   "persephone.video_player.error.chroma_format": "Los videos con colores %s todavía no son compatibles",
+  "persephone.video_player.error.container": "Esto no es un video WebM ni MKV",
   "persephone.video_player.error.encrypted": "Este video está cifrado, así que no se puede reproducir",
   "persephone.video_player.error.hdr": "Los videos HDR todavía no son compatibles",
   "persephone.video_player.error.loading_failed": "No se pudo cargar el video",
   "persephone.video_player.error.no_video_track": "No hay ningún video en este archivo",
   "persephone.video_player.error.not_found": "No se encontró el video",
-  "persephone.video_player.error.not_webm": "Esto no es un video WebM",
   "persephone.video_player.error.resolution": "Este video es demasiado grande (%sx%s)",
   "persephone.video_player.error.unexpected": "Algo salió mal al reproducir el video",
   "persephone.video_player.error.video_codec": "Este video usa el códec %s, pero por ahora solo se admiten AV1, VP9 y VP8"

@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "Les vidéos %s bits ne sont pas encore prises en charge",
   "persephone.video_player.error.broken_data": "Cette vidéo est endommagée",
   "persephone.video_player.error.chroma_format": "Les vidéos avec des couleurs %s ne sont pas encore prises en charge",
+  "persephone.video_player.error.container": "Ce n'est pas une vidéo WebM ou MKV",
   "persephone.video_player.error.encrypted": "Cette vidéo est chiffrée, elle ne peut donc pas être lue",
   "persephone.video_player.error.hdr": "Les vidéos HDR ne sont pas encore prises en charge",
   "persephone.video_player.error.loading_failed": "Impossible de charger la vidéo",
   "persephone.video_player.error.no_video_track": "Il n'y a pas de vidéo dans ce fichier",
   "persephone.video_player.error.not_found": "La vidéo est introuvable",
-  "persephone.video_player.error.not_webm": "Ce n'est pas une vidéo WebM",
   "persephone.video_player.error.resolution": "Cette vidéo est trop grande (%sx%s)",
   "persephone.video_player.error.unexpected": "Un problème est survenu pendant la lecture de la vidéo",
   "persephone.video_player.error.video_codec": "Cette vidéo utilise le codec %s, mais seuls AV1, VP9 et VP8 sont pris en charge pour l'instant"

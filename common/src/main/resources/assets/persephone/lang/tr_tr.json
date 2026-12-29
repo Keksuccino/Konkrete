@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "%s bit videolar henüz desteklenmiyor",
   "persephone.video_player.error.broken_data": "Bu video bozuk",
   "persephone.video_player.error.chroma_format": "%s renkli videolar henüz desteklenmiyor",
+  "persephone.video_player.error.container": "Bu bir WebM veya MKV videosu değil",
   "persephone.video_player.error.encrypted": "Bu video şifreli, bu yüzden oynatılamıyor",
   "persephone.video_player.error.hdr": "HDR videolar henüz desteklenmiyor",
   "persephone.video_player.error.loading_failed": "Video yüklenemedi",
   "persephone.video_player.error.no_video_track": "Bu dosyada video yok",
   "persephone.video_player.error.not_found": "Video bulunamadı",
-  "persephone.video_player.error.not_webm": "Bu bir WebM videosu değil",
   "persephone.video_player.error.resolution": "Bu video çok büyük (%sx%s)",
   "persephone.video_player.error.unexpected": "Video oynatılırken bir şeyler ters gitti",
   "persephone.video_player.error.video_codec": "Bu video %s codec'ini kullanıyor ama şimdilik sadece AV1, VP9 ve VP8 destekleniyor"

@@ -5,11 +5,11 @@ import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.av1.header.ObuParser;
 import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
 import de.keksuccino.persephone.media.video.av1.header.SequenceHeaderParser;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoderTest;
 import de.keksuccino.persephone.media.video.decoder.VideoSample;
 import de.keksuccino.persephone.media.video.vpx.BitWriter;
-import de.keksuccino.persephone.media.video.webm.WebmColorInfo;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,7 +31,7 @@ class Av1DecoderTest extends VideoDecoderTest {
     @Override
     @NotNull
     protected VideoDecoder createDecoder(long maxPendingBytes) {
-        return new Av1Decoder(null, WebmColorInfo.UNKNOWN, maxPendingBytes);
+        return new Av1Decoder(null, ColorInfo.UNKNOWN, maxPendingBytes);
     }
 
     /** Video files have the sequence header outside of the packets too. */
@@ -43,7 +43,7 @@ class Av1DecoderTest extends VideoDecoderTest {
         while (obus.next(0)) {
             if (obus.getType() != ObuParser.OBU_SEQUENCE_HEADER) continue;
             SequenceHeader sequence = SequenceHeaderParser.parse(packet, obus.getPayloadOffset(), obus.getPayloadSize());
-            return new Av1Decoder(sequence, WebmColorInfo.UNKNOWN);
+            return new Av1Decoder(sequence, ColorInfo.UNKNOWN);
         }
         throw new IllegalStateException();
     }

@@ -2,39 +2,29 @@ package de.keksuccino.persephone.media.video;
 
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * The supported codecs for the pictures of a video.
  */
 public enum VideoCodec {
 
-    AV1("V_AV1"),
-    VP9("V_VP9"),
-    VP8("V_VP8");
+    AV1("AV1"),
+    VP9("VP9"),
+    VP8("VP8");
 
-    /** The name of the codec in WebM and Matroska files. */
     @NotNull
-    private final String codecId;
+    private final String displayName;
 
-    VideoCodec(@NotNull String codecId) {
-        this.codecId = codecId;
+    VideoCodec(@NotNull String displayName) {
+        this.displayName = displayName;
     }
 
     /**
-     * @return NULL if the codec isn't supported.
+     * The name like people know it.
      */
-    @Nullable
-    public static VideoCodec ofId(@NotNull String codecId) {
-        for (VideoCodec codec : values()) {
-            if (codec.codecId.equals(codecId)) return codec;
-        }
-        return null;
-    }
-
     @NotNull
-    public String getId() {
-        return this.codecId;
+    public String getDisplayName() {
+        return this.displayName;
     }
 
     /**

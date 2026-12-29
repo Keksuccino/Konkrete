@@ -1,14 +1,14 @@
 package de.keksuccino.persephone.media.video;
 
 import de.keksuccino.persephone.media.video.av1.Av1Sample;
+import de.keksuccino.persephone.media.video.container.ArrayByteSource;
+import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.matroska.MatroskaWriter;
 import de.keksuccino.persephone.media.video.vp8.RandomVp8Stream;
 import de.keksuccino.persephone.media.video.vp8.Vp8Sample;
 import de.keksuccino.persephone.media.video.vp9.RandomVp9Stream;
 import de.keksuccino.persephone.media.video.vp9.Vp9Sample;
-import de.keksuccino.persephone.media.video.webm.ArrayByteSource;
-import de.keksuccino.persephone.media.video.webm.ByteSource;
-import de.keksuccino.persephone.media.video.webm.WebmWriter;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -283,14 +283,14 @@ class VideoReaderTest {
     }
 
     private byte[] file(int transferCharacteristics) {
-        return WebmWriter.videoFile(this.packets, FRAME_MILLIS, i -> (i % SECOND_KEY_FRAME) == 0, transferCharacteristics);
+        return MatroskaWriter.videoFile(this.packets, FRAME_MILLIS, i -> (i % SECOND_KEY_FRAME) == 0, transferCharacteristics);
     }
 
     /**
      * @param times The time of every packet in milliseconds.
      */
     private static byte[] file(VideoCodec codec, List<byte[]> packets, IntUnaryOperator times) {
-        return WebmWriter.videoFile(codec, packets, times, FRAME_MILLIS, i -> isKeyFrame(codec, packets.get(i), i), NO_COLOR_INFO);
+        return MatroskaWriter.videoFile(codec, packets, times, FRAME_MILLIS, i -> isKeyFrame(codec, packets.get(i), i), NO_COLOR_INFO);
     }
 
     private static boolean isKeyFrame(VideoCodec codec, byte[] packet, int index) {

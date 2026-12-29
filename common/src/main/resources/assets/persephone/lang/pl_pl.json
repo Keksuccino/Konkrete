@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "Filmy %s-bitowe nie są jeszcze obsługiwane",
   "persephone.video_player.error.broken_data": "Ten film jest uszkodzony",
   "persephone.video_player.error.chroma_format": "Filmy z kolorami %s nie są jeszcze obsługiwane",
+  "persephone.video_player.error.container": "To nie jest film WebM ani MKV",
   "persephone.video_player.error.encrypted": "Ten film jest zaszyfrowany, więc nie można go odtworzyć",
   "persephone.video_player.error.hdr": "Filmy HDR nie są jeszcze obsługiwane",
   "persephone.video_player.error.loading_failed": "Nie udało się wczytać filmu",
   "persephone.video_player.error.no_video_track": "W tym pliku nie ma filmu",
   "persephone.video_player.error.not_found": "Nie znaleziono filmu",
-  "persephone.video_player.error.not_webm": "To nie jest film WebM",
   "persephone.video_player.error.resolution": "Ten film jest za duży (%sx%s)",
   "persephone.video_player.error.unexpected": "Coś poszło nie tak podczas odtwarzania filmu",
   "persephone.video_player.error.video_codec": "Ten film używa kodeka %s, ale na razie obsługiwane są tylko AV1, VP9 i VP8"

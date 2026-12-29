@@ -35,15 +35,15 @@ public class VideoFormatException extends IOException {
 
     public enum Problem {
 
-        /** The file isn't a WebM file. */
-        NOT_WEBM,
+        /** The file is no video, or none of a supported type. */
+        CONTAINER,
         /** The data of the file is broken. Detail: what is broken (technical, not localized). */
         BROKEN_DATA,
         NO_VIDEO_TRACK,
         ENCRYPTED,
         /** Detail: name of the codec, like "H.264". */
         VIDEO_CODEC,
-        /** Detail: name of the codec, like "Opus". */
+        /** Detail: name of the codec, like "AAC". */
         AUDIO_CODEC,
         /** Detail: number of channels. */
         AUDIO_CHANNELS,

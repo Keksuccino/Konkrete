@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "%s-Bit-Videos werden noch nicht unterstützt",
   "persephone.video_player.error.broken_data": "Dieses Video ist kaputt",
   "persephone.video_player.error.chroma_format": "Videos mit %s-Farben werden noch nicht unterstützt",
+  "persephone.video_player.error.container": "Das ist kein WebM- oder MKV-Video",
   "persephone.video_player.error.encrypted": "Dieses Video ist verschlüsselt und kann deshalb nicht abgespielt werden",
   "persephone.video_player.error.hdr": "HDR-Videos werden noch nicht unterstützt",
   "persephone.video_player.error.loading_failed": "Das Video konnte nicht geladen werden",
   "persephone.video_player.error.no_video_track": "In dieser Datei ist kein Video",
   "persephone.video_player.error.not_found": "Das Video wurde nicht gefunden",
-  "persephone.video_player.error.not_webm": "Das ist kein WebM-Video",
   "persephone.video_player.error.resolution": "Dieses Video ist zu groß (%sx%s)",
   "persephone.video_player.error.unexpected": "Beim Abspielen des Videos ist etwas schiefgelaufen",
   "persephone.video_player.error.video_codec": "Dieses Video nutzt den Codec %s, aber bisher werden nur AV1, VP9 und VP8 unterstützt"

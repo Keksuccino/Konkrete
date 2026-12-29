@@ -75,7 +75,7 @@ public final class SequenceHeaderParser {
     }
 
     /**
-     * Reads the sequence header out of the codec private data of a WebM track, which is an AV1CodecConfigurationRecord ("av1C": 4 bytes and OBUs behind them).
+     * Reads the sequence header out of the codec private data of a track, which is an AV1CodecConfigurationRecord ("av1C": 4 bytes and OBUs behind them).
      *
      * @return NULL if the data has no usable sequence header. The video data has its own sequence headers, so that's not an error.
      * @throws VideoFormatException If the decoder doesn't support the video.

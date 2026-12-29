@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "%sビットの動画にはまだ対応していません",
   "persephone.video_player.error.broken_data": "この動画は壊れています",
   "persephone.video_player.error.chroma_format": "%sカラーの動画にはまだ対応していません",
+  "persephone.video_player.error.container": "これはWebM動画でもMKV動画でもありません",
   "persephone.video_player.error.encrypted": "この動画は暗号化されているため再生できません",
   "persephone.video_player.error.hdr": "HDR動画にはまだ対応していません",
   "persephone.video_player.error.loading_failed": "動画を読み込めませんでした",
   "persephone.video_player.error.no_video_track": "このファイルには動画が入っていません",
   "persephone.video_player.error.not_found": "動画が見つかりませんでした",
-  "persephone.video_player.error.not_webm": "これはWebM動画ではありません",
   "persephone.video_player.error.resolution": "この動画は大きすぎます（%sx%s）",
   "persephone.video_player.error.unexpected": "動画の再生中に問題が起きました",
   "persephone.video_player.error.video_codec": "この動画は%sコーデックを使っていますが、今のところAV1、VP9、VP8にしか対応していません"

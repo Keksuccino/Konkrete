@@ -582,12 +582,12 @@
   "persephone.video_player.error.bit_depth": "%s-битные видео пока не поддерживаются",
   "persephone.video_player.error.broken_data": "Это видео повреждено",
   "persephone.video_player.error.chroma_format": "Видео с цветами %s пока не поддерживаются",
+  "persephone.video_player.error.container": "Это не видео WebM или MKV",
   "persephone.video_player.error.encrypted": "Это видео зашифровано, поэтому его нельзя воспроизвести",
   "persephone.video_player.error.hdr": "HDR-видео пока не поддерживаются",
   "persephone.video_player.error.loading_failed": "Не удалось загрузить видео",
   "persephone.video_player.error.no_video_track": "В этом файле нет видео",
   "persephone.video_player.error.not_found": "Видео не найдено",
-  "persephone.video_player.error.not_webm": "Это не видео WebM",
   "persephone.video_player.error.resolution": "Это видео слишком большое (%sx%s)",
   "persephone.video_player.error.unexpected": "Что-то пошло не так при воспроизведении видео",
   "persephone.video_player.error.video_codec": "Это видео использует кодек %s, но пока поддерживаются только AV1, VP9 и VP8"
