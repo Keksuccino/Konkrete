@@ -15,9 +15,7 @@ class PixelColorsTest {
     }
 
     @Test
-    void factorsOnlyChangeTheirChannels() {
-        assertEquals(0x80112233, PixelColors.multiplyAlpha(0xFF112233, 0.5F));
-        assertEquals(0xFF112233, PixelColors.multiplyAlpha(0xFF112233, 2.0F));
+    void darkenKeepsTheAlpha() {
         assertEquals(0x80081018, PixelColors.darken(0x80102030, 0.5F));
         assertEquals(0xFF112233, PixelColors.darken(0xFF112233, 2.0F));
         assertEquals(0x40000000, PixelColors.darken(0x40FFFFFF, -1.0F));

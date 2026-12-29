@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.rendering.pixel;
 
 import de.keksuccino.persephone.math.MathUtils;
+import de.keksuccino.persephone.rendering.DrawableColor;
 import net.minecraft.util.ARGB;
 
 /**
@@ -12,7 +13,7 @@ public final class PixelColors {
     }
 
     /**
-     * Mixes all channels, including the alpha.
+     * Mixes all channels, including the alpha. Every channel gets mixed on its own, so invisible colors also change the result. {@link DrawableColor#blend(int, int, float)} avoids that.
      *
      * @param progress 0 is the first color, 1 is the second one.
      */
@@ -26,13 +27,6 @@ public final class PixelColors {
 
     private static int mixChannel(int from, int to, float progress) {
         return MathUtils.clamp(Math.round(MathUtils.lerp((float)from, (float)to, progress)), 0, 255);
-    }
-
-    /**
-     * Multiplies the alpha with a factor from 0 to 1.
-     */
-    public static int multiplyAlpha(int argb, float factor) {
-        return ARGB.color(Math.round(ARGB.alpha(argb) * MathUtils.clamp01(factor)), argb);
     }
 
     /**

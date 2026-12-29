@@ -346,7 +346,7 @@ Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest
 - Konkrete's `MouseInput` only knows the button of the last click on a screen, and forgets it when a screen opens or resizes. `MouseInput.isDown` returns true until the button gets released, also in worlds.
   This changes `MouseClickedRequirement`, which stays true for the click that opened the screen.
 - `ClicksPerSecondTracker` doesn't count clicks that an overlay used, `MouseInput.getClicksPerSecond` counts all of them.
-- `COLOR` also accepts HTML names like `red`. `AnchorPointOverlay` and `LayoutEditorUI` pass the text to `DrawableColor#of`, which doesn't know them.
+- `COLOR` also accepts color names like `red`. `AnchorPointOverlay` and `LayoutEditorUI` pass the text to `DrawableColor#of`, which doesn't know them.
 - `NOT_BLANK` also rejects text that only has tabs or line breaks.
 - If another NeoForge mod cancels a click, `before` listeners don't run. `ScreenOverlayHandler#prepareMousePress` also gets called for those today. `mouseClicked` calls it again, so nothing else is needed.
 
@@ -1338,6 +1338,8 @@ Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `O
 | --- | --- |
 | `DrawableColor.of(text)`, `DrawableColor.ofHtml(text)`, then comparing with `DrawableColor.EMPTY` | `DrawableColor.parse(text)`, which returns NULL if the text is no color, or `parse(text, DrawableColor.WHITE)` |
 | `DrawableColor#getColorInt`, `#getHex`, `#getColor`, `#getAsFloats`, `FULLY_TRANSPARENT` | `argb`, `toHex`, `toAwtColor`, `redFloat` and so on, `TRANSPARENT` |
+| `Color.HSBtoRGB` and `Color.RGBtoHSB` in `ColorPickerState` and `ColorPickerWindowBody` | `DrawableColor.ofHsb`, `hue`, `saturation`, `brightness`. Splitting a color and putting it together again still gives exactly the same color. |
+| The `lerpColor` methods in `DebugOverlay` and `AbstractBrowserWindowBody` | `DrawableColor.blend(fromArgb, toArgb, progress)` |
 | `DrawableColor#getColorIntWithAlpha`, `RenderingUtils#replaceAlphaInColor(color, float)` | `color.withOpacity(opacity).argb()`, `DrawableColor.withOpacity(argb, opacity)` |
 | `RenderingUtils#replaceAlphaInColor(color, int)`, `#multiplyAlphaInColor` | `DrawableColor.withAlpha(argb, alpha)`, `DrawableColor.multiplyOpacity(argb, opacity)` |
 | `RenderingUtils#setShaderColor`, `#resetShaderColor`, `#getShaderColor`, `#applyShaderColor`, `DrawableColor#setAsShaderColor` | `GuiShaderColor.set`, `reset`, `get`, `apply`, best `runWith(argb, action)` |
@@ -1387,7 +1389,8 @@ Remove these mixins and hooks, Persephone has them now:
 **Smaller differences:**
 
 - `toHex` always returns `#RRGGBBAA` in upper case. `getHex` returned what the user typed, so saved colors can look different, but they are the same color.
-- `parse` also accepts `#RGB`, `#RGBA` and color names everywhere, not only in Markdown. Digits with a sign in front, like `+f`, are no color anymore.
+- `parse` also accepts `#RGB`, `#RGBA` and all color names of CSS everywhere, not only in Markdown. Digits with a sign in front, like `+f`, and a `#` that isn't at the start are no color anymore.
+- `withOpacity` and `multiplyOpacity` round to the nearest value instead of down, so the alpha can be 1 higher. An opacity of 50% is 128 and not 127.
 - The shader color goes back to white at the start of every frame.
 - Repeated textures also repeat if their sampler doesn't do that on its own.
 - `blitCover` cuts the texture instead of drawing over the edges with a scissor. The size isn't rounded to whole units anymore, so the texture can be moved by less than one unit.
@@ -1641,12 +1644,13 @@ The toolkit below the decoration overlays, without everything that only makes se
 | `PixelCanvas#get`, `#set`, `#blend`, `#stamp`, `#fill`, `#pixels` | `#getPixel`, `#setPixel`, `#blendPixel`, `#blendSprite`, `#fillRect` with the whole size, `#getPixels` |
 | `PixelCanvas#markAllDirty` | `PixelCanvas#markDirty()` |
 | `PixelRandom#next` | `PixelRandom#nextFloat` |
-| `PixelMath#mix`, `#blendOver`, `#scaleAlpha`, `#scaleRgb` | `PixelColors.mix`, `blendOver`, `multiplyAlpha`, `darken` |
-| `PixelMath#withAlpha` | `DrawableColor.withAlpha` |
+| `PixelMath#mix`, `#blendOver`, `#scaleRgb` | `PixelColors.mix`, `blendOver`, `darken` |
+| `PixelMath#withAlpha`, `#scaleAlpha` | `DrawableColor.withAlpha`, `multiplyOpacity` |
 | `PixelMath#opaque`, `#argb`, `#alpha`, `#red`, `#green`, `#blue` | `ARGB.opaque`, `color`, `alpha`, `red`, `green`, `blue` of Minecraft. See below for `argb`. |
 | `width()` and `height()` everywhere | `getWidth()` and `getHeight()` |
 
 `PixelRandom` and `PixelColors` give exactly the same results as before, so all overlays look the same. Never replace `PixelColors` with the similar methods of `ARGB`, they round differently.
+The same goes for `PixelColors.mix` and `DrawableColor.blend`, which gives other results if the colors have a different alpha.
 
 Delete `PixelAtlasTest`, `PixelCanvasTest`, `PixelSpriteTest` and `RecordingPixelTexture`. `PixelMathTest` only keeps the part about `hash`.
 

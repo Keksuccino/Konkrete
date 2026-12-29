@@ -166,7 +166,7 @@ class ShapeRenderStateTest {
         assertNotNull(state);
         VertexMemory memory = new VertexMemory(ShapePipelines.PLAIN_FORMAT);
         state.buildVertices(memory.consumer);
-        for (String color : new String[]{"FillTopLeft", "FillTopRight", "FillBottomRight", "FillBottomLeft", "OutlineColor", "ShadowColor"}) assertArrayEquals(new byte[]{-1, 0, 0, 127}, memory.bytes(0, color));
+        for (String color : new String[]{"FillTopLeft", "FillTopRight", "FillBottomRight", "FillBottomLeft", "OutlineColor", "ShadowColor"}) assertArrayEquals(new byte[]{-1, 0, 0, (byte)128}, memory.bytes(0, color));
     }
 
     private static float[] writeInfo(ShapeStyle style) {

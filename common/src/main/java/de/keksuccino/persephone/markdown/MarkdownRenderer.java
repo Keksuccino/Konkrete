@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import de.keksuccino.persephone.markdown.style.MarkdownLook;
 import de.keksuccino.persephone.markdown.style.MarkdownStyle;
 import de.keksuccino.persephone.markdown.style.MarkdownStyleOption;
+import de.keksuccino.persephone.rendering.DrawableColor;
 import de.keksuccino.persephone.text.TextCase;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
@@ -289,7 +290,7 @@ public final class MarkdownRenderer implements Renderable, GuiEventListener, Nar
     }
 
     int applyOpacity(int argb) {
-        return (argb & 0x00FFFFFF) | ((int) ((argb >>> 24) * this.opacity) << 24);
+        return DrawableColor.multiplyOpacity(argb, this.opacity);
     }
 
     int getRenderColor(@NotNull MarkdownStyleOption.ColorOption color) {

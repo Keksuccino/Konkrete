@@ -11,7 +11,9 @@ import de.keksuccino.persephone.markdown.style.MarkdownStyleOption.FontOption;
 import de.keksuccino.persephone.markdown.style.MarkdownStyleOption.Group;
 import de.keksuccino.persephone.markdown.style.MarkdownStyleOption.Impact;
 import de.keksuccino.persephone.markdown.style.MarkdownStyleOption.LookColor;
+import de.keksuccino.persephone.rendering.DrawableColor;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -523,23 +525,14 @@ public final class MarkdownStyle {
      * Tints of the text color work as backgrounds and lines on every background the theme puts behind text.
      */
     private LookColor theme(ToIntFunction<MarkdownTheme> color, int alpha) {
-        return LookColor.following(() -> (color.applyAsInt(this.theme) & 0x00FFFFFF) | (alpha << 24));
+        return LookColor.following(() -> DrawableColor.withAlpha(color.applyAsInt(this.theme), alpha));
     }
 
     /**
      * A color for text that steps back behind normal text: the text color of the theme, moved towards its background color.
      */
     private LookColor mutedThemeText() {
-        return LookColor.following(() -> {
-            int text = this.theme.textColor();
-            int background = this.theme.backgroundColor();
-            return 0xFF000000 | (mutedChannel(text, background, 16) << 16) | (mutedChannel(text, background, 8) << 8) | mutedChannel(text, background, 0);
-        });
-    }
-
-    private static int mutedChannel(int text, int background, int shift) {
-        int backgroundChannel = (background >> shift) & 0xFF;
-        return backgroundChannel + Math.round((((text >> shift) & 0xFF) - backgroundChannel) * MUTED_TEXT_STRENGTH);
+        return LookColor.following(() -> DrawableColor.blend(ARGB.opaque(this.theme.backgroundColor()), ARGB.opaque(this.theme.textColor()), MUTED_TEXT_STRENGTH));
     }
 
     /**
