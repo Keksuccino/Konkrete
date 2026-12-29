@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.av1.parse;
 
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
+import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import org.jetbrains.annotations.NotNull;
 
 /**

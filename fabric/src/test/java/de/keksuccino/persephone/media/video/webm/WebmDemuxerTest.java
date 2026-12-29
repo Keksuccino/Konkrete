@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.webm;
 
+import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.webm.WebmPacket.TrackType;
@@ -102,7 +103,7 @@ class WebmDemuxerTest {
     void picksTheBestTrackThatCanGetPlayed() throws IOException {
         byte[] notDefault = number(ElementIds.FLAG_DEFAULT, 0);
         byte[] disabled = number(ElementIds.FLAG_ENABLED, 0);
-        WebmDemuxer demuxer = open(element(ElementIds.TRACKS, track(1, 1, "V_VP9"), track(2, 1, "V_AV1", notDefault), track(3, 1, "V_AV1", disabled), track(4, 1, "V_AV1"), track(5, 1, "V_AV1"),
+        WebmDemuxer demuxer = open(element(ElementIds.TRACKS, track(1, 1, "V_THEORA"), track(2, 1, "V_AV1", notDefault), track(3, 1, "V_VP8", disabled), track(4, 1, "V_VP9"), track(5, 1, "V_AV1"),
                 track(6, 2, "A_OPUS"), track(7, 2, "A_VORBIS", disabled), track(8, 2, "A_VORBIS", notDefault)), cluster(0));
 
         assertEquals(4, demuxer.getVideoTrack().number());
@@ -111,7 +112,7 @@ class WebmDemuxerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"V_VP8, VP8", "V_VP9, VP9", "V_MPEG4/ISO/AVC, H.264", "V_MPEGH/ISO/HEVC, H.265", "V_SOMETHING, SOMETHING"})
+    @CsvSource({"V_MPEG4/ISO/AVC, H.264", "V_MPEGH/ISO/HEVC, H.265", "V_SOMETHING, SOMETHING"})
     void namesTheCodecOfVideosThatCannotGetPlayed(String codecId, String name) {
         assertArrayEquals(new Object[]{name}, assertProblem(Problem.VIDEO_CODEC, element(ElementIds.TRACKS, track(1, 1, codecId))).getDetails());
     }
@@ -213,6 +214,31 @@ class WebmDemuxerTest {
         assertPacket(demuxer.readPacket(), "VIDEO 0 0 0 key", frame(0));
         assertEquals(10_000 * NANOS_PER_MILLI, demuxer.findKeyFrame(10_500 * NANOS_PER_MILLI));
         assertPacket(demuxer.readPacket(), "AUDIO 5 0 0 key", data(30, 0));
+    }
+
+    /**
+     * A hidden key frame has a time right behind the picture before it, but that picture stays visible until the next frame that isn't hidden.
+     *
+     * @param lastSize With a large packet at the end, the search doesn't start at the first cluster but goes back from one that is close to the time.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 1_200_000})
+    void hiddenKeyFramesOnlyCountOnceTheirPictureIsVisible(int lastSize) throws IOException {
+        byte key = 0x10;
+        byte hiddenKey = 0x00;
+        byte delta = 0x11;
+        byte[] last = new byte[lastSize];
+        last[0] = delta;
+        List<byte[]> packets = List.of(new byte[]{key}, new byte[]{delta}, new byte[]{hiddenKey}, new byte[]{delta}, new byte[]{delta}, last, new byte[]{hiddenKey});
+        int[] times = {0, 40, 41, 80, 120, 160, 161};
+        WebmDemuxer demuxer = new WebmDemuxer(new ArrayByteSource(videoFile(VideoCodec.VP8, packets, i -> times[i], FRAME_MILLIS, i -> (packets.get(i)[0] & 1) == 0, 2)));
+
+        for (int time : new int[]{79, 80, 125, 0, 41, 170}) {
+            boolean visible = time >= 80;
+            assertEquals((visible ? 80 : 0) * NANOS_PER_MILLI, demuxer.seek(time * NANOS_PER_MILLI), "seek to " + time);
+            assertPacket(demuxer.readPacket(), visible ? "VIDEO 41 0 0 key" : "VIDEO 0 0 0 key", packets.get(visible ? 2 : 0));
+        }
+        assertEquals(200 * NANOS_PER_MILLI, demuxer.findDurationNanos());
     }
 
     @ParameterizedTest

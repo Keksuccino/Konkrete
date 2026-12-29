@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
+
 /**
  * The part of the inverse DCT32 that depends on the odd inputs. {@link InverseDct} explains how the code works.
  */

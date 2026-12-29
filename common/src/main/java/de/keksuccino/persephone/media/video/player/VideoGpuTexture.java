@@ -17,7 +17,7 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import de.keksuccino.persephone.Persephone;
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
+import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import de.keksuccino.persephone.rendering.texture.TextureReleaser;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.texture.TextureHandle;
@@ -73,9 +73,9 @@ final class VideoGpuTexture implements TextureHandle {
     private GpuTextureView textureView;
     @Nullable
     private GpuBuffer videoInfo;
-    /** The sequence header that {@link #videoInfo} got calculated from. */
+    /** The colors that {@link #videoInfo} got calculated from. */
     @Nullable
-    private SequenceHeader videoInfoSequence;
+    private VideoColors videoInfoColors;
 
     VideoGpuTexture(@NotNull String label) {
         this.label = label;
@@ -88,7 +88,7 @@ final class VideoGpuTexture implements TextureHandle {
     void update(@NotNull VideoStagingBuffer picture) {
         // Comes first, because it fails if the shader is broken. The first call after every resource reload compiles it
         CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipeline(PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0));
-        int planeCount = picture.getSequence().monoChrome ? 1 : 3;
+        int planeCount = picture.getColors().monochrome() ? 1 : 3;
         this.prepareTextures(picture, planeCount);
         this.updateVideoInfo(picture);
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
@@ -126,7 +126,7 @@ final class VideoGpuTexture implements TextureHandle {
             GpuTexture newTexture = RenderSystem.getDevice().createTexture(this.label, TEXTURE_USAGE, GpuFormat.RGBA8_UNORM, picture.getWidth(), picture.getHeight(), 1, 1);
             this.textureView = RenderSystem.getDevice().createTextureView(newTexture);
             this.texture = newTexture;
-            this.videoInfoSequence = null;
+            this.videoInfoColors = null;
             // The GUI of the current frame may have picked up the old texture already and draws it later
             if (oldTexture != null) TextureReleaser.run(() -> closeTexture(oldTexture, oldView));
         }
@@ -137,12 +137,12 @@ final class VideoGpuTexture implements TextureHandle {
     }
 
     /**
-     * The numbers of the conversion only change together with the sequence header or the size of the picture.
+     * The numbers of the conversion only change together with the colors or the size of the picture.
      */
     private void updateVideoInfo(@NotNull VideoStagingBuffer picture) {
-        if (picture.getSequence() == this.videoInfoSequence) return;
-        this.videoInfoSequence = picture.getSequence();
-        float[] info = VideoColorConversion.create(picture.getSequence(), picture.getWidth(), picture.getHeight());
+        if (picture.getColors().equals(this.videoInfoColors)) return;
+        this.videoInfoColors = picture.getColors();
+        float[] info = VideoColorConversion.create(picture.getColors(), picture.getWidth(), picture.getHeight());
         try (MemoryStack stack = MemoryStack.stackPush()) {
             Std140Builder builder = Std140Builder.onStack(stack, VideoColorConversion.FLOATS * Float.BYTES);
             for (int i = 0; i < info.length; i += 4) {
@@ -185,7 +185,7 @@ final class VideoGpuTexture implements TextureHandle {
         this.textureView = null;
         if (this.videoInfo != null) this.videoInfo.close();
         this.videoInfo = null;
-        this.videoInfoSequence = null;
+        this.videoInfoColors = null;
     }
 
     private void closePlane(int plane) {

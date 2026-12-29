@@ -582,9 +582,9 @@
   "persephone.units.ticks": "%s 刻",
   "persephone.video_player.error.audio_channels": "这个视频的声音有 %s 个声道，但目前只支持单声道和立体声",
   "persephone.video_player.error.audio_codec": "这个视频的声音使用 %s 编码，但目前只支持 Vorbis",
-  "persephone.video_player.error.bit_depth": "暂不支持 %s 位 AV1",
+  "persephone.video_player.error.bit_depth": "暂不支持 %s 位色深的视频",
   "persephone.video_player.error.broken_data": "这个视频已损坏",
-  "persephone.video_player.error.chroma_format": "暂不支持 %s 色彩格式的 AV1",
+  "persephone.video_player.error.chroma_format": "暂不支持 %s 色彩格式的视频",
   "persephone.video_player.error.encrypted": "这个视频已加密，无法播放",
   "persephone.video_player.error.hdr": "暂不支持 HDR 视频",
   "persephone.video_player.error.loading_failed": "无法加载这个视频",
@@ -593,5 +593,5 @@
   "persephone.video_player.error.not_webm": "这不是 WebM 视频",
   "persephone.video_player.error.resolution": "这个视频太大了（%sx%s）",
   "persephone.video_player.error.unexpected": "播放视频时出了点问题",
-  "persephone.video_player.error.video_codec": "这个视频使用 %s 编码，但目前只支持 AV1"
+  "persephone.video_player.error.video_codec": "这个视频使用 %s 编码，但目前只支持 AV1、VP9 和 VP8"
 }

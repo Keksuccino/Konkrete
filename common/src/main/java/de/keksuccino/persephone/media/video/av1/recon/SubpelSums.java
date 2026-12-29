@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * The sums of all kinds of filters (see {@link SubpelFilters}), for four pixels at once. Every kind only has the multiplications it needs. The coefficients have their names from

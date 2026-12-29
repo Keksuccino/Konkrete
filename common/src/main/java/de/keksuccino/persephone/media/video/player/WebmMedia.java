@@ -1,9 +1,8 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.VideoDecoders;
 import de.keksuccino.persephone.media.video.VideoFormatException;
-import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeaderParser;
+import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.webm.ByteSource;
 import de.keksuccino.persephone.media.video.webm.WebmAudioTrack;
 import de.keksuccino.persephone.media.video.webm.WebmDemuxer;
@@ -14,18 +13,13 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 
 /**
- * A WebM video with AV1 pictures and Vorbis audio. Every reader has its own demuxer.
+ * A WebM video with Vorbis audio. Every reader has its own demuxer.
  */
 final class WebmMedia implements Media {
 
-    /** Transfer functions of HDR videos, see ITU-T H.273. */
-    private static final int TRANSFER_PQ = 16;
-    private static final int TRANSFER_HLG = 18;
-
     private final Opener opener;
     private final MediaInfo info;
-    @Nullable
-    private final SequenceHeader sequence;
+    private final VideoDecoders.Factory pictureDecoders;
     private final byte @Nullable [] audioSetup;
     /** The demuxer that read the headers. The first reader takes it over. */
     @Nullable
@@ -36,8 +30,7 @@ final class WebmMedia implements Media {
         this.firstDemuxer = new WebmDemuxer(opener.open());
         try {
             WebmVideoTrack video = this.firstDemuxer.getVideoTrack();
-            this.sequence = SequenceHeaderParser.parseCodecPrivate(video.codecPrivate());
-            checkVideo(video, this.sequence);
+            this.pictureDecoders = VideoDecoders.prepare(video);
             WebmAudioTrack audio = this.firstDemuxer.getAudioTrack();
             VideoFormatException audioProblem = this.firstDemuxer.getAudioProblem();
             VorbisAudioDecoder audioDecoder = null;
@@ -51,24 +44,14 @@ final class WebmMedia implements Media {
             this.audioSetup = (audioDecoder != null) ? audio.codecPrivate() : null;
             int width = (video.displayWidth() > 0) ? video.displayWidth() : video.width();
             int height = (video.displayHeight() > 0) ? video.displayHeight() : video.height();
-            double framesPerSecond = (video.frameDurationNanos() > 0L) ? (1_000_000_000.0D / video.frameDurationNanos()) : 0.0D;
             long duration = Math.max(0L, this.firstDemuxer.getDurationNanos()) / 1000L;
             int sampleRate = (audioDecoder != null) ? audioDecoder.getSampleRate() : 0;
             int channels = (audioDecoder != null) ? audioDecoder.getChannels() : 0;
-            this.info = new MediaInfo(width, height, framesPerSecond, duration, sampleRate, channels, audioProblem);
+            this.info = new MediaInfo(width, height, video.framesPerSecond(), duration, sampleRate, channels, audioProblem);
         } catch (Throwable ex) {
             this.close();
             throw ex;
         }
-    }
-
-    /**
-     * HDR videos can get decoded, but their colors would look wrong.
-     */
-    private static void checkVideo(@NotNull WebmVideoTrack video, @Nullable SequenceHeader sequence) throws VideoFormatException {
-        int transferCharacteristics = video.colorInfo().transferCharacteristics();
-        boolean hdr = (transferCharacteristics == TRANSFER_PQ) || (transferCharacteristics == TRANSFER_HLG) || ((sequence != null) && sequence.isHdr());
-        if (hdr) throw new VideoFormatException(Problem.HDR);
     }
 
     @Override
@@ -93,8 +76,8 @@ final class WebmMedia implements Media {
 
     @Override
     @NotNull
-    public PictureDecoder createPictureDecoder() {
-        return new Av1PictureDecoder(this.sequence);
+    public VideoDecoder createPictureDecoder() {
+        return this.pictureDecoders.create();
     }
 
     @Override

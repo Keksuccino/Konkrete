@@ -8,7 +8,7 @@ import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * Reads the palettes and color maps of blocks (sections 5.11.46, 5.11.49 and 5.11.50 of the specification) and writes them into the command stream. Only used for frames that

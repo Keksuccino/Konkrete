@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+
 /**
  * The recursive intra prediction of blocks with use_filter_intra (section 7.11.2.3 of the specification). It predicts blocks of 4x2 pixels, and every one of them uses the pixels of
  * the ones before it.

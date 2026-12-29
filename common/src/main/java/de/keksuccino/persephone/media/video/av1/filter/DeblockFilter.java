@@ -1,12 +1,15 @@
 package de.keksuccino.persephone.media.video.av1.filter;
 
-import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
+import de.keksuccino.persephone.media.video.decoder.pixel.DeblockColumns;
+import de.keksuccino.persephone.media.video.decoder.pixel.DeblockLimits;
+import de.keksuccino.persephone.media.video.decoder.pixel.DeblockRows;
+import de.keksuccino.persephone.media.video.decoder.pixel.DeblockType;
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * The deblocking filter (section 7.14 of the specification). One object per thread.<br><br>
@@ -17,33 +20,13 @@ public final class DeblockFilter {
 
     /** The level bits of all units of a segment. */
     private static final long UNIT_LEVELS = DeblockEdges.LEVEL_MASK * 0x0101010101010101L;
-    private static final int LEVELS = Av1Constants.MAX_LOOP_FILTER + 1;
-    /** The limits of {@link DeblockKernels} for all levels of all sharpness values, at {@code sharpness * LEVELS + level}. */
-    private static final long[] LIMITS = new long[8 * LEVELS];
-    private static final long[] EDGE_LIMITS = new long[8 * LEVELS];
-    private static final long[] VARIANCE_LIMITS = new long[8 * LEVELS];
-
-    static {
-        for (int sharpness = 0; sharpness < 8; sharpness++) {
-            for (int level = 0; level < LEVELS; level++) {
-                // limit, blimit and thresh of section 7.14.4
-                int shift = (sharpness > 4) ? 2 : ((sharpness > 0) ? 1 : 0);
-                int limit = Math.max(1, level >> shift);
-                if (sharpness > 0) limit = Math.min(limit, 9 - sharpness);
-                int edgeLimit = (2 * (level + 2)) + limit;
-                int index = (sharpness * LEVELS) + level;
-                LIMITS[index] = (DeblockKernels.PASS + limit) * 0x0001000100010001L;
-                // Units with level 0 don't get filtered. The value is so far below PASS that no pixels can reach it.
-                EDGE_LIMITS[index] = ((level == 0) ? (DeblockKernels.PASS - 0x1000) : (DeblockKernels.PASS + (2 * edgeLimit) + 1)) * 0x0001000100010001L;
-                VARIANCE_LIMITS[index] = (DeblockKernels.PASS + (level >> 4)) * 0x0001000100010001L;
-            }
-        }
-    }
 
     private final DeblockColumns columns = new DeblockColumns();
     private final DeblockRows rows = new DeblockRows();
-    /** Index of the first limit for the sharpness of the current frame. */
-    private int firstLimit;
+    /** For pieces with units that have different limits. */
+    private final DeblockLimits combinedLimits = new DeblockLimits();
+    /** Index of the limits of level 0 for the sharpness of the current frame. */
+    private int firstLimits;
 
     /** Filters all vertical edges of a superblock row. All blocks of the row have to be reconstructed. */
     public void filterVerticalEdges(@NotNull DecodingFrame frame, int superblockRow) {
@@ -60,7 +43,7 @@ public final class DeblockFilter {
     private void filterEdges(DecodingFrame frame, int superblockRow, boolean vertical) {
         if (!frame.deblock.isEnabled()) return;
         FrameHeader header = frame.header;
-        this.firstLimit = header.loopFilterSharpness * LEVELS;
+        this.firstLimits = DeblockLimits.getIndex(header.loopFilterSharpness, 0);
         for (int plane = 0; plane < frame.sequence.numPlanes; plane++) {
             boolean chroma = plane > 0;
             if (chroma && (header.loopFilterLevel[plane + 1] == 0)) continue;
@@ -200,24 +183,21 @@ public final class DeblockFilter {
     private void filterPieces(byte[] pixels, int position, int stride, boolean vertical, boolean chroma, int first, int second, int count) {
         if (((first | second) & DeblockEdges.LEVEL_MASK) == 0) return;
         int size = (first | second) & DeblockEdges.SIZE_MASK;
-        boolean is16 = size == DeblockEdges.SIZE_16;
-        long limit = this.getLimit(LIMITS, first, second);
-        long edgeLimit = this.getLimit(EDGE_LIMITS, first, second);
-        long varianceLimit = this.getLimit(VARIANCE_LIMITS, first, second);
-        if (vertical) {
-            if (size == 0) this.columns.filter4(pixels, position, stride, count, limit, edgeLimit, varianceLimit);
-            else this.columns.filter8(pixels, position, stride, count, chroma, is16, limit, edgeLimit, varianceLimit);
-        } else {
-            if (size == 0) this.rows.filter4(pixels, position, stride, count, limit, edgeLimit, varianceLimit);
-            else this.rows.filter8(pixels, position, stride, count, chroma, is16, limit, edgeLimit, varianceLimit);
-        }
+        DeblockType type;
+        if (size == 0) type = DeblockType.AV1_4;
+        else if (chroma) type = DeblockType.AV1_6;
+        else type = (size == DeblockEdges.SIZE_16) ? DeblockType.AV1_14 : DeblockType.WIDE_8;
+        DeblockLimits limits = this.getLimits(first, second);
+        if (vertical) this.columns.filter(pixels, position, stride, count, type, limits);
+        else this.rows.filter(pixels, position, stride, count, type, limits);
     }
 
-    /** The limits of both units of a piece, for {@link DeblockKernels}. The first unit has the lower half of the lanes. */
-    private long getLimit(long[] limits, int first, int second) {
-        long limit = limits[this.firstLimit + (first & DeblockEdges.LEVEL_MASK)];
-        if (first == second) return limit;
-        return (limit & 0xFFFFFFFFL) | (limits[this.firstLimit + (second & DeblockEdges.LEVEL_MASK)] & 0xFFFFFFFF00000000L);
+    /** The limits of both units of a piece. */
+    private DeblockLimits getLimits(int first, int second) {
+        DeblockLimits limits = DeblockLimits.get(this.firstLimits + (first & DeblockEdges.LEVEL_MASK));
+        if (first == second) return limits;
+        this.combinedLimits.combine(limits, DeblockLimits.get(this.firstLimits + (second & DeblockEdges.LEVEL_MASK)));
+        return this.combinedLimits;
     }
 
 }

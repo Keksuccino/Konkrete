@@ -1,8 +1,8 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.SHORTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.SHORTS;
 
 /**
  * Blends a second prediction with 8 bits per pixel into the pixels of a block: overlapped motion compensation (section 7.11.3.10 of the specification) and inter-intra

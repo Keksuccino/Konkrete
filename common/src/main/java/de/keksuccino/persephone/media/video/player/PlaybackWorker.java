@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.av1.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.player.PlaybackEngine.Seek;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;

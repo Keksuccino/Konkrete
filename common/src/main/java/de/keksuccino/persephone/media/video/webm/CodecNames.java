@@ -1,11 +1,13 @@
 package de.keksuccino.persephone.media.video.webm;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Names of codecs like people know them, for error messages.
  */
-final class CodecNames {
+@ApiStatus.Internal
+public final class CodecNames {
 
     /** Pairs of the start of a Matroska codec ID and the name. The first match counts, so longer IDs have to be in front of shorter ones. */
     private static final String[] NAMES = {
@@ -44,7 +46,7 @@ final class CodecNames {
      * Unknown codecs get named like their ID, but without the prefix for the track type.
      */
     @NotNull
-    static String get(@NotNull String codecId) {
+    public static String get(@NotNull String codecId) {
         for (int i = 0; i < NAMES.length; i += 2) {
             if (codecId.startsWith(NAMES[i])) return NAMES[i + 1];
         }

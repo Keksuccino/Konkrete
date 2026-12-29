@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.av1.filter;
 
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * The self-guided filter of loop restoration (sections 7.17.2 and 7.17.3 of the specification). It consists of two box filters, one with a radius of 2 (5x5 pixels) and one

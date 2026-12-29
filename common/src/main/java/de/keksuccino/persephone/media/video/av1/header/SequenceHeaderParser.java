@@ -3,6 +3,8 @@ package de.keksuccino.persephone.media.video.av1.header;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
+import de.keksuccino.persephone.media.video.decoder.BitReader;
+import de.keksuccino.persephone.media.video.decoder.VideoLimits;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
@@ -12,9 +14,6 @@ import java.util.Arrays;
  */
 public final class SequenceHeaderParser {
 
-    /** The picture size limit of level 5.0. */
-    private static final int MAX_PIXELS = 8912896;
-    private static final int MAX_SIDE = 8192;
     /** More bytes than the longest possible sequence header has. */
     private static final int MAX_CONTENT_BYTES = 512;
     private static final int CP_BT_709 = 1;
@@ -34,7 +33,7 @@ public final class SequenceHeaderParser {
      */
     @NotNull
     public static SequenceHeader parse(byte @NotNull [] data, int offset, int size) throws VideoFormatException {
-        BitReader bits = new BitReader(data, offset, size);
+        BitReader bits = new BitReader("AV1", data, offset, size);
         SequenceHeader header = new SequenceHeader();
         byte[] content = Arrays.copyOfRange(data, offset, offset + Math.min(size, MAX_CONTENT_BYTES));
         header.seqProfile = bits.readBits(3);
@@ -209,9 +208,7 @@ public final class SequenceHeaderParser {
         if (header.bitDepth != 8) throw new VideoFormatException(Problem.BIT_DEPTH, header.bitDepth);
         if (header.subsamplingX == 0) throw new VideoFormatException(Problem.CHROMA_FORMAT, "4:4:4");
         if (header.subsamplingY == 0) throw new VideoFormatException(Problem.CHROMA_FORMAT, "4:2:2");
-        int width = header.maxFrameWidthMinus1 + 1;
-        int height = header.maxFrameHeightMinus1 + 1;
-        if ((width > MAX_SIDE) || (height > MAX_SIDE) || ((width * height) > MAX_PIXELS)) throw new VideoFormatException(Problem.RESOLUTION, width, height);
+        VideoLimits.checkSize(header.maxFrameWidthMinus1 + 1, header.maxFrameHeightMinus1 + 1);
     }
 
 }

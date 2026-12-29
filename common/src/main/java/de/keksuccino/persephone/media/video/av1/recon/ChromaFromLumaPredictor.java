@@ -1,5 +1,8 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.BasicIntraPredictor;
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+
 /**
  * Predicts chroma from the luma pixels of the same block (section 7.11.5 of the specification) for 4:2:0 video. One object per thread, because it keeps the luma values of the
  * current block for its second chroma plane.

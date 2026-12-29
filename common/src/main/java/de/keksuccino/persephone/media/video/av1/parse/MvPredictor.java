@@ -89,6 +89,20 @@ final class MvPredictor {
     private int nearIndex;
     private int nearScans;
 
+    /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    void clearFrame() {
+        this.modeInfo = null;
+        this.motionField = null;
+        this.field = null;
+        this.projectionFactors = null;
+        this.cells = null;
+        this.rowOffsets = null;
+        this.mvs = null;
+        this.warpEstimator.clearFrame();
+    }
+
     public void startTile(@NotNull DecodingFrame frame, int miRowStart, int miRowEnd, int miColStart, int miColEnd) {
         FrameHeader header = frame.header;
         this.header = header;

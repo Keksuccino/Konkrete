@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+
 /**
  * One edge of a directional intra prediction: AboveRow or LeftCol of the specification, with its filters. One object per thread and edge, because it has scratch memory.<br>
  * An edge gets loaded with one of the {@code load} methods, and {@link #finish} returns the array with the edge that the prediction has to use. Pixel {@code i} of the edge is at

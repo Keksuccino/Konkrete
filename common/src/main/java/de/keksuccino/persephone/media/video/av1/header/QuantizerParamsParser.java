@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.av1.header;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
+import de.keksuccino.persephone.media.video.decoder.BitReader;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;

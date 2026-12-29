@@ -52,6 +52,14 @@ final class LocalWarpEstimator {
     }
 
     /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    void clearFrame() {
+        this.cells = null;
+        this.mvs = null;
+    }
+
+    /**
      * The find warp samples process (section 7.10.4).
      *
      * @param position Index of the first cell of the block.

@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * Turns two predictions of a block into its pixels (the end of section 7.11.3.1 and the sections 7.11.3.12 and 7.11.3.14 of the specification). See {@link PixelLanes} for the
@@ -66,18 +67,13 @@ final class CompoundBlender {
             int b = secondPosition + x;
             int position = offset + x;
             for (int y = 0; y < height; y++) {
-                long pixels = averagePixels((long) LONGS.get(first, a), (long) LONGS.get(second, b));
+                long pixels = IntraLanes.average2((long) LONGS.get(first, a), (long) LONGS.get(second, b));
                 LONGS.set(target, position, pixels);
                 a += firstStride;
                 b += secondStride;
                 position += stride;
             }
         }
-    }
-
-    private static long averagePixels(long a, long b) {
-        // a + b is 2 * (a | b) - (a ^ b), so no bit of a byte gets into the next one
-        return (a | b) - (((a ^ b) >>> 1) & 0x7F7F7F7F7F7F7F7FL);
     }
 
     /**

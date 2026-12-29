@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
-import de.keksuccino.persephone.media.video.av1.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;

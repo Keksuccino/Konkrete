@@ -2,6 +2,9 @@ package de.keksuccino.persephone.media.video.av1.recon;
 
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.av1.Av1Tables;
+import de.keksuccino.persephone.media.video.decoder.pixel.ConstantAdder;
+import de.keksuccino.persephone.media.video.decoder.pixel.InverseWalshHadamard;
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import java.util.Arrays;
 
 /**
@@ -36,7 +39,7 @@ final class InverseTransform {
 
     /**
      * No value inside of a DCT or ADST can get larger than the sum of the absolute inputs plus the rounding errors, which are 1046 at most for both passes together (with
-     * 64x32). So this limit keeps everything below 32759, which {@link ResidualAdder} needs.
+     * 64x32). So this limit keeps everything within 16 bits, which {@link ResidualAdder} needs.
      */
     private static final int LIMIT = 31500;
     /** Identity transforms make values larger, both passes together at most by a factor of 2. */
@@ -78,7 +81,7 @@ final class InverseTransform {
             int value = scaleInput((short) commands[position], widthLog2, heightLog2);
             value = (round(value * 2896, 12) + ((1 << rowShift) >> 1)) >> rowShift;
             value = round(round(value * 2896, 12), 4);
-            ResidualAdder.addConstant(value, pixels, offset, stride, 1 << widthLog2, 1 << heightLog2);
+            ConstantAdder.addToBlock(value, pixels, offset, stride, 1 << widthLog2, 1 << heightLog2);
         } else {
             this.addTransformed(commands, position, count, widthLog2, heightLog2, rowShift, txType, pixels, offset, stride);
         }
@@ -216,7 +219,7 @@ final class InverseTransform {
         int height = 1 << heightLog2;
         for (int y = 0; y < height; y++) {
             int value = round((int) this.transformed[(flip ? (height - 1 - y) : y) * 4], 4);
-            ResidualAdder.addToRow(value, pixels, offset + (y * stride), 1 << widthLog2);
+            ConstantAdder.addToRow(value, pixels, offset + (y * stride), 1 << widthLog2);
         }
     }
 

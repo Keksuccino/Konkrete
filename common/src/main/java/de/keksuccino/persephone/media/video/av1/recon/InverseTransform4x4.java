@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
+
 /**
  * The inverse transforms of 4x4 blocks. They are so small that the calls and loops of the general code would take longer than the math, so this always transforms the whole
  * block, no matter how many coefficients it has. The values are in the format of {@link Lanes}.

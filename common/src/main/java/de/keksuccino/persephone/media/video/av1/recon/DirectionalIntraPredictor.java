@@ -1,5 +1,8 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.BasicIntraPredictor;
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+
 /**
  * The directional intra prediction process (section 7.11.2.4 of the specification) for all angles except 90 and 180, which are simple copies. One object per thread, because it has
  * scratch memory.<br><br>

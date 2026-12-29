@@ -175,7 +175,7 @@ public final class WebmDemuxer implements Closeable {
     }
 
     /**
-     * Returns the timestamp of the key frame that {@link #seek(long)} would go to, without changing the position.
+     * Returns the time of the key frame that {@link #seek(long)} would go to, without changing the position.
      */
     public long findKeyFrame(long timestampNanos) throws IOException {
         SegmentSearch.KeyFrame keyFrame = this.search.findKeyFrame(this.segment.toTicks(timestampNanos));
@@ -187,7 +187,7 @@ public final class WebmDemuxer implements Closeable {
      * can start earlier. They help audio decoders that need some data before the sound is right.<br>
      * This only waits for a download if the time isn't downloaded yet.
      *
-     * @return The timestamp of the key frame.
+     * @return The time when the picture of the key frame appears. That's the timestamp of its packet, but if it's a hidden packet, it's the timestamp of the next one that isn't.
      */
     public long seek(long timestampNanos) throws IOException {
         SegmentSearch.KeyFrame keyFrame = this.search.findKeyFrame(this.segment.toTicks(timestampNanos));

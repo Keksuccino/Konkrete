@@ -1,6 +1,8 @@
 package de.keksuccino.persephone.media.video.av1.header;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.av1.Av1Constants;
+import de.keksuccino.persephone.media.video.decoder.BitReader;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -10,8 +12,6 @@ final class TileInfoParser {
 
     private static final int MAX_TILE_WIDTH = 4096;
     private static final int MAX_TILE_AREA = 4096 * 2304;
-    private static final int MAX_TILE_COLS = 64;
-    private static final int MAX_TILE_ROWS = 64;
 
     private TileInfoParser() {
     }
@@ -27,9 +27,9 @@ final class TileInfoParser {
         int minLog2Tiles = Math.max(minLog2TileCols, tileLog2(maxTileAreaSb, sbRows * sbCols));
         boolean uniformTileSpacing = bits.readFlag();
         if (uniformTileSpacing) {
-            header.tileColsLog2 = readIncrements(bits, minLog2TileCols, tileLog2(1, Math.min(sbCols, MAX_TILE_COLS)));
+            header.tileColsLog2 = readIncrements(bits, minLog2TileCols, tileLog2(1, Math.min(sbCols, Av1Constants.MAX_TILE_COLS)));
             header.tileCols = setUniformStarts(header.miColStarts, sbCols, header.tileColsLog2, sbShift);
-            header.tileRowsLog2 = readIncrements(bits, Math.max(minLog2Tiles - header.tileColsLog2, 0), tileLog2(1, Math.min(sbRows, MAX_TILE_ROWS)));
+            header.tileRowsLog2 = readIncrements(bits, Math.max(minLog2Tiles - header.tileColsLog2, 0), tileLog2(1, Math.min(sbRows, Av1Constants.MAX_TILE_ROWS)));
             header.tileRows = setUniformStarts(header.miRowStarts, sbRows, header.tileRowsLog2, sbShift);
         } else {
             header.tileCols = readStarts(bits, header.miColStarts, sbCols, maxTileWidthSb, sbShift);

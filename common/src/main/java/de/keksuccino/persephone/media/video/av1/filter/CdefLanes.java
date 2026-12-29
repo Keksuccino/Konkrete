@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.filter;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
 
 /**
  * Helpers for calculating with 8 pixels at once: a {@code long} holds 8 lanes with 8 bits each, the first pixel is in the lowest bits.<br>

@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.webm;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.function.Predicate;
 
 /**
  * One entry of the Tracks element (RFC 9559, section 5.1.4) with everything that matters for playing the track.
@@ -171,8 +172,11 @@ final class TrackEntry {
         if ((scope & 2) != 0) this.codecPrivatePrefix = settings;
     }
 
-    boolean isPlayable(@NotNull String codecId) {
-        return this.codecId.equals(codecId) && this.number > 0 && !this.encrypted && !this.compressed;
+    /**
+     * @param codecs The supported codecs.
+     */
+    boolean isPlayable(@NotNull Predicate<String> codecs) {
+        return codecs.test(this.codecId) && this.number > 0 && !this.encrypted && !this.compressed;
     }
 
     @NotNull

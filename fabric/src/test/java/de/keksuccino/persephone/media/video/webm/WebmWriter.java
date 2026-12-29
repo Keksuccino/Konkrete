@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.webm;
 
+import de.keksuccino.persephone.media.video.VideoCodec;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -25,11 +26,18 @@ public final class WebmWriter {
      * @param transferCharacteristics The transfer function of the colors, see {@link WebmColorInfo}.
      */
     public static byte[] videoFile(List<byte[]> packets, int frameMillis, IntPredicate keyFrames, int transferCharacteristics) {
+        return videoFile(VideoCodec.AV1, packets, i -> i * frameMillis, frameMillis, keyFrames, transferCharacteristics);
+    }
+
+    /**
+     * @param times The time of every packet in milliseconds.
+     */
+    public static byte[] videoFile(VideoCodec codec, List<byte[]> packets, IntUnaryOperator times, int frameMillis, IntPredicate keyFrames, int transferCharacteristics) {
         byte[] colors = element(ElementIds.VIDEO, element(ElementIds.COLOUR, number(ElementIds.TRANSFER_CHARACTERISTICS, transferCharacteristics)));
         List<byte[]> segment = new ArrayList<>();
-        segment.add(element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1", colors, number(ElementIds.DEFAULT_DURATION, frameMillis * 1_000_000L))));
+        segment.add(element(ElementIds.TRACKS, track(VIDEO, 1, codec.getId(), colors, number(ElementIds.DEFAULT_DURATION, frameMillis * 1_000_000L))));
         for (int i = 0; i < packets.size(); i++) {
-            segment.add(cluster((long) i * frameMillis, simpleBlock(VIDEO, 0, keyFrames.test(i), packets.get(i))));
+            segment.add(cluster(times.applyAsInt(i), simpleBlock(VIDEO, 0, keyFrames.test(i), packets.get(i))));
         }
         return file(segment.toArray(byte[][]::new));
     }

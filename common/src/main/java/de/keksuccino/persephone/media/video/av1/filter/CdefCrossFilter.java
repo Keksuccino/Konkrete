@@ -4,7 +4,7 @@ import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
 
 /**

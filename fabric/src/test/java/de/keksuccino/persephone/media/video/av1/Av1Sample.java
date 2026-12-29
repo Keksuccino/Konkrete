@@ -1,20 +1,15 @@
 package de.keksuccino.persephone.media.video.av1;
 
-import org.jetbrains.annotations.NotNull;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Base64;
+import de.keksuccino.persephone.media.video.decoder.VideoSample;
 import java.util.List;
 
 /**
- * A tiny AV1 video (IVF file) made from generated test patterns. The MD5 is the one of all visible pixels of all pictures, as libaom's decoder writes them.
+ * Tiny AV1 videos. The MD5 values are the ones of libaom's decoder.
  */
-public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file) {
+public final class Av1Sample {
 
     /** Zooming fractal with hidden reference frames, compound prediction and loop restoration. */
-    static final Av1Sample INTER = new Av1Sample("0380ea49f63da95fb69c2df6779110b1", 12, "" +
+    static final VideoSample INTER = new VideoSample("0380ea49f63da95fb69c2df6779110b1", 12, "" +
             "REtJRgAAIABBVjAxYgBCAB4AAAABAAAADAAAAAAAAADvAQAAAAAAAAAAAAASAAoKAAAAAzYYJ9fMAjLeAxAAlkAisacKK9gtALMQdxeGx0b7DWWKXExCDyAtSLO3peLMq7ytK9tjL+eL/XQf1MeybbqS2V38XamF" +
             "wLtZd6apFRxlhLzhuimbDpi88RaxFqnRLiqsEFVGvK7K3eWg4z42rSSbFvovujQ5TK6SIybbdKfyz9O8CMJIHHT2pJ8G1T5lClR7NVT4x6m25hd96jCcWkSISb4pjLix0b8r5JQV24Xn/mGYrDKcZiatxDtvjAOb" +
             "mdT9svaFh02Si2guLs5UiBpo+hA+EmqdG4LFLfZ03962hsheichcbTla6nfCuFmkXdvc25M22jJthE7ys7krZ3blpc8k5kRH18uBWeIPA5Np38hQxh2YReqAjvTbwPwq5R2KMDZqQqi/1oxC0y9hNP75ZcRmnDNB" +
@@ -38,7 +33,7 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "vklAGqUV7ZCe98KFTVLFjYNqi6lAqpr24S3dKkxt9GeKRgNgGwAAAAsAAAAAAAAAEgAyFzAWABUzBxaZACyKRgsAAAIAe/F+KFWg");
 
     /** Test pattern with palettes, intra block copy, 128x128 superblocks and a key frame in the middle. */
-    public static final Av1Sample SCREEN = new Av1Sample("3eed28831aad9b0da0d020011918bc19", 12, "" +
+    public static final VideoSample SCREEN = new VideoSample("3eed28831aad9b0da0d020011918bc19", 12, "" +
             "REtJRgAAIABBVjAxhgBKAB4AAAABAAAADAAAAAAAAABEAgAAAAAAAAAAAAASAAoKAAAAA7Qsl+vmATKzBBQAKvATMWcFC54E+XbxjORkJMf5VK7IG57SxY1nEB1yVpWn59j2bahzNTfMYKa9SlviDSd0+iIG9TC5" +
             "N3QTzJWQT7Gq8hAcgJJeD+qTA7m+yIgGkkB28zvqH7+oUcgAO4YkXfquwJCSDm28GGER1+XGXimEesmRO+ZfrKIAB1Pb4RIYPv3ewP5BFALHMfpNx1L1Tip6FzLgidg5/YW500Zi5OR942/0LSH7HtaI5KuQyKb2" +
             "cS8k9zhY9T12fLZQhPILGcK8qlPnb3LpjOlOgx2CjUcOMKsUDcXdkPM/sJwh4pvyDA8uaJvTFi4nw/z980SJqv6rAfT2L7yb/UXqePdUGR2jgMbPcINJWVJUQFsRUJpP00y4AI7liWzPR9EwfAk/o2AHTF5slbYI" +
@@ -60,14 +55,14 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "EgAyLjIEBAiYAINbgCZDCYsAAAcA9NEltOGm+1iKInFS7qnOjIWZO8dF3yHPee88jEAaAAAACwAAAAAAAAASADIWMgUACxBgnW4AEAqGLAAACADGMr/YnQ==");
 
     /** Lossless video with an odd size. */
-    static final Av1Sample LOSSLESS = new Av1Sample("80248d169d0d91d5eadcc1cccc3328de", 6, "" +
+    static final VideoSample LOSSLESS = new VideoSample("80248d169d0d91d5eadcc1cccc3328de", 6, "" +
             "REtJRgAAIABBVjAxEAAIAB4AAAABAAAABgAAAAAAAADHAAAAAAAAAAAAAAASAAoJAAAAAZfz6+YBMrcBEACAAOANU+cckyxg3bQ9qVjpMKwnByoUXNpIppALVYf8LZwALFQpU4yyqvfc5lRJUrCBy4EBDq7qEev/" +
             "SKfz7FHNBrrTA8sWALMi3eKe0t0MOqh28YQK105nVNzfXb4u6vUaedsJY1H4ZR0UpoxI7O9I7O9I7PCnlme1GRFRewBvDio2n0C1zdD95LEkzJO/4PCIW89Xpj/nRK8sbWkP//p8jNJJvM5jkCBP8YS3kJeFoZK7" +
             "uipMMAAAAAEAAAAAAAAAEgAyDiAF4EAAACNAAIAA4H7AMg0oAuCAACAjQAHAAOGEMg0wA8IAAIFGgAOAAOGEBQAAAAIAAAAAAAAAEgAaAagRAAAAAwAAAAAAAAASADINMAZECYABRoADgADhwBEAAAAEAAAAAAAA" +
             "ABIAMg0wCAgRMAFGgAOAAOKAEQAAAAUAAAAAAAAAEgAyDTAKABYgwUaAAQDm0sA=");
 
     /** Film grain and quantizer matrices. */
-    static final Av1Sample GRAIN = new Av1Sample("cc15361c9f4bcbafffa94e827a7adb1c", 12, "" +
+    static final VideoSample GRAIN = new VideoSample("cc15361c9f4bcbafffa94e827a7adb1c", 12, "" +
             "REtJRgAAIABBVjAxYgBCAB4AAAABAAAADAAAAAAAAACOAQAAAAAAAAAAAAASAAoKAAAAAzYYJ9fMBjL9AhAAmaMQwcwg4WbukaghOQAgf6AkAYCBaQFNgTIBEnzu/MN8i/wCQAAICJAMGA7gESfTL9T31r/YPhIG" +
             "DgIF9iH2HaYFngHaGb3y1pIV7b4jCfoJ7h3qEfn+BfoB+gn17jXOGcoh/kly6gH5/fY58f32Af4dhh4KAgYB5snh+goKCfIBIDAgEBgQDNtkDfaEL/9UIJqR2x7I0z0VWKH8eHP1+YucureXnH8bVuYE4j5lv2fv" +
             "fj34C3cBHeqwZ/qCiAqqI+KxX4+VKVk8uM4I3o/Q3ex9RXxnHp/Kiwg7IqGlJFHdT2JqMhHrxVkQC9sOPu1r2FaHt113YaCTIG79FgUb8yD0cBOUrmAqh4YiEVhYMGGKOSo3ZKlAzp+YPPUgVwy7NeS81WG2VRTF" +
@@ -83,7 +78,7 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "YsV6dAzIgacELAAAHAMq3EDNVo+zDegFAAAACwAAAAAAAAASABoB2A==");
 
     /** Frames with different sizes and super resolution. */
-    static final Av1Sample SCALED = new Av1Sample("6aac4d7aaed1fe2750ead74baafb2147", 10, "" +
+    static final VideoSample SCALED = new VideoSample("6aac4d7aaed1fe2750ead74baafb2147", 10, "" +
             "REtJRgAAIABBVjAxLAFGAB4AAAABAAAACgAAAAAAAABABgAAAAAAAAAAAAASAAoLAAAABDSuLwPr7gEyrgwVKTIBssqgJWAIqNQBBAxhAEZVIOBR6HE1Jlqe4Js0E52CxsYeif8tHdaZWmFs1tO7kSrsdxjl2NCM" +
             "Jq2q4aGaRWKiOYqY/goKKsPaiolk8bcohWKYxsL648DWPBuISf+fRRDoRW+BjlnOgE3SrLrJTbutfAbnYSrI1X4yHO7+lrl+Sh1jQAxXXdeeSrkbN3rFi6ttyTPeTF9d1uxV9ORI7wZNE138pniy6DaHCQu1472j" +
             "6L/4nHXT04Q6GmU+GaaFVGqque0TP6hM9W0daLmg+XMJdvSngZYEAncDNKJOIQI4JujwR2LBpXQ0q8xywYykdzU4YiEaoW6h+qJ9UfT+7uDAQr8O1UhX2KfOSvHyqRiJIbuhsYxaspkpBUeKEk7wncGL+AMJyl4K" +
@@ -114,7 +109,7 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "AHAAgADOABoAKIAW2WUQErAEUq6AFQADBYAAAACdCnA=");
 
     /** Two tile columns in two tile groups, and segmentation. */
-    static final Av1Sample TILES = new Av1Sample("f56b5f4c4af0b2ffab5b3d09e487b74c", 10, "" +
+    static final VideoSample TILES = new VideoSample("f56b5f4c4af0b2ffab5b3d09e487b74c", 10, "" +
             "REtJRgAAIABBVjAxLAFGAB4AAAABAAAACgAAAAAAAABoAwAAAAAAAAAAAAASAAoLAAAABDSuKfXzAIAaHRQAMdyHzwHvAPsAf2AgABA4CDgELABgizAorOg6IqEEgOAnrtnX4qYR3GX27XrjrYfjCvOpwiXzej+d" +
             "FBQUoV5d1j7LWnIv1l7A3t2S8QcqPH3M2PRjByaLWUOuH8rYqUjLjdkSeporU+05/HiAZe/thwXohrP3kEMqTuMw/fwOQB7aUwyktU09VqbfS5ml/B0Dy2Vcf9aryfBNM+vVSoShK6NqsB3UJV+yqm477Sfe6NaG" +
             "xC7bchAuHeedIRveuSNjTF4A9CyNjhr2lE3kxre+dpBCxOqZgprZu+xJO+YMx3Cv/spOzXEuSCkuDhMP/anFWCShxENrmfGflNKPCxGMNUOJ21cc1iNA4xDvCYDJon7tC6VZe33Ec+pzcx28ZB1LLeDkvZK93F7v" +
@@ -142,7 +137,7 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "4AOH/s1HpzeAIhngi7bsiAQWPYCBSPRv9hFOOytcNymizhspBQAAAAkAAAAAAAAAEgAaAZg=");
 
     /** Monochrome video that changes the quantizer and the deblocking levels inside of frames. */
-    static final Av1Sample MONOCHROME = new Av1Sample("848de5e3d7891214080bbda82a0ca53b", 12, "" +
+    static final VideoSample MONOCHROME = new VideoSample("848de5e3d7891214080bbda82a0ca53b", 12, "" +
             "REtJRgAAIABBVjAxhgBKAB4AAAABAAAADAAAAAAAAABwAQAAAAAAAAAAAAASAAoKAAAAA7Qsk+vmiDLfAhQAJRjUWiKNiM/JCs0KPdFliLbtWOE3y7tAsDkQrouEkEmvV22/cW/3ebg+Np/09++Jp7L2zYhiIQiv" +
             "cckQkl2z2aYblBzhI5ZpqRyYvwinLw44GkdnkdxeBXThl1bfvKtNWZH4pfsRfyfeucm9fEZXqOdhU2xCk8HuKtxjgDKopGqMaeLuuJpb+eLARnjpJbRDaopSBBoPEDRfrZchi/2/UT+iRcz8qQVrhP29e678f6ry" +
             "5b/CZe0MoAYpJKsMI/qYLgC1TeaNRNKevsEeLsPrVt+2CE9GDKuEXKf5hShlYlcTFYEFKBc/a0A2i3nKF2SHV9XBIrf79PeUgMfV0OSLH56kUZmowUBdF6BxQU7OxPrOTaJX6xWyXXoM8BEhHT2zuyN6ppuiR2Sl" +
@@ -156,7 +151,7 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "AAsAAAAAAAAAEgAyEjILAA14cINOQBghYAEAioUz7Q==");
 
     /** Fractal without hidden frames and with all loop filters. */
-    static final Av1Sample LOW_DELAY = new Av1Sample("29e7962ac86d4c4f4a07cef21ea7315d", 5, "" +
+    static final VideoSample LOW_DELAY = new VideoSample("29e7962ac86d4c4f4a07cef21ea7315d", 5, "" +
             "REtJRgAAIABBVjAxYgBCAB4AAAABAAAABQAAAAAAAADuBQAAAAAAAAAAAAASAAoKAAAAAzYYJ9fMAjLdCxAAiEAQKGOJRxd6gIDdc4dtmfRB1Lm4/HU8ibOWqAH5Bp7CEkI/0ibIGRgIac3e3PduGrW46K0A3qj9" +
             "998kNlxuws0TuYWByIEW3RSqZEyD8mmZPdpz7t71OaQglTTG9B3hLnHajbM3OmheF7xSyEzCzk3rOLa4drmudjp10VcDLRjBfSqGuA/5UQfv7gyspYkBPCcYTKVkfHhixRn8gho+xDNES3Q+EzZtH/ekDliiv9JF" +
             "/23f5dH+h3Fl/yahqfNYUCUdeNtB9ZFb+b2tX51EfL8N/CaHq4XuSZ9voPOBFFmrydlh98FAt2gjVTD9Ys6RjIIJUPNbthETWOm06rk1hFwuQ8H4UPC5ebH51E6wF/cooUsRt9RA7qFZMgxDW6TJpwoynZKpkiae" +
@@ -182,7 +177,7 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "qSmfF8b0a6o8lDUiUHVDA4A=");
 
     /** Fractal from another encoder (SVT-AV1), every second frame is not used by any other frame. */
-    static final Av1Sample UNUSED_FRAMES = new Av1Sample("1b22cb1407bc93217751a8112b584fad", 17, "" +
+    static final VideoSample UNUSED_FRAMES = new VideoSample("1b22cb1407bc93217751a8112b584fad", 17, "" +
             "REtJRgAAIABBVjAxYgBCAB4AAAABAAAAEQAAAAAAAAApAgAAAAAAAAAAAAASAAoLAgAABVmwwTq+YBAylwQQAJSggghBQI+cAtsp/anGI4ozlMiHszdqSj+syCFTCl3P/Fn2kR23pl2gtLNmsbiubL3jW6Q0oFZa" +
             "Oo8P6ZAzTcXrYek4jMmh6CgDGBUB4l9G/dQBthAeYg66BS1ckI0XCEMtv19tvf/6PRhg1/FBQt1WD/rh0dMgwZJMqs2ycp8hg/RuALXc/wgYFuRZWjDvxXW/52pH9CqYaU5eF7ddCQvCaj10p84U+q704fJQZyIi" +
             "vtMYQ+IzHlG2oPpxIydefnY/Livvrb1L/WHMHP3Bswn4SG6hDbsi/MtQSpcvgx9As4u48ZDbEQdPOT7BjVnmP2fSrrkrQWRSLwCV/je16mCsolQRXqAi2XbR1ytB7wAyqVxsm26Vmx8xC3ih4dr74P/IaCzc4xxQ" +
@@ -208,24 +203,9 @@ public record Av1Sample(@NotNull String md5, int pictures, @NotNull String file)
             "WJTGaEEmLgjZizYb7y0q6C5wOTR4t1hWW5n8QXzwAmvj6M03nMWWkl4D0SpQPtulqDYFFNaoWvW44DIlMBsAFnuOOm4AAAGfeAMAANBce4jMwfFSilh74Hc1/0T7PMDLngUAAAAOAAAAAAAAABIAGgHoLgAAAA8A" +
             "AAAAAAAAEgAyKjAeABr8STpuAAABn3gDAADe2sJKp/Qg9CKBaJcw0Hqbz5xG+l6wFseyWAUAAAAQAAAAAAAAABIAGgGY");
 
-    static final List<Av1Sample> ALL = List.of(INTER, UNUSED_FRAMES, SCREEN, LOSSLESS, GRAIN, SCALED, TILES, MONOCHROME, LOW_DELAY);
+    static final List<VideoSample> ALL = List.of(INTER, UNUSED_FRAMES, SCREEN, LOSSLESS, GRAIN, SCALED, TILES, MONOCHROME, LOW_DELAY);
 
-    /**
-     * The data of every packet.
-     */
-    @NotNull
-    public List<byte[]> packets() {
-        byte[] bytes = Base64.getDecoder().decode(this.file);
-        ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        List<byte[]> packets = new ArrayList<>();
-        // The file header has 32 bytes. Every packet starts with its size (4 bytes) and its timestamp (8 bytes).
-        int position = 32;
-        while (position < bytes.length) {
-            int size = buffer.getInt(position);
-            packets.add(Arrays.copyOfRange(bytes, position + 12, position + 12 + size));
-            position += 12 + size;
-        }
-        return packets;
+    private Av1Sample() {
     }
 
 }

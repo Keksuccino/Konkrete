@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.webm;
 
+import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import org.jetbrains.annotations.NotNull;
@@ -7,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * The tracks of a file that get played.
@@ -16,8 +18,8 @@ import java.util.List;
  */
 record TrackSelection(@NotNull TrackEntry video, @Nullable TrackEntry audio, @Nullable VideoFormatException audioProblem) {
 
-    private static final String VIDEO_CODEC_ID = "V_AV1";
-    private static final String AUDIO_CODEC_ID = "A_VORBIS";
+    private static final Predicate<String> VIDEO_CODECS = codecId -> VideoCodec.ofId(codecId) != null;
+    private static final Predicate<String> AUDIO_CODECS = "A_VORBIS"::equals;
     /** Broken files can claim to have millions of tracks, and every one of them needs memory. */
     private static final int MAX_TRACKS = 1000;
 
@@ -35,12 +37,12 @@ record TrackSelection(@NotNull TrackEntry video, @Nullable TrackEntry audio, @Nu
             next = reader.getDataEnd();
             if (reader.getId() == ElementIds.TRACK_ENTRY && tracks.size() < MAX_TRACKS) tracks.add(TrackEntry.read(reader, reader.getDataPosition(), next));
         }
-        TrackEntry video = select(tracks, TrackEntry.TYPE_VIDEO, VIDEO_CODEC_ID);
+        TrackEntry video = select(tracks, TrackEntry.TYPE_VIDEO, VIDEO_CODECS);
         if (video == null) throw new VideoFormatException(Problem.NO_VIDEO_TRACK);
-        VideoFormatException videoProblem = getProblem(video, VIDEO_CODEC_ID, Problem.VIDEO_CODEC);
+        VideoFormatException videoProblem = getProblem(video, VIDEO_CODECS, Problem.VIDEO_CODEC);
         if (videoProblem != null) throw videoProblem;
-        TrackEntry audio = select(tracks, TrackEntry.TYPE_AUDIO, AUDIO_CODEC_ID);
-        VideoFormatException audioProblem = (audio != null) ? getProblem(audio, AUDIO_CODEC_ID, Problem.AUDIO_CODEC) : null;
+        TrackEntry audio = select(tracks, TrackEntry.TYPE_AUDIO, AUDIO_CODECS);
+        VideoFormatException audioProblem = (audio != null) ? getProblem(audio, AUDIO_CODECS, Problem.AUDIO_CODEC) : null;
         return new TrackSelection(video, (audioProblem != null) ? null : audio, audioProblem);
     }
 
@@ -48,12 +50,12 @@ record TrackSelection(@NotNull TrackEntry video, @Nullable TrackEntry audio, @Nu
      * Returns the best track of a type. That it can get played matters the most, then that it's enabled, then that it's a default track, then the order in the file.
      */
     @Nullable
-    private static TrackEntry select(List<TrackEntry> tracks, int type, String codecId) {
+    private static TrackEntry select(List<TrackEntry> tracks, int type, Predicate<String> codecs) {
         TrackEntry best = null;
         int bestScore = -1;
         for (TrackEntry track : tracks) {
             if (track.type != type) continue;
-            int score = (track.isPlayable(codecId) ? 4 : 0) + (track.enabled ? 2 : 0) + (track.preferred ? 1 : 0);
+            int score = (track.isPlayable(codecs) ? 4 : 0) + (track.enabled ? 2 : 0) + (track.preferred ? 1 : 0);
             if (score > bestScore) {
                 best = track;
                 bestScore = score;
@@ -63,8 +65,8 @@ record TrackSelection(@NotNull TrackEntry video, @Nullable TrackEntry audio, @Nu
     }
 
     @Nullable
-    private static VideoFormatException getProblem(TrackEntry track, String codecId, Problem codecProblem) {
-        if (track.isPlayable(codecId)) return null;
+    private static VideoFormatException getProblem(TrackEntry track, Predicate<String> codecs, Problem codecProblem) {
+        if (track.isPlayable(codecs)) return null;
         if (track.encrypted) return new VideoFormatException(Problem.ENCRYPTED);
         if (track.compressed) return new VideoFormatException(Problem.BROKEN_DATA, "unsupported compression of track " + track.number);
         if (track.number <= 0 || track.codecId.isEmpty()) return new VideoFormatException(Problem.BROKEN_DATA, "track without number or codec");

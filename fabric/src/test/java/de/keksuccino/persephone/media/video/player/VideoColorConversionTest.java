@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
+import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -27,14 +27,14 @@ class VideoColorConversionTest {
 
     @Test
     void identityMatrixStoresGreenBlueRed() {
-        assertArrayEquals(new double[]{0.75D, 0.25D, 0.5D}, convert(VideoColorConversion.create(sequence(0, true, false, 0), 16, 16), 0.25D, 0.5D, 0.75D), 1.0E-6D);
-        assertArrayEquals(new double[]{1.0D, 0.0D, 0.0D}, convert(VideoColorConversion.create(sequence(0, false, false, 0), 16, 16), 16 / 255.0D, 16 / 255.0D, 235 / 255.0D), 1.0E-6D);
+        assertArrayEquals(new double[]{0.75D, 0.25D, 0.5D}, convert(VideoColorConversion.create(colors(0, true, false, false), 16, 16), 0.25D, 0.5D, 0.75D), 1.0E-6D);
+        assertArrayEquals(new double[]{1.0D, 0.0D, 0.0D}, convert(VideoColorConversion.create(colors(0, false, false, false), 16, 16), 16 / 255.0D, 16 / 255.0D, 235 / 255.0D), 1.0E-6D);
     }
 
     @Test
     void monochromeIgnoresChroma() {
-        assertArrayEquals(new double[]{0.4D, 0.4D, 0.4D}, convert(VideoColorConversion.create(sequence(1, true, true, 0), 16, 16), 0.4D, 0.9D, 0.1D), 1.0E-6D);
-        assertArrayEquals(new double[]{1.0D, 1.0D, 1.0D}, convert(VideoColorConversion.create(sequence(1, false, true, 0), 16, 16), 235 / 255.0D, 0.9D, 0.1D), 1.0E-6D);
+        assertArrayEquals(new double[]{0.4D, 0.4D, 0.4D}, convert(VideoColorConversion.create(colors(1, true, true, false), 16, 16), 0.4D, 0.9D, 0.1D), 1.0E-6D);
+        assertArrayEquals(new double[]{1.0D, 1.0D, 1.0D}, convert(VideoColorConversion.create(colors(1, false, true, false), 16, 16), 235 / 255.0D, 0.9D, 0.1D), 1.0E-6D);
     }
 
     /**
@@ -42,21 +42,21 @@ class VideoColorConversionTest {
      */
     @Test
     void samplesChromaAtItsPosition() {
-        for (int position : new int[]{0, 1, 3}) assertFirstChromaPixel(position, 0.5D, 1.0D);
-        assertFirstChromaPixel(2, 0.5D, 0.5D);
+        assertFirstChromaPixel(false, 0.5D, 1.0D);
+        assertFirstChromaPixel(true, 0.5D, 0.5D);
     }
 
     /**
      * Checks that the given position in the picture, where the center of the top left pixel is (0.5, 0.5), hits the center of the first chroma pixel.
      */
-    private static void assertFirstChromaPixel(int chromaSamplePosition, double x, double y) {
+    private static void assertFirstChromaPixel(boolean colocated, double x, double y) {
         // Odd sizes have one more chroma pixel than the half: 4x3 chroma pixels for 7x5 luma pixels
-        float[] info = VideoColorConversion.create(sequence(1, false, false, chromaSamplePosition), 7, 5);
+        float[] info = VideoColorConversion.create(colors(1, false, false, colocated), 7, 5);
         assertArrayEquals(new double[]{0.5D / 4, 0.5D / 3}, new double[]{(x * info[12]) + info[14], (y * info[13]) + info[15]}, 1.0E-6D);
     }
 
     private static void assertConverts(int matrix, boolean fullRange, int height, double @NotNull [] weights) {
-        float[] info = VideoColorConversion.create(sequence(matrix, fullRange, false, 0), 640, height);
+        float[] info = VideoColorConversion.create(colors(matrix, fullRange, false, false), 640, height);
         for (double[] color : COLORS) {
             double luma = (weights[0] * color[0]) + ((1.0D - weights[0] - weights[1]) * color[1]) + (weights[1] * color[2]);
             double u = (color[2] - luma) / (2.0D * (1.0D - weights[1]));
@@ -77,13 +77,8 @@ class VideoColorConversionTest {
     }
 
     @NotNull
-    private static SequenceHeader sequence(int matrix, boolean fullRange, boolean monochrome, int chromaSamplePosition) {
-        SequenceHeader sequence = new SequenceHeader();
-        sequence.matrixCoefficients = matrix;
-        sequence.fullColorRange = fullRange;
-        sequence.monoChrome = monochrome;
-        sequence.chromaSamplePosition = chromaSamplePosition;
-        return sequence;
+    private static VideoColors colors(int matrix, boolean fullRange, boolean monochrome, boolean chromaColocated) {
+        return new VideoColors(matrix, fullRange, monochrome, chromaColocated, false);
     }
 
 }

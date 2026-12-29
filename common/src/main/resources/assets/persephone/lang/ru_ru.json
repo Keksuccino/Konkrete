@@ -582,9 +582,9 @@
   "persephone.units.ticks": "%s тик.",
   "persephone.video_player.error.audio_channels": "Количество каналов звука в этом видео: %s, но пока поддерживаются только моно и стерео",
   "persephone.video_player.error.audio_codec": "Звук этого видео использует кодек %s, но пока поддерживается только Vorbis",
-  "persephone.video_player.error.bit_depth": "%s-битный AV1 пока не поддерживается",
+  "persephone.video_player.error.bit_depth": "%s-битные видео пока не поддерживаются",
   "persephone.video_player.error.broken_data": "Это видео повреждено",
-  "persephone.video_player.error.chroma_format": "AV1 с цветами %s пока не поддерживается",
+  "persephone.video_player.error.chroma_format": "Видео с цветами %s пока не поддерживаются",
   "persephone.video_player.error.encrypted": "Это видео зашифровано, поэтому его нельзя воспроизвести",
   "persephone.video_player.error.hdr": "HDR-видео пока не поддерживаются",
   "persephone.video_player.error.loading_failed": "Не удалось загрузить видео",
@@ -593,5 +593,5 @@
   "persephone.video_player.error.not_webm": "Это не видео WebM",
   "persephone.video_player.error.resolution": "Это видео слишком большое (%sx%s)",
   "persephone.video_player.error.unexpected": "Что-то пошло не так при воспроизведении видео",
-  "persephone.video_player.error.video_codec": "Это видео использует кодек %s, но пока поддерживается только AV1"
+  "persephone.video_player.error.video_codec": "Это видео использует кодек %s, но пока поддерживаются только AV1, VP9 и VP8"
 }

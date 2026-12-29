@@ -2,11 +2,12 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.av1.Av1Decoder.Degradation;
-import de.keksuccino.persephone.media.video.av1.DecodedPicture;
-import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
-import de.keksuccino.persephone.media.video.av1.frame.Av1FramePool;
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
+import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.Degradation;
+import de.keksuccino.persephone.media.video.decoder.VideoColors;
+import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
+import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
+import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -54,8 +55,8 @@ final class FakeMedia implements MediaSource, Media {
     volatile int openDecoders;
     volatile Degradation degradation = Degradation.NONE;
     volatile int submittedPackets;
-    private final Av1FramePool pool = new Av1FramePool();
-    private final Set<Av1Frame> knownFrames = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final FramePool<VideoFrame> pool = new FramePool<>(VideoFrame::new, 128);
+    private final Set<VideoFrame> knownFrames = Collections.newSetFromMap(new IdentityHashMap<>());
 
     FakeMedia(int frames, double framesPerSecond, int keyFrameInterval, int audioFrames, @NotNull LongSupplier nanoTime) {
         this.frames = frames;
@@ -131,7 +132,7 @@ final class FakeMedia implements MediaSource, Media {
 
     static long readTime(@NotNull DecodedPicture picture) {
         long time = 0L;
-        for (int i = 0; i < 8; i++) time = (time << 8) | (picture.frame.planes[0][Av1Frame.ORIGIN + i] & 0xFFL);
+        for (int i = 0; i < 8; i++) time = (time << 8) | (picture.frame.planes[0][VideoFrame.ORIGIN + i] & 0xFFL);
         return time;
     }
 
@@ -149,7 +150,7 @@ final class FakeMedia implements MediaSource, Media {
 
     @Override
     @NotNull
-    public PictureDecoder createPictureDecoder() {
+    public VideoDecoder createPictureDecoder() {
         return new Decoder();
     }
 
@@ -212,7 +213,7 @@ final class FakeMedia implements MediaSource, Media {
 
     }
 
-    private final class Decoder implements PictureDecoder {
+    private final class Decoder implements VideoDecoder {
 
         private final ArrayDeque<DecodedPicture> pictures = new ArrayDeque<>();
         private final ArrayDeque<Long> finishedAt = new ArrayDeque<>();
@@ -226,15 +227,14 @@ final class FakeMedia implements MediaSource, Media {
         }
 
         @Override
-        public void submit(@NotNull MediaPacket packet, long timestamp) throws VideoFormatException {
+        public void submit(byte @NotNull [] data, int offset, int size, long timestamp) throws VideoFormatException {
             FakeMedia.this.submittedPackets++;
-            byte[] data = packet.data();
             int frame = ((data[0] & 0xFF) << 24) | ((data[1] & 0xFF) << 16) | ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
             VideoFormatException problem = FakeMedia.this.decodeProblem;
             if (problem != null) throw problem;
             boolean broken = FakeMedia.this.brokenFrames.contains(frame);
             if (broken) this.skipping = true;
-            if (packet.keyFrame() && !broken) {
+            if (((frame % FakeMedia.this.keyFrameInterval) == 0) && !broken) {
                 this.started = true;
                 this.skipping = false;
             }
@@ -245,16 +245,15 @@ final class FakeMedia implements MediaSource, Media {
         private void decode(int frame, long timestamp) {
             if (!this.started) throw new AssertionError("Frame " + frame + " can't get decoded, because the decoder didn't see the key frame before it");
             if ((this.degradation == Degradation.SKIP_FRAMES) && ((frame % 2) == 1)) return;
-            Av1Frame picture;
+            VideoFrame picture;
             synchronized (FakeMedia.this.knownFrames) {
                 picture = FakeMedia.this.pool.acquire(16, 16, 1);
                 FakeMedia.this.knownFrames.add(picture);
             }
             long time = FakeMedia.this.getFrameTime(frame);
-            for (int i = 0; i < 8; i++) picture.planes[0][Av1Frame.ORIGIN + i] = (byte) (time >> (56 - (8 * i)));
-            SequenceHeader sequence = new SequenceHeader();
-            if (FakeMedia.this.hdr) sequence.transferCharacteristics = 16;
-            this.pictures.add(new DecodedPicture(picture, 16, 16, timestamp, sequence));
+            for (int i = 0; i < 8; i++) picture.planes[0][VideoFrame.ORIGIN + i] = (byte) (time >> (56 - (8 * i)));
+            VideoColors colors = new VideoColors(VideoColors.UNSPECIFIED, false, true, false, FakeMedia.this.hdr);
+            this.pictures.add(new DecodedPicture(picture, 16, 16, timestamp, colors));
             long now = FakeMedia.this.nanoTime.getAsLong();
             long cost = FakeMedia.this.decodeNanos;
             if (this.degradation == Degradation.SKIP_FILTERS) cost = (cost * 3L) / 4L;

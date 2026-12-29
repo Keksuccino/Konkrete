@@ -744,19 +744,24 @@ Remove `TextureManagerReleaseDispatcher::flushPendingReleases` from `ClientShutd
 
 ## `media.video` (decoder)
 
-Covers `av1`, `webm`, `vorbis` and `VideoFormatException`. The player has its own section.
+Covers `av1`, `vp9`, `vp8`, `webm`, `vorbis` and `VideoFormatException`. The player has its own section. FancyMenu only has AV1, VP9 and VP8 are new.
 
 ### Replacements
 
 | FancyMenu | Persephone |
 | --- | --- |
 | `util/video/VideoFormatException` | `media.video.VideoFormatException`, same problems and details |
-| `util/video/av1`, `util/video/webm`, `util/video/vorbis` | `media.video.av1`, `media.video.webm`, `media.video.vorbis`. Same class and method names, so changing the imports is enough. The pictures are bit-identical. |
+| `util/video/webm`, `util/video/vorbis` | `media.video.webm`, `media.video.vorbis`. Same class and method names, so changing the imports is enough. |
+| `util/video/av1/Av1Decoder` | `VideoDecoders.prepare` checks a video of any supported codec and creates its decoder. `media.video.av1.Av1Decoder` also still works on its own. The pictures are bit-identical. |
+| `util/video/av1/DecodedPicture` | `media.video.decoder.DecodedPicture`, for all codecs. `DecodedPicture#sequence` is `colors` (`VideoColors`), with only the color information. |
+| `util/video/av1/Av1Decoder.Degradation` | `media.video.decoder.Degradation` |
+| `util/video/av1/header/SequenceHeader#isHdr` | `getColors().hdr()` |
+| `util/video/av1/Av1DecoderWarmUp` | `VideoDecoders.warmUp`, for the given codecs or for all of them |
 | The HDR check and the frame rate calculation in `WebmMedia` | `WebmColorInfo.isHdr`, `WebmVideoTrack.framesPerSecond` |
 | `util/video/README.md` | The Javadoc of the package `media.video` |
 
 Only the player and the preview in `util/video` use these classes. Delete the three packages, `VideoFormatException`, the README and the tests in `util/video/av1`, `util/video/webm` and
-`util/video/vorbis`. New and without a counterpart in FancyMenu: `VideoReader` (reads pictures without playing them, for thumbnails), `DecodedPicture.toArgb` and `YuvMatrix`.
+`util/video/vorbis`. New and without a counterpart in FancyMenu: `VideoReader` (reads pictures without playing them, for thumbnails), `VideoDecoders`, `VideoCodec`, `DecodedPicture.toArgb` and `YuvMatrix`.
 
 ### Different behavior
 
@@ -768,9 +773,11 @@ Only the player and the preview in `util/video` use these classes. Delete the th
 **Smaller differences:**
 
 - The system property for the number of decoder threads is `persephone.video.threads`.
-- `Av1Decoder.submit` refuses more pictures once the ones that nobody picked up need 512 MB (about 40 pictures in 4K). The player never lets more than 12 wait.
+- `VideoDecoder.submit` refuses more pictures once the ones that nobody picked up need 512 MB (about 40 pictures in 4K). The player never lets more than 12 wait.
 - The timestamp of a cluster has to be among its first 16 elements. It's the first or second one in normal files.
-- `av1.header.BitReader`, `av1.parse.Block`, `MvPredictor`, `ResidualParser`, `av1.recon.DecodedBlocks`, `InterReconstructor`, `IntraReconstructor` and `InverseTransform` are package-private.
+- The classes in `media.video.decoder.frame`, `decoder.job` and `decoder.pixel` are shared by all codecs and only meant for decoders. Some of them were in `util/video/av1` with other names, like
+  `Av1FramePool` (`FramePool`) and `FrameJob` (`TiledFrameJob` and `Av1FrameJob`).
+- `av1.parse.Block`, `MvPredictor`, `ResidualParser`, `av1.recon.DecodedBlocks`, `InterReconstructor`, `IntraReconstructor` and `InverseTransform` are package-private.
 
 ### FancyMenu bugs
 
@@ -783,7 +790,7 @@ Only the player and the preview in `util/video` use these classes. Delete the th
 
 ## `media.video.player`
 
-Nothing in FancyMenu plays videos with `util/video/player` yet, only the dev-only preview in `util/video/preview`. So switching means deleting FancyMenu's copy and using Persephone's
+Persephone's player also plays VP9 and VP8. Nothing in FancyMenu plays videos with `util/video/player` yet, only the dev-only preview in `util/video/preview`. So switching means deleting FancyMenu's copy and using Persephone's
 `VideoPlayer` from then on. Delete the package with its tests, `util/video/README.md` (its content is in the Javadoc of `VideoPlayer`), the shader
 `assets/minecraft/shaders/post/fancymenu_video.fsh`, and all `fancymenu.video_player.error.*` translations.
 
@@ -795,6 +802,7 @@ Nothing in FancyMenu plays videos with `util/video/player` yet, only the dev-onl
 | `VideoPlayer#web` | `VideoPlayer.ofUrl`, also with other `WebLimits` |
 | `VideoPlayer#of(InputStream, name)`, `#of(ByteSource, name)` | `VideoPlayer.ofStream`, also for a stream that gets opened in the background, and `ofSource` |
 | Calculating the size of the video and calling `GuiGraphicsExtractor#blit` | `VideoPlayer#render` with a `VideoScaling` |
+| `VideoPlayer#warmUp` | `VideoPlayer.warmUp`, which takes the codecs that will get played, the most important one first. Without codecs, it prepares all of them, which takes longer. |
 | `VideoPlayerUpdater#getUpdateStartNanos`, `#getUpdateDurationNanos` | The same methods in `VideoPlayers` |
 
 Persephone has all hooks itself. Remove these calls:

@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.header;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.decoder.BitReader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
@@ -26,7 +27,7 @@ public final class TileGroupHeader {
      * @throws VideoFormatException If the data is broken, or if the group doesn't start with the next tile.
      */
     public void parse(byte @NotNull [] data, int offset, int size, @NotNull FrameHeader frame, int nextTile) throws VideoFormatException {
-        BitReader bits = new BitReader(data, offset, size);
+        BitReader bits = new BitReader("AV1", data, offset, size);
         int numTiles = frame.tileCols * frame.tileRows;
         this.tgStart = 0;
         this.tgEnd = numTiles - 1;
@@ -47,7 +48,7 @@ public final class TileGroupHeader {
             long tileSize = end - position;
             // Every tile except for the last one has its size in front of it
             if (tile < this.tgEnd) {
-                tileSize = new BitReader(data, position, end - position).readLittleEndian(frame.tileSizeBytes) + 1;
+                tileSize = new BitReader("AV1", data, position, end - position).readLittleEndian(frame.tileSizeBytes) + 1;
                 position += frame.tileSizeBytes;
             }
             if ((tileSize <= 0) || (tileSize > (end - position))) throw FrameHeaderParser.broken("AV1 tile is larger than the data");

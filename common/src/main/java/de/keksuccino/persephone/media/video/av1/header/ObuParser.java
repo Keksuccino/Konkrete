@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.header;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.decoder.BitReader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import java.util.Objects;
@@ -43,7 +44,7 @@ public final class ObuParser {
      */
     public boolean next(int operatingPointIdc) throws VideoFormatException {
         while (this.nextOffset < this.end) {
-            BitReader bits = new BitReader(this.data, this.nextOffset, this.end - this.nextOffset);
+            BitReader bits = new BitReader("AV1", this.data, this.nextOffset, this.end - this.nextOffset);
             if (bits.readFlag()) throw new VideoFormatException(VideoFormatException.Problem.BROKEN_DATA, "AV1 OBU header is invalid");
             this.type = bits.readBits(4);
             boolean hasExtension = bits.readFlag();

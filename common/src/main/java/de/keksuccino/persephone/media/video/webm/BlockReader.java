@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.webm;
 
+import de.keksuccino.persephone.media.video.VideoCodec;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -26,6 +27,9 @@ final class BlockReader {
     private final TrackEntry video;
     @Nullable
     private final TrackEntry audio;
+    /** NULL if the video has no hidden packets. */
+    @Nullable
+    private final VideoCodec hidingCodec;
     private final byte[] header = new byte[MAX_BLOCK_HEADER_SIZE];
 
     /** Position of the next element. */
@@ -51,6 +55,8 @@ final class BlockReader {
         this.clusters = clusters;
         this.video = tracks.video();
         this.audio = tracks.audio();
+        VideoCodec codec = VideoCodec.ofId(this.video.codecId);
+        this.hidingCodec = ((codec != null) && codec.hasHiddenPackets()) ? codec : null;
     }
 
     void moveTo(long clusterPosition) {
@@ -196,6 +202,21 @@ final class BlockReader {
      */
     byte @Nullable [] readData() throws IOException {
         return this.reader.readBytes(this.dataPosition, this.dataSize);
+    }
+
+    /**
+     * If the current block is a video packet that doesn't show a picture, see {@link VideoCodec#isHidden(byte, byte)}, or one whose end is missing.
+     */
+    boolean isHidden() throws IOException {
+        if ((this.hidingCodec == null) || !this.isVideo() || (this.lacing != LACING_NONE) || (this.dataSize == 0)) return false;
+        if (this.reader.read(this.dataPosition + this.dataSize - 1, this.header, 1, 1) < 1) return true;
+        byte[] prefix = this.track.framePrefix;
+        if (prefix.length > 0) {
+            this.header[0] = prefix[0];
+        } else {
+            this.reader.read(this.dataPosition, this.header, 0, 1);
+        }
+        return this.hidingCodec.isHidden(this.header[0], this.header[1]);
     }
 
     @NotNull

@@ -2,6 +2,8 @@ package de.keksuccino.persephone.media.video.av1.header;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
+import de.keksuccino.persephone.media.video.decoder.BitReader;
+import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -35,7 +37,7 @@ public final class FrameHeaderParser {
      */
     @NotNull
     public FrameHeader parse(byte @NotNull [] data, int offset, int size, @NotNull SequenceHeader sequence, @Nullable FrameHeader @NotNull [] references, int temporalId, int spatialId) throws VideoFormatException {
-        BitReader bits = new BitReader(data, offset, size);
+        BitReader bits = new BitReader("AV1", data, offset, size);
         FrameHeader header = new FrameHeader(sequence);
         header.temporalId = temporalId;
         header.spatialId = spatialId;
@@ -192,7 +194,7 @@ public final class FrameHeaderParser {
     @NotNull
     private FrameHeader getReference(@NotNull FrameHeader header, @Nullable FrameHeader @NotNull [] references, int slot) throws VideoFormatException {
         FrameHeader reference = references[slot];
-        if (reference == null) throw new MissingReferenceException(header.refreshFrameFlags);
+        if (reference == null) throw new MissingReferenceException("AV1", header.refreshFrameFlags);
         if (reference == this.invalidReferences[slot]) throw broken("AV1 reference frame isn't valid anymore");
         return reference;
     }

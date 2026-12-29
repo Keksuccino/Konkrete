@@ -53,6 +53,13 @@ final class LoopRestorationParser {
         }
     }
 
+    /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    void clearFrame() {
+        this.restoration = null;
+    }
+
     /** read_lr: reads all units that start in a superblock. */
     void readSuperblock(int miRow, int miCol) {
         FrameHeader header = this.header;

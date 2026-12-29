@@ -18,6 +18,9 @@ public final class Av1Constants {
     public static final int INTRA_ONLY_FRAME = 2;
     public static final int SWITCH_FRAME = 3;
 
+    public static final int MAX_TILE_COLS = 64;
+    public static final int MAX_TILE_ROWS = 64;
+
     /** The denominator of super resolution that stands for no scaling, and the numerator of all others. */
     public static final int SUPERRES_NUM = 8;
 

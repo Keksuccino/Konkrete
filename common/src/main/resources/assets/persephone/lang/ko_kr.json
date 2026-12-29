@@ -582,9 +582,9 @@
   "persephone.units.ticks": "%s틱",
   "persephone.video_player.error.audio_channels": "이 비디오의 소리는 %s채널인데, 아직은 모노와 스테레오만 지원해요",
   "persephone.video_player.error.audio_codec": "이 비디오의 소리는 %s 코덱을 쓰는데, 아직은 Vorbis만 지원해요",
-  "persephone.video_player.error.bit_depth": "%s비트 AV1은 아직 지원하지 않아요",
+  "persephone.video_player.error.bit_depth": "%s비트 비디오는 아직 지원하지 않아요",
   "persephone.video_player.error.broken_data": "이 비디오는 손상됐어요",
-  "persephone.video_player.error.chroma_format": "%s 색상을 쓰는 AV1은 아직 지원하지 않아요",
+  "persephone.video_player.error.chroma_format": "%s 색상을 쓰는 비디오는 아직 지원하지 않아요",
   "persephone.video_player.error.encrypted": "이 비디오는 암호화되어 있어서 재생할 수 없어요",
   "persephone.video_player.error.hdr": "HDR 비디오는 아직 지원하지 않아요",
   "persephone.video_player.error.loading_failed": "비디오를 불러오지 못했어요",
@@ -593,5 +593,5 @@
   "persephone.video_player.error.not_webm": "WebM 비디오가 아니에요",
   "persephone.video_player.error.resolution": "이 비디오는 너무 커요 (%sx%s)",
   "persephone.video_player.error.unexpected": "비디오를 재생하는 중에 문제가 생겼어요",
-  "persephone.video_player.error.video_codec": "이 비디오는 %s 코덱을 쓰는데, 아직은 AV1만 지원해요"
+  "persephone.video_player.error.video_codec": "이 비디오는 %s 코덱을 쓰는데, 아직은 AV1, VP9, VP8만 지원해요"
 }

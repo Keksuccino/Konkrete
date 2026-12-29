@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.parse;
 
+import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 /**
  * The format of the int stream between the parser and the reconstruction ({@link RowCommands}). The parser resolves everything that depends on other blocks (contexts,
  * motion vector prediction, neighbors), so the reconstruction only needs the stream and pixels, and superblocks can get reconstructed while others still get parsed.

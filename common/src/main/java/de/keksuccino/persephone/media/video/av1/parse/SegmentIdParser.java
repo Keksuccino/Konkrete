@@ -34,6 +34,14 @@ final class SegmentIdParser {
         this.block = block;
     }
 
+    /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    void clearFrame() {
+        this.ids = null;
+        this.previousIds = null;
+    }
+
     void startTile(@NotNull DecodingFrame frame, int miColStart, int miColEnd) {
         FrameHeader header = frame.header;
         this.miRows = header.miRows;

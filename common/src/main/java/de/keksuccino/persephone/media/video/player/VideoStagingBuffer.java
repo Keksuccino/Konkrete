@@ -5,9 +5,9 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-import de.keksuccino.persephone.media.video.av1.DecodedPicture;
-import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
+import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.VideoColors;
+import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.nio.ByteBuffer;
@@ -33,7 +33,7 @@ final class VideoStagingBuffer {
     private int width;
     private int height;
     @Nullable
-    private SequenceHeader sequence;
+    private VideoColors colors;
 
     /**
      * Creates a mapped buffer with the given number of bytes, see {@link #getRequiredSize(DecodedPicture)}.
@@ -46,7 +46,7 @@ final class VideoStagingBuffer {
 
     static int getRequiredSize(@NotNull DecodedPicture picture) {
         int size = align(picture.width * picture.height);
-        if (!picture.sequence.monoChrome) size += 2 * align(chromaSize(picture.width) * chromaSize(picture.height));
+        if (!picture.colors.monochrome()) size += 2 * align(chromaSize(picture.width) * chromaSize(picture.height));
         return size;
     }
 
@@ -65,8 +65,8 @@ final class VideoStagingBuffer {
         ByteBuffer memory = this.mapping.data();
         this.width = picture.width;
         this.height = picture.height;
-        this.sequence = picture.sequence;
-        int planes = picture.sequence.monoChrome ? 1 : 3;
+        this.colors = picture.colors;
+        int planes = picture.colors.monochrome() ? 1 : 3;
         for (int plane = 0; plane < planes; plane++) {
             byte[] pixels = picture.frame.planes[plane];
             int stride = picture.frame.strides[plane];
@@ -74,7 +74,7 @@ final class VideoStagingBuffer {
             int planeHeight = this.getPlaneHeight(plane);
             int target = this.getPlaneOffset(plane);
             for (int y = 0; y < planeHeight; y++) {
-                memory.put(target + (y * planeWidth), pixels, Av1Frame.ORIGIN + (y * stride), planeWidth);
+                memory.put(target + (y * planeWidth), pixels, VideoFrame.ORIGIN + (y * stride), planeWidth);
             }
         }
     }
@@ -115,8 +115,8 @@ final class VideoStagingBuffer {
     }
 
     @NotNull
-    SequenceHeader getSequence() {
-        return this.sequence;
+    VideoColors getColors() {
+        return this.colors;
     }
 
     /**

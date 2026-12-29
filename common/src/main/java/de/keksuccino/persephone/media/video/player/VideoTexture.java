@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.player;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import de.keksuccino.persephone.Persephone;
-import de.keksuccino.persephone.media.video.av1.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.rendering.texture.TextureReleaser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;

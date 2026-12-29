@@ -7,12 +7,14 @@ import de.keksuccino.persephone.media.video.av1.entropy.CoefficientReader;
 import de.keksuccino.persephone.media.video.av1.entropy.RangeDecoder;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
+import de.keksuccino.persephone.media.video.decoder.Quantizers;
+import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.SHORTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.SHORTS;
 
 /**
  * Reads the coefficients of blocks (sections 5.11.34 to 5.11.47 of the specification), dequantizes them and writes the transform blocks of the command stream.
@@ -48,6 +50,13 @@ final class ResidualParser {
     /** Quantizers of the current block, per plane. */
     private final int[] dcQuantizers = new int[3];
     private final int[] acQuantizers = new int[3];
+
+    /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    void clearFrame() {
+        this.output = null;
+    }
 
     public void startTile(@NotNull DecodingFrame frame, @NotNull RangeDecoder decoder, int miRowStart, int miRowEnd, int miColStart, int miColEnd) {
         this.header = frame.header;

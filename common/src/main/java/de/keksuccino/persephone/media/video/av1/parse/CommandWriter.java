@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.av1.Av1Tables;
 import de.keksuccino.persephone.media.video.av1.filter.DeblockLevels;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
+import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -38,6 +39,13 @@ final class CommandWriter {
         this.header = frame.header;
         this.modeInfo = frame.modeInfo;
         this.deblockLevels.startFrame(frame);
+    }
+
+    /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    void clearFrame() {
+        this.modeInfo = null;
     }
 
     /**

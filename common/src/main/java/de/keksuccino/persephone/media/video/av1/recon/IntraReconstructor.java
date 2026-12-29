@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.av1.Av1Tables;
 import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
+import de.keksuccino.persephone.media.video.decoder.pixel.BasicIntraPredictor;
 
 /**
  * Reconstructs intra blocks: predicts every transform block and adds its residual. One object per thread, because it has scratch memory.
@@ -274,7 +275,7 @@ final class IntraReconstructor {
             case Av1Constants.SMOOTH_PRED -> SmoothIntraPredictor.smooth(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
             case Av1Constants.SMOOTH_V_PRED -> SmoothIntraPredictor.smoothVertical(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
             case Av1Constants.SMOOTH_H_PRED -> SmoothIntraPredictor.smoothHorizontal(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
-            default -> BasicIntraPredictor.paeth(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
+            default -> PaethIntraPredictor.predict(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
         }
     }
 

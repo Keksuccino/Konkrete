@@ -1,0 +1,204 @@
+package de.keksuccino.persephone.media.video.vp9.recon;
+
+import de.keksuccino.persephone.media.video.decoder.pixel.ConstantAdder;
+import de.keksuccino.persephone.media.video.decoder.pixel.InverseWalshHadamard;
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
+import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
+
+/**
+ * The inverse transforms (section 8.7 of the specification). One object per thread, because it has scratch memory.<br><br>
+ *
+ * Most blocks have few coefficients, all of them near the top left corner. So everything here depends on the last row and column with coefficients: rows without any coefficient get skipped, and
+ * the 1D transforms have shorter versions for inputs that end with zeros.<br><br>
+ *
+ * Valid streams never leave the range of 16 bits inside of the transforms. The results for all others are undefined, so nothing checks that.
+ */
+final class InverseTransform {
+
+    /**
+     * The coefficients as input of the row transforms, in the format of {@link Lanes}: groups of 8 rows after each other, long {@code n} of a column has the rows {@code 2n} and {@code 2n + 1}
+     * of the group. Always zero between two blocks.
+     */
+    private final long[] coefficients = new long[4 * 4 * 32];
+    /** Output of a 1D transform. */
+    private final long[] transformed = new long[4 * 32];
+    /** Input of the column transforms: 8 columns after each other, long {@code n} of a row has the columns {@code n} and {@code n + 4}. */
+    private final long[] intermediate = new long[4 * 4 * 32];
+    private final int[] lossless = new int[16];
+
+    /**
+     * Reads the coefficients of a transform block from the command stream, transforms them and adds the result to the prediction.
+     *
+     * @param commands The command stream, with coefficients in the format of {@link de.keksuccino.persephone.media.video.vp9.parse.BlockCommands}.
+     * @param position Index of the first coefficient.
+     * @param count Number of coefficients, at least 1.
+     * @param lossless True to use the Walsh-Hadamard transform instead of {@code txType}.
+     */
+    void add(int[] commands, int position, int count, int txSize, int txType, boolean lossless, byte[] pixels, int offset, int stride) {
+        if (lossless) {
+            InverseWalshHadamard.add(this.lossless, commands, position, count, pixels, offset, stride);
+            return;
+        }
+        if ((count == 1) && (txType == Vp9Constants.DCT_DCT) && ((commands[position] >>> 16) == 0)) {
+            // Only the DC coefficient, so all pixels get the same value
+            int value = round(round((short) commands[position] * 11585, 14) * 11585, 14);
+            ConstantAdder.addToBlock(round(value, shift(txSize)), pixels, offset, stride, 4 << txSize, 4 << txSize);
+            return;
+        }
+        int sizeLog2 = txSize + 2;
+        long[] coefficients = this.coefficients;
+        int[] columnPositions = Lanes.INPUT_POSITIONS[sizeLog2];
+        int columnMask = (1 << sizeLog2) - 1;
+        int lastRow = 0;
+        int usedColumns = 0;
+        for (int n = position, end = position + count; n < end; n++) {
+            int command = commands[n];
+            int row = command >>> (16 + sizeLog2);
+            int column = (command >>> 16) & columnMask;
+            coefficients[((row >> 3) << (sizeLog2 + 2)) + columnPositions[column] + ((row >> 1) & 3)] += (long) (short) command << ((row & 1) << 5);
+            lastRow = Math.max(lastRow, row);
+            usedColumns |= column;
+        }
+        boolean adstColumns = (txType & Vp9Constants.ADST_DCT) != 0;
+        boolean adstRows = (txType & Vp9Constants.DCT_ADST) != 0;
+        if (txSize == Vp9Constants.TX_4X4) {
+            InverseTransform4x4.add(coefficients, adstRows, adstColumns, pixels, offset, stride);
+            return;
+        }
+        int rows = lastRow + 1;
+        // Both are powers of two that are high enough for all coefficients
+        int horizontalInputs = powerAbove(usedColumns);
+        int verticalInputs = powerAbove(lastRow);
+        if ((horizontalInputs == 1) && !adstRows) {
+            this.addEqualColumns(verticalInputs, sizeLog2, adstColumns, pixels, offset, stride);
+        } else {
+            this.transformRows(rows, verticalInputs, sizeLog2, adstRows, horizontalInputs);
+            this.transformColumns(verticalInputs, sizeLog2, adstColumns, pixels, offset, stride);
+        }
+    }
+
+    /** Round2 */
+    private static int round(int value, int bits) {
+        return (value + (1 << (bits - 1))) >> bits;
+    }
+
+    /** The shift after the column transforms: 4, 5, 6 and 6. */
+    private static int shift(int txSize) {
+        return Math.min(4 + txSize, 6);
+    }
+
+    /** The lowest power of two that is higher than the value. */
+    private static int powerAbove(int value) {
+        return (value == 0) ? 1 : (Integer.highestOneBit(value) << 1);
+    }
+
+    /** How many inputs have to be valid: some of the transforms read 4 of them even if there are fewer. */
+    private static int readInputs(int inputs) {
+        return Math.max(inputs, 4);
+    }
+
+    private static void transform(boolean adst, long[] in, int i, long[] out, int pairs, int sizeLog2, int inputs) {
+        if (adst) {
+            InverseAdst.transform(in, i, out, 0, pairs, sizeLog2, inputs);
+        } else {
+            InverseDct.transform(in, i, out, 0, pairs, sizeLog2, inputs);
+        }
+    }
+
+    /**
+     * Only the first column has coefficients, so all columns of the result are the same.
+     */
+    private void addEqualColumns(int inputs, int sizeLog2, boolean adst, byte[] pixels, int offset, int stride) {
+        int[] rowPositions = Lanes.INPUT_POSITIONS[sizeLog2];
+        for (int row = 0; row < readInputs(inputs); row += 2) {
+            int index = ((row >> 3) << (sizeLog2 + 2)) + ((row >> 1) & 3);
+            long values = Lanes.round14(this.coefficients[index] * 11585);
+            this.coefficients[index] = 0L;
+            this.intermediate[rowPositions[row]] = (int) values;
+            this.intermediate[rowPositions[row + 1]] = (values - (int) values) >> 32;
+        }
+        transform(adst, this.intermediate, 0, this.transformed, 1, sizeLog2, inputs);
+        int size = 1 << sizeLog2;
+        int shift = shift(sizeLog2 - 2);
+        for (int y = 0; y < size; y++) {
+            ConstantAdder.addToRow(round((int) this.transformed[y * 4], shift), pixels, offset + (y * stride), size);
+        }
+    }
+
+    /**
+     * Transforms the rows and stores the results as input of the column transforms.
+     */
+    private void transformRows(int rows, int verticalInputs, int sizeLog2, boolean adst, int inputs) {
+        int[] rowPositions = Lanes.INPUT_POSITIONS[sizeLog2];
+        for (int group = 0; group < rows; group += 8) {
+            int pairs = Math.min((rows - group + 1) >> 1, 4);
+            int position = group << (sizeLog2 - 1);
+            transform(adst, this.coefficients, position, this.transformed, pairs, sizeLog2, inputs);
+            this.clearCoefficients(position, sizeLog2, inputs);
+            for (int pair = 0; pair < pairs; pair++) {
+                int row = group + (2 * pair);
+                this.storeRows(pair, rowPositions[row], rowPositions[row + 1], sizeLog2);
+            }
+        }
+        long[] intermediate = this.intermediate;
+        for (int row = (rows + 1) & ~1, end = readInputs(verticalInputs); row < end; row++) {
+            for (int column = 0, index = rowPositions[row]; column < (1 << sizeLog2); column += 8, index += 4 << sizeLog2) {
+                intermediate[index] = 0L;
+                intermediate[index + 1] = 0L;
+                intermediate[index + 2] = 0L;
+                intermediate[index + 3] = 0L;
+            }
+        }
+    }
+
+    private void clearCoefficients(int position, int sizeLog2, int columns) {
+        long[] coefficients = this.coefficients;
+        int[] columnPositions = Lanes.INPUT_POSITIONS[sizeLog2];
+        for (int column = 0; column < columns; column++) {
+            int index = position + columnPositions[column];
+            coefficients[index] = 0L;
+            coefficients[index + 1] = 0L;
+            coefficients[index + 2] = 0L;
+            coefficients[index + 3] = 0L;
+        }
+    }
+
+    /**
+     * Stores two transformed rows as input of the column transforms, which need two columns in every long instead of two rows.
+     *
+     * @param target0 Where the first row belongs in the first 8 columns of {@link #intermediate}.
+     * @param target1 The same for the second row.
+     */
+    private void storeRows(int pair, int target0, int target1, int sizeLog2) {
+        long[] transformed = this.transformed;
+        long[] intermediate = this.intermediate;
+        int targetStep = 4 << sizeLog2;
+        for (int source = pair, end = pair + (4 << sizeLog2); source < end; source += 32, target0 += targetStep, target1 += targetStep) {
+            for (int n = 0; n < 4; n++) {
+                long left = transformed[source + (4 * n)];
+                long right = transformed[source + (4 * n) + 16];
+                long low = (int) left;
+                intermediate[target0 + n] = low + (right << 32);
+                // Subtracting the signed low value also gives back what it borrowed from the high one
+                intermediate[target1 + n] = ((left - low) >> 32) + (right - (int) right);
+            }
+        }
+    }
+
+    private void transformColumns(int inputs, int sizeLog2, boolean adst, byte[] pixels, int offset, int stride) {
+        long[] transformed = this.transformed;
+        int size = 1 << sizeLog2;
+        int shift = shift(sizeLog2 - 2);
+        // With only one input, all rows of the result are the same, so a single one is enough
+        boolean equalRows = (inputs == 1) && !adst;
+        for (int column = 0; column < size; column += 8) {
+            transform(adst, this.intermediate, column << (sizeLog2 - 1), transformed, 4, equalRows ? 0 : sizeLog2, inputs);
+            if (equalRows) {
+                ResidualAdder.addEqualRows(transformed, pixels, offset + column, stride, size, shift);
+            } else {
+                ResidualAdder.add(transformed, pixels, offset + column, stride, size, shift);
+            }
+        }
+    }
+
+}

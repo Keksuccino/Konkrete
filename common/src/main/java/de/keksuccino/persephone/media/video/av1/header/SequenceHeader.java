@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.header;
 
+import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
@@ -10,6 +11,7 @@ public final class SequenceHeader {
 
     private static final int TC_SMPTE_2084 = 16;
     private static final int TC_HLG = 18;
+    private static final int CSP_COLOCATED = 2;
 
     public int seqProfile;
     public boolean reducedStillPictureHeader;
@@ -80,11 +82,11 @@ public final class SequenceHeader {
         return this.additionalFrameIdLengthMinus1 + this.deltaFrameIdLengthMinus2 + 3;
     }
 
-    /**
-     * If the colors of the video are made for HDR screens (PQ or HLG). It gets decoded like any other video, but showing the pixels as SDR gives wrong colors.
-     */
-    public boolean isHdr() {
-        return (this.transferCharacteristics == TC_SMPTE_2084) || (this.transferCharacteristics == TC_HLG);
+    @NotNull
+    public VideoColors getColors() {
+        // HDR gets decoded like any other video, but showing the pixels as SDR gives wrong colors
+        boolean hdr = (this.transferCharacteristics == TC_SMPTE_2084) || (this.transferCharacteristics == TC_HLG);
+        return new VideoColors(this.matrixCoefficients, this.fullColorRange, this.monoChrome, this.chromaSamplePosition == CSP_COLOCATED, hdr);
     }
 
     /**

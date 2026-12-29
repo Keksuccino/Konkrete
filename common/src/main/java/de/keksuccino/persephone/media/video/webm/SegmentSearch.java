@@ -143,16 +143,25 @@ final class SegmentSearch {
     }
 
     /**
-     * Goes through the blocks from a cluster on until the time or the end position is reached. AV1 frames are stored in the order they get shown.
+     * Goes through the blocks from a cluster on until the time or the end position is reached. All supported codecs store their frames in the order they get shown.<br>
+     * A key frame can be hidden. Its own timestamp is right behind the picture before it, but nothing after that picture is visible until the next frame that isn't hidden. So that's the one
+     * that has to be at or before the time, and it can be behind the end position.
      */
     @Nullable
     private KeyFrame findLastKeyFrame(long cluster, long end, long time) throws IOException {
         KeyFrame keyFrame = null;
+        // The last key frame, as long as nothing visible came with it or after it
+        KeyFrame hidden = null;
         this.blocks.moveTo(cluster);
-        while (this.blocks.next() && this.blocks.getBlockPosition() < end) {
+        while (this.blocks.next() && ((this.blocks.getBlockPosition() < end) || (hidden != null))) {
             if (!this.blocks.isVideo()) continue;
-            if (this.blocks.getTime() > time) break;
-            if (this.blocks.isKeyFrame()) keyFrame = new KeyFrame(this.blocks.getClusterPosition(), this.blocks.getBlockPosition(), this.blocks.getTime());
+            long blockTime = this.blocks.getTime();
+            if (blockTime > time) break;
+            if (this.blocks.isKeyFrame()) hidden = new KeyFrame(this.blocks.getClusterPosition(), this.blocks.getBlockPosition(), blockTime);
+            if ((hidden != null) && !this.blocks.isHidden()) {
+                keyFrame = new KeyFrame(hidden.cluster(), hidden.block(), blockTime);
+                hidden = null;
+            }
         }
         return keyFrame;
     }
@@ -188,6 +197,7 @@ final class SegmentSearch {
             long duration = this.segment.toNanos(this.blocks.getDuration());
             if (duration == 0) duration = this.blocks.getTrack().defaultDurationNanos;
             if (this.blocks.isVideo()) {
+                if (this.blocks.isHidden()) continue;
                 // The last frame should be visible as long as the one before
                 if (duration == 0 && lastVideoTime >= 0) duration = Math.max(0, time - lastVideoTime);
                 lastVideoTime = time;
@@ -202,7 +212,7 @@ final class SegmentSearch {
     /**
      * @param cluster Position of the cluster to start reading at.
      * @param block Position of the element with the key frame.
-     * @param time In ticks of the segment.
+     * @param time When its picture appears, in ticks of the segment. For hidden key frames, that's the time of the next visible frame.
      */
     record KeyFrame(long cluster, long block, long time) {
     }

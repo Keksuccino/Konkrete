@@ -2,8 +2,9 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.av1.Av1Decoder.Degradation;
-import de.keksuccino.persephone.media.video.av1.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.Degradation;
+import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -50,7 +51,7 @@ final class VideoTrack {
     private PacketReader reader;
     /** NULL while the track is released. */
     @Nullable
-    private PictureDecoder decoder;
+    private VideoDecoder decoder;
     /** The packet after the one that got submitted last. It gets read early, because it tells how long the picture before it is visible. */
     @Nullable
     private MediaPacket nextPacket;
@@ -182,7 +183,7 @@ final class VideoTrack {
 
     private void accept(@NotNull DecodedPicture picture) throws VideoFormatException {
         // Normally that gets noticed when opening the video, but not every file tells it there
-        if (picture.sequence.isHdr()) {
+        if (picture.colors.hdr()) {
             picture.release();
             throw new VideoFormatException(Problem.HDR);
         }
@@ -244,7 +245,7 @@ final class VideoTrack {
         boolean tooLate = visibleUntil <= (time - (this.catchingUp ? 0L : SKIP_LATENESS));
         this.decoder.setDegradation((neverShown || tooLate) ? Degradation.SKIP_FRAMES : this.degradation.getLevel());
         try {
-            this.decoder.submit(packet, timestamp);
+            this.decoder.submit(packet.data(), packet.offset(), packet.size(), timestamp);
         } catch (VideoFormatException ex) {
             this.handleProblem(ex);
         }
@@ -279,7 +280,7 @@ final class VideoTrack {
      * Frees the decoder and all pictures it has. The track can start again later.
      */
     void release() {
-        PictureDecoder decoder = this.decoder;
+        VideoDecoder decoder = this.decoder;
         this.decoder = null;
         this.nextPacket = null;
         if (decoder != null) decoder.close();

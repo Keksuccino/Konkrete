@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+
 /**
  * The palette prediction (section 7.11.4 of the specification).
  */

@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * Math with several pixels inside of one long, used by everything that predicts inter blocks.<br><br>

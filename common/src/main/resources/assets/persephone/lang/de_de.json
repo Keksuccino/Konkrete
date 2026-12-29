@@ -582,9 +582,9 @@
   "persephone.units.ticks": "%s Ticks",
   "persephone.video_player.error.audio_channels": "Der Ton dieses Videos hat %s Kanäle, aber bisher werden nur Mono und Stereo unterstützt",
   "persephone.video_player.error.audio_codec": "Der Ton dieses Videos nutzt den Codec %s, aber bisher wird nur Vorbis unterstützt",
-  "persephone.video_player.error.bit_depth": "AV1 mit %s Bit wird noch nicht unterstützt",
+  "persephone.video_player.error.bit_depth": "%s-Bit-Videos werden noch nicht unterstützt",
   "persephone.video_player.error.broken_data": "Dieses Video ist kaputt",
-  "persephone.video_player.error.chroma_format": "AV1 mit %s-Farben wird noch nicht unterstützt",
+  "persephone.video_player.error.chroma_format": "Videos mit %s-Farben werden noch nicht unterstützt",
   "persephone.video_player.error.encrypted": "Dieses Video ist verschlüsselt und kann deshalb nicht abgespielt werden",
   "persephone.video_player.error.hdr": "HDR-Videos werden noch nicht unterstützt",
   "persephone.video_player.error.loading_failed": "Das Video konnte nicht geladen werden",
@@ -593,5 +593,5 @@
   "persephone.video_player.error.not_webm": "Das ist kein WebM-Video",
   "persephone.video_player.error.resolution": "Dieses Video ist zu groß (%sx%s)",
   "persephone.video_player.error.unexpected": "Beim Abspielen des Videos ist etwas schiefgelaufen",
-  "persephone.video_player.error.video_codec": "Dieses Video nutzt den Codec %s, aber bisher wird nur AV1 unterstützt"
+  "persephone.video_player.error.video_codec": "Dieses Video nutzt den Codec %s, aber bisher werden nur AV1, VP9 und VP8 unterstützt"
 }

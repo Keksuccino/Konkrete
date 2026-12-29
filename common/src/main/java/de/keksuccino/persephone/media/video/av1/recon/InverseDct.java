@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
+
 /**
  * The inverse DCT (section 7.13.2.3 of the specification), two rows or columns at once in the format of {@link Lanes}.<br><br>
  *

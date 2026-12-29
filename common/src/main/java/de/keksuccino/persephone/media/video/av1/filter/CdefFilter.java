@@ -44,6 +44,14 @@ public final class CdefFilter {
     private int[] directions = new int[0];
 
     /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    public void clearFrame() {
+        this.luma.clearFrame();
+        this.chroma.clearFrame();
+    }
+
+    /**
      * Filters one stripe in place. The horizontal edges up to the end of the stripe have to be deblocked and {@link StripeBoundaries} has to have the rows around it.
      */
     public void filterStripe(@NotNull DecodingFrame frame, int stripe) {

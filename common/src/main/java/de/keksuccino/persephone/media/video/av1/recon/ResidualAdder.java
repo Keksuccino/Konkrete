@@ -1,69 +1,20 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
+import de.keksuccino.persephone.media.video.decoder.pixel.ResidualLanes;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
- * Adds the output of the column transforms to the prediction (step 3 of section 7.12.3 of the specification), 8 pixels at once. The pixels get split into two longs with
- * four 16-bit lanes each, one with the even and one with the odd pixels.
+ * Adds the output of the column transforms to the prediction (step 3 of section 7.12.3 of the specification), 8 pixels at once. {@link ResidualLanes} explains the math.
  */
 final class ResidualAdder {
 
-    private static final long EVERY_BYTE = 0x0101010101010101L;
-    private static final long LANES = 0x0001000100010001L;
-    private static final long PIXELS = 0xFF * LANES;
-    private static final long TOP_BITS = 0x8000 * LANES;
-    private static final long SCALED_PIXELS = PIXELS << 4;
-    private static final long ROUND = 8 * LANES;
-    private static final long OUTSIDE = 0xF000 * LANES;
-    /** After the shift, a bias of 0x8000 is only 0x800. This makes it 0x8000 again. */
-    private static final long SHIFTED_BIAS = 0x7800 * LANES;
+    /** The column transforms always end with Round2( , 4 ). */
+    private static final int SHIFT = 4;
 
     private ResidualAdder() {
-    }
-
-    /**
-     * Adds the same value to all pixels of a block.
-     */
-    static void addConstant(int value, byte[] pixels, int offset, int stride, int width, int height) {
-        // Subtracting is the same as adding to the inverted pixels
-        long invert = value >> 31;
-        // The sum of the lower 7 bits must not reach the next pixel, so large values need several steps
-        for (int left = Math.min(Math.abs(value), 255); left > 0; left -= 127) {
-            long add = Math.min(left, 127) * EVERY_BYTE;
-            if (width == 4) {
-                // Two rows at once
-                for (int y = 0, row = offset; y < height; y += 2, row += 2 * stride) {
-                    long source = ((int) INTS.get(pixels, row) & 0xFFFFFFFFL) | ((long) (int) INTS.get(pixels, row + stride) << 32);
-                    long sum = addSaturated(source, add, invert);
-                    INTS.set(pixels, row, (int) sum);
-                    INTS.set(pixels, row + stride, (int) (sum >>> 32));
-                }
-            } else {
-                for (int y = 0, row = offset; y < height; y++, row += stride) addToRow(add, invert, pixels, row, width);
-            }
-        }
-    }
-
-    /**
-     * Adds the same value to all pixels of a row with at least 8 pixels. Works like {@link #addConstant}.
-     */
-    static void addToRow(int value, byte[] pixels, int offset, int width) {
-        long invert = value >> 31;
-        for (int left = Math.min(Math.abs(value), 255); left > 0; left -= 127) addToRow(Math.min(left, 127) * EVERY_BYTE, invert, pixels, offset, width);
-    }
-
-    private static void addToRow(long add, long invert, byte[] pixels, int offset, int width) {
-        for (int x = offset, end = offset + width; x < end; x += 8) LONGS.set(pixels, x, addSaturated((long) LONGS.get(pixels, x), add, invert));
-    }
-
-    /** Adds up to 127 to 8 pixels. */
-    private static long addSaturated(long pixels, long add, long invert) {
-        long source = pixels ^ invert;
-        long sum = (source & 0x7F7F7F7F7F7F7F7FL) + add;
-        long high = source & 0x8080808080808080L;
-        long overflow = sum & high;
-        return ((sum ^ high) | ((overflow << 1) - (overflow >>> 7))) ^ invert;
     }
 
     // The methods below don't clamp anything in their loops. They only remember the few rows that need it, one bit per row, and leave them to a loop of their own. Even if the
@@ -85,13 +36,13 @@ final class ResidualAdder {
             int next = p + stride;
             long source0 = (long) LONGS.get(pixels, p);
             long source1 = (long) LONGS.get(pixels, next);
-            long even0 = addScaled(residual[r] + (residual[r + 2] << 16), source0 << 4);
-            long odd0 = addScaled(residual[r + 1] + (residual[r + 3] << 16), source0 >>> 4);
-            long even1 = addScaled(residual[r + 4] + (residual[r + 6] << 16), source1 << 4);
-            long odd1 = addScaled(residual[r + 5] + (residual[r + 7] << 16), source1 >>> 4);
-            if (((even0 | odd0 | even1 | odd1) & OUTSIDE) == 0L) {
-                LONGS.set(pixels, p, ((even0 >>> 4) & PIXELS) | ((odd0 << 4) & ~PIXELS));
-                LONGS.set(pixels, next, ((even1 >>> 4) & PIXELS) | ((odd1 << 4) & ~PIXELS));
+            long even0 = ResidualLanes.addEven(residual[r] + (residual[r + 2] << 16), source0, SHIFT);
+            long odd0 = ResidualLanes.addOdd(residual[r + 1] + (residual[r + 3] << 16), source0, SHIFT);
+            long even1 = ResidualLanes.addEven(residual[r + 4] + (residual[r + 6] << 16), source1, SHIFT);
+            long odd1 = ResidualLanes.addOdd(residual[r + 5] + (residual[r + 7] << 16), source1, SHIFT);
+            if (!ResidualLanes.isOutside(even0 | odd0 | even1 | odd1, SHIFT)) {
+                LONGS.set(pixels, p, ResidualLanes.pack(even0, odd0, SHIFT));
+                LONGS.set(pixels, next, ResidualLanes.pack(even1, odd1, SHIFT));
             } else {
                 clampedRows |= 3L << y;
             }
@@ -99,13 +50,13 @@ final class ResidualAdder {
             next = p + stride;
             source0 = (long) LONGS.get(pixels, p);
             source1 = (long) LONGS.get(pixels, next);
-            even0 = addScaled(residual[r + 8] + (residual[r + 10] << 16), source0 << 4);
-            odd0 = addScaled(residual[r + 9] + (residual[r + 11] << 16), source0 >>> 4);
-            even1 = addScaled(residual[r + 12] + (residual[r + 14] << 16), source1 << 4);
-            odd1 = addScaled(residual[r + 13] + (residual[r + 15] << 16), source1 >>> 4);
-            if (((even0 | odd0 | even1 | odd1) & OUTSIDE) == 0L) {
-                LONGS.set(pixels, p, ((even0 >>> 4) & PIXELS) | ((odd0 << 4) & ~PIXELS));
-                LONGS.set(pixels, next, ((even1 >>> 4) & PIXELS) | ((odd1 << 4) & ~PIXELS));
+            even0 = ResidualLanes.addEven(residual[r + 8] + (residual[r + 10] << 16), source0, SHIFT);
+            odd0 = ResidualLanes.addOdd(residual[r + 9] + (residual[r + 11] << 16), source0, SHIFT);
+            even1 = ResidualLanes.addEven(residual[r + 12] + (residual[r + 14] << 16), source1, SHIFT);
+            odd1 = ResidualLanes.addOdd(residual[r + 13] + (residual[r + 15] << 16), source1, SHIFT);
+            if (!ResidualLanes.isOutside(even0 | odd0 | even1 | odd1, SHIFT)) {
+                LONGS.set(pixels, p, ResidualLanes.pack(even0, odd0, SHIFT));
+                LONGS.set(pixels, next, ResidualLanes.pack(even1, odd1, SHIFT));
             } else {
                 clampedRows |= 12L << y;
             }
@@ -125,12 +76,12 @@ final class ResidualAdder {
         long clampedRows = 0L;
         for (int y = 0, p = offset; y < height; y++, p += stride) {
             long source = (long) LONGS.get(pixels, p);
-            long even = addScaled(evenResidual, source << 4);
-            long odd = addScaled(oddResidual, source >>> 4);
-            if (((even | odd) & OUTSIDE) != 0L) {
+            long even = ResidualLanes.addEven(evenResidual, source, SHIFT);
+            long odd = ResidualLanes.addOdd(oddResidual, source, SHIFT);
+            if (ResidualLanes.isOutside(even | odd, SHIFT)) {
                 clampedRows |= 1L << y;
             } else {
-                LONGS.set(pixels, p, ((even >>> 4) & PIXELS) | ((odd << 4) & ~PIXELS));
+                LONGS.set(pixels, p, ResidualLanes.pack(even, odd, SHIFT));
             }
         }
         if (clampedRows != 0L) addClamped8(residual, 0, pixels, offset, stride, clampedRows);
@@ -145,41 +96,19 @@ final class ResidualAdder {
     static void add4(long[] residual, int first, int step, byte[] pixels, int offset, int stride, int height) {
         long clampedRows = 0L;
         for (int y = 0, r = first, p = offset; y < height; y++, r += step, p += stride) {
-            long sum = addScaled(residual[r] + (residual[r + 1] << 16), spread((int) INTS.get(pixels, p)) << 4);
-            if ((sum & OUTSIDE) != 0L) {
+            long sum = ResidualLanes.addEven(residual[r] + (residual[r + 1] << 16), IntraLanes.spread((int) INTS.get(pixels, p)), SHIFT);
+            if (ResidualLanes.isOutside(sum, SHIFT)) {
                 clampedRows |= 1L << y;
             } else {
-                INTS.set(pixels, p, pack((sum >>> 4) & PIXELS));
+                INTS.set(pixels, p, IntraLanes.pack((sum >>> SHIFT) & IntraLanes.EVEN));
             }
         }
         for (; clampedRows != 0L; clampedRows &= clampedRows - 1L) {
             int y = Long.numberOfTrailingZeros(clampedRows);
             int r = first + (y * step);
             int p = offset + (y * stride);
-            INTS.set(pixels, p, pack(addClamped(residual[r] + (residual[r + 1] << 16), spread((int) INTS.get(pixels, p)))));
+            INTS.set(pixels, p, IntraLanes.pack(ResidualLanes.addClamped(residual[r] + (residual[r + 1] << 16), IntraLanes.spread((int) INTS.get(pixels, p)), SHIFT)));
         }
-    }
-
-    /**
-     * Round2(residual, 4) + pixel is the same as (residual + 8 + 16 * pixel) >> 4, and this is that sum before the shift. If the results of all lanes are 0 to 255, it only has
-     * 12 bits. All other sums have at least one of the 4 highest bits. They can disturb the lanes above them, but the lowest one of them always gets found.
-     *
-     * @param scaledPixels The pixels at the bits 4 to 11 of every lane. The other bits don't matter.
-     */
-    private static long addScaled(long residual, long scaledPixels) {
-        return residual + ROUND + (scaledPixels & SCALED_PIXELS);
-    }
-
-    /** Moves 4 pixels into the lanes of a long. */
-    private static long spread(int pixels) {
-        long lanes = ((pixels & 0xFFFFFFFFL) | ((long) pixels << 16)) & 0x0000FFFF0000FFFFL;
-        return (lanes | (lanes << 8)) & PIXELS;
-    }
-
-    /** The opposite of {@link #spread(int)}. */
-    private static int pack(long lanes) {
-        lanes = (lanes | (lanes >>> 8)) & 0x0000FFFF0000FFFFL;
-        return (int) (lanes | (lanes >>> 16));
     }
 
     private static void addClamped8(long[] residual, int step, byte[] pixels, int offset, int stride, long rows) {
@@ -187,25 +116,8 @@ final class ResidualAdder {
             int y = Long.numberOfTrailingZeros(rows);
             int r = y * step;
             int p = offset + (y * stride);
-            long source = (long) LONGS.get(pixels, p);
-            long even = addClamped(residual[r] + (residual[r + 2] << 16), source & PIXELS);
-            long odd = addClamped(residual[r + 1] + (residual[r + 3] << 16), (source >>> 8) & PIXELS);
-            LONGS.set(pixels, p, even | (odd << 8));
+            LONGS.set(pixels, p, ResidualLanes.addClamped(residual[r] + (residual[r + 2] << 16), residual[r + 1] + (residual[r + 3] << 16), (long) LONGS.get(pixels, p), SHIFT));
         }
-    }
-
-    /**
-     * Calculates {@code Round2(residual, 4) + pixel} for four lanes and clamps the results to 0..255.
-     */
-    private static long addClamped(long residual, long pixels) {
-        // The bias makes all lanes positive before the shift
-        long lanes = (((residual + ROUND + TOP_BITS) >>> 4) & (0xFFF * LANES)) + SHIFTED_BIAS + pixels;
-        // The masks have 15 bits for every lane that has its top bit set. The first one removes negative values and the bias.
-        long positive = lanes & TOP_BITS;
-        lanes &= positive - (positive >>> 15);
-        // Reaches the top bit for everything above 255. Those lanes get all lower bits set, and only 8 of them are kept.
-        long above = (lanes + (0x7F00 * LANES)) & TOP_BITS;
-        return (lanes | (above - (above >>> 15))) & PIXELS;
     }
 
 }

@@ -582,9 +582,9 @@
   "persephone.units.ticks": "%s tiques",
   "persephone.video_player.error.audio_channels": "O som deste vídeo tem %s canais, mas por enquanto só mono e estéreo são compatíveis",
   "persephone.video_player.error.audio_codec": "O som deste vídeo usa o codec %s, mas por enquanto só Vorbis é compatível",
-  "persephone.video_player.error.bit_depth": "AV1 de %s bits ainda não é compatível",
+  "persephone.video_player.error.bit_depth": "Vídeos de %s bits ainda não são compatíveis",
   "persephone.video_player.error.broken_data": "Este vídeo está corrompido",
-  "persephone.video_player.error.chroma_format": "AV1 com cores %s ainda não é compatível",
+  "persephone.video_player.error.chroma_format": "Vídeos com cores %s ainda não são compatíveis",
   "persephone.video_player.error.encrypted": "Este vídeo está criptografado, então não dá para reproduzir",
   "persephone.video_player.error.hdr": "Vídeos HDR ainda não são compatíveis",
   "persephone.video_player.error.loading_failed": "Não foi possível carregar o vídeo",
@@ -593,5 +593,5 @@
   "persephone.video_player.error.not_webm": "Isso não é um vídeo WebM",
   "persephone.video_player.error.resolution": "Este vídeo é grande demais (%sx%s)",
   "persephone.video_player.error.unexpected": "Algo deu errado ao reproduzir o vídeo",
-  "persephone.video_player.error.video_codec": "Este vídeo usa o codec %s, mas por enquanto só AV1 é compatível"
+  "persephone.video_player.error.video_codec": "Este vídeo usa o codec %s, mas por enquanto só AV1, VP9 e VP8 são compatíveis"
 }

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import org.jetbrains.annotations.NotNull;
 import java.io.Closeable;
 import java.io.IOException;
@@ -22,7 +23,7 @@ interface Media extends Closeable {
     PacketReader openAudioReader() throws IOException;
 
     @NotNull
-    PictureDecoder createPictureDecoder();
+    VideoDecoder createPictureDecoder();
 
     /**
      * Only for media with audio.

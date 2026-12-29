@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.av1.header;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
+import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
@@ -24,7 +25,7 @@ final class ReferenceSelection {
         // Distances to the current frame. The specification adds the same number to all of them, which doesn't change any comparison.
         int[] distances = new int[Av1Constants.NUM_REF_FRAMES];
         for (int i = 0; i < Av1Constants.NUM_REF_FRAMES; i++) {
-            if (references[i] == null) throw new MissingReferenceException(header.refreshFrameFlags);
+            if (references[i] == null) throw new MissingReferenceException("AV1", header.refreshFrameFlags);
             distances[i] = header.sequence.getRelativeDist(references[i].orderHint, header.orderHint);
         }
         if ((distances[lastFrameIdx] >= 0) || (distances[goldFrameIdx] >= 0)) throw FrameHeaderParser.broken("AV1 reference frame has an invalid order hint");

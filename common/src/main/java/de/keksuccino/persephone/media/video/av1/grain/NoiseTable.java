@@ -3,7 +3,7 @@ package de.keksuccino.persephone.media.video.av1.grain;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * The noise for every pair of an 8-bit value and a grain sample, already scaled, rounded and added to a base (section 7.18.3.5 of the specification). With it, all of that

@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.av1.filter;
 
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
 
 /**

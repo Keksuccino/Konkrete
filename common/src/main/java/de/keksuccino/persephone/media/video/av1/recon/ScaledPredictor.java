@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * Predicts blocks from reference frames with another size than the current frame (section 7.11.3.4 of the specification). Every column and every row has its own filter. One

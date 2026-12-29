@@ -8,6 +8,7 @@ import de.keksuccino.persephone.media.video.av1.entropy.RangeDecoder;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
+import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
@@ -105,6 +106,20 @@ public final class TileParser {
         if (this.usesRestoration) this.restoration.startTile(frame);
         this.writer.startTile(frame);
         this.residual.startTile(frame, this.decoder, this.miRowStart, this.miRowEnd, this.miColStart, this.miColEnd);
+    }
+
+    /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    public void clearFrame() {
+        this.frame = null;
+        this.header = null;
+        this.output = null;
+        this.predictor.clearFrame();
+        this.residual.clearFrame();
+        this.segmentIds.clearFrame();
+        this.restoration.clearFrame();
+        this.writer.clearFrame();
     }
 
     /**

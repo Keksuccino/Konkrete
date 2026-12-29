@@ -4,8 +4,8 @@ import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 
 /**
  * A copy of the unfiltered pixels of a stripe with the 2 rows above and below it, because CDEF writes into the frame while other blocks still need the old pixels. It's

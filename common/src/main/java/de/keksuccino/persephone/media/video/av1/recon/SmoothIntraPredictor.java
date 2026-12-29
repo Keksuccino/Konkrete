@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+
 /**
  * The smooth intra prediction modes (section 7.11.2.6 of the specification): SMOOTH_PRED, SMOOTH_V_PRED and SMOOTH_H_PRED.<br>
  * {@code above} is the row above the block, {@code left} the column on its left, where the next pixel comes after {@code leftStep} bytes.<br><br>

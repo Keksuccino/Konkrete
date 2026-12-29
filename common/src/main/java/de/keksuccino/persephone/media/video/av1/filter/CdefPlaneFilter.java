@@ -4,7 +4,7 @@ import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import org.jetbrains.annotations.NotNull;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.LONGS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.LONGS;
 import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
 
 /**
@@ -67,6 +67,13 @@ final class CdefPlaneFilter {
             this.isOpen[this.openBatches[i]] = false;
         }
         this.openBatchCount = 0;
+    }
+
+    /**
+     * Forgets the frame, so a thread without work doesn't keep its memory alive.
+     */
+    void clearFrame() {
+        this.frame = null;
     }
 
     /** Has to get called before anything gets filtered in a row of blocks. */

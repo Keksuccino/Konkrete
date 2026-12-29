@@ -1,9 +1,7 @@
 package de.keksuccino.persephone.media.video;
 
-import de.keksuccino.persephone.media.video.av1.Av1Decoder;
-import de.keksuccino.persephone.media.video.av1.DecodedPicture;
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
-import de.keksuccino.persephone.media.video.av1.header.SequenceHeaderParser;
+import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.webm.ByteSource;
 import de.keksuccino.persephone.media.video.webm.FileByteSource;
 import de.keksuccino.persephone.media.video.webm.WebmAudioTrack;
@@ -44,7 +42,7 @@ public final class VideoReader implements Closeable {
     private static final byte[] NO_DATA = new byte[0];
 
     private final WebmDemuxer demuxer;
-    private final Av1Decoder decoder;
+    private final VideoDecoder decoder;
     /** A picture that got decoded already, but comes after the one that got returned last. */
     @Nullable
     private DecodedPicture nextPicture;
@@ -60,11 +58,8 @@ public final class VideoReader implements Closeable {
     private VideoReader(@NotNull ByteSource source) throws IOException {
         this.demuxer = new WebmDemuxer(source);
         try {
-            WebmVideoTrack track = this.demuxer.getVideoTrack();
-            SequenceHeader sequence = SequenceHeaderParser.parseCodecPrivate(track.codecPrivate());
-            if (track.colorInfo().isHdr() || ((sequence != null) && sequence.isHdr())) throw new VideoFormatException(VideoFormatException.Problem.HDR);
+            this.decoder = VideoDecoders.prepare(this.demuxer.getVideoTrack()).create();
             this.demuxer.setTrack(WebmPacket.TrackType.VIDEO);
-            this.decoder = new Av1Decoder(sequence);
         } catch (Throwable ex) {
             try {
                 this.demuxer.close();

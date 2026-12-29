@@ -1,6 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
-import de.keksuccino.persephone.media.video.av1.Av1Decoder.Degradation;
+import de.keksuccino.persephone.media.video.decoder.Degradation;
 import org.jetbrains.annotations.NotNull;
 
 /**

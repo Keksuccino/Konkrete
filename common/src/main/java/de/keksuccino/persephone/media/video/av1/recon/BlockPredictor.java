@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.av1.recon;
 
 import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
+import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
 
 /**
  * Predicts a block of one plane from one reference frame (steps 7 to 13 of section 7.11.3.1 of the specification). It finds the pixels in the reference frame and picks the
@@ -23,6 +24,13 @@ final class BlockPredictor {
     private final ScaledPredictor scaled = new ScaledPredictor();
     private final WarpPredictor warped = new WarpPredictor();
     private final ReferenceWindow window = new ReferenceWindow();
+
+    /**
+     * See {@link ReconstructionContext#clearFrame()}.
+     */
+    void clearFrame() {
+        this.window.pixels = null;
+    }
 
     /**
      * @param reference The reference frame, or 0 (INTRA_FRAME) for the current frame.

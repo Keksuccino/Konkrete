@@ -5,9 +5,10 @@ import de.keksuccino.persephone.media.video.av1.Av1Tables;
 import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
+import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
 
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.INTS;
-import static de.keksuccino.persephone.media.video.av1.ByteAccess.SHORTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.INTS;
+import static de.keksuccino.persephone.media.video.decoder.pixel.ByteAccess.SHORTS;
 
 /**
  * Predicts inter blocks (section 7.11.3 of the specification). One object per thread, because it has scratch memory.<br><br>
@@ -49,6 +50,7 @@ final class InterReconstructor {
     void clearFrame() {
         this.info = null;
         this.picture = null;
+        this.predictor.clearFrame();
     }
 
     /**

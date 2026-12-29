@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.av1.Av1Decoder.Degradation;
+import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.player.PlaybackSimulation.Shown;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;

@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * Decoding has these steps, which overlap each other and run on several threads:
  * <ol>
- *     <li>Parsing: one thread per tile reads the symbols and writes {@link de.keksuccino.persephone.media.video.av1.parse.RowCommands}.</li>
+ *     <li>Parsing: one thread per tile reads the symbols and writes {@link de.keksuccino.persephone.media.video.decoder.job.RowCommands}.</li>
  *     <li>Reconstruction: predicts blocks and adds residuals, one superblock row per thread. A row stays at least one superblock behind the row above it. At the end of a
  *     row, the vertical edges of the row get deblocked.</li>
  *     <li>Deblocking of the horizontal edges, row by row.</li>

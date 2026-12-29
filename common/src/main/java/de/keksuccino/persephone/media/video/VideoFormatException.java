@@ -41,7 +41,7 @@ public class VideoFormatException extends IOException {
         BROKEN_DATA,
         NO_VIDEO_TRACK,
         ENCRYPTED,
-        /** Detail: name of the codec, like "VP9". */
+        /** Detail: name of the codec, like "H.264". */
         VIDEO_CODEC,
         /** Detail: name of the codec, like "Opus". */
         AUDIO_CODEC,
@@ -49,7 +49,7 @@ public class VideoFormatException extends IOException {
         AUDIO_CHANNELS,
         /** Detail: bits per color channel, 10 or 12. */
         BIT_DEPTH,
-        /** Detail: name of the format, "4:4:4" or "4:2:2". */
+        /** Detail: name of the format, like "4:4:4". */
         CHROMA_FORMAT,
         /** HDR video (PQ or HLG). */
         HDR,

@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
+
 /**
  * The inverse ADST (sections 7.13.2.4 to 7.13.2.9 of the specification), two rows or columns at once in the format of {@link Lanes}. {@link InverseDct} explains how the
  * code works, the same rules apply here.

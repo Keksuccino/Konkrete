@@ -6,7 +6,7 @@ import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
-import de.keksuccino.persephone.media.video.av1.parse.RowCommands;
+import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import org.jetbrains.annotations.NotNull;
 
 /**

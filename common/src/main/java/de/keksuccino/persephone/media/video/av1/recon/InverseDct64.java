@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
+
 /**
  * The part of the inverse DCT64 that depends on the odd inputs. {@link InverseDct} explains how the code works. Only the first 32 inputs of a DCT64 can be something else
  * than zero, so there are 16 odd ones at most.
