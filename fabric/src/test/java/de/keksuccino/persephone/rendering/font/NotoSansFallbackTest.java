@@ -18,9 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NotoSansFallbackTest {
 
     private static final float SIZE = 10.0F;
-    private static final String JAPANESE = "Noto Sans JP SemiBold";
-    private static final String KOREAN = "Noto Sans KR SemiBold";
-    private static final String CHINESE = "Noto Sans SC SemiBold";
+    private static final String JAPANESE = "Noto Sans JP Regular";
+    private static final String KOREAN = "Noto Sans KR Regular";
+    private static final String CHINESE = "Noto Sans SC Regular";
     private static final String EMOJI = "Noto Emoji Regular";
 
     /** Fonts in here share all files, so big ones only get loaded once for all tests that don't count that. */
@@ -52,12 +52,12 @@ class NotoSansFallbackTest {
             "en_us, \uE88A, Material Symbols Rounded SemiBold",
             "en_us, Ж, Noto Sans Regular",
             "en_us, अ, Noto Sans Regular",
-            "en_us, 直, Noto Sans JP SemiBold",
-            "en_us, 한, Noto Sans KR SemiBold",
-            "ja_jp, 直, Noto Sans JP SemiBold",
-            "ko_kr, 直, Noto Sans KR SemiBold",
-            "zh_cn, 直, Noto Sans SC SemiBold",
-            "zh_tw, 直, Noto Sans TC SemiBold",
+            "en_us, 直, Noto Sans JP Regular",
+            "en_us, 한, Noto Sans KR Regular",
+            "ja_jp, 直, Noto Sans JP Regular",
+            "ko_kr, 直, Noto Sans KR Regular",
+            "zh_cn, 直, Noto Sans SC Regular",
+            "zh_tw, 直, Noto Sans TC Regular",
             "en_us, 😀, Noto Color Emoji",
             "en_us, 🇩🇪, Noto Color Emoji",
             "en_us, 1️⃣, Noto Color Emoji",

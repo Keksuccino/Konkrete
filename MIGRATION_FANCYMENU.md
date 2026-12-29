@@ -1569,6 +1569,7 @@ Remove the call of `SmoothFontManager#registerReloadListener` in `FancyMenu`, th
 - `wrap` also breaks between Chinese and Japanese characters, but never in front of punctuation like `。`.
 - Shadow colors in the style of a component are visible, also if the text itself has no shadow.
 - Tabs are as wide as a space.
+- Chinese, Japanese and Korean text has the same weight as Latin text. Before, it always looked bolder, because these files of Noto Sans were SemiBold. Its size and position are the same.
 - Unknown characters, like Thai or Arabic ones, get drawn with Minecraft's font instead of `?`.
 
 ### Stays in FancyMenu
