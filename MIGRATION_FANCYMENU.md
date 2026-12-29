@@ -2130,7 +2130,7 @@ Delete `ListUtilsTest` together with its class.
 | --- | --- |
 | `util/WebUtils#isValidUrl` and Konkrete `WebUtils#isValidUrl` | `WebUtils.isReachable`. Not needed right before loading something, because that already fails by itself. |
 | Konkrete `WebUtils#getPlainTextContentOfPage` | `WebUtils.readLinesOrDefault(url, List.of())` |
-| `util/WebUtils#openResourceStreamOrThrow` | `WebUtils.openStream(url, limits)`. `WebLimits` has the same sizes and overall times: `BUFFERED_ANIMATED_TEXTURE` is `GENERAL`, `STREAMED_ANIMATED_ARCHIVE` is `VIDEO`, all others have the same name. |
+| `util/WebUtils#openResourceStreamOrThrow` | `WebUtils.openStream(url, limits)`. `BUFFERED_ANIMATED_TEXTURE` is `WebLimits.GENERAL`, `STREAMED_ANIMATED_ARCHIVE` is `VIDEO`, all others have the same name. The sizes and overall times are the same, but `VIDEO` has no limits for them. So code that saves such a stream, like the FMA and AFMA decoders, has to check `FileUtils.getUsableSpace` while it writes, and stop when less than 2 GB are free. |
 | `util/WebUtils#openResourceStream` (`FileCodec`) | The same, but it throws exceptions instead of logging them and returning NULL |
 | `util/WebUtils#getMimeType` | `RemoteFileInfo.fetch(url).contentType().is(mimeType)`. Also throws, for example if the file doesn't exist. |
 | `util/WebUtils#isInternetAvailable` | `InternetStatus.isAvailable` |

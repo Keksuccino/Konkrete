@@ -124,11 +124,12 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     @NotNull
     public static VideoPlayer ofResource(@NotNull Identifier location) {
         Objects.requireNonNull(location);
-        return ofStream(() -> Minecraft.getInstance().getResourceManager().open(location), location.toString());
+        // These videos are on the drive already, so they can't have any size like the ones from the internet. They would stop working for no good reason if a lot of space had to stay free
+        return new VideoPlayer(new StreamSource(() -> Minecraft.getInstance().getResourceManager().open(location), PersephoneDirectories.getTempDirectory(), false, 0L), location.toString());
     }
 
     /**
-     * Plays a video from the internet with the limits of {@link WebLimits#VIDEO}.
+     * Plays a video from the internet. It can have any size, and the download can take as long as it needs, see {@link WebLimits#VIDEO}.
      *
      * @see #ofUrl(String, WebLimits)
      */
@@ -140,7 +141,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     /**
      * Plays a video from the internet. It starts as soon as enough of it is downloaded. The whole video gets downloaded as fast as possible, and only once, also if it loops.<br>
      * Many MP4 files have their index at the end, so they can only start when everything is downloaded. Programs that make videos often have an option against that, called "fast start" or "web
-     * optimized" (<code>-movflags +faststart</code> in FFmpeg).
+     * optimized" (<code>-movflags +faststart</code> in FFmpeg).<br>
+     * The video is on the drive while the player is open. If less than 2 GB are left there, it stops loading, and fails as soon as it gets to the missing part.
      *
      * @param limits The overall timeout is for the whole download, so it has to be long enough for slow connections.
      */
@@ -148,29 +150,29 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     public static VideoPlayer ofUrl(@NotNull String url, @NotNull WebLimits limits) {
         Objects.requireNonNull(url);
         Objects.requireNonNull(limits);
-        return new VideoPlayer(new StreamSource(() -> WebUtils.openStream(url, limits), PersephoneDirectories.getTempDirectory(), true), WebUrls.hideSecrets(url));
+        return new VideoPlayer(new StreamSource(() -> WebUtils.openStream(url, limits), PersephoneDirectories.getTempDirectory(), true, StreamSource.RESERVED_SPACE), WebUrls.hideSecrets(url));
     }
 
     /**
-     * Plays a video from a stream that is open already. It gets closed by the player.
+     * Plays a video from a stream that is open already. It gets closed by the player. Needs as much space on the drive as a {@linkplain #ofUrl(String, WebLimits) web video}.
      *
      * @param name Only for log messages.
      */
     @NotNull
     public static VideoPlayer ofStream(@NotNull InputStream in, @NotNull String name) {
-        return new VideoPlayer(new StreamSource(new StreamSource.OpenStream(Objects.requireNonNull(in)), PersephoneDirectories.getTempDirectory(), false), name);
+        return new VideoPlayer(new StreamSource(new StreamSource.OpenStream(Objects.requireNonNull(in)), PersephoneDirectories.getTempDirectory(), false, StreamSource.RESERVED_SPACE), name);
     }
 
     /**
      * Plays a video from a stream that gets opened in the background, so opening it can take a while. That's also how to play web videos that need a special request. The stream gets read as fast as
-     * possible and closed by the player.
+     * possible and closed by the player. Needs as much space on the drive as a {@linkplain #ofUrl(String, WebLimits) web video}.
      *
      * @param opener Only gets called once.
      * @param name Only for log messages.
      */
     @NotNull
     public static VideoPlayer ofStream(@NotNull IoSupplier<InputStream> opener, @NotNull String name) {
-        return new VideoPlayer(new StreamSource(Objects.requireNonNull(opener)::get, PersephoneDirectories.getTempDirectory(), false), name);
+        return new VideoPlayer(new StreamSource(Objects.requireNonNull(opener)::get, PersephoneDirectories.getTempDirectory(), false, StreamSource.RESERVED_SPACE), name);
     }
 
     /**

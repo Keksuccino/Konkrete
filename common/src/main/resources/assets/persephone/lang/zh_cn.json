@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "这个视频已损坏",
   "persephone.video_player.error.chroma_format": "暂不支持 %s 色彩格式的视频",
   "persephone.video_player.error.container": "这不是 WebM、MKV 或 MP4 视频",
+  "persephone.video_player.error.drive_full": "硬盘空间不足，无法加载这个视频",
   "persephone.video_player.error.encrypted": "这个视频已加密，无法播放",
   "persephone.video_player.error.hdr": "暂不支持 HDR 视频",
   "persephone.video_player.error.loading_failed": "无法加载这个视频",

@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "Este vídeo está corrompido",
   "persephone.video_player.error.chroma_format": "Vídeos com cores %s ainda não são compatíveis",
   "persephone.video_player.error.container": "Isso não é um vídeo WebM, MKV nem MP4",
+  "persephone.video_player.error.drive_full": "Não há espaço suficiente no seu disco para carregar este vídeo",
   "persephone.video_player.error.encrypted": "Este vídeo está criptografado, então não dá para reproduzir",
   "persephone.video_player.error.hdr": "Vídeos HDR ainda não são compatíveis",
   "persephone.video_player.error.loading_failed": "Não foi possível carregar o vídeo",

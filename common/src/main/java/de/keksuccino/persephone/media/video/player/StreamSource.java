@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.file.FileUtils;
 import de.keksuccino.persephone.file.TempPath;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.threading.DaemonThreads;
@@ -25,10 +26,20 @@ final class StreamSource extends ContainerSource {
     private static final int READ_BUFFER_SIZE = 32 * 1024;
     /** When a download is too slow, playback waits until there is a bit more, so it doesn't stop again right away. */
     private static final int REBUFFER_SIZE = 1024 * 1024;
+    /**
+     * How much always has to stay free on the drive when a video can have any size, so the game and the system keep working. Web videos can be huge, and a stream doesn't even need to have an end.
+     */
+    static final long RESERVED_SPACE = 2048L * 1024L * 1024L;
+    /** The free space gets checked again each time this much got loaded, because other programs use the drive too. */
+    private static final long SPACE_CHECK_INTERVAL = 16L * 1024L * 1024L;
 
     private final StreamOpener opener;
     private final Path directory;
     private final boolean closeWhileReading;
+    private final long reservedSpace;
+    private final FreeSpace freeSpace;
+    /** Up to where in the video the drive has enough space for sure. Only for the thread that copies the stream. */
+    private long checkedEnd;
 
     // Guarded by this object
     private boolean started;
@@ -48,11 +59,18 @@ final class StreamSource extends ContainerSource {
      * @param opener Gets called in the background.
      * @param directory Where the temporary file goes. Gets created if it doesn't exist.
      * @param closeWhileReading If the stream allows to get closed while another thread waits for its next bytes. Otherwise, it gets closed after the next bytes arrived.
+     * @param reservedSpace Loading stops with a {@link DriveFullException} before the drive has less free space than this, in bytes.
      */
-    StreamSource(@NotNull StreamOpener opener, @NotNull Path directory, boolean closeWhileReading) {
+    StreamSource(@NotNull StreamOpener opener, @NotNull Path directory, boolean closeWhileReading, long reservedSpace) {
+        this(opener, directory, closeWhileReading, reservedSpace, FileUtils::getUsableSpace);
+    }
+
+    StreamSource(@NotNull StreamOpener opener, @NotNull Path directory, boolean closeWhileReading, long reservedSpace, @NotNull FreeSpace freeSpace) {
         this.opener = opener;
         this.directory = directory;
         this.closeWhileReading = closeWhileReading;
+        this.reservedSpace = reservedSpace;
+        this.freeSpace = freeSpace;
     }
 
     @Override
@@ -80,6 +98,7 @@ final class StreamSource extends ContainerSource {
             long position = 0L;
             int count;
             while ((count = in.read(buffer)) >= 0) {
+                this.requireSpace(position, count);
                 ByteBuffer bytes = ByteBuffer.wrap(buffer, 0, count);
                 while (bytes.hasRemaining()) position += file.write(bytes, position);
                 synchronized (this) {
@@ -103,6 +122,20 @@ final class StreamSource extends ContainerSource {
                 this.stream = null;
             }
         }
+    }
+
+    private void requireSpace(long position, int count) throws DriveFullException {
+        if ((position + count) <= this.checkedEnd) return;
+        long freeSpace;
+        try {
+            freeSpace = this.freeSpace.get(this.directory);
+        } catch (IOException ex) {
+            // Not every drive can tell how much space it has. If it's really full, writing to it fails on its own
+            freeSpace = Long.MAX_VALUE;
+        }
+        long available = Math.min(freeSpace - this.reservedSpace, SPACE_CHECK_INTERVAL);
+        if (available < count) throw new DriveFullException(this.directory, freeSpace, this.reservedSpace);
+        this.checkedEnd = position + available;
     }
 
     @Override
@@ -196,6 +229,28 @@ final class StreamSource extends ContainerSource {
         @Override
         public void discard() throws IOException {
             this.stream.close();
+        }
+
+    }
+
+    /**
+     * Tells how many bytes can still get written to the drive of a directory.
+     */
+    @FunctionalInterface
+    interface FreeSpace {
+
+        long get(@NotNull Path directory) throws IOException;
+
+    }
+
+    /**
+     * The drive doesn't have enough space for the rest of the video.
+     */
+    @SuppressWarnings("serial")
+    static final class DriveFullException extends IOException {
+
+        DriveFullException(@NotNull Path directory, long freeSpace, long reservedSpace) {
+            super("Not enough space for the video. The drive has " + FileUtils.formatSize(freeSpace) + " left, and " + FileUtils.formatSize(reservedSpace) + " have to stay free: " + directory);
         }
 
     }

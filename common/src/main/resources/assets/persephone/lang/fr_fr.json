@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "Cette vidéo est endommagée",
   "persephone.video_player.error.chroma_format": "Les vidéos avec des couleurs %s ne sont pas encore prises en charge",
   "persephone.video_player.error.container": "Ce n'est pas une vidéo WebM, MKV ou MP4",
+  "persephone.video_player.error.drive_full": "Il n'y a plus assez d'espace sur ton disque pour charger cette vidéo",
   "persephone.video_player.error.encrypted": "Cette vidéo est chiffrée, elle ne peut donc pas être lue",
   "persephone.video_player.error.hdr": "Les vidéos HDR ne sont pas encore prises en charge",
   "persephone.video_player.error.loading_failed": "Impossible de charger la vidéo",

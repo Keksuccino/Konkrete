@@ -109,7 +109,7 @@ class PlaybackThreadsTest {
                 }
                 return -1;
             }
-        }, directory, false);
+        }, directory, false, 0L);
         SubtitleSimulation subtitles = new SubtitleSimulation(new SubtitleSimulation.Line(1, 1_000_000L, 2_000_000L, 0, 0, 10, 10, false));
         AtomicReference<Throwable> problem = new AtomicReference<>();
         SubtitleWorker worker = new SubtitleWorker(new SynchronizedSink(subtitles), (opener, ex) -> problem.set(ex), source::wakeWaitingReaders, System::nanoTime);

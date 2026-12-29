@@ -27,6 +27,9 @@
  * is downloaded. People who make videos for the web should know about this, because it looks like a very slow start to them. The index has to be at the start of the file, which is an option called
  * "fast start" or "web optimized" in many programs. FFmpeg can also fix finished videos, without changing their quality:
  * <pre>{@code ffmpeg -i input.mp4 -map 0 -c copy -movflags +faststart output.mp4}</pre>
- * WebM and MKV files normally start right away, and it doesn't matter for files on the drive.
+ * WebM and MKV files normally start right away, and it doesn't matter for files on the drive.<br><br>
+ *
+ * Web videos can have any size, and the download can take as long as it needs. It only gets cancelled if the server doesn't send anything for 30 seconds. The video is on the drive while it's open,
+ * so it also stops loading when less than 2 GB are free there. Mods can set stricter limits.
  */
 package de.keksuccino.persephone.media.video;

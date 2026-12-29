@@ -27,8 +27,11 @@ public record WebLimits(@NotNull Duration responseTimeout, @NotNull Duration rea
     public static final WebLimits IMAGE = new WebLimits(DEFAULT_TIMEOUT, DEFAULT_TIMEOUT, Duration.ofMinutes(3L), 128L * MEGABYTE);
     /** 512 MB and 10 minutes. */
     public static final WebLimits AUDIO = new WebLimits(DEFAULT_TIMEOUT, DEFAULT_TIMEOUT, Duration.ofMinutes(10L), 512L * MEGABYTE);
-    /** 2 GB and 10 minutes. */
-    public static final WebLimits VIDEO = new WebLimits(DEFAULT_TIMEOUT, DEFAULT_TIMEOUT, Duration.ofMinutes(10L), 2048L * MEGABYTE);
+    /**
+     * Videos that play while they load. No limits for the size and overall time, because long videos are big, and slow connections are fine as long as they don't stall.
+     * The video player stops loading before the drive gets too full. Everything else that saves such a video has to take care of that on its own, see {@link de.keksuccino.persephone.file.FileUtils#getUsableSpace}.
+     */
+    public static final WebLimits VIDEO = new WebLimits(DEFAULT_TIMEOUT, DEFAULT_TIMEOUT, null, Long.MAX_VALUE);
     /** Downloads that go to the drive. No limits for the size and overall time, because slow connections are fine as long as they don't stall. */
     public static final WebLimits DOWNLOAD = new WebLimits(DEFAULT_TIMEOUT, DEFAULT_TIMEOUT, null, Long.MAX_VALUE);
     /** Quick checks that only need the headers of the answer. 1 MB and 10 seconds. */

@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "Ten film jest uszkodzony",
   "persephone.video_player.error.chroma_format": "Filmy z kolorami %s nie są jeszcze obsługiwane",
   "persephone.video_player.error.container": "To nie jest film WebM, MKV ani MP4",
+  "persephone.video_player.error.drive_full": "Na dysku jest za mało miejsca, żeby wczytać ten film",
   "persephone.video_player.error.encrypted": "Ten film jest zaszyfrowany, więc nie można go odtworzyć",
   "persephone.video_player.error.hdr": "Filmy HDR nie są jeszcze obsługiwane",
   "persephone.video_player.error.loading_failed": "Nie udało się wczytać filmu",

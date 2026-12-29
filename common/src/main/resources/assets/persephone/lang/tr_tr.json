@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "Bu video bozuk",
   "persephone.video_player.error.chroma_format": "%s renkli videolar henüz desteklenmiyor",
   "persephone.video_player.error.container": "Bu bir WebM, MKV veya MP4 videosu değil",
+  "persephone.video_player.error.drive_full": "Diskinde bu videoyu yüklemek için yeterli yer yok",
   "persephone.video_player.error.encrypted": "Bu video şifreli, bu yüzden oynatılamıyor",
   "persephone.video_player.error.hdr": "HDR videolar henüz desteklenmiyor",
   "persephone.video_player.error.loading_failed": "Video yüklenemedi",

@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "Это видео повреждено",
   "persephone.video_player.error.chroma_format": "Видео с цветами %s пока не поддерживаются",
   "persephone.video_player.error.container": "Это не видео WebM, MKV или MP4",
+  "persephone.video_player.error.drive_full": "На диске слишком мало места, чтобы загрузить это видео",
   "persephone.video_player.error.encrypted": "Это видео зашифровано, поэтому его нельзя воспроизвести",
   "persephone.video_player.error.hdr": "HDR-видео пока не поддерживаются",
   "persephone.video_player.error.loading_failed": "Не удалось загрузить видео",

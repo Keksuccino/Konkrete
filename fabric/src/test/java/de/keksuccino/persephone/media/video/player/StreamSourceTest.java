@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
@@ -47,7 +49,7 @@ class StreamSourceTest {
 
     @BeforeEach
     void openSource() throws IOException {
-        this.source = new StreamSource(SlowStream::new, this.directory, true);
+        this.source = new StreamSource(SlowStream::new, this.directory, true, 0L);
         this.reader = this.source.openBytes(() -> this.cancelled, false);
     }
 
@@ -166,7 +168,7 @@ class StreamSourceTest {
                 closed.incrementAndGet();
             }
         };
-        StreamSource unused = new StreamSource(new StreamSource.OpenStream(stream), this.directory, false);
+        StreamSource unused = new StreamSource(new StreamSource.OpenStream(stream), this.directory, false, 0L);
         unused.close();
         unused.close();
         assertEquals(1, closed.get());
@@ -178,7 +180,7 @@ class StreamSourceTest {
         CompletableFuture<InputStream> opening = new CompletableFuture<>();
         AtomicInteger reads = new AtomicInteger();
         CompletableFuture<Void> closed = new CompletableFuture<>();
-        StreamSource slow = new StreamSource(opening::join, this.directory, true);
+        StreamSource slow = new StreamSource(opening::join, this.directory, true, 0L);
         slow.openBytes(() -> false, false);
         slow.close();
         opening.complete(new InputStream() {
@@ -200,10 +202,52 @@ class StreamSourceTest {
     void errorsWhileLoadingEndWaitingReads() throws IOException {
         StreamSource failing = new StreamSource(() -> {
             throw new OutOfMemoryError("test");
-        }, this.directory, false);
+        }, this.directory, false, 0L);
         ByteSource bytes = failing.openBytes(() -> false, false);
         assertThrows(StreamSource.LoadingException.class, () -> bytes.read(0, new byte[10], 0, 10));
         failing.close();
+    }
+
+    /**
+     * The stream never ends, and another program uses some of the space too.
+     */
+    @Test
+    void stopsBeforeTheDriveGetsTooFull() throws IOException {
+        long reserved = 1_000_000L;
+        long space = 40L * 1024L * 1024L;
+        AtomicLong loaded = new AtomicLong();
+        AtomicLong usedByOthers = new AtomicLong();
+        StreamSource endless = new StreamSource(() -> new EndlessStream(loaded), this.directory, false, reserved, directory -> {
+            // The first piece is loaded, but not written yet
+            if (loaded.get() > EndlessStream.PIECE) usedByOthers.set(10L * 1024L * 1024L);
+            return reserved + space - usedByOthers.get() - (loaded.get() - EndlessStream.PIECE);
+        });
+        ByteSource bytes = endless.openBytes(() -> false, false);
+        IOException problem = assertThrows(StreamSource.LoadingException.class, () -> bytes.read(space, new byte[10], 0, 10));
+        assertInstanceOf(StreamSource.DriveFullException.class, problem.getCause());
+        assertEquals("persephone.video_player.error.drive_full", assertInstanceOf(TranslatableContents.class, VideoErrorMessages.get(problem).getContents()).getKey());
+        // Everything up to there can still get played
+        assertEquals(space - usedByOthers.get(), bytes.available(0L));
+        assertEquals(10, bytes.read(1000L, new byte[10], 0, 10));
+        endless.close();
+    }
+
+    @Test
+    void asksTheRealDriveForItsSpace() throws IOException {
+        StreamSource tooBig = new StreamSource(() -> new ByteArrayInputStream(new byte[100]), this.directory, false, Long.MAX_VALUE / 2L);
+        ByteSource bytes = tooBig.openBytes(() -> false, false);
+        assertInstanceOf(StreamSource.DriveFullException.class, assertThrows(StreamSource.LoadingException.class, () -> bytes.read(0L, new byte[10], 0, 10)).getCause());
+        tooBig.close();
+    }
+
+    @Test
+    void drivesThatCantTellTheirSpaceStillWork() throws IOException {
+        StreamSource unknown = new StreamSource(() -> new ByteArrayInputStream(new byte[100]), this.directory, false, StreamSource.RESERVED_SPACE, directory -> {
+            throw new IOException("test");
+        });
+        ByteSource bytes = unknown.openBytes(() -> false, false);
+        assertEquals(10, bytes.read(90L, new byte[10], 0, 10));
+        unknown.close();
     }
 
     private long available(long position) {
@@ -241,6 +285,30 @@ class StreamSourceTest {
 
     private static void awaitTrue(@NotNull BooleanSupplier condition) {
         while (!condition.getAsBoolean()) Thread.yield();
+    }
+
+    private static final class EndlessStream extends InputStream {
+
+        private static final int PIECE = 64 * 1024;
+
+        private final AtomicLong loaded;
+
+        private EndlessStream(@NotNull AtomicLong loaded) {
+            this.loaded = loaded;
+        }
+
+        @Override
+        public int read() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int read(byte @NotNull [] target, int offset, int length) {
+            assertEquals(PIECE, length);
+            this.loaded.addAndGet(length);
+            return length;
+        }
+
     }
 
     private final class SlowStream extends InputStream {

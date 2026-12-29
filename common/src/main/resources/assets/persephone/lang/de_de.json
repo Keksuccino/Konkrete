@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "Dieses Video ist kaputt",
   "persephone.video_player.error.chroma_format": "Videos mit %s-Farben werden noch nicht unterstützt",
   "persephone.video_player.error.container": "Das ist kein WebM-, MKV- oder MP4-Video",
+  "persephone.video_player.error.drive_full": "Dein Laufwerk ist zu voll, um dieses Video zu laden",
   "persephone.video_player.error.encrypted": "Dieses Video ist verschlüsselt und kann deshalb nicht abgespielt werden",
   "persephone.video_player.error.hdr": "HDR-Videos werden noch nicht unterstützt",
   "persephone.video_player.error.loading_failed": "Das Video konnte nicht geladen werden",

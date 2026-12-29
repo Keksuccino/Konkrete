@@ -583,6 +583,7 @@
   "persephone.video_player.error.broken_data": "この動画は壊れています",
   "persephone.video_player.error.chroma_format": "%sカラーの動画にはまだ対応していません",
   "persephone.video_player.error.container": "これはWebM、MKV、MP4のいずれの動画でもありません",
+  "persephone.video_player.error.drive_full": "ドライブの空き容量が足りないため、この動画を読み込めません",
   "persephone.video_player.error.encrypted": "この動画は暗号化されているため再生できません",
   "persephone.video_player.error.hdr": "HDR動画にはまだ対応していません",
   "persephone.video_player.error.loading_failed": "動画を読み込めませんでした",

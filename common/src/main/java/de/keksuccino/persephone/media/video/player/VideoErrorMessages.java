@@ -29,6 +29,7 @@ final class VideoErrorMessages {
             return (problem == VideoFormatException.Problem.BROKEN_DATA) ? Component.translatable(key) : Component.translatable(key, formatError.getDetails());
         }
         Throwable cause = (error instanceof StreamSource.LoadingException) ? error.getCause() : error;
+        if (cause instanceof StreamSource.DriveFullException) return Component.translatable(KEY_PREFIX + "drive_full");
         if (isNotFound(cause)) return Component.translatable(KEY_PREFIX + "not_found");
         return Component.translatable(KEY_PREFIX + ((error instanceof StreamSource.LoadingException) ? "loading_failed" : "unexpected"));
     }
