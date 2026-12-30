@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
@@ -353,6 +354,17 @@ class AudioTrackTest {
         @Override
         @NotNull
         public VideoDecoder createPictureDecoder() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        @NotNull
+        public List<Chapter> readChapters() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean hasMissingChapters() {
             throw new UnsupportedOperationException();
         }
 

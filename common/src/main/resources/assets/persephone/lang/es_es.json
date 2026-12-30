@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s rad",
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s ticks",
+  "persephone.video_player.chapter": "Capítulo %s",
   "persephone.video_player.error.audio_channels": "El sonido de este vídeo tiene %s canales, y eso de momento no se admite",
   "persephone.video_player.error.audio_codec": "El sonido de este vídeo usa el códec %s, pero de momento solo se admiten Opus, Vorbis, MP3, FLAC, AC-3 y PCM",
   "persephone.video_player.error.broken_data": "Este vídeo está dañado",

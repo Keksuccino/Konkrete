@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s rad",
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s Ticks",
+  "persephone.video_player.chapter": "Kapitel %s",
   "persephone.video_player.error.audio_channels": "Der Ton dieses Videos hat %s Kanäle, und das wird bisher nicht unterstützt",
   "persephone.video_player.error.audio_codec": "Der Ton dieses Videos nutzt den Codec %s, aber bisher werden nur Opus, Vorbis, MP3, FLAC, AC-3 und PCM unterstützt",
   "persephone.video_player.error.broken_data": "Dieses Video ist kaputt",

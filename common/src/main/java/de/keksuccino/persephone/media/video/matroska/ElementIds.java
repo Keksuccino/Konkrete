@@ -94,6 +94,24 @@ final class ElementIds {
     static final int CUE_RELATIVE_POSITION = 0xF0;
     static final int CUE_DURATION = 0xB2;
 
+    // Chapters
+    static final int EDITION_ENTRY = 0x45B9;
+    static final int EDITION_FLAG_HIDDEN = 0x45BD;
+    static final int EDITION_FLAG_DEFAULT = 0x45DB;
+    static final int EDITION_FLAG_ORDERED = 0x45DD;
+    static final int CHAPTER_ATOM = 0xB6;
+    static final int CHAPTER_TIME_START = 0x91;
+    static final int CHAPTER_TIME_END = 0x92;
+    static final int CHAPTER_FLAG_HIDDEN = 0x98;
+    static final int CHAPTER_FLAG_ENABLED = 0x4598;
+    static final int CHAPTER_SEGMENT_UUID = 0x6E67;
+    static final int CHAPTER_SKIP_TYPE = 0x4588;
+    static final int CHAPTER_DISPLAY = 0x80;
+    static final int CHAPTER_STRING = 0x85;
+    static final int CHAPTER_LANGUAGE = 0x437C;
+    static final int CHAPTER_LANGUAGE_BCP_47 = 0x437D;
+    static final int CHAPTER_COUNTRY = 0x437E;
+
     // Attachments
     static final int ATTACHED_FILE = 0x61A7;
     static final int FILE_NAME = 0x466E;

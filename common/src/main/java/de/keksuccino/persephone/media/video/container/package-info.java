@@ -11,8 +11,9 @@
  *     {@link SubtitleTrackInfo}, which their decoder needs.</li>
  *     <li>Then it gives one {@link Packet} after the other. The decoders turn them into pictures and sound.</li>
  * </ul>
+ * {@link Demuxer#getChapters()} lists every {@link Chapter} of the video, with its times and its name in all languages that the file has.<br><br>
  *
- * The containers themselves are in packages of their own: {@code mp4}, and {@code matroska} for MKV and WebM. {@link SourceReader}, {@link TrackList},
+ * The containers themselves are in packages of their own: {@code mp4}, and {@code matroska} for MKV and WebM. {@link SourceReader}, {@link TrackList}, {@link ChapterList},
  * {@link AudioPacketLengths}, {@link AudioFormat} and {@link LanguageTags} are internal helpers for these two.
  */
 package de.keksuccino.persephone.media.video.container;

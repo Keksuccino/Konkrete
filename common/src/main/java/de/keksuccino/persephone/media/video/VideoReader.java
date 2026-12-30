@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video;
 
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.FileByteSource;
 import de.keksuccino.persephone.media.video.container.Packet;
@@ -16,6 +17,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.channels.ClosedChannelException;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Reads the pictures of a video one after another, as fast as the computer can decode them. Good for thumbnails, and for finding out the size, the duration and the frame rate of a
@@ -118,6 +120,16 @@ public final class VideoReader implements Closeable {
      */
     public long getDurationNanos() throws IOException {
         return this.demuxer.findDurationNanos();
+    }
+
+    /**
+     * Returns the chapters of the video, sorted by their start. Empty if it has none. {@link Chapter#getName(java.util.Locale)} chooses a name for a language.<br>
+     * To read the first picture of a chapter, {@link #seek(long)} to its start. If the chapter starts in the middle of a picture, that's still the last one of the chapter before. Its timestamp is lower
+     * than the start then, and the next one is the right one.
+     */
+    @NotNull
+    public List<Chapter> getChapters() throws IOException {
+        return this.demuxer.getChapters();
     }
 
     /**

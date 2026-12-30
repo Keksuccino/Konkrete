@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s rad",
   "persephone.units.seconds": "%s δευτ.",
   "persephone.units.ticks": "%s ticks",
+  "persephone.video_player.chapter": "Κεφάλαιο %s",
   "persephone.video_player.error.audio_channels": "Ο ήχος αυτού του βίντεο έχει %s κανάλια και αυτό δεν υποστηρίζεται προς το παρόν",
   "persephone.video_player.error.audio_codec": "Ο ήχος αυτού του βίντεο χρησιμοποιεί τον κωδικοποιητή %s, αλλά προς το παρόν υποστηρίζονται μόνο τα Opus, Vorbis, MP3, FLAC, AC-3 και PCM",
   "persephone.video_player.error.broken_data": "Αυτό το βίντεο είναι χαλασμένο",

@@ -33,6 +33,7 @@
  *     <li>stbl, stco, co64, stss: {@link SampleTable}, with {@link DecodingTimes} (stts), {@link TimeOffsets} (ctts), {@link SampleChunks} (stsc) and {@link SampleSizes} (stsz, stz2)</li>
  *     <li>moof: {@link FragmentReader}, with {@link TrackFragmentHeader} (traf, tfhd, tfdt), {@link TrackRun} (trun) and {@link FragmentDefaults} (trex)</li>
  *     <li>sidx, mfra, tfra: {@link FragmentIndex}</li>
+ *     <li>chpl, and the tracks that chap in tref points to: {@link MovieChapters} and {@link ChapterTrack}. These are the chapters of the video. They are in other specifications or in none.</li>
  * </ul>
  */
 package de.keksuccino.persephone.media.video.mp4;

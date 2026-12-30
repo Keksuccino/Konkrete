@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.container.Chapter;
+import de.keksuccino.persephone.media.video.container.ChapterType;
 import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
@@ -116,6 +118,20 @@ class LoopPlaybackTest {
         }
         assertPlaysRecording(simulation);
         assertEquals(60, simulation.media.submittedPackets);
+    }
+
+    @Test
+    void jumpsToChaptersWithoutThePictureBefore() {
+        PlaybackSimulation simulation = this.createRecorded();
+        // In the middle of the picture at 1 second
+        long start = SECOND + 15_000L;
+        simulation.engine.setChapters(List.of(new Chapter(1, 0, 0L, start * 1000L, ChapterType.CONTENT, List.of()), new Chapter(2, 0, start * 1000L, 2_000_000_000L, ChapterType.CONTENT, List.of())));
+        simulation.engine.seek(100_000L, true);
+        simulation.run(100);
+        int shown = simulation.shown.size();
+        assertTrue(simulation.engine.seekToNextChapter());
+        simulation.run(200);
+        assertEquals(simulation.media.getFrameTime(31), simulation.shown.get(shown).time());
     }
 
     @Test

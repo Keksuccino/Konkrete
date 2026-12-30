@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s рад",
   "persephone.units.seconds": "%s сек.",
   "persephone.units.ticks": "%s тик.",
+  "persephone.video_player.chapter": "Глава %s",
   "persephone.video_player.error.audio_channels": "Количество каналов звука в этом видео: %s, и пока это не поддерживается",
   "persephone.video_player.error.audio_codec": "Звук этого видео использует кодек %s, но пока поддерживаются только Opus, Vorbis, MP3, FLAC, AC-3 и PCM",
   "persephone.video_player.error.broken_data": "Это видео повреждено",

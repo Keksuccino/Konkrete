@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
@@ -52,6 +53,8 @@ final class PlaybackEngine {
      * nobody wants to wait after a click.
      */
     static final long MAX_PREPARATION_NANOS = 250_000_000L;
+    /** A picture still belongs to a chapter if it appears this much too early. Both times are often rounded to milliseconds. It's less than half a picture, even with 240 of them per second. */
+    private static final long MAX_ROUNDING = 2_000L;
     /** For how many moments after the current one the subtitles get drawn already. */
     private static final int PREPARED_SUBTITLES = 3;
 
@@ -106,8 +109,10 @@ final class PlaybackEngine {
     long loopStart;
     /** How long one loop is, or -1 if it isn't known yet. */
     long length = -1L;
+    private final ChapterTracker chapters = new ChapterTracker();
     /**
-     * Pictures that appear before this time on the timeline must not get shown, even if they are still visible for a moment at the current position. Stays the same until the next seek, because the decoder can start again at the same position.
+     * Pictures that appear before this time on the timeline must not get shown, even if they are still visible for a moment at the current position. Chapters nearly never start exactly when a picture
+     * appears, so without this, a jump to a chapter would first show the last picture of the chapter before. Stays the same until the next seek, because the decoder can start again at the same position.
      */
     long pictureStart = Long.MIN_VALUE;
     /** When the video stopped playing or got controlled the last time. */
@@ -293,6 +298,73 @@ final class PlaybackEngine {
     void seekBy(long difference) {
         synchronized (this.lock) {
             this.seek(this.getTime() + difference, true);
+        }
+    }
+
+    /**
+     * Goes to a place where something new begins, like a chapter. It's an exact seek, but the first picture and the first sound are never from before that place.
+     */
+    void seekToStart(long time) {
+        synchronized (this.lock) {
+            if (this.isDead()) return;
+            this.seek(time, true);
+            // The clock already has the right time, also if the video ends before
+            long start = this.clock.get(this.nanoTime.getAsLong());
+            // Nothing new begins at the end of the video, so its last picture is the right one
+            if (start != this.length) this.pictureStart = start - MAX_ROUNDING;
+        }
+    }
+
+    /**
+     * @return If there was a chapter to go to. After the last one, a looping video goes on with its start.
+     */
+    boolean seekToNextChapter() {
+        synchronized (this.lock) {
+            long time = this.getTime();
+            if (this.isDead() || this.chapters.getAll().isEmpty()) return false;
+            long next = this.chapters.findNext(time);
+            if ((next == ChapterTracker.NOT_FOUND) && !this.loop) return false;
+            this.seekToStart(Math.max(0L, next));
+            return true;
+        }
+    }
+
+    /**
+     * Goes to the start of the current chapter, or to the one before if the current one only just started.
+     *
+     * @return FALSE if the video has no chapters.
+     */
+    boolean seekToPreviousChapter() {
+        synchronized (this.lock) {
+            long time = this.getTime();
+            if (this.isDead() || this.chapters.getAll().isEmpty()) return false;
+            this.seekToStart(this.chapters.findPrevious(time));
+            return true;
+        }
+    }
+
+    /**
+     * Goes to the end of the current chapter.
+     *
+     * @return FALSE if there is no current chapter.
+     */
+    boolean skipChapter() {
+        synchronized (this.lock) {
+            Chapter chapter = this.getChapter();
+            if (this.isDead() || (chapter == null)) return false;
+            this.seekToStart(Math.min(VideoTrack.END_OF_VIDEO, chapter.endNanos() / 1000L));
+            return true;
+        }
+    }
+
+    /**
+     * @param chapters Replaces the chapters of the file, or NULL to use these again.
+     */
+    void setChapters(@Nullable List<Chapter> chapters) {
+        synchronized (this.lock) {
+            if (this.isDead()) return;
+            this.chapters.setOwnChapters(chapters);
+            this.advance(this.nanoTime.getAsLong());
         }
     }
 
@@ -569,6 +641,24 @@ final class PlaybackEngine {
         }
     }
 
+    @NotNull
+    List<Chapter> getChapters() {
+        synchronized (this.lock) {
+            return this.chapters.getAll();
+        }
+    }
+
+    /**
+     * Returns the chapter at the current position, or NULL if there is none.
+     */
+    @Nullable
+    Chapter getChapter() {
+        synchronized (this.lock) {
+            this.advance(this.nanoTime.getAsLong());
+            return this.chapters.getCurrent();
+        }
+    }
+
     int getCompletedCycles() {
         synchronized (this.lock) {
             this.advance(this.nanoTime.getAsLong());
@@ -656,7 +746,17 @@ final class PlaybackEngine {
                 this.finishPlaying(now);
             }
         }
+        if (this.chapters.isActive()) this.updateChapter(now);
         this.updateState();
+    }
+
+    private void updateChapter(long now) {
+        long time = Math.max(0L, this.clock.get(now) - this.loopStart);
+        // At the end of the video, its last chapter isn't over yet
+        if (this.length >= 0L) time = Math.min(time, this.length - 1L);
+        if (!this.chapters.update(time)) return;
+        Chapter chapter = this.chapters.getCurrent();
+        this.addEvent(() -> this.listener.onChapterChanged(chapter));
     }
 
     /**
@@ -664,6 +764,7 @@ final class PlaybackEngine {
      */
     void setLength(long length) {
         this.length = length;
+        this.chapters.setDuration(length);
         // Somebody went to a position behind the end while nobody knew where it is. The last picture isn't there then, because the pictures behind the end replaced it. So this has to go to the end again
         if (this.clock.get(this.nanoTime.getAsLong()) > (this.loopStart + length)) this.requestSeek(length, true);
     }
@@ -764,13 +865,24 @@ final class PlaybackEngine {
 
     // -------- Changes of the worker thread --------
 
-    void onOpened(@NotNull MediaInfo info) {
+    void onOpened(@NotNull MediaInfo info, @NotNull List<Chapter> chapters) {
         synchronized (this.lock) {
             this.info = info;
+            this.chapters.setDuration(info.duration());
+            this.chapters.setFileChapters(chapters);
             if (this.audioSelected && ((this.audioSelection == null) || info.canPlay(this.audioSelection))) return;
             // Somebody chose a track of another file before this one was loaded
             this.audioSelection = info.audioTrack();
             this.audioProblem = info.audioProblem();
+        }
+    }
+
+    /**
+     * More chapters got downloaded.
+     */
+    void onChaptersFound(@NotNull List<Chapter> chapters) {
+        synchronized (this.lock) {
+            this.chapters.setFileChapters(chapters);
         }
     }
 
@@ -1002,6 +1114,11 @@ final class PlaybackEngine {
         void onLooped(int completedCycles);
 
         void onEnded();
+
+        /**
+         * @param chapter NULL if the current position doesn't belong to a chapter.
+         */
+        void onChapterChanged(@Nullable Chapter chapter);
 
         void onFailed(@NotNull Exception problem);
 

@@ -9,6 +9,7 @@ import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.AudioFormat;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
@@ -32,10 +33,13 @@ final class ContainerMedia implements Media {
     /** The demuxer that read the headers. The first reader takes it over. */
     @Nullable
     private Demuxer firstDemuxer;
+    /** The same one. Asking it for the chapters doesn't disturb the reader that has it, because everything happens in the same thread. */
+    private final Demuxer chapterDemuxer;
 
     ContainerMedia(@NotNull Opener opener) throws IOException {
         this.opener = opener;
         this.firstDemuxer = Demuxers.open(opener.open());
+        this.chapterDemuxer = this.firstDemuxer;
         try {
             VideoTrackInfo video = this.firstDemuxer.getVideoTrack();
             this.videoTrack = video;
@@ -120,6 +124,17 @@ final class ContainerMedia implements Media {
             if (audioTrack.track().equals(track)) return audioTrack;
         }
         throw new IllegalArgumentException("The video has no audio track like this");
+    }
+
+    @Override
+    @NotNull
+    public List<Chapter> readChapters() throws IOException {
+        return this.chapterDemuxer.getChapters();
+    }
+
+    @Override
+    public boolean hasMissingChapters() {
+        return this.chapterDemuxer.hasMissingChapters();
     }
 
     /**

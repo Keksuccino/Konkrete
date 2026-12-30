@@ -37,6 +37,7 @@ final class Segment {
     private long startTimestamp;
     private long secondSeekHeadPosition = NOT_FOUND;
     private long attachmentsPosition = NOT_FOUND;
+    private long chaptersPosition = NOT_FOUND;
     private long cuesPosition = NOT_FOUND;
     private long infoPosition = NOT_FOUND;
     private long tracksPosition = NOT_FOUND;
@@ -131,6 +132,7 @@ final class Segment {
                 case ElementIds.TRACKS -> this.readTracks();
                 case ElementIds.CUES -> this.cuesPosition = position;
                 case ElementIds.ATTACHMENTS -> this.attachmentsPosition = position;
+                case ElementIds.CHAPTERS -> this.chaptersPosition = position;
                 default -> {}
             }
             position = next;
@@ -153,6 +155,7 @@ final class Segment {
             if (id == ElementIds.INFO) this.infoPosition = target;
             if (id == ElementIds.TRACKS) this.tracksPosition = target;
             if (id == ElementIds.ATTACHMENTS) this.attachmentsPosition = target;
+            if (id == ElementIds.CHAPTERS) this.chaptersPosition = target;
             if (id == ElementIds.SEEK_HEAD) this.secondSeekHeadPosition = target;
         }
     }
@@ -274,6 +277,13 @@ final class Segment {
      */
     long getAttachmentsPosition() {
         return this.attachmentsPosition;
+    }
+
+    /**
+     * Position of the Chapters element, or -1 if the start of the file doesn't tell where it is.
+     */
+    long getChaptersPosition() {
+        return this.chaptersPosition;
     }
 
     @NotNull

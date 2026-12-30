@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import org.jetbrains.annotations.NotNull;
@@ -45,6 +46,8 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
 
     final List<Shown> shown = new ArrayList<>();
     final List<VideoPlayerState> states = new ArrayList<>();
+    /** Every chapter that the listener heard about, also NULL. */
+    final List<Chapter> chapterChanges = new ArrayList<>();
     int loops;
     int ends;
     int failures;
@@ -261,6 +264,11 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     @Override
     public void onEnded() {
         this.ends++;
+    }
+
+    @Override
+    public void onChapterChanged(@Nullable Chapter chapter) {
+        this.chapterChanges.add(chapter);
     }
 
     @Override

@@ -577,6 +577,7 @@
   "persephone.units.radians": "%sラジアン",
   "persephone.units.seconds": "%s秒",
   "persephone.units.ticks": "%sティック",
+  "persephone.video_player.chapter": "チャプター %s",
   "persephone.video_player.error.audio_channels": "この動画の音声は%sチャンネルですが、今のところ対応していません",
   "persephone.video_player.error.audio_codec": "この動画の音声は%sコーデックを使っていますが、今のところOpus、Vorbis、MP3、FLAC、AC-3、PCMにしか対応していません",
   "persephone.video_player.error.broken_data": "この動画は壊れています",

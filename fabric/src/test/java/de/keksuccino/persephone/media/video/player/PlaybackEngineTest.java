@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
@@ -1437,9 +1438,10 @@ class PlaybackEngineTest {
             simulation.workerSleeps = true;
             simulation.media.decodeNanos = 1_000_000L + random.nextInt(40_000_000);
             if (random.nextInt(4) == 0) simulation.media.brokenFrames.add(1 + random.nextInt(100));
+            simulation.media.chapters = List.of(Chapter.of(0.0D, "a"), Chapter.of(0.505D, "b"), Chapter.of(random.nextDouble(7.0D), "c"));
             int commands = random.nextInt(60);
             for (int i = 0; i < commands; i++) {
-                switch (random.nextInt(16)) {
+                switch (random.nextInt(18)) {
                     case 0, 1, 2 -> simulation.engine.play();
                     case 3 -> simulation.engine.pause();
                     case 4 -> simulation.engine.stop();
@@ -1455,6 +1457,8 @@ class PlaybackEngineTest {
                         int track = random.nextInt(4);
                         if ((track == 3) || (simulation.media.audioFrames > 0)) simulation.engine.selectAudio((track == 3) ? null : FakeMedia.AUDIO_TRACKS.get(track));
                     }
+                    case 15 -> simulation.engine.seekToNextChapter();
+                    case 16 -> simulation.engine.seekToPreviousChapter();
                     default -> simulation.freeze(random.nextInt(3000));
                 }
                 simulation.run(random.nextInt(5) * random.nextInt(100));

@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s rad",
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s ticks",
+  "persephone.video_player.chapter": "Chapitre %s",
   "persephone.video_player.error.audio_channels": "Le son de cette vidéo a %s canaux, ce qui n'est pas pris en charge pour l'instant",
   "persephone.video_player.error.audio_codec": "Le son de cette vidéo utilise le codec %s, mais seuls Opus, Vorbis, MP3, FLAC, AC-3 et PCM sont pris en charge pour l'instant",
   "persephone.video_player.error.broken_data": "Cette vidéo est endommagée",

@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s 弧度",
   "persephone.units.seconds": "%s 秒",
   "persephone.units.ticks": "%s 刻",
+  "persephone.video_player.chapter": "第 %s 章",
   "persephone.video_player.error.audio_channels": "这个视频的声音有 %s 个声道，目前还不支持",
   "persephone.video_player.error.audio_codec": "这个视频的声音使用 %s 编码，但目前只支持 Opus、Vorbis、MP3、FLAC、AC-3 和 PCM",
   "persephone.video_player.error.broken_data": "这个视频已损坏",

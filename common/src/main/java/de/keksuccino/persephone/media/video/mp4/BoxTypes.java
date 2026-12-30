@@ -32,6 +32,7 @@ final class BoxTypes {
     static final int TKHD = 0x746B6864;
     static final int TREF = 0x74726566;
     static final int CHAP = 0x63686170;
+    static final int CHPL = 0x6368706C;
     static final int FORC = 0x666F7263;
     static final int THMB = 0x74686D62;
     static final int AUXL = 0x6175786C;

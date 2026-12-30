@@ -1,6 +1,8 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.container.Chapter;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Gets told what a {@link VideoPlayer} does, see {@link VideoPlayer#addListener(VideoPlayerListener)}. All methods get called in the main thread at the start of a frame, in the order in which
@@ -30,6 +32,15 @@ public interface VideoPlayerListener {
      * The video reached its end and stopped.
      */
     default void onEnded(@NotNull VideoPlayer player) {
+    }
+
+    /**
+     * Another chapter started, or the video went to another chapter, for example with a seek or because it loops. Also gets called once the chapters of the video are known. Chapters that only last for a
+     * moment can get left out, and chapters without a gap between them only cause one call.
+     *
+     * @param chapter NULL if there is no chapter at the new position.
+     */
+    default void onChapterChanged(@NotNull VideoPlayer player, @Nullable Chapter chapter) {
     }
 
     /**

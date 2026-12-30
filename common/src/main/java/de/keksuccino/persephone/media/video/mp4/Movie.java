@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +27,9 @@ final class Movie {
 
     private final BoxReader reader;
     private final List<TrackBox> tracks = new ArrayList<>();
+    private final List<TrackBox> chapterTracks = new ArrayList<>();
+    private long chapterListPosition = NOT_FOUND;
+    private long chapterListEnd = NOT_FOUND;
     private final Map<Long, FragmentDefaults> fragmentDefaults = new HashMap<>();
     private long timeScale = DEFAULT_TIME_SCALE;
     private boolean fragmented;
@@ -82,13 +86,18 @@ final class Movie {
                     if (this.tracks.size() < MAX_TRACKS) this.tracks.add(TrackBox.read(this.reader));
                 }
                 case BoxTypes.MVEX -> this.readFragmentDefaults(this.reader.getDataPosition(), next);
+                case BoxTypes.UDTA -> this.findChapterList(this.reader.getDataPosition(), next);
                 default -> {
                 }
             }
         }
-        Set<Long> chapters = new HashSet<>();
+        // In the order in which the other tracks name them
+        Set<Long> chapters = new LinkedHashSet<>();
         for (TrackBox track : this.tracks) chapters.addAll(track.getChapterTracks());
-        // Tracks with chapters look like subtitles
+        for (long number : chapters) {
+            TrackBox track = this.findTrack(number);
+            if (track != null) this.chapterTracks.add(track);
+        }
         this.tracks.removeIf(track -> track.getType() == null || track.isAuxiliary() || chapters.contains(track.getNumber()));
         Set<Long> forced = new HashSet<>();
         Map<Integer, Integer> groupSizes = new HashMap<>();
@@ -97,6 +106,17 @@ final class Movie {
             groupSizes.merge(track.getAlternateGroup(), 1, Integer::sum);
         }
         for (TrackBox track : this.tracks) track.setRelations(track.getAlternateGroup() != 0 && groupSizes.get(track.getAlternateGroup()) > 1, forced.contains(track.getNumber()));
+    }
+
+    /**
+     * The user data (section 8.10.1) can have a list of chapters. It isn't a part of any specification, but many programs write it.
+     */
+    private void findChapterList(long position, long end) throws IOException {
+        for (long child = position; this.reader.readChild(child, end); child = this.reader.getDataEnd()) {
+            if (this.reader.getType() != BoxTypes.CHPL) continue;
+            this.chapterListPosition = this.reader.getDataPosition();
+            this.chapterListEnd = this.reader.getDataEnd();
+        }
     }
 
     /**
@@ -151,6 +171,25 @@ final class Movie {
             if (track.getNumber() == number) return track;
         }
         return null;
+    }
+
+    /**
+     * The tracks that contain the chapters of other tracks. They can be text or pictures, and there can be one for every language.
+     */
+    @NotNull
+    List<TrackBox> getChapterTracks() {
+        return this.chapterTracks;
+    }
+
+    /**
+     * Where the content of the box with the list of chapters starts, or -1 if there is none, see {@link MovieChapters}.
+     */
+    long getChapterListPosition() {
+        return this.chapterListPosition;
+    }
+
+    long getChapterListEnd() {
+        return this.chapterListEnd;
     }
 
     /**

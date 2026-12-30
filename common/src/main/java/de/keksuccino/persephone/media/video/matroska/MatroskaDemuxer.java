@@ -4,6 +4,8 @@ import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.container.Attachment;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.Chapter;
+import de.keksuccino.persephone.media.video.container.ChapterList;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
@@ -34,6 +36,11 @@ public final class MatroskaDemuxer implements Demuxer {
     /** NULL as long as nobody asked for them or the end of the file isn't there yet. */
     @Nullable
     private List<Attachment> attachments;
+    /** Like they are in the file. NULL as long as nobody asked for them or their part of the file isn't there yet. */
+    @Nullable
+    private List<Chapter> storedChapters;
+    private boolean missingChapters;
+    private final ChapterList chapters = new ChapterList();
 
     /**
      * @param source Gets closed together with the demuxer, and also if opening fails.
@@ -141,6 +148,23 @@ public final class MatroskaDemuxer implements Demuxer {
     @Override
     public long seek(long timestampNanos) throws IOException {
         return this.trackReader.seek(timestampNanos);
+    }
+
+    @Override
+    @NotNull
+    public List<Chapter> getChapters() throws IOException {
+        if (this.storedChapters == null) {
+            long position = this.segment.getChaptersPosition();
+            this.missingChapters = position >= 0 && !this.reader.isElementAvailable(position);
+            if (this.missingChapters) return List.of();
+            this.storedChapters = (position >= 0) ? ChapterReader.read(this.reader, position, this.segment.getStartOffsetNanos()) : List.of();
+        }
+        return this.chapters.update(this.storedChapters, this.durationNanos);
+    }
+
+    @Override
+    public boolean hasMissingChapters() {
+        return this.missingChapters;
     }
 
     @Override

@@ -8,6 +8,7 @@ import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoDecoders;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
@@ -87,6 +88,14 @@ import java.util.function.DoubleSupplier;
  * for (TrackInfo track : player.getTracks(TrackType.AUDIO)) {
  *     if (track.isPlayable() && "de".equals(track.language())) player.setAudioTrack(track);
  * }
+ * }</pre>
+ *
+ * <h2>Chapters</h2>
+ * <p>{@link #getChapters()} lists the chapters of a video, and {@link #getChapter()} tells which one plays right now. {@link #seekToChapter(Chapter)}, {@link #seekToNextChapter()} and
+ * {@link #seekToPreviousChapter()} jump to them. {@link ChapterNames} has their names in the language of the game. Videos without chapters can get some with {@link #setChapters(List)}:</p>
+ *
+ * <pre>{@code
+ * player.setChapters(List.of(Chapter.of(0, "Intro"), Chapter.of(12.5, "The Village"), Chapter.of(80, "Credits")));
  * }</pre>
  *
  * <h2>Supported Videos</h2>
@@ -646,6 +655,77 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         return (problem != null) ? VideoErrorMessages.getForSubtitles(problem) : null;
     }
 
+    // -------- Chapters --------
+
+    /**
+     * All chapters of the video, sorted by their start, see {@link Chapter}. Empty if there are none, and as long as the video isn't loaded, apart from
+     * the ones of {@link #setChapters(List)}.<br>
+     * The chapters of a web video can be at the end of its file. The video doesn't wait for them, so they show up later then, or get their names later. Until something changes, this always returns the same
+     * list, so it's cheap to ask for it in every frame.
+     */
+    @NotNull
+    public List<Chapter> getChapters() {
+        return this.engine.getChapters();
+    }
+
+    /**
+     * Gives the video other chapters than the ones in its file, or some at all if the file has none. Works at any time, also before the video is loaded.
+     *
+     * @param chapters {@link Chapter#of(double, String)} creates them. The order doesn't matter, and the ones behind the end of the video get left out. Empty for no chapters, NULL to use the ones of the
+     *                 file again.
+     */
+    public void setChapters(@Nullable List<Chapter> chapters) {
+        this.engine.setChapters((chapters != null) ? List.copyOf(chapters) : null);
+    }
+
+    /**
+     * The chapter at the {@linkplain #getCurrentTime() current position}. If chapters are inside of each other, it's the innermost one. NULL if there is none at this position, because the video has no
+     * chapters, or because there is a gap between two of them. {@link VideoPlayerListener#onChapterChanged(VideoPlayer, Chapter)} tells when it changes.
+     */
+    @Nullable
+    public Chapter getChapter() {
+        return this.engine.getChapter();
+    }
+
+    /**
+     * Goes to the start of a chapter. Works like {@link #seek(double)}, but doesn't show the last picture of the chapter before if the new one starts while that is still visible, which is the normal case. So
+     * this is better than a seek to {@link Chapter#startSeconds()}. Only pictures that stay for a while, like slides, belong to both chapters.
+     *
+     * @param chapter Normally one of {@link #getChapters()}, but only its start matters.
+     */
+    public void seekToChapter(@NotNull Chapter chapter) {
+        this.engine.seekToStart(chapter.startNanos() / 1000L);
+    }
+
+    /**
+     * Goes to the start of the next chapter. After the last one, a {@linkplain #isLooping() looping} video goes to its start, and every other video stays where it is.
+     *
+     * @return If the video goes to another position. False if there is no next chapter, or no chapters at all.
+     */
+    public boolean seekToNextChapter() {
+        return this.engine.seekToNextChapter();
+    }
+
+    /**
+     * Goes to the start of the current chapter. If that was less than 3 seconds ago, it goes to the chapter before instead, so calling this several times in a row goes back further and further. In front
+     * of the first chapter, there is only the start of the video.
+     *
+     * @return If the video goes to another position. False if it has no chapters.
+     */
+    public boolean seekToPreviousChapter() {
+        return this.engine.seekToPreviousChapter();
+    }
+
+    /**
+     * Goes to the end of the current chapter, for example to skip the credits, see {@link Chapter#type()}. That's not always the same as {@link #seekToNextChapter()}, because there can be a part without a
+     * chapter in between. Skipping the last chapter ends the video, or starts its next loop.
+     *
+     * @return If the video goes to another position. False if there is no chapter at the current one.
+     */
+    public boolean skipChapter() {
+        return this.engine.skipChapter();
+    }
+
     // -------- Rendering --------
 
     /**
@@ -815,6 +895,11 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         @Override
         public void onEnded() {
             this.call((player, listener) -> listener.onEnded(player));
+        }
+
+        @Override
+        public void onChapterChanged(@Nullable Chapter chapter) {
+            this.call((player, listener) -> listener.onChapterChanged(player, chapter));
         }
 
         @Override

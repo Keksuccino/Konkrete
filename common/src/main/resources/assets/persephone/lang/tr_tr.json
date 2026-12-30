@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s rad",
   "persephone.units.seconds": "%s sn",
   "persephone.units.ticks": "%s tick",
+  "persephone.video_player.chapter": "Bölüm %s",
   "persephone.video_player.error.audio_channels": "Bu videonun sesi %s kanallı ve bu şimdilik desteklenmiyor",
   "persephone.video_player.error.audio_codec": "Bu videonun sesi %s codec'ini kullanıyor ama şimdilik sadece Opus, Vorbis, MP3, FLAC, AC-3 ve PCM destekleniyor",
   "persephone.video_player.error.broken_data": "Bu video bozuk",

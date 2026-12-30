@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
@@ -66,10 +67,15 @@ final class FakeMedia implements MediaSource, Media {
     /** What turns out to be wrong with every audio track that somebody starts to read. */
     @Nullable
     volatile VideoFormatException audioProblem;
+    volatile List<Chapter> chapters = List.of();
+    /** If the file has more chapters in a part that isn't there yet. */
+    volatile boolean missingChapters;
     /** What the header of the file says about its length, or -1 for the truth. */
     volatile long headerDuration = -1L;
     /** See {@link MediaSource#open(BooleanSupplier)}. */
     private BooleanSupplier cancelled = () -> false;
+    /** If the chapters got read before. */
+    private boolean headerRead;
     volatile boolean waiting;
     volatile boolean closed;
     volatile int openReaders;
@@ -130,6 +136,20 @@ final class FakeMedia implements MediaSource, Media {
         boolean audio = this.audioFrames > 0;
         long duration = this.headerDuration;
         return new MediaInfo(16, 16, this.framesPerSecond, (duration >= 0L) ? duration : this.getFrameTime(this.frames), 0L, audio ? AUDIO_TRACKS : List.of(), audio ? AUDIO_TRACKS.get(0) : null, null);
+    }
+
+    @Override
+    @NotNull
+    public List<Chapter> readChapters() throws PacketReader.CancelledException {
+        // They can be in the part of the header that comes last, so real files wait here until it's there or somebody cancels it
+        if (!this.headerRead && this.cancelled.getAsBoolean()) throw new PacketReader.CancelledException("not loaded yet");
+        this.headerRead = true;
+        return this.chapters;
+    }
+
+    @Override
+    public boolean hasMissingChapters() {
+        return this.missingChapters;
     }
 
     @NotNull

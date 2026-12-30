@@ -3,6 +3,8 @@ package de.keksuccino.persephone.media.video.mp4;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.Chapter;
+import de.keksuccino.persephone.media.video.container.ChapterList;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
@@ -42,6 +44,10 @@ public final class Mp4Demuxer implements Demuxer {
     @Nullable
     private PacketReader video;
     private long durationNanos;
+    /** NULL as long as nobody asked for the chapters. */
+    @Nullable
+    private MovieChapters storedChapters;
+    private final ChapterList chapters = new ChapterList();
 
     /**
      * @param source Gets closed together with the demuxer, and also if opening fails.
@@ -220,6 +226,18 @@ public final class Mp4Demuxer implements Demuxer {
             if (reader != this.video) reader.moveTo(time);
         }
         return time;
+    }
+
+    @Override
+    @NotNull
+    public List<Chapter> getChapters() throws IOException {
+        if (this.storedChapters == null) this.storedChapters = new MovieChapters(this.reader, this.movie, this.tracks.getStartOffset());
+        return this.chapters.update(this.storedChapters.read(), this.durationNanos);
+    }
+
+    @Override
+    public boolean hasMissingChapters() {
+        return this.storedChapters != null && !this.storedChapters.isComplete();
     }
 
     @Override

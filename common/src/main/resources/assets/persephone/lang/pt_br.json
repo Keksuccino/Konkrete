@@ -577,6 +577,7 @@
   "persephone.units.radians": "%s rad",
   "persephone.units.seconds": "%s s",
   "persephone.units.ticks": "%s tiques",
+  "persephone.video_player.chapter": "Capítulo %s",
   "persephone.video_player.error.audio_channels": "O som deste vídeo tem %s canais, e isso por enquanto não é compatível",
   "persephone.video_player.error.audio_codec": "O som deste vídeo usa o codec %s, mas por enquanto só Opus, Vorbis, MP3, FLAC, AC-3 e PCM são compatíveis",
   "persephone.video_player.error.broken_data": "Este vídeo está corrompido",

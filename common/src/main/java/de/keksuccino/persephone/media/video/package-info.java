@@ -1,8 +1,8 @@
 /**
  * Decodes videos in pure Java, without native libraries. Nothing in here needs the game, except for the player.
  * <ul>
- *     <li>{@link de.keksuccino.persephone.media.video.player.VideoPlayer} plays videos with sound and subtitles.</li>
- *     <li>{@link de.keksuccino.persephone.media.video.VideoReader} reads single pictures, for example for thumbnails, and tells the size, the duration and the frame rate of a video.</li>
+ *     <li>{@link de.keksuccino.persephone.media.video.player.VideoPlayer} plays videos with sound and subtitles, and can jump to their chapters.</li>
+ *     <li>{@link de.keksuccino.persephone.media.video.VideoReader} reads single pictures, for example for thumbnails, and tells the size, the duration, the frame rate and the chapters of a video.</li>
  * </ul>
  * Everything else needs the single steps, for example to list all tracks of a file, or to get the samples of its sound:
  * <ul>
@@ -20,6 +20,8 @@
  *     only draws normal colors</td></tr>
  *     <tr><td>Audio</td><td>Opus, Vorbis, MP3, FLAC, AC-3 and PCM. Surround sound gets mixed to stereo</td><td>Other codecs like AAC, E-AC-3 and DTS</td></tr>
  *     <tr><td>Subtitles</td><td>ASS, SSA, SRT, WebVTT and PGS, as tracks in MKV files or in separate files. In MP4 files, WebVTT and Timed Text</td><td>Other formats like VobSub, closed captions and TTML</td></tr>
+ *     <tr><td>Chapters</td><td>In all containers, also in several languages and inside of each other</td><td>Playing the chapters of MKV files in another order or from other files. The video always plays from
+ *     its start to its end</td></tr>
  *     <tr><td>Picture size</td><td>Up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side</td><td>Larger videos, like 8K</td></tr>
  * </table>
  *

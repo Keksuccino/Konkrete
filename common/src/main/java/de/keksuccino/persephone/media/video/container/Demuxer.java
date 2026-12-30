@@ -151,6 +151,34 @@ public interface Demuxer extends Closeable {
     long seek(long timestampNanos) throws IOException;
 
     /**
+     * Lists the chapters of the video in the order of their start. {@link Chapter} tells what everybody can expect from them. Doesn't change the position.<br>
+     * They can be at the end of the file, and this never waits for that part of a download. As long as they aren't downloaded, the list is empty, or some of its chapters have no names.
+     * {@link #hasMissingChapters()} tells if it makes sense to call this again later. Only the first call can wait for the rest of the header of an MP4 file, which every packet needs too.<br><br>
+     *
+     * Special cases:
+     * <ul>
+     *     <li>Chapters that the file marks as hidden or disabled are left out. Nothing of the video gets skipped because of that.</li>
+     *     <li>MKV files can have several lists of chapters, which are called editions. Only the best one counts. Editions can also be ordered: they want to play the parts of the video in another order,
+     *     or to play parts of other files in between. This isn't supported, the video always plays from its start to its end. Their chapters are still in the list, at their place in this file, but
+     *     without the ones that are in other files. An edition that isn't ordered always counts more, because it's made for playing the file like that.</li>
+     *     <li>MP4 files can have two different lists. If they contradict each other, the one with more chapters counts.</li>
+     * </ul>
+     *
+     * @return The same list again if nothing changed. Empty if the video has no chapters.
+     */
+    @NotNull
+    default List<Chapter> getChapters() throws IOException {
+        return List.of();
+    }
+
+    /**
+     * If the last call of {@link #getChapters()} couldn't read everything, because a part of it isn't downloaded yet.
+     */
+    default boolean hasMissingChapters() {
+        return false;
+    }
+
+    /**
      * Lists the files inside of the video file, like fonts for its subtitles. {@link #readAttachment(Attachment)} reads their content. Only MKV files can have some.<br>
      * They can be at the end of the file, and this never waits for a download. As long as they aren't downloaded, the list is empty, so call it again later if the video still loads.
      */

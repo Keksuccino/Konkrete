@@ -2,12 +2,14 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.Chapter;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.player.PlaybackEngine.Seek;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -27,6 +29,8 @@ final class PlaybackWorker {
     /** If the sound is only this many pictures longer, the last picture stays a bit longer instead, so nothing of the sound is missing. */
     private static final double MAX_LONGER_PICTURES = 1.5D;
     private static final long MIN_LENGTH = 10_000L;
+    /** How often a web video gets asked for chapters that aren't downloaded yet. */
+    private static final long CHAPTER_CHECK_NANOS = 1_000_000_000L;
     /** How much of another audio track has to be ready before it replaces the old one. More than {@link PlaybackEngine#mayPlay()} needs, because some time passes until the audio thread gets it. */
     private static final long NEXT_AUDIO_LENGTH = 300_000L;
 
@@ -44,6 +48,9 @@ final class PlaybackWorker {
     /** The last seek that got started. */
     @Nullable
     private Seek activeSeek;
+    /** If the file has chapters in a part that isn't downloaded yet. That's normally its end. */
+    private boolean chaptersMissing;
+    private long chapterCheckNanos;
 
     PlaybackWorker(@NotNull PlaybackEngine engine) {
         this.engine = engine;
@@ -103,6 +110,7 @@ final class PlaybackWorker {
         this.updateVideoTrack();
         this.updateAudioSelection();
         this.updateAudioTrack();
+        if (this.chaptersMissing) this.updateChapters();
         boolean worked = false;
         if (!this.video.isReleased()) {
             worked = this.video.pump();
@@ -122,14 +130,26 @@ final class PlaybackWorker {
         // A seek can't cancel opening the video, because it needs the opened video itself
         Media media = this.engine.source.open(() -> this.engine.closed || ((this.media != null) && (this.engine.pendingSeek != null)));
         this.video = new VideoTrack(media, this.engine.pictures, this.engine.clock, this.lock, this.engine.nanoTime, this.engine.loopMemory, this.engine.pictureMemory);
+        // Everybody who waits for the video to be loaded expects its chapters to be there too. This still belongs to opening the video, because it can wait for the rest of the header
+        List<Chapter> chapters = media.readChapters();
+        this.chaptersMissing = media.hasMissingChapters();
         // From here on, a seek can cancel everything that waits
         this.media = media;
-        this.engine.onOpened(media.getInfo());
+        this.engine.onOpened(media.getInfo(), chapters);
+        this.chapterCheckNanos = this.engine.nanoTime.getAsLong();
         // Has to be there before the clock runs for the first time, otherwise the video would start without sound
         this.updateAudioSelection();
         synchronized (this.lock) {
             if (this.engine.pendingSeek == null) this.engine.pendingSeek = new Seek(0L, true);
         }
+    }
+
+    private void updateChapters() throws IOException {
+        long now = this.engine.nanoTime.getAsLong();
+        if ((now - this.chapterCheckNanos) < CHAPTER_CHECK_NANOS) return;
+        this.chapterCheckNanos = now;
+        this.engine.onChaptersFound(this.media.readChapters());
+        this.chaptersMissing = this.media.hasMissingChapters();
     }
 
     private void updateLooping() {
@@ -488,7 +508,7 @@ final class PlaybackWorker {
             long wait = released ? WAIT_FOR_CHANGE : ((this.engine.lastUseNanos + PlaybackEngine.IDLE_NANOS) - now);
             // Somebody still watches and needs the decoder for a picture, although nothing happened for so long. Nobody tells when that's over
             if (wait <= 0L) wait = PlaybackEngine.INVISIBLE_NANOS;
-            return wait;
+            return this.chaptersMissing ? Math.min(CHAPTER_CHECK_NANOS, wait) : wait;
         }
     }
 

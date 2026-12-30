@@ -13,6 +13,8 @@
  *     {@link BlockReader}, and {@link WebVttBlocks} for one kind of subtitles that needs more than the block itself</li>
  *     <li>Cues: the index of the file. Tells which time is in which cluster, and is often at the end: {@link CueReader}, {@link CueTable} for the video and {@link SubtitleIndex} for subtitles</li>
  *     <li>Attachments: files inside of the file, like fonts for the subtitles: {@link AttachmentReader}</li>
+ *     <li>Chapters: the names and times of the parts of the video, in one or more lists. {@link ChapterReader} chooses the best one, and explains what happens with ordered chapters and links to other
+ *     files.</li>
  * </ul>
  * These words are used by all classes:
  * <ul>
