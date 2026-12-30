@@ -77,6 +77,10 @@ subprojects {
                 }
             }
         }
+
+        // For the Dock icon of macOS. Minecraft only brings this library on Macs, so without this, the mod wouldn't compile on Windows and Linux.
+        // It must never get into the finished mod, and the version has to be the one of Minecraft.
+        compileOnly "ca.weblite:java-objc-bridge:1.1"
     }
 
     configurations.configureEach {
