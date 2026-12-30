@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
 import de.keksuccino.persephone.media.subtitle.raster.Outline;
 import org.jetbrains.annotations.NotNull;
@@ -9,18 +9,18 @@ import org.jetbrains.annotations.NotNull;
  * The box and everything that gets calculated with it are 1/64 pixels at a fixed size: for glyphs, the one of {@link de.keksuccino.persephone.media.subtitle.font.OpenTypeFont#scale(int)}, and for drawings, one pixel is one unit of
  * the drawing.
  */
-final class ShapeOutline {
+public final class ShapeOutline {
 
-    final Outline outline;
+    public final Outline outline;
     /** How many 1/64 pixels one unit of the outline has. */
-    final double unit;
+    public final double unit;
     /** The box around all control points, in whole numbers. {@link MaskTransform} rounds positions with it, so even a tiny difference can move a text by 1/8 pixel. */
-    final double left;
-    final double top;
-    final double right;
-    final double bottom;
+    public final double left;
+    public final double top;
+    public final double right;
+    public final double bottom;
 
-    ShapeOutline(@NotNull Outline outline, double unit) {
+    public ShapeOutline(@NotNull Outline outline, double unit) {
         float[] bounds = new float[4];
         outline.getBounds(bounds);
         this.outline = outline;
@@ -31,7 +31,7 @@ final class ShapeOutline {
         this.bottom = Math.rint(bounds[3] * unit);
     }
 
-    int getMemorySize() {
+    public int getMemorySize() {
         return this.outline.getMemorySize();
     }
 

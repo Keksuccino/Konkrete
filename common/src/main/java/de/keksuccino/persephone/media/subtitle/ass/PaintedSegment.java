@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.subtitle.ass;
 
+import de.keksuccino.persephone.media.subtitle.glyph.SegmentFilter;
+import de.keksuccino.persephone.media.subtitle.glyph.SegmentMasks;
 import org.jetbrains.annotations.Nullable;
 
 /**

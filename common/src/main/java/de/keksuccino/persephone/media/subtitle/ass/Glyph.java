@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.subtitle.ass;
 
 import de.keksuccino.persephone.media.subtitle.font.SelectedFont;
+import de.keksuccino.persephone.media.subtitle.glyph.ShapeOutline;
 import org.jetbrains.annotations.Nullable;
 
 /**

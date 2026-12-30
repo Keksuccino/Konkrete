@@ -1,11 +1,13 @@
 package de.keksuccino.persephone.media.subtitle.font;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The encoding of old Macintosh fonts. Java has it too, but not in every installation.
+ * The encoding of old Macintosh fonts and QuickTime files. Java has it too, but not in every installation.
  */
-final class MacRoman {
+@ApiStatus.Internal
+public final class MacRoman {
 
     /** The characters from 128 to 255. The ones below are ASCII. */
     private static final String UPPER_HALF = "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™\u00B4\u00A8≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\u00A0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\uF8FFÒÚÛÙıˆ\u02DC\u00AF\u02D8\u02D9\u02DA\u00B8\u02DD\u02DBˇ";
@@ -14,7 +16,7 @@ final class MacRoman {
     }
 
     @NotNull
-    static String decode(byte @NotNull [] data, int start, int length) {
+    public static String decode(byte @NotNull [] data, int start, int length) {
         StringBuilder text = new StringBuilder(length);
         for (int i = start; i < start + length; i++) text.append((data[i] >= 0) ? (char) data[i] : UPPER_HALF.charAt(data[i] & 0x7F));
         return text.toString();

@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.subtitle.SubtitleImage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -49,6 +50,9 @@ public final class Canvas {
     private int clipX;
     private int clipY;
     private boolean clipInverse;
+    /** The first entries of all groups that are open, with the outermost one first. */
+    private int[] groups = new int[4];
+    private int groupCount;
 
     /**
      * Starts a frame. There is no clip at first.
@@ -59,7 +63,26 @@ public final class Canvas {
         this.width = Math.max(0, width);
         this.height = Math.max(0, height);
         this.list.clear();
+        this.groupCount = 0;
         this.clearClip();
+    }
+
+    /**
+     * Starts a group: everything until {@link #endGroup} gets drawn together first, and then the result gets blended with an opacity. That's different from drawing every single thing with this opacity, because things that cover each other don't
+     * shine through. Groups can be inside of each other. Clips are independent of them.
+     */
+    public void beginGroup() {
+        if (this.groupCount == this.groups.length) this.groups = Arrays.copyOf(this.groups, this.groupCount * 2);
+        this.groups[this.groupCount++] = this.list.startGroup();
+    }
+
+    /**
+     * Ends the last group that is still open. Every group has to be closed before {@link #finish()}.
+     *
+     * @param opacity From 0 for invisible to 255 for no change.
+     */
+    public void endGroup(int opacity) {
+        this.list.endGroup(this.groups[--this.groupCount], opacity);
     }
 
     /**

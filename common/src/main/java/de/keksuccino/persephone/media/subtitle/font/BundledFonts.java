@@ -72,11 +72,12 @@ final class BundledFonts {
     /**
      * Finds a font by the name of its family.
      *
-     * @return The default font if no other one has the name.
+     * @return NULL if none of them has the name.
      */
-    @NotNull
+    @Nullable
     static OpenTypeFont get(@NotNull String family) {
-        return load(FAMILIES.getOrDefault(family.toLowerCase(Locale.ROOT), NotoSansFile.MAIN));
+        NotoSansFile file = isDefault(family) ? NotoSansFile.MAIN : FAMILIES.get(family.toLowerCase(Locale.ROOT));
+        return (file == null) ? null : load(file);
     }
 
     /**

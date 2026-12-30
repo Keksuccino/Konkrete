@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
 import de.keksuccino.persephone.media.subtitle.raster.Outline;
 import org.junit.jupiter.api.Test;

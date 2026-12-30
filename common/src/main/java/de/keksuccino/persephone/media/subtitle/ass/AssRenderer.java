@@ -6,6 +6,11 @@ import de.keksuccino.persephone.media.subtitle.SubtitleRenderer;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEvent;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssScript;
 import de.keksuccino.persephone.media.subtitle.font.SubtitleFonts;
+import de.keksuccino.persephone.media.subtitle.glyph.GlyphMasks;
+import de.keksuccino.persephone.media.subtitle.glyph.MaskBudget;
+import de.keksuccino.persephone.media.subtitle.glyph.SegmentComposer;
+import de.keksuccino.persephone.media.subtitle.glyph.ShapeCache;
+import de.keksuccino.persephone.media.subtitle.glyph.ShapePainter;
 import de.keksuccino.persephone.media.subtitle.raster.Canvas;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -61,7 +66,7 @@ public final class AssRenderer implements SubtitleRenderer {
     public AssRenderer(@NotNull AssScript script, @NotNull SubtitleFonts fonts) {
         this.script = script;
         script.getFonts().forEach(fonts::add);
-        this.eventRenderer = new EventRenderer(script, fonts, new SegmentPainter(this.shapes, this.glyphMasks, this.composer), this.budget);
+        this.eventRenderer = new EventRenderer(script, fonts, new SegmentPainter(new ShapePainter(this.shapes, this.glyphMasks, this.composer)), this.budget);
         this.drawer = new EventDrawer(this.eventRenderer, this.shapes, this.glyphMasks, this.canvas);
     }
 

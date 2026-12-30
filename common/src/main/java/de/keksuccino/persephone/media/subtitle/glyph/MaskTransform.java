@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
  * The matrix has 3x3 numbers, row by row: X and Y are the first two rows, and both get divided by the third one, the depth. It turns the units of the shape into 1/64 pixels. The box of all control points of the shape decides
  * about the precision: the error is the same number of pixels everywhere, so small shapes get by with fewer steps than large ones.
  */
-final class MaskTransform {
+public final class MaskTransform {
 
     /** The largest error in 1/64 pixels that one rounded number is allowed to cause. */
     private static final double PRECISION = 8.0;
@@ -19,7 +19,7 @@ final class MaskTransform {
     /** How many 1/64 pixels one step of the position has. */
     private static final int FRACTION_UNIT = 64 >> FRACTION_BITS;
     /** The closest point of a shape counts as at most this much larger than its center. Otherwise the numbers become useless when a shape nearly touches the camera. */
-    static final double MAX_DEPTH_RATIO = 16.0;
+    public static final double MAX_DEPTH_RATIO = 16.0;
     private static final double MAX_VALUE = 1000000.0;
 
     /** The rounded matrix. The names are the rows and columns. */
@@ -33,11 +33,11 @@ final class MaskTransform {
     int fractionX;
     int fractionY;
     /** The whole pixels of the position. They aren't part of the look. */
-    int pixelX;
-    int pixelY;
+    public int pixelX;
+    public int pixelY;
     /** What rounding has changed at the position, in steps of 1/8 pixel. */
-    double errorX;
-    double errorY;
+    public double errorX;
+    public double errorY;
 
     /**
      * Rounds a matrix.
@@ -46,7 +46,7 @@ final class MaskTransform {
      * @param previousErrorX All shapes of a text have to be moved by the same error, otherwise the distances between letters become uneven. So this is {@link #errorX} of the first one, or 0 for it.
      * @return False if the shape is behind the camera or extremely large.
      */
-    boolean round(double @NotNull [] matrix, @NotNull ShapeOutline shape, double previousErrorX, double previousErrorY) {
+    public boolean round(double @NotNull [] matrix, @NotNull ShapeOutline shape, double previousErrorX, double previousErrorY) {
         double centerX = (shape.left + shape.right) / 2.0;
         double centerY = (shape.top + shape.bottom) / 2.0;
         // One more pixel, so tiny shapes don't get extreme numbers

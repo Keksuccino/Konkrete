@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
 import de.keksuccino.persephone.media.subtitle.raster.Blur;
 import de.keksuccino.persephone.media.subtitle.raster.Mask;
@@ -8,11 +8,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Combines the masks of all glyphs of a segment, blurs them together, and makes the shadow. Doing that for every glyph alone would make the places too dark where two of them overlap. Keeps the results.<br><br>
+ * Combines the masks of all glyphs of a segment, which is a piece of text that gets drawn at once. Also blurs them together, and makes the shadow. Doing that for every glyph alone would make the places too dark where two of them overlap. Keeps the results.<br><br>
  *
  * Usage: {@link #begin()}, then {@link #add} for every glyph, then {@link #compose}.
  */
-final class SegmentComposer {
+public final class SegmentComposer {
 
     /** The glyphs of a segment all have to be there at the same time. If they need more memory than this, the rest of them is missing. That only happens if many letters are as large as the screen. */
     private static final long MAX_GLYPH_MEMORY = 128L << 20;
@@ -24,15 +24,15 @@ final class SegmentComposer {
     /**
      * @param maxSize In bytes.
      */
-    SegmentComposer(long maxSize) {
+    public SegmentComposer(long maxSize) {
         this.cache = new MemoryCache<>(maxSize);
     }
 
-    void nextFrame() {
+    public void nextFrame() {
         this.cache.nextFrame();
     }
 
-    void clear() {
+    public void clear() {
         this.cache.clear();
     }
 

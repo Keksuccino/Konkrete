@@ -41,6 +41,7 @@ final class RegionFinder {
             this.areasBehind = new int[size];
         }
         for (int i = 0; i < list.count; i++) {
+            if (list.isGroupEdge(i)) continue;
             int offset = i * DrawList.SIZE;
             this.mark(list.values[offset + DrawList.LEFT] >> TILE_BITS, list.values[offset + DrawList.TOP] >> TILE_BITS, (list.values[offset + DrawList.RIGHT] - 1) >> TILE_BITS, (list.values[offset + DrawList.BOTTOM] - 1) >> TILE_BITS);
         }

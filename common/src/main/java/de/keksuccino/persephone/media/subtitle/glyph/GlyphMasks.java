@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
 import de.keksuccino.persephone.media.subtitle.raster.Mask;
 import de.keksuccino.persephone.media.subtitle.raster.Outline;
@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Draws single shapes into masks and keeps them, so the same letter with the same size only gets drawn once.
  */
-final class GlyphMasks {
+public final class GlyphMasks {
 
     /** Stands for shapes that are too large to get drawn completely. Their masks depend on the position. */
     private static final Mask TOO_LARGE = new Mask();
@@ -27,15 +27,15 @@ final class GlyphMasks {
     /**
      * @param maxSize In bytes.
      */
-    GlyphMasks(long maxSize) {
+    public GlyphMasks(long maxSize) {
         this.masks = new MemoryCache<>(maxSize);
     }
 
-    void nextFrame() {
+    public void nextFrame() {
         this.masks.nextFrame();
     }
 
-    void clear() {
+    public void clear() {
         this.masks.clear();
     }
 
@@ -44,7 +44,7 @@ final class GlyphMasks {
      * @return Null if nothing is visible. It must not be changed.
      */
     @Nullable
-    Mask get(@NotNull ShapeOutline shape, @NotNull MaskTransform transform, @NotNull DrawArea area) {
+    public Mask get(@NotNull ShapeOutline shape, @NotNull MaskTransform transform, @NotNull DrawArea area) {
         Key probe = this.probe;
         probe.set(shape, transform, null);
         Mask mask = this.masks.get(probe);

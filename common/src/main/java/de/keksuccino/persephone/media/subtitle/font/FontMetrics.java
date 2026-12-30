@@ -6,6 +6,8 @@ import org.jetbrains.annotations.NotNull;
  * The sizes that belong to the complete font, out of the tables <code>head</code>, <code>hhea</code>, <code>OS/2</code>, <code>post</code> and <code>maxp</code>. All of them are units of the font.
  *
  * @param descent Depth below the baseline, normally positive.
+ * @param webAscent Like the ascent, but how web browsers find it. See {@link OpenTypeFont#getWebAscent()}.
+ * @param webLineGap Additional space between two lines, never negative.
  * @param typoDescender Lower edge of the square that the characters get designed in, normally negative. See {@link OpenTypeFont#getTypoDescender()}.
  * @param underlinePosition Middle of the line, normally negative.
  * @param verticalAdvance For all glyphs if the font has no metrics for vertical text.
@@ -14,7 +16,7 @@ import org.jetbrains.annotations.NotNull;
  * @param longOffsets If the offsets of the glyphs have 4 bytes instead of 2.
  * @param glyphCount 0 if the font doesn't tell it, and wrong in some fonts.
  */
-record FontMetrics(int unitsPerEm, int ascent, int descent, int typoDescender, int underlinePosition, int underlineThickness, int strikeoutPosition, int strikeoutThickness, int verticalAdvance, boolean roundedScale, int advanceCount, boolean longOffsets, int glyphCount) {
+record FontMetrics(int unitsPerEm, int ascent, int descent, int webAscent, int webDescent, int webLineGap, int typoDescender, int underlinePosition, int underlineThickness, int strikeoutPosition, int strikeoutThickness, int verticalAdvance, boolean roundedScale, int advanceCount, boolean longOffsets, int glyphCount) {
 
     /** Text gets laid out at a size of 256 pixels. This is the size in 1/64 pixels. */
     private static final int LAYOUT_SIZE = 256 * 64;
@@ -58,11 +60,19 @@ record FontMetrics(int unitsPerEm, int ascent, int descent, int typoDescender, i
                 descent = -head.s16(38);
             }
         }
+        boolean usesTypo = hasOs2 && ((os2.u16(62) & USE_TYPO_METRICS) != 0 || hhea.s16(4) == 0 && hhea.s16(6) == 0);
+        int webAscent = usesTypo ? typoAscender : hhea.s16(4);
+        int webDescent = usesTypo ? -typoDescender : -hhea.s16(6);
+        int webLineGap = Math.max(0, usesTypo ? os2.s16(72) : hhea.s16(8));
+        if (webAscent + webDescent <= 0) {
+            webAscent = ascent;
+            webDescent = descent;
+        }
         // Lines above the baseline are no underline, and the other way around. Fonts with such values get none
         boolean underline = post.s16(8) <= 0 && post.s16(10) > 0;
         boolean strikeout = hasOs2 && os2.s16(28) >= 0 && os2.s16(26) > 0;
         int unitsPerEm = head.u16(18);
-        return new FontMetrics((unitsPerEm == 0) ? 1000 : unitsPerEm, ascent, descent, typoDescender, underline ? post.s16(8) : 0, underline ? post.s16(10) : 0, strikeout ? os2.s16(28) : 0, strikeout ? os2.s16(26) : 0, verticalAdvance, hinted && (head.u16(16) & INTEGER_SCALING) != 0, hhea.u16(34), head.u16(50) != 0, maxp.u16(4));
+        return new FontMetrics((unitsPerEm == 0) ? 1000 : unitsPerEm, ascent, descent, webAscent, webDescent, webLineGap, typoDescender, underline ? post.s16(8) : 0, underline ? post.s16(10) : 0, strikeout ? os2.s16(28) : 0, strikeout ? os2.s16(26) : 0, verticalAdvance, hinted && (head.u16(16) & INTEGER_SCALING) != 0, hhea.u16(34), head.u16(50) != 0, maxp.u16(4));
     }
 
     static boolean isUsableOs2(@NotNull FontTable os2) {

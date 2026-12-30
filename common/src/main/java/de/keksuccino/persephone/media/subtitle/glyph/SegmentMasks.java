@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
 import de.keksuccino.persephone.media.subtitle.raster.Mask;
 import org.jetbrains.annotations.NotNull;
@@ -7,15 +7,15 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The finished masks of a segment. They can get shared with other segments and with the masks of single glyphs, so nobody is allowed to change them.
  */
-final class SegmentMasks {
+public final class SegmentMasks {
 
     /** The text itself. Null if there is none, like for the others. */
     @Nullable
-    Layer text;
+    public Layer text;
     @Nullable
-    Layer border;
+    public Layer border;
     @Nullable
-    Layer shadow;
+    public Layer shadow;
 
     /**
      * How much memory it needs that isn't shared.
@@ -33,7 +33,7 @@ final class SegmentMasks {
      *
      * @param shared If the mask also belongs to something else.
      */
-    record Layer(@NotNull Mask mask, int x, int y, boolean shared) {
+    public record Layer(@NotNull Mask mask, int x, int y, boolean shared) {
     }
 
 }

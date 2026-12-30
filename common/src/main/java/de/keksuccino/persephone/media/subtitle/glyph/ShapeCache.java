@@ -1,6 +1,5 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
-import de.keksuccino.persephone.media.subtitle.ass.script.AssShape;
 import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
 import de.keksuccino.persephone.media.subtitle.font.SelectedFont;
 import de.keksuccino.persephone.media.subtitle.raster.Outline;
@@ -10,38 +9,38 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Makes the outlines of glyphs, drawings and their borders, and keeps them. They don't depend on the size of the text or the screen.
  */
-final class ShapeCache {
+public final class ShapeCache {
 
     private static final long MAX_SIZE = 16L << 20;
     /** One unit of a drawing in the units of {@link ShapeOutline}. */
     private static final double DRAWING_UNIT = 64.0;
     /** How exact borders are, in the units of the outline that gets enlarged for it, see {@link Border}. */
-    static final int BORDER_PRECISION = 16;
+    public static final int BORDER_PRECISION = 16;
     /** Added before rounding to the nearest whole number to get the next lower one. All coordinates are whole numbers before they get shrunk by a power of 2, so nothing else can be in the small gap. */
     private static final double ROUND_DOWN = -0.499;
 
     private final MemoryCache<Object, ShapeOutline> shapes = new MemoryCache<>(MAX_SIZE);
     private final OutlineStroker stroker = new OutlineStroker();
     private final Outline enlarged = new Outline();
-    /** The box that border style 3 draws behind every glyph. One pixel large, everything else is a matter of its scale. */
+    /** The box that border style 3 of ASS draws behind every glyph. One pixel large, everything else is a matter of its scale. */
     private final ShapeOutline box;
 
-    ShapeCache() {
+    public ShapeCache() {
         Outline outline = new Outline();
         outline.addRectangle(0.0F, 0.0F, 64.0F, 64.0F);
         this.box = new ShapeOutline(outline, 1.0);
     }
 
-    void nextFrame() {
+    public void nextFrame() {
         this.shapes.nextFrame();
     }
 
-    void clear() {
+    public void clear() {
         this.shapes.clear();
     }
 
     @NotNull
-    ShapeOutline getBox() {
+    public ShapeOutline getBox() {
         return this.box;
     }
 
@@ -49,7 +48,7 @@ final class ShapeCache {
      * @param rotated If the glyph lies on its side for vertical text.
      */
     @NotNull
-    ShapeOutline getGlyph(@NotNull SelectedFont font, int glyph, boolean rotated, boolean underline, boolean strikeout) {
+    public ShapeOutline getGlyph(@NotNull SelectedFont font, int glyph, boolean rotated, boolean underline, boolean strikeout) {
         GlyphKey key = new GlyphKey(font, glyph, rotated, underline, strikeout);
         ShapeOutline shape = this.shapes.get(key);
         if (shape == null) {
@@ -88,7 +87,7 @@ final class ShapeCache {
      * From units of a font to the units of {@link ShapeOutline}. It only has 16 bits behind the point. That's not enough to see a difference in a letter, but the box of a glyph can become one unit larger by it, and that decides about
      * which 1/8 pixel a complete line gets rounded to.
      */
-    static double getScale(@NotNull OpenTypeFont font) {
+    public static double getScale(@NotNull OpenTypeFont font) {
         return Math.rint((256.0 * 64.0 * 65536.0) / font.getLineHeight()) / 65536.0;
     }
 
@@ -108,13 +107,16 @@ final class ShapeCache {
 
     /**
      * For drawings and the shapes of clips.
+     *
+     * @param key Stands for the outline. The same key always gives the same shape.
+     * @param outline In pixels. Nobody is allowed to change it afterwards.
      */
     @NotNull
-    ShapeOutline getDrawing(@NotNull AssShape drawing) {
-        ShapeOutline shape = this.shapes.get(drawing);
+    public ShapeOutline getDrawing(@NotNull Object key, @NotNull Outline outline) {
+        ShapeOutline shape = this.shapes.get(key);
         if (shape == null) {
-            shape = new ShapeOutline(drawing.outline(), DRAWING_UNIT);
-            this.shapes.put(drawing, shape, shape.getMemorySize());
+            shape = new ShapeOutline(outline, DRAWING_UNIT);
+            this.shapes.put(key, shape, shape.getMemorySize());
         }
         return shape;
     }
@@ -123,7 +125,7 @@ final class ShapeCache {
      * Makes the outline of a shape together with its border, enlarged like {@link Border} says.
      */
     @NotNull
-    ShapeOutline getBorder(@NotNull Border border) {
+    public ShapeOutline getBorder(@NotNull Border border) {
         ShapeOutline shape = this.shapes.get(border);
         if (shape == null) {
             double unit = border.shape().unit;
@@ -144,7 +146,7 @@ final class ShapeCache {
      * @param enlargementX The shape gets enlarged by {@code 2 ^ enlargementX}. Negative if it gets smaller.
      * @param radiusX In steps of {@link #BORDER_PRECISION}, in the units of the enlarged shape.
      */
-    record Border(@NotNull ShapeOutline shape, int enlargementX, int enlargementY, int radiusX, int radiusY) {
+    public record Border(@NotNull ShapeOutline shape, int enlargementX, int enlargementY, int radiusX, int radiusY) {
     }
 
     private record GlyphKey(@NotNull SelectedFont font, int glyph, boolean rotated, boolean underline, boolean strikeout) {

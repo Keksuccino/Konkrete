@@ -3,6 +3,10 @@ package de.keksuccino.persephone.media.subtitle.ass;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEffect;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssScript;
 import de.keksuccino.persephone.media.subtitle.font.SubtitleFonts;
+import de.keksuccino.persephone.media.subtitle.glyph.DrawArea;
+import de.keksuccino.persephone.media.subtitle.glyph.MaskBudget;
+import de.keksuccino.persephone.media.subtitle.glyph.SegmentFilter;
+import de.keksuccino.persephone.media.subtitle.raster.Blur;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -113,7 +117,7 @@ final class EventRenderer {
             }
             int runIndex = visible.line.glyphs[segment.firstVisible].run;
             TextRun run = visible.state.runs[runIndex];
-            this.filter.set(run, (segment.karaoke == KaraokeType.FILL) || (segment.karaoke == KaraokeType.BORDER), scale);
+            this.setFilter(run, (segment.karaoke == KaraokeType.FILL) || (segment.karaoke == KaraokeType.BORDER), scale);
             if (!samePlace || !this.filter.isSame(painted.filter) || !run.style.hasSameShape(visible.previousState.runs[runIndex].style)) painted.hasMasks = false;
             painted.filter.copyFrom(this.filter);
             this.setColors(segment, run, visible.state.lastLook.borderStyle != BOX_BEHIND_LINES, painted);
@@ -131,6 +135,30 @@ final class EventRenderer {
             this.countMasks(painted);
             if (painted.partlySung) painted.fillEdge = (int) Math.round((painted.leftEdge / 64.0) + ((segment.fillPosition / 64.0) * this.geometry.aspect));
         }
+    }
+
+    /**
+     * Finds out what has to happen to the masks of a segment, and stores it in {@link #filter}.
+     *
+     * @param run The one of its first visible glyph.
+     * @param karaokeHides If the kind of karaoke draws the text or the border partly or not at all.
+     */
+    private void setFilter(@NotNull TextRun run, boolean karaokeHides, @NotNull EventScale scale) {
+        TextStyle style = run.style;
+        SegmentFilter filter = this.filter;
+        filter.box = style.borderStyle == 3;
+        filter.hasBorder = (style.borderX != 0.0) || (style.borderY != 0.0);
+        filter.hasShadow = (style.shadowX != 0.0) || (style.shadowY != 0.0);
+        filter.fillsShadow = filter.hasShadow && (karaokeHides || ((style.primaryColor >>> 24) != 0xFF) || filter.box);
+        // The shadow of invisible text without a border is invisible too
+        if (!filter.hasBorder && !filter.fillsShadow) filter.hasShadow = false;
+        boolean opaque = ((style.primaryColor >>> 24) == 0) && ((style.secondaryColor >>> 24) == 0) && (run.fade == 0);
+        filter.fillsBorder = filter.box || (filter.hasBorder && opaque);
+        filter.edgeBlur = style.edgeBlur;
+        double deviationX = style.blur * scale.layoutX() * Blur.DEVIATION_PER_BLUR;
+        double deviationY = style.blur * scale.layoutY() * Blur.DEVIATION_PER_BLUR;
+        filter.setBlur(deviationX, deviationY);
+        filter.setShadow(filter.hasShadow ? (style.shadowX * scale.borderX()) : 0.0, filter.hasShadow ? (style.shadowY * scale.borderY()) : 0.0, deviationX, deviationY);
     }
 
     /**

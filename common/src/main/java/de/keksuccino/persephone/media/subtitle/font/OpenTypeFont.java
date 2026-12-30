@@ -284,6 +284,28 @@ public final class OpenTypeFont {
     }
 
     /**
+     * Height above the baseline in WebVTT subtitles. Web browsers take it from other tables than programs for ASS, so many fonts have two different ones. There, the size of the text is the one of the em square, so multiply it with
+     * <code>size / getUnitsPerEm()</code>.
+     */
+    public int getWebAscent() {
+        return this.getMetrics().webAscent();
+    }
+
+    /**
+     * Depth below the baseline in WebVTT subtitles, normally positive.
+     */
+    public int getWebDescent() {
+        return this.getMetrics().webDescent();
+    }
+
+    /**
+     * Additional space between two lines in WebVTT subtitles, often 0.
+     */
+    public int getWebLineGap() {
+        return this.getMetrics().webLineGap();
+    }
+
+    /**
      * The lower edge of the square that the characters get designed in. It's relative to the baseline and below it, so this is normally negative. 0 if the font doesn't tell it. It comes from
      * <code>sTypoDescender</code> of the <code>OS/2</code> table.<br><br>
      *

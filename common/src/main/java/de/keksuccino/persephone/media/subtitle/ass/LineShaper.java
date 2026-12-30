@@ -23,8 +23,6 @@ final class LineShaper {
     private static final int FIRST_ROTATED_CHARACTER = 0x2F1;
     private static final int ZERO_WIDTH_NON_JOINER = 0x200C;
     private static final int ZERO_WIDTH_JOINER = 0x200D;
-    /** Draws a key around the character before it, for emojis that show the keys of a phone. */
-    private static final int KEYCAP = 0x20E3;
 
     private final AssScript script;
     private final SubtitleFonts fonts;
@@ -94,23 +92,21 @@ final class LineShaper {
                     glyph.font = (run.startsSegment && (j == run.start)) ? selection.getMain() : line.glyphs[j - 1].font;
                 } else {
                     glyph.font = selection.find(character);
-                    if ((character == KEYCAP) && (style.spacing == 0.0) && !selection.isVertical()) this.joinKeycap(line, run.start, j);
+                    if ((character == FontSelection.KEYCAP) && (style.spacing == 0.0) && !selection.isVertical()) this.joinKeycap(line, run.start, j);
                 }
             }
         }
     }
 
     /**
-     * Lets the font of a keycap also draw the digit before it. Fonts for text have the digit but not the key, and only a single font can put both together. Without that, there would be an empty key behind the digit.
+     * Gives the digit in front of a keycap the same font.
      *
      * @param start The first character that can belong to it.
      */
     private void joinKeycap(@NotNull ShapedLine line, int start, int keycap) {
-        int digit = keycap - 1;
-        // There usually is a variation selector between them
-        while ((digit > start) && CharacterData.isDefaultIgnorable(line.characters[digit])) digit--;
         SelectedFont font = line.glyphs[keycap].font;
-        if ((digit < start) || (line.characters[digit] <= ' ') || (font.font().getGlyph(line.characters[digit]) == 0)) return;
+        int digit = FontSelection.findKeycapDigit(line.characters, start, keycap, font);
+        if (digit < 0) return;
         for (int i = digit; i <= keycap; i++) {
             line.glyphs[i].font = font;
             // Without any letters in the text, they would have different ones

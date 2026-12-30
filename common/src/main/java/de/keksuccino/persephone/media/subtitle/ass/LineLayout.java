@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.subtitle.ass;
 import de.keksuccino.persephone.media.subtitle.ass.Glyph.LineBreak;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssDrawing;
 import de.keksuccino.persephone.media.subtitle.font.OpenTypeFont;
+import de.keksuccino.persephone.media.subtitle.glyph.ShapeCache;
 import de.keksuccino.persephone.media.subtitle.shape.BidiText;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
@@ -121,7 +122,7 @@ final class LineLayout {
         double scaleY = style.scaleY * drawing.scale() * scale.y();
         double descent = drawing.baselineOffset() * 64.0;
         double ascent = (drawing.shape().height() * 64.0) - descent;
-        glyph.shape = this.shapes.getDrawing(drawing.shape());
+        glyph.shape = this.shapes.getDrawing(drawing.shape(), drawing.shape().outline());
         glyph.scaleX = scaleX;
         glyph.scaleY = scaleY;
         glyph.shapeY = -ascent * scaleY;

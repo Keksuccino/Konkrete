@@ -5,9 +5,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Remembers what gets drawn, from the back to the front, without drawing it. Two lists with the same entries give the same picture, because the entries know the version of their masks.
+ * Remembers what gets drawn, from the back to the front, without drawing it. Two lists with the same entries give the same picture, because the entries know the version of their masks.<br><br>
+ *
+ * A group is everything between two entries that don't draw anything themselves, see {@link #startGroup()}. Both have the same rectangle, which contains everything of the group.
  */
 final class DrawList {
+
+    /** Stand for the start and the end of a group in {@link #masks}. The alpha in {@link #COLOR} is the opacity of the group. */
+    static final Mask GROUP_START = new Mask();
+    static final Mask GROUP_END = new Mask();
 
     /** Positions of the numbers of an entry. The visible rectangle comes first, with right and bottom outside of it. */
     static final int LEFT = 0;
@@ -63,6 +69,55 @@ final class DrawList {
     }
 
     /**
+     * Starts a group. {@link #endGroup} has to follow before anybody uses the list.
+     *
+     * @return The number of its first entry, for the end of the group.
+     */
+    int startGroup() {
+        this.add(0, 0, 0, 0, GROUP_START, 0, 0, 0, null, 0, 0, false);
+        return this.count - 1;
+    }
+
+    /**
+     * Ends a group. A group without anything in it disappears.
+     *
+     * @param opacity From 0 to 255. The complete group gets blended with it.
+     */
+    void endGroup(int start, int opacity) {
+        int[] values = this.values;
+        int left = Integer.MAX_VALUE;
+        int top = Integer.MAX_VALUE;
+        int right = Integer.MIN_VALUE;
+        int bottom = Integer.MIN_VALUE;
+        for (int offset = (start + 1) * SIZE; offset < (this.count * SIZE); offset += SIZE) {
+            left = Math.min(left, values[offset + LEFT]);
+            top = Math.min(top, values[offset + TOP]);
+            right = Math.max(right, values[offset + RIGHT]);
+            bottom = Math.max(bottom, values[offset + BOTTOM]);
+        }
+        if ((opacity == 0) || (this.count == (start + 1))) {
+            Arrays.fill(this.masks, start * 2, this.count * 2, null);
+            this.count = start;
+            return;
+        }
+        int offset = start * SIZE;
+        values[offset + LEFT] = left;
+        values[offset + TOP] = top;
+        values[offset + RIGHT] = right;
+        values[offset + BOTTOM] = bottom;
+        values[offset + COLOR] = opacity << 24;
+        this.add(left, top, right, bottom, GROUP_END, 0, 0, opacity << 24, null, 0, 0, false);
+    }
+
+    /**
+     * If an entry is the start or the end of a group, so it doesn't draw anything.
+     */
+    boolean isGroupEdge(int entry) {
+        Mask mask = this.masks[entry * 2];
+        return (mask == GROUP_START) || (mask == GROUP_END);
+    }
+
+    /**
      * Replaces everything with the parts of another list that are visible in a rectangle.
      */
     void setPart(@NotNull DrawList source, int left, int top, int right, int bottom) {
@@ -74,6 +129,12 @@ final class DrawList {
             int partRight = Math.min(right, source.values[offset + RIGHT]);
             int partBottom = Math.min(bottom, source.values[offset + BOTTOM]);
             if ((partLeft >= partRight) || (partTop >= partBottom)) continue;
+            if ((source.masks[i * 2] == GROUP_END) && (this.masks[(this.count - 1) * 2] == GROUP_START)) {
+                // Nothing of the group is in the rectangle
+                this.count--;
+                this.masks[this.count * 2] = null;
+                continue;
+            }
             int target = this.reserve();
             System.arraycopy(source.values, offset, this.values, target, SIZE);
             this.values[target + LEFT] = partLeft;

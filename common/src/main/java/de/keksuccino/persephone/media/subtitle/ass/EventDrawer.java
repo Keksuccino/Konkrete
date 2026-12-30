@@ -1,5 +1,11 @@
 package de.keksuccino.persephone.media.subtitle.ass;
 
+import de.keksuccino.persephone.media.subtitle.glyph.DrawArea;
+import de.keksuccino.persephone.media.subtitle.glyph.GlyphMasks;
+import de.keksuccino.persephone.media.subtitle.glyph.MaskTransform;
+import de.keksuccino.persephone.media.subtitle.glyph.SegmentMasks;
+import de.keksuccino.persephone.media.subtitle.glyph.ShapeCache;
+import de.keksuccino.persephone.media.subtitle.glyph.ShapeOutline;
 import de.keksuccino.persephone.media.subtitle.raster.Canvas;
 import de.keksuccino.persephone.media.subtitle.raster.Mask;
 import org.jetbrains.annotations.NotNull;
@@ -108,7 +114,7 @@ final class EventDrawer {
         matrix[6] = 0.0;
         matrix[7] = 0.0;
         matrix[8] = 1.0;
-        ShapeOutline shape = this.shapes.getDrawing(state.shapeClip);
+        ShapeOutline shape = this.shapes.getDrawing(state.shapeClip, state.shapeClip.outline());
         // A clip that is too large to make sense does nothing
         if (!this.clipTransform.round(matrix, shape, 0.0, 0.0)) return true;
         Mask mask = this.glyphMasks.get(shape, this.clipTransform, DrawArea.of(geometry.width, geometry.height, 0));

@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.media.subtitle.ass;
+package de.keksuccino.persephone.media.subtitle.glyph;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
  * Keeps things that are expensive to make, until they need too much memory. Then the ones that weren't used for the longest time have to go. Things that the last frame needed are allowed to need a few times more, because the next one
  * most likely needs them again.
  */
-final class MemoryCache<K, V> {
+public final class MemoryCache<K, V> {
 
     /** What an entry needs apart from its value, roughly. */
     private static final int ENTRY_SIZE = 200;
@@ -25,14 +25,14 @@ final class MemoryCache<K, V> {
     /**
      * @param maxSize In bytes.
      */
-    MemoryCache(long maxSize) {
+    public MemoryCache(long maxSize) {
         this.maxSize = maxSize;
     }
 
     /**
      * Starts a new frame and removes what doesn't fit anymore.
      */
-    void nextFrame() {
+    public void nextFrame() {
         this.frame++;
         if (this.size <= this.maxSize) return;
         Iterator<Entry<V>> iterator = this.entries.values().iterator();
@@ -48,7 +48,7 @@ final class MemoryCache<K, V> {
      * @param key Can get changed and used for something else afterwards.
      */
     @Nullable
-    V get(@NotNull K key) {
+    public V get(@NotNull K key) {
         Entry<V> entry = this.entries.get(key);
         if (entry == null) return null;
         entry.lastUse = this.frame;
@@ -59,7 +59,7 @@ final class MemoryCache<K, V> {
      * @param key Must never change anymore, and not be there already.
      * @param size How many bytes the value needs.
      */
-    void put(@NotNull K key, @NotNull V value, long size) {
+    public void put(@NotNull K key, @NotNull V value, long size) {
         Entry<V> entry = new Entry<>(value, size + ENTRY_SIZE);
         entry.lastUse = this.frame;
         this.entries.put(key, entry);
@@ -78,7 +78,7 @@ final class MemoryCache<K, V> {
         }
     }
 
-    void clear() {
+    public void clear() {
         this.entries.clear();
         this.size = 0;
     }

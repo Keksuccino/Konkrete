@@ -1,7 +1,9 @@
 package de.keksuccino.persephone.media.subtitle.font;
 
+import de.keksuccino.persephone.media.subtitle.shape.unicode.CharacterData;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,25 +17,37 @@ import java.util.Map;
 @ApiStatus.Internal
 public final class FontSelection {
 
+    /** Draws a key around the character before it, for emojis that show the keys of a phone. */
+    public static final int KEYCAP = 0x20E3;
+
     private final SubtitleFonts fonts;
     private final int weight;
     private final boolean italic;
     private final boolean vertical;
+    @Nullable
+    private final String language;
     /** All fonts of the family, the best one first. */
     private final List<SelectedFont> family;
+    /** The names of other families that come next. */
+    private final List<String> otherFamilies;
+    /** Their fonts, as soon as a character needs them. Looking for a name can mean to go through all fonts of the computer, so that must not happen again for every character. */
+    private final Map<String, List<SelectedFont>> otherFonts = new HashMap<>();
     private final SelectedFont main;
     /** The fonts for characters that the main one doesn't have. */
     private final Map<Integer, SelectedFont> others = new HashMap<>();
 
     /**
      * @param family At least one font.
+     * @param language Decides which font for Chinese characters is the first one.
      */
-    FontSelection(@NotNull SubtitleFonts fonts, @NotNull List<SelectedFont> family, int weight, boolean italic, boolean vertical) {
+    FontSelection(@NotNull SubtitleFonts fonts, @NotNull List<SelectedFont> family, @NotNull List<String> otherFamilies, int weight, boolean italic, boolean vertical, @Nullable String language) {
         this.fonts = fonts;
         this.weight = weight;
         this.italic = italic;
         this.vertical = vertical;
+        this.language = language;
         this.family = family;
+        this.otherFamilies = otherFamilies;
         this.main = family.get(0);
     }
 
@@ -65,8 +79,28 @@ public final class FontSelection {
         for (SelectedFont font : this.family) {
             if (font.font().getGlyph(codepoint) != 0) return font;
         }
-        SelectedFont fallback = this.fonts.findFallback(codepoint, this.weight, this.italic);
+        for (String family : this.otherFamilies) {
+            for (SelectedFont font : this.otherFonts.computeIfAbsent(family, name -> this.fonts.findFonts(name, this.weight, this.italic))) {
+                if (font.font().getGlyph(codepoint) != 0) return font;
+            }
+        }
+        SelectedFont fallback = this.fonts.findFallback(codepoint, this.weight, this.italic, this.language);
         return (fallback == null) ? this.main : fallback;
+    }
+
+    /**
+     * Finds the digit that belongs to a {@link #KEYCAP}. It should get the font of the keycap, together with everything between them. Fonts for text have the digit but not the key, and only a single font can put both together. Without that,
+     * there would be an empty key behind the digit.
+     *
+     * @param start The first character that can belong to it.
+     * @param font The one of the keycap.
+     * @return -1 if there is no digit, or if the font doesn't have it.
+     */
+    public static int findKeycapDigit(int @NotNull [] characters, int start, int keycap, @NotNull SelectedFont font) {
+        int digit = keycap - 1;
+        // There usually is a variation selector between them
+        while ((digit > start) && CharacterData.isDefaultIgnorable(characters[digit])) digit--;
+        return ((digit < start) || (characters[digit] <= ' ') || (font.font().getGlyph(characters[digit]) == 0)) ? -1 : digit;
     }
 
     /**

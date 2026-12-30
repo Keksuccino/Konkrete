@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.subtitle.raster;
 
 import de.keksuccino.persephone.media.subtitle.SubtitleImage;
 import org.junit.jupiter.api.Test;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -13,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CanvasTest {
@@ -170,6 +172,77 @@ class CanvasTest {
             assertEquals(0xFF000000 | (frame - 1), last.pixels()[(200 * 100) - 1]);
         }
         assertEquals(2, arrays.size());
+    }
+
+    @Test
+    void manyThingsCanStartInTheSameRow() {
+        this.canvas.begin(WIDTH, HEIGHT);
+        // In front of some and behind others that start in another row
+        this.canvas.drawRectangle(0, 0, 10, 10, HALF_BLUE);
+        for (int i = 0; i < 200_000; i++) this.canvas.drawRectangle(i % 10, 5, (i % 10) + 1, 6, 0xFF000000 | i);
+        this.canvas.drawRectangle(0, 0, 5, 10, HALF_BLUE);
+        int[] pixels = assertTimeoutPreemptively(Duration.ofSeconds(5L), () -> assemble(this.canvas.finish(), WIDTH, HEIGHT));
+        assertEquals(blend(0xFF000000 | 199_990, HALF_BLUE, 255), pixels[5 * WIDTH]);
+        assertEquals(0xFF000000 | 199_999, pixels[(5 * WIDTH) + 9]);
+        assertEquals(blend(0, HALF_BLUE, 255), pixels[(6 * WIDTH) + 9]);
+    }
+
+    @Test
+    void groupsGetBlendedTogether() {
+        this.canvas.begin(WIDTH, HEIGHT);
+        this.canvas.drawRectangle(0, 0, 100, 50, HALF_BLUE);
+        this.canvas.beginGroup();
+        this.canvas.drawRectangle(10, 10, 40, 40, RED);
+        this.canvas.draw(solid(0, 0, 30, 30), 20, 20, 0xFF00FF00);
+        this.canvas.endGroup(128);
+        int[] pixels = assemble(this.canvas.finish(), WIDTH, HEIGHT);
+        int below = blend(0, HALF_BLUE, 255);
+        assertEquals(below, pixels[0]);
+        // The green part covers the red one completely before both get transparent
+        assertEquals(blend(below, 0x800000FF, 255), pixels[(15 * WIDTH) + 15]);
+        assertEquals(blend(below, 0x8000FF00, 255), pixels[(30 * WIDTH) + 30]);
+        assertEquals(blend(below, 0x8000FF00, 255), pixels[(45 * WIDTH) + 45]);
+    }
+
+    @Test
+    void groupsCanBeInsideOfEachOther() {
+        this.canvas.begin(WIDTH, HEIGHT);
+        this.canvas.beginGroup();
+        this.canvas.beginGroup();
+        this.canvas.endGroup(255);
+        this.canvas.beginGroup();
+        this.canvas.drawRectangle(0, 0, 10, 10, RED);
+        // Too far away for the same image
+        this.canvas.drawRectangle(250, 150, 260, 160, RED);
+        this.canvas.endGroup(128);
+        this.canvas.drawRectangle(5, 0, 10, 10, 0xFF00FF00);
+        this.canvas.endGroup(128);
+        List<SubtitleImage> images = this.canvas.finish();
+        assertEquals(2, images.size());
+        int[] pixels = assemble(images, WIDTH, HEIGHT);
+        assertEquals(64, pixels[0] >>> 24, 1);
+        assertEquals(64, pixels[(155 * WIDTH) + 255] >>> 24, 1);
+        assertEquals(0x80008000, pixels[7]);
+        // Nothing of an invisible group is left
+        this.canvas.begin(WIDTH, HEIGHT);
+        this.canvas.beginGroup();
+        this.canvas.drawRectangle(0, 0, 10, 10, RED);
+        this.canvas.endGroup(0);
+        assertTrue(this.canvas.finish().isEmpty());
+    }
+
+    @Test
+    void groupsKeepTheirImages() {
+        List<List<SubtitleImage>> frames = new ArrayList<>();
+        for (int opacity : new int[] {100, 100, 101}) {
+            this.canvas.begin(WIDTH, HEIGHT);
+            this.canvas.beginGroup();
+            this.canvas.drawRectangle(0, 0, 10, 10, RED);
+            this.canvas.endGroup(opacity);
+            frames.add(this.canvas.finish());
+        }
+        assertSame(frames.get(0).get(0), frames.get(1).get(0));
+        assertNotSame(frames.get(1).get(0), frames.get(2).get(0));
     }
 
 }

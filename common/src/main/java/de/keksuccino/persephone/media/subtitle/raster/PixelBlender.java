@@ -24,6 +24,9 @@ final class PixelBlender {
     private static final int OPAQUE = 0x00FF0000;
 
     private int[] row = new int[0];
+    /** The rows of the groups that are open, with the outermost one first. {@link #row} is the one of the innermost group, or the real one if there is no group. */
+    private int[][] groupRows = new int[0][];
+    private int groupCount;
     /** How much of the pixel below stays visible, from 0 to 255. At the same index as the pixel. */
     private int[] transparencies = new int[0];
     /** Start and end of all runs of pixels that have different transparencies, and of the ones that are completely covered. */
@@ -46,6 +49,48 @@ final class PixelBlender {
             this.solidRuns = new int[runs];
         }
         Arrays.fill(this.row, 0, width, 0);
+    }
+
+    /**
+     * Starts a group. Everything until its end gets drawn as if there were nothing below it.
+     *
+     * @param end Nothing of the group is outside of this part of the row.
+     */
+    void beginGroup(int start, int end) {
+        if (this.groupCount == this.groupRows.length) this.groupRows = Arrays.copyOf(this.groupRows, Math.max(4, this.groupCount * 2));
+        int[] outer = this.row;
+        int[] inner = this.groupRows[this.groupCount];
+        if ((inner == null) || (inner.length < outer.length)) inner = new int[outer.length];
+        Arrays.fill(inner, start, end, 0);
+        // The place of the inner row keeps the outer one until the end of the group
+        this.groupRows[this.groupCount++] = outer;
+        this.row = inner;
+    }
+
+    /**
+     * Draws everything since the start of the group with an opacity on top of what was there before it.
+     */
+    void endGroup(int start, int end, int opacity) {
+        int[] inner = this.row;
+        this.row = this.groupRows[--this.groupCount];
+        this.groupRows[this.groupCount] = inner;
+        blendGroup(this.row, inner, start, end, opacity);
+    }
+
+    /**
+     * Both rows have premultiplied alpha, so this is {@code group * opacity + pixel * (1 - alpha of the group * opacity)}.
+     */
+    private static void blendGroup(int[] pixels, int[] group, int start, int end, int opacity) {
+        for (int i = start; i < end; i++) {
+            int color = group[i];
+            if (color == 0) continue;
+            int redBlue = weigh(color & TWO_CHANNELS, opacity);
+            int greenAlpha = weigh((color >>> 8) & TWO_CHANNELS, opacity);
+            int source = divide(redBlue, greenAlpha);
+            int transparency = 255 - (source >>> 24);
+            int pixel = pixels[i];
+            pixels[i] = source + divide(weigh(pixel & TWO_CHANNELS, transparency), weigh((pixel >>> 8) & TWO_CHANNELS, transparency));
+        }
     }
 
     /**

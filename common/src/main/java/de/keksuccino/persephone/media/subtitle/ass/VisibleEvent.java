@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.subtitle.ass;
 
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEvent;
+import de.keksuccino.persephone.media.subtitle.glyph.ShapeCache;
 import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 

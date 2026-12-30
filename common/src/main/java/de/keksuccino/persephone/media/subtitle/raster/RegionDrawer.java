@@ -14,8 +14,8 @@ import java.util.Arrays;
 final class RegionDrawer {
 
     private final PixelBlender blender = new PixelBlender();
-    /** For every row the first entry that starts in it, or -1. {@link #next} has the other ones. */
-    private int[] firstEntries = new int[0];
+    /** For every row the last entry that starts in it, or -1. {@link #next} has the other ones, from the back to the front of the list. */
+    private int[] startingEntries = new int[0];
     private int[] next = new int[0];
     /** The entries that touch the current row, in the order of the list. */
     private int[] active = new int[0];
@@ -33,7 +33,7 @@ final class RegionDrawer {
         if (this.cut.length < (width + Mask.SPARE_BYTES)) this.cut = new byte[width + Mask.SPARE_BYTES];
         this.activeCount = 0;
         for (int row = 0; row < height; row++) {
-            for (int entry = this.firstEntries[row]; entry >= 0; entry = this.next[entry]) this.activate(entry);
+            this.activate(this.startingEntries[row]);
             if (this.activeCount == 0) {
                 Arrays.fill(pixels, row * width, (row + 1) * width, 0);
                 continue;
@@ -52,26 +52,36 @@ final class RegionDrawer {
     }
 
     private void sortByFirstRow(DrawList list, int top, int height) {
-        if (this.firstEntries.length < height) this.firstEntries = new int[height];
+        if (this.startingEntries.length < height) this.startingEntries = new int[height];
         if (this.next.length < list.count) {
             this.next = new int[list.values.length / DrawList.SIZE];
             this.active = new int[this.next.length];
         }
-        Arrays.fill(this.firstEntries, 0, height, -1);
+        Arrays.fill(this.startingEntries, 0, height, -1);
         for (int entry = 0; entry < list.count; entry++) {
             int row = list.values[(entry * DrawList.SIZE) + DrawList.TOP] - top;
-            this.next[entry] = this.firstEntries[row];
-            this.firstEntries[row] = entry;
+            this.next[entry] = this.startingEntries[row];
+            this.startingEntries[row] = entry;
         }
     }
 
     /**
-     * Adds an entry to the active ones, at the place where it belongs in the order from the back to the front.
+     * Adds all entries that start in a row to the active ones, at the places where they belong in the order of the list. Broken subtitles can have hundreds of thousands in a single row, so no entry must get moved more than once.
+     *
+     * @param entry The last one, or -1 if there is none.
      */
     private void activate(int entry) {
-        int position = this.activeCount++;
-        for (; (position > 0) && (this.active[position - 1] > entry); position--) this.active[position] = this.active[position - 1];
-        this.active[position] = entry;
+        int old = this.activeCount - 1;
+        for (int added = entry; added >= 0; added = this.next[added]) this.activeCount++;
+        // Both are sorted, so this merges them from the end to the start
+        for (int target = this.activeCount - 1; entry >= 0; target--) {
+            if ((old >= 0) && (this.active[old] > entry)) {
+                this.active[target] = this.active[old--];
+            } else {
+                this.active[target] = entry;
+                entry = this.next[entry];
+            }
+        }
     }
 
     /**
@@ -87,6 +97,14 @@ final class RegionDrawer {
         int color = values[offset + DrawList.COLOR];
         int start = left - originX;
         Mask mask = list.masks[entry * 2];
+        if (mask == DrawList.GROUP_START) {
+            this.blender.beginGroup(start, start + width);
+            return;
+        }
+        if (mask == DrawList.GROUP_END) {
+            this.blender.endGroup(start, start + width, color >>> 24);
+            return;
+        }
         Mask clip = list.masks[(entry * 2) + 1];
         int source = (mask != null) ? getPosition(mask, left - values[offset + DrawList.MASK_X], y - values[offset + DrawList.MASK_Y]) : 0;
         if (clip != null) {

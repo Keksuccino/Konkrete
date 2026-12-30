@@ -109,6 +109,17 @@ class SubtitleFontsTest {
     }
 
     @Test
+    void fontsOfTheVideoDontReplaceTheOneOfTheUser() {
+        SubtitleFonts fonts = fonts(font("Noto Sans", "Fake Noto", 400, 0), font("Test", "Test", 400, 0));
+        assertEquals("Fake Noto", select(fonts, "Noto Sans", 400, false));
+        assertEquals("Noto Sans Regular", select(fonts, SubtitleFonts.ofOptions("Noto Sans"), 400, false));
+        assertEquals("Noto Sans Regular", select(fonts, SubtitleFonts.ofOptions("@noto sans"), 400, false));
+        assertTrue(fonts.select(SubtitleFonts.ofOptions("@Noto Sans"), 400, false).isVertical());
+        // There is no other font with this name
+        assertEquals("Test", select(fonts, SubtitleFonts.ofOptions("Test"), 400, false));
+    }
+
+    @Test
     void missingCharactersComeFromOtherFonts() {
         FontBuilder complete = font("Test", "Test Regular", 400, 0).characters(3, 1, FontBuilder.segments('A', 'C', 1 - 'A', 0));
         FontSelection selection = fonts(font("Test", "Test Bold", 700, BOLD), complete).select("Test", 700, false);
@@ -177,13 +188,36 @@ class SubtitleFontsTest {
         // A family that comes with the video never gets mixed with the ones of the system
         assertEquals("Test Regular +bold", select(fonts, "Test", 700, false));
         assertEquals("Noto Sans Regular", select(fonts, "Noto Sans", 400, false));
+        assertEquals("Noto Sans Regular", select(fonts, SubtitleFonts.ofOptions("Noto Sans"), 400, false));
         // No font can have a character for private use or one that doesn't exist
         for (int codepoint : new int[] {0xE123, 0x10FFFF, 0x85}) assertEquals("Test Regular", getName(fonts.select("Test", 400, false).find(codepoint)));
         assertEquals(0, requests[0]);
         assertEquals("System", select(fonts, "SYSTEM", 400, false));
+        // The user means the installed one
+        assertEquals("Test Bold", select(fonts, SubtitleFonts.ofOptions("Test"), 700, false));
         assertEquals("Liberation Sans", select(fonts, "Arial", 400, false));
         assertEquals("Noto Sans Regular", select(fonts, "Unknown", 400, false));
         assertEquals("Noto Sans JP Regular", select(fonts, "Noto Sans CJK JP", 400, false));
+    }
+
+    @Test
+    void looksForEveryNameOnlyOnce(@TempDir Path folder) throws IOException {
+        write(folder, "a", font("Last", "Last Regular", 400, 0).characters(3, 1, FontBuilder.segments('A', 'C', 1 - 'A', 0)));
+        int[] requests = {0};
+        SystemFonts system = new SystemFonts(List.of(folder));
+        SubtitleFonts fonts = new SubtitleFonts(() -> {
+            requests[0]++;
+            return system;
+        });
+        fonts.add(font("Test", "Test Regular", 400, 0).characters(3, 1, FontBuilder.segments('A', 'A', 1 - 'A', 0)).source());
+        FontSelection selection = fonts.select(List.of("Test", "Missing", "Last"), 400, false, null);
+        assertEquals("Test Regular", getName(selection.find('A')));
+        assertEquals(0, requests[0]);
+        assertEquals("Last Regular", getName(selection.find('B')));
+        int first = requests[0];
+        assertTrue(first > 0);
+        assertEquals("Last Regular", getName(selection.find('C')));
+        assertEquals(first, requests[0]);
     }
 
     @Test

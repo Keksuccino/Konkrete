@@ -12,7 +12,7 @@ import java.util.function.IntPredicate;
 /**
  * Builds a small script and looks at the frames it gives. The script has 640x360 units, and so does the default screen in pixels. The default style is white text without a border or shadow, aligned to the top left, without margins.
  */
-final class AssScene {
+public final class AssScene {
 
     static final int WIDTH = 640;
     static final int HEIGHT = 360;
@@ -95,15 +95,15 @@ final class AssScene {
      *
      * @param pixels Alpha in the highest byte, then blue, green and red.
      */
-    record Frame(int width, int height, int @NotNull [] pixels) {
+    public record Frame(int width, int height, int @NotNull [] pixels) {
 
         @NotNull
-        static Frame of(@NotNull AssRenderer renderer, long millis, @NotNull SubtitleCanvas screen) {
+        public static Frame of(@NotNull AssRenderer renderer, long millis, @NotNull SubtitleCanvas screen) {
             return of(renderer.render(millis * 1000000L, screen), screen);
         }
 
         @NotNull
-        static Frame of(@NotNull List<SubtitleImage> images, @NotNull SubtitleCanvas screen) {
+        public static Frame of(@NotNull List<SubtitleImage> images, @NotNull SubtitleCanvas screen) {
             int[] pixels = new int[screen.width() * screen.height()];
             for (SubtitleImage image : images) {
                 for (int y = 0; y < image.height(); y++) {
@@ -113,11 +113,11 @@ final class AssScene {
             return new Frame(screen.width(), screen.height(), pixels);
         }
 
-        int get(int x, int y) {
+        public int get(int x, int y) {
             return this.pixels[(y * this.width) + x];
         }
 
-        int getAlpha(int x, int y) {
+        public int getAlpha(int x, int y) {
             return this.get(x, y) >>> 24;
         }
 
@@ -125,7 +125,7 @@ final class AssScene {
          * The box around everything that is at least half visible.
          */
         @NotNull
-        Box getBox() {
+        public Box getBox() {
             return this.getBox(pixel -> (pixel >>> 24) >= 128);
         }
 
@@ -133,7 +133,7 @@ final class AssScene {
          * The box around all pixels with one color.
          */
         @NotNull
-        Box getBox(int color) {
+        public Box getBox(int color) {
             return this.getBox(pixel -> pixel == color);
         }
 
@@ -141,14 +141,14 @@ final class AssScene {
          * Like {@link #getBox()}, but only for some of the rows.
          */
         @NotNull
-        Box getBoxBetween(int top, int bottom) {
+        public Box getBoxBetween(int top, int bottom) {
             int[] rows = new int[this.pixels.length];
             System.arraycopy(this.pixels, top * this.width, rows, top * this.width, (bottom - top) * this.width);
             return new Frame(this.width, this.height, rows).getBox();
         }
 
         @NotNull
-        Box getBox(@NotNull IntPredicate filter) {
+        public Box getBox(@NotNull IntPredicate filter) {
             int left = this.width;
             int top = this.height;
             int right = 0;
@@ -163,14 +163,14 @@ final class AssScene {
             return (left < right) ? new Box(left, top, right, bottom) : Box.EMPTY;
         }
 
-        boolean isEmpty() {
+        public boolean isEmpty() {
             return this.getBox(pixel -> pixel != 0).equals(Box.EMPTY);
         }
 
         /**
          * How many rows of the frame start a new block of rows with something in them, which is the number of lines for text without letters like "i" and "g".
          */
-        int countLines() {
+        public int countLines() {
             int lines = 0;
             boolean before = false;
             for (int y = 0; y < this.height; y++) {
@@ -187,15 +187,15 @@ final class AssScene {
     /**
      * Right and bottom aren't included.
      */
-    record Box(int left, int top, int right, int bottom) {
+    public record Box(int left, int top, int right, int bottom) {
 
-        static final Box EMPTY = new Box(0, 0, 0, 0);
+        public static final Box EMPTY = new Box(0, 0, 0, 0);
 
-        int width() {
+        public int width() {
             return this.right - this.left;
         }
 
-        int height() {
+        public int height() {
             return this.bottom - this.top;
         }
 

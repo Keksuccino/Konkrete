@@ -21,6 +21,9 @@ public final class SubtitleFonts {
     /** From this difference on, a font isn't bold enough for a request. */
     private static final int FAKE_BOLD_DIFFERENCE = 150;
 
+    /** The first character of all names from {@link #ofOptions(String)}. It never appears in the name of a real font. */
+    private static final char OPTIONS_MARK = '\uFFFF';
+
     /** NULL without fonts of the system. */
     @Nullable
     private final Supplier<SystemFonts> systemFonts;
@@ -49,6 +52,17 @@ public final class SubtitleFonts {
     }
 
     /**
+     * Marks the name of a font that the subtitles themselves don't ask for: the one that the user has chosen, or the default one. The fonts that came with the subtitles must not replace it just because they have the same name, so for such a
+     * name they only count if there is no other font with it. The result works everywhere where names of fonts work, also in scripts.
+     *
+     * @param name Can start with an "@" for vertical text.
+     */
+    @NotNull
+    public static String ofOptions(@NotNull String name) {
+        return name.startsWith("@") ? ("@" + OPTIONS_MARK + name.substring(1)) : (OPTIONS_MARK + name);
+    }
+
+    /**
      * Adds a file with one or more fonts that came with the video or the script. If several fonts fit equally well, the first one wins. Nothing gets read before the first {@link #select(String, int, boolean)}.
      * Existing {@link FontSelection}s don't change, so get new ones after adding fonts later.
      */
@@ -58,8 +72,8 @@ public final class SubtitleFonts {
     }
 
     /**
-     * Language of the text, which decides about the look of Chinese characters in fonts that aren't from the video. Has to be set before the first {@link #select(String, int, boolean)}, because
-     * characters that already have a font keep it. If the language changes later, the text gets a mix of both looks.
+     * Language of the text, which decides about the look of Chinese characters in fonts that aren't from the video. Only counts for the {@link FontSelection}s
+     * that somebody asks for after this.
      *
      * @param language Code like "ja", "jpn", "zh-Hant" or "zh-TW". NULL if it's unknown, then the Japanese look comes first.
      */
@@ -79,34 +93,97 @@ public final class SubtitleFonts {
      */
     @NotNull
     public FontSelection select(@NotNull String name, int weight, boolean italic) {
-        Request request = new Request(name, weight, italic);
+        return this.select(List.of(name), weight, italic, this.language);
+    }
+
+    /**
+     * Finds the font for a text that names several ones, like the style sheets of web pages do it. The first name with a font decides, and characters that it doesn't have come from the other names. Nothing gets read for a name before it's
+     * needed.
+     *
+     * @param names The best one first, at least one. See {@link #select(String, int, boolean)}. Vertical text only works with a single name.
+     * @param language See {@link #setLanguage(String)}, which doesn't count here.
+     */
+    @NotNull
+    public FontSelection select(@NotNull List<String> names, int weight, boolean italic, @Nullable String language) {
+        Request request = new Request(names, weight, italic, language);
         FontSelection selection = this.selections.get(request);
         if (selection == null) {
-            selection = this.search(name, weight, italic);
+            selection = this.search(request);
             this.selections.put(request, selection);
         }
         return selection;
     }
 
+    /**
+     * See {@link #setLanguage(String)}.
+     */
+    @Nullable
+    public String getLanguage() {
+        return this.language;
+    }
+
     @NotNull
-    private FontSelection search(@NotNull String name, int weight, boolean italic) {
+    private FontSelection search(@NotNull Request request) {
+        List<String> names = request.names();
+        boolean vertical = names.get(0).startsWith("@");
+        List<SelectedFont> fonts = List.of();
+        int used = 0;
+        while (fonts.isEmpty() && (used < names.size())) {
+            fonts = this.findFonts(vertical ? names.get(used).substring(1) : names.get(used), request.weight(), request.italic());
+            used++;
+        }
+        if (fonts.isEmpty()) fonts = List.of(this.prepare(BundledFonts.getDefault(), request.weight(), request.italic()));
+        return new FontSelection(this, fonts, names.subList(used, names.size()), request.weight(), request.italic(), vertical, request.language());
+    }
+
+    /**
+     * Finds all fonts for a name, the best one for the weight and italic first.
+     *
+     * @return Empty if there is no font with this name and nothing with the same sizes.
+     */
+    @NotNull
+    List<SelectedFont> findFonts(@NotNull String family, int weight, boolean italic) {
+        boolean fromOptions = !family.isEmpty() && (family.charAt(0) == OPTIONS_MARK);
+        String name = fromOptions ? family.substring(1) : family;
+        List<OpenTypeFont> fonts = fromOptions ? List.of() : this.findOwnFonts(name, weight, italic);
+        if (fonts.isEmpty()) fonts = this.findSystemFonts(name, weight, italic);
+        if (fonts.isEmpty() && fromOptions && (BundledFonts.get(name) == null)) fonts = this.findOwnFonts(name, weight, italic);
+        for (String alias : fonts.isEmpty() ? FontAliases.find(name) : List.<String>of()) {
+            fonts = this.findSystemFamily(alias, weight, italic);
+            if (!fonts.isEmpty()) break;
+        }
+        if (fonts.isEmpty()) {
+            OpenTypeFont bundled = BundledFonts.get(name);
+            if (bundled != null) fonts = List.of(bundled);
+        }
+        return fonts.stream().map(font -> this.prepare(font, weight, italic)).toList();
+    }
+
+    /**
+     * Only looks at the fonts that came with the subtitles. They get opened for this if that didn't happen before.
+     */
+    @NotNull
+    private List<OpenTypeFont> findOwnFonts(@NotNull String name, int weight, boolean italic) {
         for (FontSource source : this.newSources) this.ownFonts.addAll(OpenTypeFont.readAll(source));
         this.newSources.clear();
-        boolean vertical = name.startsWith("@");
-        String family = vertical ? name.substring(1) : name;
-        List<OpenTypeFont> fonts = findFamily(this.ownFonts, family, weight, italic);
-        if (fonts.isEmpty() && this.systemFonts != null && !family.isEmpty() && !BundledFonts.isDefault(family)) {
-            List<OpenTypeFont> systemFonts = this.systemFonts.get().getFonts();
-            fonts = findFamily(systemFonts, family, weight, italic);
-            if (fonts.isEmpty()) fonts = sortByStyle(systemFonts.stream().filter(font -> containsName(font.getNames().otherFamilies(), family)), weight, italic);
-            for (String alias : fonts.isEmpty() ? FontAliases.find(family) : List.<String>of()) {
-                fonts = findFamily(systemFonts, alias, weight, italic);
-                if (!fonts.isEmpty()) break;
-            }
-            fonts = fonts.stream().map(this::copy).toList();
-        }
-        if (fonts.isEmpty()) fonts = List.of(BundledFonts.get(family));
-        return new FontSelection(this, fonts.stream().map(font -> this.prepare(font, weight, italic)).toList(), weight, italic, vertical);
+        return findFamily(this.ownFonts, name, weight, italic);
+    }
+
+    /**
+     * Looks for the family in the fonts of the computer first, then for other names that fonts have for older programs.
+     */
+    @NotNull
+    private List<OpenTypeFont> findSystemFonts(@NotNull String name, int weight, boolean italic) {
+        // The default font always is the one of Persephone, so the fonts of the computer don't have to be read for it
+        if ((this.systemFonts == null) || name.isEmpty() || BundledFonts.isDefault(name)) return List.of();
+        List<OpenTypeFont> fonts = this.findSystemFamily(name, weight, italic);
+        if (!fonts.isEmpty()) return fonts;
+        return sortByStyle(this.systemFonts.get().getFonts().stream().filter(font -> containsName(font.getNames().otherFamilies(), name)), weight, italic).stream().map(this::copy).toList();
+    }
+
+    @NotNull
+    private List<OpenTypeFont> findSystemFamily(@NotNull String name, int weight, boolean italic) {
+        return (this.systemFonts == null) ? List.of() : findFamily(this.systemFonts.get().getFonts(), name, weight, italic).stream().map(this::copy).toList();
     }
 
     @NotNull
@@ -187,11 +264,12 @@ public final class SubtitleFonts {
     /**
      * Finds a font for a character that isn't in the requested one.
      *
+     * @param language See {@link #setLanguage(String)}.
      * @return NULL if there is none.
      */
     @Nullable
-    SelectedFont findFallback(int codepoint, int weight, boolean italic) {
-        OpenTypeFont font = BundledFonts.find(codepoint, this.language);
+    SelectedFont findFallback(int codepoint, int weight, boolean italic, @Nullable String language) {
+        OpenTypeFont font = BundledFonts.find(codepoint, language);
         if (font != null) return this.prepare(font, weight, italic);
         // Checked here too, because nobody should wait for the index because of a character that can't be in any font
         if (this.systemFonts == null || !SystemFonts.isSearchable(codepoint)) return null;
@@ -207,7 +285,7 @@ public final class SubtitleFonts {
         return null;
     }
 
-    private record Request(@NotNull String name, int weight, boolean italic) {
+    private record Request(@NotNull List<String> names, int weight, boolean italic, @Nullable String language) {
     }
 
     private record Candidate(@NotNull OpenTypeFont font, int distance) {

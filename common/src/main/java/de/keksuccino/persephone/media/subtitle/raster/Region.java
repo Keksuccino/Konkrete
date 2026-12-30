@@ -26,11 +26,33 @@ final class Region {
         this.right = left;
         this.bottom = top;
         int[] values = this.list.values;
-        for (int offset = 0; offset < (this.list.count * DrawList.SIZE); offset += DrawList.SIZE) {
+        boolean hasGroups = false;
+        for (int i = 0; i < this.list.count; i++) {
+            if (this.list.isGroupEdge(i)) {
+                hasGroups = true;
+                continue;
+            }
+            int offset = i * DrawList.SIZE;
             this.left = Math.min(this.left, values[offset + DrawList.LEFT]);
             this.top = Math.min(this.top, values[offset + DrawList.TOP]);
             this.right = Math.max(this.right, values[offset + DrawList.RIGHT]);
             this.bottom = Math.max(this.bottom, values[offset + DrawList.BOTTOM]);
+        }
+        if (hasGroups) this.cutGroups();
+    }
+
+    /**
+     * A group can be larger than the region, because its other parts are in other regions.
+     */
+    private void cutGroups() {
+        int[] values = this.list.values;
+        for (int i = 0; i < this.list.count; i++) {
+            if (!this.list.isGroupEdge(i)) continue;
+            int offset = i * DrawList.SIZE;
+            values[offset + DrawList.LEFT] = Math.max(this.left, values[offset + DrawList.LEFT]);
+            values[offset + DrawList.TOP] = Math.max(this.top, values[offset + DrawList.TOP]);
+            values[offset + DrawList.RIGHT] = Math.min(this.right, values[offset + DrawList.RIGHT]);
+            values[offset + DrawList.BOTTOM] = Math.min(this.bottom, values[offset + DrawList.BOTTOM]);
         }
     }
 
