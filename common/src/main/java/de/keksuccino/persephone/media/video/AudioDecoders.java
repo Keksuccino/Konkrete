@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video;
 
+import de.keksuccino.persephone.media.video.ac3.Ac3Decoder;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.flac.FlacDecoder;
@@ -53,6 +54,7 @@ public final class AudioDecoders {
             case MP3 -> new Mp3Decoder((int) Math.round(track.sampleRate()), track.channels());
             case FLAC -> new FlacDecoder(track.codecPrivate(), track.channels(), track.sampleRate());
             case PCM -> new PcmDecoder(track.codecPrivate());
+            case AC3 -> new Ac3Decoder((int) Math.round(track.sampleRate()), track.channels());
         };
     }
 
