@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.subtitle.ass;
 
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEffect;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEvent;
+import de.keksuccino.persephone.media.subtitle.ass.script.AssMarquee;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssStyle;
 import org.jetbrains.annotations.NotNull;
 
@@ -9,6 +10,9 @@ import org.jetbrains.annotations.NotNull;
  * Where an event is on the screen at a certain time, before collisions move it.
  */
 final class EventPlacement {
+
+    /** The rotation of vertical text, see {@link de.keksuccino.persephone.media.subtitle.ass.script.AssStyle#angle()}. */
+    private static final double VERTICAL = -90.0;
 
     /** Position of the origin of the text in pixels. X isn't stretched yet, see {@link ScreenGeometry#stretch(double)}. */
     double textX;
@@ -69,6 +73,7 @@ final class EventPlacement {
         }
         this.centerX = state.hasOrigin ? (geometry.x(state.originX) - this.textX) : anchorX;
         this.centerY = state.hasOrigin ? (geometry.y(state.originY) - this.textY) : anchorY;
+        if (event.getMarquee() != null) this.scroll(event.getMarquee(), state, layout, geometry);
         this.placeClip(state, geometry, placed);
         if (scrollsVertically) {
             this.clipTop = Math.max(this.clipTop, (int) Math.round(geometry.y(effect.top())));
@@ -85,6 +90,35 @@ final class EventPlacement {
      */
     boolean hasSamePlace(@NotNull EventPlacement other) {
         return (this.textX == other.textX) && (this.textY == other.textY) && (this.centerX == other.centerX) && (this.centerY == other.centerY);
+    }
+
+    /**
+     * Moves the text away from its normal place. At both ends of the way, it's just outside of the box, together with its borders.
+     */
+    private void scroll(@NotNull AssMarquee marquee, @NotNull EventState state, @NotNull LineLayout layout, @NotNull ScreenGeometry geometry) {
+        double top = (layout.top - layout.borderTop) - this.centerY;
+        double bottom = (layout.bottom + layout.borderBottom) - this.centerY;
+        double left = ((layout.left - this.centerX) * geometry.aspect) - layout.borderSide;
+        double right = ((layout.right - this.centerX) * geometry.aspect) + layout.borderSide;
+        if (state.lastLook.rotationZ == VERTICAL) {
+            double oldTop = top;
+            top = left;
+            left = -bottom;
+            bottom = right;
+            right = -oldTop;
+        }
+        double x = geometry.stretch(this.textX + this.centerX);
+        double y = this.textY + this.centerY;
+        double toLeft = geometry.screenX(marquee.left()) - (x + right);
+        double toRight = geometry.screenX(marquee.right()) - (x + left);
+        double toTop = geometry.y(marquee.top()) - (y + bottom);
+        double toBottom = geometry.y(marquee.bottom()) - (y + top);
+        switch (marquee.direction()) {
+            case UP -> this.textY += (state.marqueeIn * toBottom) + (state.marqueeOut * toTop);
+            case DOWN -> this.textY += (state.marqueeIn * toTop) + (state.marqueeOut * toBottom);
+            case LEFT -> this.textX += ((state.marqueeIn * toRight) + (state.marqueeOut * toLeft)) / geometry.aspect;
+            case RIGHT -> this.textX += ((state.marqueeIn * toLeft) + (state.marqueeOut * toRight)) / geometry.aspect;
+        }
     }
 
     private double getDialogueY(@NotNull AssEvent event, @NotNull EventState state, @NotNull LineLayout layout, @NotNull ScreenGeometry geometry, boolean placed) {

@@ -48,6 +48,10 @@ final class EventState {
     boolean shapeClipInverse;
     /** How far the scrolling effect of the event has moved the text already. */
     double scrolled;
+    /** The part of the way into the box of a marquee that is still missing, from 1 to 0. */
+    double marqueeIn;
+    /** The part of the way out of the box of a marquee that is done, from 0 to 1. */
+    double marqueeOut;
     /**
      * The state is the same from here until {@link #validUntil}, which isn't included. In milliseconds of the video. If both are the same, something changes all the time.
      */

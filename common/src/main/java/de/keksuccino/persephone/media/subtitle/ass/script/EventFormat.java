@@ -14,6 +14,8 @@ final class EventFormat {
 
     /** Only a text, without any other field. */
     static final EventFormat TEXT_ONLY = new EventFormat(List.of(TEXT));
+    /** What {@link AssScript#addEvent} writes. */
+    static final EventFormat PLACED_TEXT = new EventFormat(Field.STYLE, Field.MARGIN_LEFT, Field.MARGIN_RIGHT, Field.MARGIN_VERTICAL, Field.MARQUEE);
 
     /** All fields in front of the text. */
     private final Field[] fields;
@@ -26,6 +28,11 @@ final class EventFormat {
         this.valid = textIndex >= 0;
         this.fields = new Field[Math.max(0, textIndex)];
         for (int i = 0; i < this.fields.length; i++) this.fields[i] = Field.of(names.get(i));
+    }
+
+    private EventFormat(Field... fields) {
+        this.fields = fields;
+        this.valid = true;
     }
 
     @NotNull
@@ -77,6 +84,7 @@ final class EventFormat {
         int marginRight = 0;
         int marginVertical = 0;
         AssEffect effect = null;
+        AssMarquee marquee = null;
         FieldReader reader = new FieldReader(data, start, end);
         for (Field field : this.fields) {
             if (!reader.next()) break;
@@ -85,6 +93,7 @@ final class EventFormat {
                 case MARGIN_RIGHT -> marginRight = reader.readInt();
                 case MARGIN_VERTICAL -> marginVertical = reader.readInt();
                 case EFFECT -> effect = AssEffect.parse(data, reader.fieldStart, reader.fieldEnd);
+                case MARQUEE -> marquee = AssMarquee.parse(data, reader.fieldStart, reader.fieldEnd);
                 default -> {
                 }
             }
@@ -92,7 +101,7 @@ final class EventFormat {
         int textStart = reader.getPosition();
         int textEnd = end;
         while ((textEnd > textStart) && ((data[textEnd - 1] == ' ') || (data[textEnd - 1] == '\t') || (data[textEnd - 1] == '\r'))) textEnd--;
-        return new AssEvent(script, head.start, head.end - head.start, head.layer, readOrder, script.getStyles().get(head.style), marginLeft, marginRight, marginVertical, effect, data, textStart, textEnd);
+        return new AssEvent(script, head.start, head.end - head.start, head.layer, readOrder, script.getStyles().get(head.style), marginLeft, marginRight, marginVertical, effect, marquee, data, textStart, textEnd);
     }
 
     /**
@@ -136,7 +145,8 @@ final class EventFormat {
 
     private enum Field {
 
-        LAYER, START, END, STYLE, MARGIN_LEFT, MARGIN_RIGHT, MARGIN_VERTICAL, EFFECT, UNKNOWN;
+        /** {@link #MARQUEE} has no name, so the files of scripts can't have it. */
+        LAYER, START, END, STYLE, MARGIN_LEFT, MARGIN_RIGHT, MARGIN_VERTICAL, EFFECT, MARQUEE, UNKNOWN;
 
         private static Field of(String name) {
             return switch (name) {

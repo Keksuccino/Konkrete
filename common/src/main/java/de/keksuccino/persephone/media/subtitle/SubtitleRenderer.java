@@ -57,8 +57,8 @@ public interface SubtitleRenderer extends Closeable {
     long getUnchangedUntil(long time);
 
     /**
-     * Frees the memory of packets that are only needed before a time. Call it now and then while a long video plays, because the images of a PGS track would fill the memory otherwise. The renderers
-     * for ASS and SRT always keep everything, because text is tiny.
+     * Frees the memory of packets that are only needed before a time. Call it now and then while a long video plays, because the images of a PGS track would fill the memory otherwise. All other
+     * renderers always keep everything, because text is tiny.
      *
      * @param time In nanoseconds. Best a bit behind the current position, so jumping back a little doesn't need the packets again.
      * @return If something from before the time can be missing from now on. Then its packets have to get added again before going back that far.

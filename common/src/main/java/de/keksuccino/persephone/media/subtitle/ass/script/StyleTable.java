@@ -44,6 +44,14 @@ final class StyleTable {
         this.styles.add(style);
     }
 
+    /**
+     * Adds a style with a name that no other one has.
+     */
+    void add(@NotNull AssStyle style) {
+        this.indexes.put(style.name(), this.styles.size());
+        this.styles.add(style);
+    }
+
     int getDefaultIndex() {
         return this.defaultIndex;
     }

@@ -9,7 +9,9 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,6 +56,17 @@ class SubtitleRenderersTest {
     }
 
     @Test
+    void opensWebVtt() throws IOException {
+        String text = "WEBVTT\n\n00:01.000 --> 00:02.000\nx";
+        for (Charset charset : new Charset[] {StandardCharsets.UTF_8, StandardCharsets.UTF_16LE}) {
+            assertEquals(1000L, open(text.getBytes(charset)));
+            assertEquals(1000L, open(("\uFEFF" + text.replace("\n", "\r\n")).getBytes(charset)));
+        }
+        // An empty file is fine too
+        assertEquals(Math.round(Long.MAX_VALUE / 1.0e6), open("WEBVTT"));
+    }
+
+    @Test
     void isNotConfusedByWordsInTheText() throws IOException {
         for (String text : new String[] {"Made with WebVTT", "WEBVTT", "[Events]", "VobSub index"}) assertEquals(1000L, open(SRT + text + "\n"), text);
     }
@@ -61,7 +74,6 @@ class SubtitleRenderersTest {
     @Test
     void rejectsOtherFormats() {
         for (String start : new String[] {"", "\uFEFF"}) {
-            assertEquals(Problem.SUBTITLE_FORMAT, getProblem(start + "WEBVTT\n\n" + SRT + "x"));
             assertEquals(Problem.SUBTITLE_FORMAT, getProblem(start + "# VobSub index file, v7 (do not modify this line!)\n"));
         }
         for (String text : new String[] {"", "x", "P", "{10}{20}x"}) assertEquals(Problem.BROKEN_DATA, getProblem(text));
@@ -71,6 +83,16 @@ class SubtitleRenderersTest {
     void rejectsZerosQuickly() {
         // This is what's left of some files after a crash of the computer
         assertTimeoutPreemptively(Duration.ofSeconds(5L), () -> assertEquals(Problem.BROKEN_DATA, getProblem(new byte[1 << 20])));
+    }
+
+    @Test
+    void tellsTheFirstProblemIfClosingFailsToo() {
+        IOException readProblem = new IOException();
+        IOException closeProblem = new IOException();
+        assertSame(readProblem, assertThrows(IOException.class, () -> SubtitleRenderers.open(new BrokenSource(readProblem, closeProblem), SubtitleOptions.DEFAULT)));
+        assertArrayEquals(new Throwable[] {closeProblem}, readProblem.getSuppressed());
+        // The file gets closed before anybody looks at the text, so here it's the only problem
+        assertSame(closeProblem, assertThrows(IOException.class, () -> SubtitleRenderers.open(new BrokenSource(null, closeProblem), SubtitleOptions.DEFAULT)));
     }
 
     /**
@@ -101,6 +123,29 @@ class SubtitleRenderersTest {
         @Override
         public void close() {
             this.closed = true;
+        }
+
+    }
+
+    /**
+     * An empty file that can't get closed, and maybe can't get read either.
+     */
+    private record BrokenSource(IOException readProblem, IOException closeProblem) implements ByteSource {
+
+        @Override
+        public int read(long position, byte[] target, int offset, int length) throws IOException {
+            if (this.readProblem != null) throw this.readProblem;
+            return -1;
+        }
+
+        @Override
+        public long size() {
+            return 0L;
+        }
+
+        @Override
+        public void close() throws IOException {
+            throw this.closeProblem;
         }
 
     }

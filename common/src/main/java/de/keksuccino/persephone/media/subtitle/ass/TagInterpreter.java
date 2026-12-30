@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.subtitle.ass.script.AssDrawing;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEffect;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssEvent;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssItem;
+import de.keksuccino.persephone.media.subtitle.ass.script.AssMarquee;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssStyle;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssTag;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssText;
@@ -45,6 +46,7 @@ final class TagInterpreter {
         this.clearKaraoke();
         this.resetState(geometry);
         if (event.getEffect() != null) this.applyEffect(event.getEffect(), geometry);
+        if (event.getMarquee() != null) this.applyMarquee(event.getMarquee());
 
         KaraokeType lastKaraoke = KaraokeType.NONE;
         for (AssItem item : event.getLine().getItems()) {
@@ -119,6 +121,28 @@ final class TagInterpreter {
         this.state.scrolled = (this.time - this.event.getStart()) / delay;
         this.state.avoidsCollisions = false;
         this.state.changesAlways(this.time);
+    }
+
+    private void applyMarquee(@NotNull AssMarquee marquee) {
+        this.state.marqueeIn = 1.0 - this.getProgress(marquee.inStart(), marquee.inEnd());
+        this.state.marqueeOut = this.getProgress(marquee.outStart(), marquee.outEnd());
+    }
+
+    /**
+     * How much of a steady movement is done, from 0 to 1. Also tells the state when that changes. Both times are milliseconds since the start of the event.
+     */
+    private double getProgress(long start, long end) {
+        long now = this.time - this.event.getStart();
+        if (now < start) {
+            this.changesAt(start);
+            return 0.0;
+        }
+        if (now >= end) {
+            this.changesAt(end);
+            return 1.0;
+        }
+        this.state.changesAlways(this.time);
+        return (double) (now - start) / (end - start);
     }
 
     private void apply(@NotNull AssTag tag, double progress) {

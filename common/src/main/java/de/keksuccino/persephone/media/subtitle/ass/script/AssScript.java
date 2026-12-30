@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.subtitle.ass.script;
 import de.keksuccino.persephone.media.subtitle.font.FontSource;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -55,6 +56,23 @@ public final class AssScript {
     }
 
     /**
+     * Makes a script without events for subtitles of a simple format whose events can have different places and styles. They follow with {@link #addEvent}.
+     *
+     * @param styles At least one, all with different names. The first one is the default one and must have the name "Default". A name must not have commas.
+     * @param width Width of the resolution that the styles are made for. It should have the aspect ratio of the video, otherwise everything that is next to each other gets stretched or squeezed.
+     */
+    public AssScript(@NotNull List<AssStyle> styles, int width, int height) {
+        this.info = new ScriptInfo(width, height);
+        this.styles = new StyleTable();
+        this.styles.setDefault(styles.get(0));
+        for (AssStyle style : styles.subList(1, styles.size())) this.styles.add(style);
+        this.events = new AssEvents(this, new byte[0]);
+        this.fonts = List.of();
+        this.packetFormat = EventFormat.PLACED_TEXT;
+        this.plainText = true;
+    }
+
+    /**
      * Adds a packet of a video file, which contains one event. Only for scripts from {@link AssParser#parseHeader(byte[])}, because their head tells which fields the packets have. Does nothing if an
      * event with the same position in the script exists already, or if the data is broken.
      *
@@ -92,6 +110,29 @@ public final class AssScript {
         EventFormat.Head head = new EventFormat.Head();
         head.style = this.styles.getDefaultIndex();
         this.addEvent(head, 0, text, 0, size, time, duration);
+    }
+
+    /**
+     * Adds an event with a style and a place of its own. Only for scripts from the constructor with a list of styles. Does nothing if the same event exists already.<br><br>
+     *
+     * The margins are relative to the screen, so the event can use the bars around the video. If the text contains a position or a clip, they are relative to the video instead, and still limit how
+     * wide the lines can get.
+     *
+     * @param layer Events of higher layers are in front.
+     * @param style Name of one of the styles.
+     * @param marginLeft 0 for the margin of the style, like all of the margins.
+     * @param marquee Moves the event. NULL if it stays at its place.
+     * @param text With all tags that scripts can have.
+     * @param time When the event starts, in milliseconds.
+     * @param duration In milliseconds. 0 if it's unknown, then the event ends when the next one starts.
+     */
+    public void addEvent(int layer, @NotNull String style, int marginLeft, int marginRight, int marginVertical, @Nullable AssMarquee marquee, @NotNull String text, long time, long duration) {
+        byte[] data = (style + "," + marginLeft + "," + marginRight + "," + marginVertical + "," + ((marquee != null) ? marquee.toField() : "") + "," + text).getBytes(StandardCharsets.UTF_8);
+        if (!this.getKnownPackets().add(time, duration, data, 0, data.length)) return;
+        EventFormat.Head head = new EventFormat.Head();
+        if (!this.packetFormat.readHead(data, 0, data.length, this.styles, head)) return;
+        head.layer = layer;
+        this.addEvent(head, 0, data, 0, data.length, time, duration);
     }
 
     /**

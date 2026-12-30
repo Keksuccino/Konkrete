@@ -9,10 +9,15 @@ import de.keksuccino.persephone.media.subtitle.font.SubtitleFonts;
 import de.keksuccino.persephone.media.subtitle.pgs.PgsRenderer;
 import de.keksuccino.persephone.media.subtitle.srt.SrtParser;
 import de.keksuccino.persephone.media.subtitle.srt.SrtRenderer;
+import de.keksuccino.persephone.media.subtitle.tx3g.TimedTextConverter;
+import de.keksuccino.persephone.media.subtitle.tx3g.TimedTextRenderer;
+import de.keksuccino.persephone.media.subtitle.vtt.VttRenderer;
+import de.keksuccino.persephone.media.subtitle.vtt.file.VttFile;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -52,7 +57,7 @@ public final class SubtitleRenderers {
      *
      * @param track One of {@link de.keksuccino.persephone.media.video.container.Demuxer#getSubtitleTracks()}.
      * @param fonts The fonts that come with the video, which are normally some of the {@link de.keksuccino.persephone.media.video.container.Demuxer#getAttachments()}. Can be empty, then other fonts
-     * replace them. PGS doesn't need any. They only get read when a text needs them, by the thread that draws, so whatever they read from has to stay open as long as the renderer is in use. If a font
+     * replace them. They only count for text that names them, and never replace the font in the options. PGS doesn't need any. They only get read when a text needs them, by the thread that draws, so whatever they read from has to stay open as long as the renderer is in use. If a font
      * can't get read, text can look wrong or be missing, and only a warning in the log tells it.
      * @param options A renderer keeps its options. Other ones need a new renderer.
      */
@@ -71,11 +76,16 @@ public final class SubtitleRenderers {
                 renderer.setOnlyForced(options.onlyForced());
                 yield renderer;
             }
+            case WEBVTT -> createWebVtt(VttFile.createTrack(track.codecPrivate(), language), fonts, language, options);
+            case TX3G -> {
+                TimedTextConverter converter = new TimedTextConverter(track.codecPrivate(), options);
+                yield new TimedTextRenderer(converter, createAss(converter.getScript(), fonts, language, options));
+            }
         };
     }
 
     /**
-     * Opens a subtitle file: SRT, ASS, SSA, or PGS (".sup"). Only its content decides about the format, not its name, and text can have any common encoding. For a subtitle track inside of a video
+     * Opens a subtitle file: SRT, ASS, SSA, WebVTT, or PGS (".sup"). Only its content decides about the format, not its name, and text can have any common encoding. For a subtitle track inside of a video
      * file, use {@link #create(SubtitleTrackInfo, List, SubtitleOptions)}.<br><br>
      *
      * This goes through the whole file before it returns, so don't call it on the render thread.
@@ -83,7 +93,7 @@ public final class SubtitleRenderers {
      * @param file For example a {@link de.keksuccino.persephone.media.video.container.FileByteSource}. Always gets closed by this method or by the renderer, also after an exception. PGS files stay
      * open until the renderer gets closed, because their images only get read when they are needed.
      * @param options A renderer keeps its options. Other ones need a new renderer.
-     * @throws VideoFormatException {@link Problem#SUBTITLE_FORMAT} for WebVTT and VobSub, which aren't supported, and {@link Problem#BROKEN_DATA} if the file doesn't look like subtitles at all.
+     * @throws VideoFormatException {@link Problem#SUBTITLE_FORMAT} for VobSub, which isn't supported, and {@link Problem#BROKEN_DATA} if the file doesn't look like subtitles at all.
      * @throws IOException If the file can't get read.
      */
     @NotNull
@@ -97,19 +107,31 @@ public final class SubtitleRenderers {
             }
             byte[] text = TextDecoder.toUtf8(read(file, MAX_TEXT_SIZE));
             file.close();
-            return createAss(parse(text, options), List.of(), EastAsianText.guessLanguage(text), options);
+            String language = EastAsianText.guessLanguage(text);
+            if (VttFile.isWebVtt(text)) return createWebVtt(VttFile.parse(text, null), List.of(), language, options);
+            return createAss(parse(text, options), List.of(), language, options);
         } catch (Throwable ex) {
-            file.close();
+            CloseableUtils.closeAfterProblem(file, ex);
             throw ex;
         }
     }
 
     @NotNull
     private static AssRenderer createAss(@NotNull AssScript script, @NotNull List<FontSource> fonts, @Nullable String trackLanguage, @NotNull SubtitleOptions options) {
+        return new AssRenderer(script, createFonts(fonts, (script.getLanguage() != null) ? script.getLanguage() : trackLanguage, options));
+    }
+
+    @NotNull
+    private static VttRenderer createWebVtt(@NotNull VttFile file, @NotNull List<FontSource> fonts, @Nullable String language, @NotNull SubtitleOptions options) {
+        return new VttRenderer(file, createFonts(fonts, language, options), options.webVttStyle());
+    }
+
+    @NotNull
+    private static SubtitleFonts createFonts(@NotNull List<FontSource> fonts, @Nullable String language, @NotNull SubtitleOptions options) {
         SubtitleFonts allFonts = new SubtitleFonts(options.systemFonts());
         fonts.forEach(allFonts::add);
-        allFonts.setLanguage((script.getLanguage() != null) ? script.getLanguage() : trackLanguage);
-        return new AssRenderer(script, allFonts);
+        allFonts.setLanguage(language);
+        return allFonts;
     }
 
     /**
@@ -122,8 +144,7 @@ public final class SubtitleRenderers {
         int start = TextDecoder.getByteOrderMarkSize(text);
         // Everything that gets searched is ASCII, so it doesn't matter that this is wrong for all other characters
         String head = new String(text, start, Math.min(text.length - start, MAX_SEARCHED), StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT);
-        // Any text can mention these formats, so only the start of the file counts
-        if (head.startsWith("webvtt")) throw new VideoFormatException(Problem.SUBTITLE_FORMAT, "WebVTT");
+        // Any text can mention this format, so only the start of the file counts
         if (head.startsWith("# vobsub index")) throw new VideoFormatException(Problem.SUBTITLE_FORMAT, "VobSub");
         boolean events = head.contains("[events]") && head.contains("dialogue:");
         if (events || head.contains("[script info]") || head.contains("[v4")) return AssParser.parse(text);

@@ -21,6 +21,8 @@ public final class AssEvent {
     private final int marginVertical;
     @Nullable
     private final AssEffect effect;
+    @Nullable
+    private final AssMarquee marquee;
     /** The array that contains the text. */
     private final byte[] data;
     private final int textStart;
@@ -28,7 +30,7 @@ public final class AssEvent {
     @Nullable
     private AssLine line;
 
-    AssEvent(@NotNull AssScript script, long start, long duration, int layer, int readOrder, @NotNull AssStyle style, int marginLeft, int marginRight, int marginVertical, @Nullable AssEffect effect, byte @NotNull [] data, int textStart, int textEnd) {
+    AssEvent(@NotNull AssScript script, long start, long duration, int layer, int readOrder, @NotNull AssStyle style, int marginLeft, int marginRight, int marginVertical, @Nullable AssEffect effect, @Nullable AssMarquee marquee, byte @NotNull [] data, int textStart, int textEnd) {
         this.script = script;
         this.start = start;
         this.duration = duration;
@@ -39,6 +41,7 @@ public final class AssEvent {
         this.marginRight = marginRight;
         this.marginVertical = marginVertical;
         this.effect = effect;
+        this.marquee = marquee;
         this.data = data;
         this.textStart = textStart;
         this.textEnd = textEnd;
@@ -104,6 +107,14 @@ public final class AssEvent {
     @Nullable
     public AssEffect getEffect() {
         return this.effect;
+    }
+
+    /**
+     * Only events of simple formats can have it, never the ones of a script file.
+     */
+    @Nullable
+    public AssMarquee getMarquee() {
+        return this.marquee;
     }
 
     /**

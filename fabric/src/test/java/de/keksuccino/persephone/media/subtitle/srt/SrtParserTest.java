@@ -8,6 +8,7 @@ import de.keksuccino.persephone.media.subtitle.ass.script.AssStyle;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssTag;
 import de.keksuccino.persephone.media.subtitle.ass.script.AssText;
 import de.keksuccino.persephone.media.subtitle.ass.script.ColorMatrix;
+import de.keksuccino.persephone.media.subtitle.font.SubtitleFonts;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -168,7 +169,7 @@ class SrtParserTest {
         byte[] text = "x".getBytes(StandardCharsets.UTF_8);
         PARSER.addPacket(script, text, 0, 1, 0L, 1L);
         AssStyle style = script.getEvents().getVisible(0L).get(0).getStyle();
-        assertEquals(new AssStyle("Default", "Font", 20.0, 0x7F0080FF, 0x7F0080FF, 0x00010000, 0xFF000000, 700, false, false, false, 1.0, 1.0, 0.0, 0.0, 1, 2.0, 1.0, 2, 10, 10, 10, -1), style);
+        assertEquals(new AssStyle("Default", SubtitleFonts.ofOptions("Font"), 20.0, 0x7F0080FF, 0x7F0080FF, 0x00010000, 0xFF000000, 700, false, false, false, 1.0, 1.0, 0.0, 0.0, 1, 2.0, 1.0, 2, 10, 10, 10, -1), style);
     }
 
 }

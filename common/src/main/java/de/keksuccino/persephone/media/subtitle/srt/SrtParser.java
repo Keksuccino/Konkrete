@@ -16,24 +16,11 @@ public final class SrtParser {
     /** The resolution that all tags in SubRip files are made for. It comes from the programs that turned these files into scripts first. */
     private static final int SCRIPT_WIDTH = 384;
     private static final int SCRIPT_HEIGHT = 288;
-    private static final int BOTTOM_CENTER = 2;
-    /** The direction of every line depends on its first letter. */
-    private static final int AUTOMATIC_DIRECTION = -1;
 
     private final AssStyle style;
 
     public SrtParser(@NotNull SubtitleStyle style) {
-        double scale = (double) SCRIPT_HEIGHT / SubtitleStyle.HEIGHT;
-        int color = toScriptColor(style.color());
-        int margin = (int) Math.round(style.margin() * scale);
-        this.style = new AssStyle("Default", style.font(), style.size() * scale, color, color, toScriptColor(style.borderColor()), toScriptColor(style.shadowColor()), style.bold() ? 700 : 400, false, false, false, 1.0, 1.0, 0.0, 0.0, 1, style.border() * scale, style.shadow() * scale, BOTTOM_CENTER, margin, margin, margin, AUTOMATIC_DIRECTION);
-    }
-
-    /**
-     * Scripts have red in the lowest byte, and the alpha is the other way around.
-     */
-    private static int toScriptColor(int color) {
-        return (Integer.reverseBytes(color) >>> 8) | ((255 - (color >>> 24)) << 24);
+        this.style = ScriptStyles.create(style, SCRIPT_WIDTH, SCRIPT_HEIGHT);
     }
 
     /**
