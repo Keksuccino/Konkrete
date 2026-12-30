@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
+import de.keksuccino.persephone.util.CloseableUtils;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
@@ -76,8 +77,8 @@ public final class DynamicGpuTexture implements AutoCloseable {
             texture = new WritableGpuTexture(location, pixels.getWidth(), pixels.getHeight(), GpuFormat.RGBA8_UNORM, sampler);
             texture.write(pixels.getPixelBytes(), 0, 0, pixels.getWidth(), pixels.getHeight());
         } catch (RuntimeException ex) {
-            if (texture != null) texture.close();
-            pixels.close();
+            CloseableUtils.closeAfterProblem(texture, ex);
+            CloseableUtils.closeAfterProblem(pixels, ex);
             throw ex;
         }
         this.texture = texture;

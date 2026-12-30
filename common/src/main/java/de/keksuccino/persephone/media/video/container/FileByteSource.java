@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.container;
 
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -34,7 +35,7 @@ public final class FileByteSource implements ByteSource {
         try {
             this.size = this.channel.size();
         } catch (IOException ex) {
-            this.channel.close();
+            CloseableUtils.closeAfterProblem(this.channel, ex);
             throw ex;
         }
     }

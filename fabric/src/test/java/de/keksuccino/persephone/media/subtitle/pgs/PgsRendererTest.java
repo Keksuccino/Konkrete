@@ -2,7 +2,9 @@ package de.keksuccino.persephone.media.subtitle.pgs;
 
 import de.keksuccino.persephone.media.subtitle.SubtitleCanvas;
 import de.keksuccino.persephone.media.subtitle.SubtitleImage;
+import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
+import de.keksuccino.persephone.media.video.container.ByteSource;
 import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PgsRendererTest {
@@ -285,6 +288,16 @@ class PgsRendererTest {
         assertEquals("100,900 30x20 ffffffff", describe(images));
     }
 
+    /**
+     * Sources can come from other mods, so closing them can fail in every way.
+     */
+    @Test
+    void tellsWhatIsWrongWithTheFileIfClosingFailsToo() {
+        IllegalStateException closeProblem = new IllegalStateException("closing");
+        VideoFormatException problem = assertThrows(VideoFormatException.class, () -> PgsRenderer.open(new EmptySource(closeProblem)));
+        assertArrayEquals(new Throwable[] {closeProblem}, problem.getSuppressed());
+    }
+
     private static PgsRenderer createRenderer(PgsWriter... packets) {
         PgsRenderer renderer = new PgsRenderer();
         for (PgsWriter packet : packets) packet.addTo(renderer);
@@ -306,6 +319,25 @@ class PgsRendererTest {
             parts.add(image.x() + "," + image.y() + " " + image.width() + "x" + image.height() + " " + Integer.toHexString(color));
         }
         return String.join(" ", parts);
+    }
+
+    private record EmptySource(RuntimeException closeProblem) implements ByteSource {
+
+        @Override
+        public int read(long position, byte[] target, int offset, int length) {
+            return -1;
+        }
+
+        @Override
+        public long size() {
+            return 0L;
+        }
+
+        @Override
+        public void close() {
+            throw this.closeProblem;
+        }
+
     }
 
 }

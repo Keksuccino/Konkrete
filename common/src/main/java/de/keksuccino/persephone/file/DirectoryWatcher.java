@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.file;
 
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -86,7 +87,7 @@ public final class DirectoryWatcher implements AutoCloseable {
         try {
             directory.register(watchService, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY, StandardWatchEventKinds.ENTRY_DELETE);
         } catch (IOException | RuntimeException ex) {
-            watchService.close();
+            CloseableUtils.closeAfterProblem(watchService, ex);
             throw ex;
         }
         DirectoryWatcher watcher = new DirectoryWatcher(directory, watchService, quietPeriod, executor, listener);

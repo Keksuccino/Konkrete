@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.image.apng;
 import de.keksuccino.persephone.media.image.ImageSource;
 import de.keksuccino.persephone.media.image.animated.AnimatedImage;
 import de.keksuccino.persephone.media.image.animated.AnimatedImageFrame;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -113,9 +114,9 @@ public final class ApngReader {
     public static ApngImage read(@NotNull ImageSource source, @NotNull String sourceName) throws IOException {
         try {
             return new ApngReader(source, sourceName).readImage();
-        } catch (Throwable throwable) {
-            source.close();
-            throw throwable;
+        } catch (Throwable ex) {
+            CloseableUtils.closeAfterProblem(source, ex);
+            throw ex;
         }
     }
 

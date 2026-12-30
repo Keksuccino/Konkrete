@@ -7,6 +7,7 @@ import de.keksuccino.persephone.media.image.apng.ApngTestFiles;
 import de.keksuccino.persephone.media.image.gif.GifTestFiles;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.awt.image.BufferedImage;
@@ -14,9 +15,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import javax.imageio.ImageIO;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -101,6 +105,21 @@ public class ImageFormatTest {
         assertThrows(IOException.class, () -> ImageFormat.JPEG.read(ImageSource.of(new byte[0]), "image"));
     }
 
+    /**
+     * Sources can come from other mods, so closing them can fail too. People still have to find out what was wrong with the image.
+     */
+    @Test
+    void problemsWhileClosingDontHideTheRealOne() {
+        IllegalStateException closeProblem = new IllegalStateException("closing");
+        List<Executable> readers = new ArrayList<>();
+        readers.add(() -> ImageFormat.readImage(new UnreadableSource(closeProblem), "image"));
+        for (ImageFormat format : List.of(ImageFormat.PNG, ImageFormat.GIF, ImageFormat.JPEG, ImageFormat.BMP)) readers.add(() -> format.read(new UnreadableSource(closeProblem), "image"));
+        for (Executable reader : readers) {
+            UnreadableException problem = assertThrows(UnreadableException.class, reader);
+            assertArrayEquals(new Throwable[] {closeProblem}, problem.getSuppressed());
+        }
+    }
+
     @Test
     void tooBigStbImageFailsBeforeItGetsDecoded() throws IOException {
         byte[] file = encode("bmp", 4, 4);
@@ -139,6 +158,31 @@ public class ImageFormatTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         assertTrue(ImageIO.write(image, format, out));
         return out.toByteArray();
+    }
+
+    private static final class UnreadableException extends IOException {
+    }
+
+    /** Neither reading nor closing works. */
+    private static final class UnreadableSource extends AnimatedImageTestSupport.MemorySource {
+
+        private final RuntimeException closeProblem;
+
+        private UnreadableSource(RuntimeException closeProblem) {
+            super(new byte[100]);
+            this.closeProblem = closeProblem;
+        }
+
+        @Override
+        public int read(@NotNull ByteBuffer target, long position) throws IOException {
+            throw new UnreadableException();
+        }
+
+        @Override
+        public void close() {
+            throw this.closeProblem;
+        }
+
     }
 
 }

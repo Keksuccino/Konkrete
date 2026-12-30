@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.image;
 import de.keksuccino.persephone.media.image.animated.AnimatedFrameDecoder;
 import de.keksuccino.persephone.media.image.animated.AnimatedImage;
 import de.keksuccino.persephone.media.image.animated.AnimatedImageFrame;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.lwjgl.stb.STBImage;
 import org.lwjgl.system.MemoryUtil;
@@ -38,7 +39,7 @@ final class StbImage implements AnimatedImage {
             AnimatedImage.checkSize(width[0], height[0]);
             return new StbImage(source, width[0], height[0]);
         } catch (Throwable ex) {
-            source.close();
+            CloseableUtils.closeAfterProblem(source, ex);
             throw ex;
         } finally {
             MemoryUtil.memFree(file);

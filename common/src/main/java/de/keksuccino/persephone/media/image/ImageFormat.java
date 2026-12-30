@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.image;
 import de.keksuccino.persephone.media.image.animated.AnimatedImage;
 import de.keksuccino.persephone.media.image.apng.ApngReader;
 import de.keksuccino.persephone.media.image.gif.GifReader;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -87,7 +88,7 @@ public enum ImageFormat {
             format = detect(source);
             if (format == null) throw new IOException("This is not an image, or its format is not supported");
         } catch (Throwable ex) {
-            source.close();
+            CloseableUtils.closeAfterProblem(source, ex);
             throw ex;
         }
         return format.read(source, name);

@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import de.keksuccino.persephone.lifecycle.ClientHooks;
+import de.keksuccino.persephone.util.CloseableUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
@@ -80,7 +81,7 @@ public final class WritableGpuTexture implements ImageTarget {
             GpuTextureView view = device.createTextureView(texture);
             this.resources = new TextureResources(texture, view, Objects.requireNonNull(sampler));
         } catch (RuntimeException ex) {
-            texture.close();
+            CloseableUtils.closeAfterProblem(texture, ex);
             throw ex;
         }
         TEXTURES.put(location, this);

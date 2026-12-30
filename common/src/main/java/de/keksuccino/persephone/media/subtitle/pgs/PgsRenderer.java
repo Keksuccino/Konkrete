@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.subtitle.SubtitleImage;
 import de.keksuccino.persephone.media.subtitle.SubtitleRenderer;
 import de.keksuccino.persephone.media.subtitle.raster.PixelPool;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -76,7 +77,7 @@ public final class PgsRenderer implements SubtitleRenderer {
         try {
             return new PgsRenderer(file, file.readTimeline());
         } catch (IOException | RuntimeException ex) {
-            file.close();
+            CloseableUtils.closeAfterProblem(file, ex);
             throw ex;
         }
     }

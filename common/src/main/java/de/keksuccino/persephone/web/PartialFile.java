@@ -3,6 +3,7 @@ package de.keksuccino.persephone.web;
 import de.keksuccino.persephone.file.FileUtils;
 import de.keksuccino.persephone.file.HashAlgorithm;
 import de.keksuccino.persephone.file.TempPath;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -151,7 +152,7 @@ final class PartialFile implements AutoCloseable {
             channel.truncate(position).position(position);
             return new Writer(channel);
         } catch (IOException | RuntimeException ex) {
-            channel.close();
+            CloseableUtils.closeAfterProblem(channel, ex);
             throw ex;
         }
     }
