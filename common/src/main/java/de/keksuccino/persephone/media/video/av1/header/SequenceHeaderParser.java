@@ -4,7 +4,6 @@ import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.decoder.BitReader;
-import de.keksuccino.persephone.media.video.decoder.VideoLimits;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
@@ -70,7 +69,6 @@ public final class SequenceHeaderParser {
         int contentBits = (int) (bits.getPosition() - (offset * 8L));
         header.content = Arrays.copyOf(content, (contentBits + 7) >> 3);
         clearBits(header.content, contentBits, header.content.length * 8);
-        checkSupport(header);
         return header;
     }
 
@@ -185,6 +183,8 @@ public final class SequenceHeaderParser {
             return;
         }
         if ((header.colorPrimaries == CP_BT_709) && (header.transferCharacteristics == TC_SRGB) && (header.matrixCoefficients == MC_IDENTITY)) {
+            // RGB always has 4:4:4 without a flag for it, and not every profile can have that
+            if ((header.seqProfile != 1) && (header.bitDepth != 12)) throw new VideoFormatException(Problem.BROKEN_DATA, "AV1 profile doesn't allow 4:4:4");
             header.fullColorRange = true;
         } else {
             header.fullColorRange = bits.readFlag();
@@ -198,17 +198,6 @@ public final class SequenceHeaderParser {
             if ((header.subsamplingX == 1) && (header.subsamplingY == 1)) header.chromaSamplePosition = bits.readBits(2);
         }
         header.separateUvDeltaQ = bits.readFlag();
-    }
-
-    /**
-     * The order of the checks decides which problem the user gets to see for a video with several of them. HDR videos nearly always have 10 bits, and the bit depth is the
-     * easier one to understand, so it comes first.
-     */
-    private static void checkSupport(@NotNull SequenceHeader header) throws VideoFormatException {
-        if (header.bitDepth != 8) throw new VideoFormatException(Problem.BIT_DEPTH, header.bitDepth);
-        if (header.subsamplingX == 0) throw new VideoFormatException(Problem.CHROMA_FORMAT, "4:4:4");
-        if (header.subsamplingY == 0) throw new VideoFormatException(Problem.CHROMA_FORMAT, "4:2:2");
-        VideoLimits.checkSize(header.maxFrameWidthMinus1 + 1, header.maxFrameHeightMinus1 + 1);
     }
 
 }

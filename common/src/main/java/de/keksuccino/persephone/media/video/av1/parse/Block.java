@@ -25,8 +25,16 @@ final class Block {
     public int size;
     public int width4;
     public int height4;
-    /** If the block has chroma pixels. Blocks with a width or height of 4 share them with their neighbors, and only the last one of them has this set. */
+    /**
+     * If the block has chroma pixels. Where the chroma planes are smaller than the luma plane, blocks with a width or height of 4 share them with their neighbors, and only the last one of them has this
+     * set.
+     */
     public boolean hasChroma;
+    /** The size of the chroma block, as one of the BLOCK constants. */
+    public int chromaSize;
+    /** 1 if the chroma block also belongs to the luma block on the left (X) or above (Y), otherwise 0. Only valid with {@link #hasChroma}. */
+    public int sharedX;
+    public int sharedY;
     /** If there is a block above (U) and on the left (L) in the same tile. The ones for chroma are only true if the block has chroma. */
     public boolean availU;
     public boolean availL;

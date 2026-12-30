@@ -33,8 +33,8 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 final class SelfGuidedFilter {
 
     /** The s variables of the box filter process for every set, calculated from the strengths in Sgr_Params: the stronger the filter, the lower they are. 0 if the set doesn't use the radius. */
-    private static final int[] SCALE_5X5 = scales(25, 12, 15, 18, 21, 24, 29, 36, 45, 56, 68, 0, 0, 0, 0, 30, 75);
-    private static final int[] SCALE_3X3 = scales(9, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 5, 8, 11, 14, 0, 0);
+    static final int[] SCALE_5X5 = scales(25, 12, 15, 18, 21, 24, 29, 36, 45, 56, 68, 0, 0, 0, 0, 30, 75);
+    static final int[] SCALE_3X3 = scales(9, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 5, 8, 11, 14, 0, 0);
     /** Pixel sums of a single pixel. */
     private static final int[] PIXEL_SUMS = new int[256];
     private static final int SQUARES_MASK = (1 << 19) - 1;
@@ -49,7 +49,7 @@ final class SelfGuidedFilter {
     /** Index of the first pixel of the unit in all rows. */
     private static final int FIRST = 3;
 
-    private final byte[] pixels = new byte[RestorationRows.ROW_SIZE];
+    private final byte[] pixels = new byte[RestorationRows.rowSize(0)];
     /** The rows y - 1 to y + 3 of the source, if y is the next row that gets written: the pixels, and the horizontal sums of 3 and 5 of them. */
     private final int[][] source = new int[5][ROW_SIZE];
     private final int[][] sums3 = new int[5][ROW_SIZE];

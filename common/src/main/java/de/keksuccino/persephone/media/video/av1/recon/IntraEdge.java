@@ -1,29 +1,35 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
-
 /**
- * One edge of a directional intra prediction: AboveRow or LeftCol of the specification, with its filters. One object per thread and edge, because it has scratch memory.<br>
- * An edge gets loaded with one of the {@code load} methods, and {@link #finish} returns the array with the edge that the prediction has to use. Pixel {@code i} of the edge is at
- * {@code START + i}, or at {@code START + 2 * i} if the edge got upsampled, and the corner is in front of them.
+ * One edge of a directional intra prediction: AboveRow or LeftCol of the specification, with its filters. One object per thread and edge, because it has scratch memory. There is one subclass per size of
+ * a pixel.<br>
+ * An edge gets loaded with one of the {@code load} methods, and {@link #finish} returns the array with the edge that the prediction has to use. The subclasses have a constant with the index of the first
+ * pixel, all positions here are relative to it: pixel {@code i} of the edge is at the position {@code i}, or at {@code 2 * i} if the edge got upsampled, and the corner is in front of them.
  */
-final class IntraEdge {
-
-    /** Index of the first pixel. There's space for 64 more pixels and a few unused bytes in front of it. */
-    static final int START = 80;
+abstract class IntraEdge {
 
     /** Results of {@link #selectFilter}: 0 for no filter, the strengths 1 to 3, or this if the edge has to be upsampled. */
     static final int UPSAMPLE = 4;
 
-    /** The end leaves space for the 128 pixels of the longest edge, 64 repetitions of the last one and for accesses that go a few bytes too far. */
-    private static final int LENGTH = START + 128 + 64 + 24;
+    /** How many pixels there have to be in front of the first one: 64 pixels of the other edge, see {@link DirectionalIntraPredictor#joinEdges}, and a few unused ones. */
+    static final int PIXELS_BEFORE = 80;
+    /** How many pixels there have to be from the first one on: the 128 pixels of the longest edge, 64 repetitions of the last one, and a few for accesses that go too far. */
+    static final int PIXELS_AFTER = 128 + 64 + 24;
+
     /** All results of {@link #selectFilter}. */
     private static final byte[] FILTERS = createFilters();
-    /** 256 for {@link IntraLanes#clamp(long)} and 0.5 for rounding, before a shift by 4. */
-    private static final long UPSAMPLE_BIAS = ((256L << 4) + 8L) * IntraLanes.LANES;
 
-    private final byte[] pixels = new byte[LENGTH];
-    private final byte[] filtered = new byte[LENGTH];
+    /** The edge, and another array of the same size for the result of a filter. */
+    final byte[] pixels;
+    final byte[] filtered;
+
+    /**
+     * @param pixelSize Bytes per pixel.
+     */
+    IntraEdge(int pixelSize) {
+        this.pixels = new byte[(PIXELS_BEFORE + PIXELS_AFTER) * pixelSize];
+        this.filtered = new byte[this.pixels.length];
+    }
 
     /**
      * Selects what happens to an edge when the sequence has enable_intra_edge_filter: the intra edge filter strength selection process (section 7.11.2.9 of the specification) and
@@ -71,154 +77,67 @@ final class IntraEdge {
     /**
      * Loads the edge from a row of pixels.
      *
+     * @param offset Index of the first byte of the first pixel.
      * @param count How many pixels are available. The last one gets repeated for the rest.
      * @param length How many pixels the edge needs.
      */
-    void loadRow(byte[] source, int offset, int count, int length) {
-        byte[] pixels = this.pixels;
-        for (int i = 0; i < count; i += 8) {
-            IntraLanes.setLong(pixels, START + i, IntraLanes.getLong(source, offset + i));
-        }
-        repeat(pixels, START + count, START + length, source[offset + count - 1] & 255);
-    }
+    abstract void loadRow(byte[] source, int offset, int count, int length);
 
     /**
      * Loads the edge from a column of pixels, see {@link #loadRow}.
+     *
+     * @param stride Distance between two pixels in bytes.
      */
-    void loadColumn(byte[] source, int offset, int stride, int count, int length) {
-        byte[] pixels = this.pixels;
-        int last = source[offset + ((count - 1) * stride)] & 255;
-        int i = 0;
-        for (; i < (count - 4); i += 8, offset += stride << 3) {
-            IntraLanes.setLong(pixels, START + i, IntraLanes.getColumn8(source, offset, stride));
-        }
-        if (i < count) IntraLanes.setInt(pixels, START + i, IntraLanes.getColumn4(source, offset, stride));
-        repeat(pixels, START + count, START + length, last);
-    }
+    abstract void loadColumn(byte[] source, int offset, int stride, int count, int length);
 
     /**
      * Fills an edge that isn't available.
      */
-    void fill(int value, int length) {
-        repeat(this.pixels, START, START + length, value);
-    }
+    abstract void fill(int value, int length);
 
     /**
-     * Repeats a pixel up to the end of an edge, and at least two times behind it. The filters need that. The number of pixels has to be a multiple of 4.
-     */
-    static void repeat(byte[] pixels, int from, int to, int value) {
-        long values = value * IntraLanes.PIXELS;
-        for (int i = from; i <= to; i += 8) {
-            IntraLanes.setLong(pixels, i, values);
-        }
-    }
-
-    /**
-     * Sets the pixel in front of the edge, and filters or upsamples the edge.
+     * Sets the corner, and filters or upsamples the edge.
      *
      * @param filter A result of {@link #selectFilter}.
      * @param filterCount How many pixels the filter changes (without the corner, that never gets changed). At the end of the frame it's less than the length of the edge.
      * @param length The length that the edge got loaded with. It's at most 16 if the edge gets upsampled.
      */
-    byte[] finish(int corner, int filter, int filterCount, int length) {
+    final byte[] finish(int corner, int filter, int filterCount, int length) {
         byte[] pixels = this.pixels;
-        pixels[START - 1] = (byte) corner;
+        this.setPixel(pixels, -1, corner);
         if (filter == 0) return pixels;
-        pixels[START - 2] = (byte) corner;
+        this.setPixel(pixels, -2, corner);
         byte[] filtered = this.filtered;
         if (filter == UPSAMPLE) {
-            upsample(pixels, filtered, length);
-            filtered[START - 2] = (byte) corner;
+            this.upsample(pixels, filtered, length);
+            this.setPixel(filtered, -2, corner);
             return filtered;
         }
-        filtered[START - 1] = (byte) corner;
+        this.setPixel(filtered, -1, corner);
         switch (filter) {
-            case 1 -> filterWeak(pixels, filtered, length);
-            case 2 -> filterMedium(pixels, filtered, length);
-            default -> filterStrong(pixels, filtered, length);
+            case 1 -> this.filterWeak(pixels, filtered, length);
+            case 2 -> this.filterMedium(pixels, filtered, length);
+            default -> this.filterStrong(pixels, filtered, length);
         }
         // All pixels after the filtered ones are the same, so filtering them too changes nothing. Only the first of them still sees a different one two pixels in front of it.
-        if (filterCount < length) filtered[START + filterCount] = pixels[START + filterCount];
+        if (filterCount < length) this.setPixel(filtered, filterCount, this.getPixel(pixels, filterCount));
         return filtered;
     }
 
-    /**
-     * The intra edge filter process (section 7.11.2.12 of the specification) with the kernel 0, 4, 8, 4, 0.
-     */
-    private static void filterWeak(byte[] pixels, byte[] filtered, int length) {
-        for (int i = START; i < (START + length); i += 8) {
-            long values0 = IntraLanes.getLong(pixels, i - 1);
-            long values2 = IntraLanes.getLong(pixels, i + 1);
-            long a = values0 & IntraLanes.EVEN;
-            long b = (values0 >>> 8) & IntraLanes.EVEN;
-            long c = values2 & IntraLanes.EVEN;
-            long d = (values2 >>> 8) & IntraLanes.EVEN;
-            long even = a + (b << 1) + c + (2L * IntraLanes.LANES);
-            long odd = b + (c << 1) + d + (2L * IntraLanes.LANES);
-            IntraLanes.setLong(filtered, i, ((even >>> 2) & IntraLanes.EVEN) | ((odd << 6) & IntraLanes.ODD));
-        }
-    }
+    abstract int getPixel(byte[] edge, int position);
 
-    /**
-     * The intra edge filter process with the kernel 0, 5, 6, 5, 0.
-     */
-    private static void filterMedium(byte[] pixels, byte[] filtered, int length) {
-        for (int i = START; i < (START + length); i += 8) {
-            long values0 = IntraLanes.getLong(pixels, i - 1);
-            long values2 = IntraLanes.getLong(pixels, i + 1);
-            long a = values0 & IntraLanes.EVEN;
-            long b = (values0 >>> 8) & IntraLanes.EVEN;
-            long c = values2 & IntraLanes.EVEN;
-            long d = (values2 >>> 8) & IntraLanes.EVEN;
-            long even = ((a + b + c) * 5L) + b + (8L * IntraLanes.LANES);
-            long odd = ((b + c + d) * 5L) + c + (8L * IntraLanes.LANES);
-            IntraLanes.setLong(filtered, i, ((even >>> 4) & IntraLanes.EVEN) | ((odd << 4) & IntraLanes.ODD));
-        }
-    }
+    abstract void setPixel(byte[] edge, int position, int value);
 
-    /**
-     * The intra edge filter process with the kernel 2, 4, 4, 4, 2.
-     */
-    private static void filterStrong(byte[] pixels, byte[] filtered, int length) {
-        for (int i = START; i < (START + length); i += 8) {
-            long values0 = IntraLanes.getLong(pixels, i - 2);
-            long values2 = IntraLanes.getLong(pixels, i);
-            long values4 = IntraLanes.getLong(pixels, i + 2);
-            long a = values0 & IntraLanes.EVEN;
-            long b = (values0 >>> 8) & IntraLanes.EVEN;
-            long c = values2 & IntraLanes.EVEN;
-            long d = (values2 >>> 8) & IntraLanes.EVEN;
-            long e = values4 & IntraLanes.EVEN;
-            long f = (values4 >>> 8) & IntraLanes.EVEN;
-            long cd = c + d;
-            long even = a + ((b + cd) << 1) + e + (4L * IntraLanes.LANES);
-            long odd = b + ((cd + e) << 1) + f + (4L * IntraLanes.LANES);
-            IntraLanes.setLong(filtered, i, ((even >>> 3) & IntraLanes.EVEN) | ((odd << 5) & IntraLanes.ODD));
-        }
-    }
+    /** The intra edge filter process (section 7.11.2.12 of the specification) with the kernel 0, 4, 8, 4, 0. */
+    abstract void filterWeak(byte[] pixels, byte[] filtered, int length);
 
-    /**
-     * The intra edge upsample process (section 7.11.2.11 of the specification): puts a new pixel in front of every pixel.
-     */
-    private static void upsample(byte[] pixels, byte[] upsampled, int length) {
-        for (int i = 0; i < length; i += 8) {
-            long values0 = IntraLanes.getLong(pixels, START + i - 2);
-            long values2 = IntraLanes.getLong(pixels, START + i);
-            long values4 = IntraLanes.getLong(pixels, START + i + 2);
-            long a = values0 & IntraLanes.EVEN;
-            long b = (values0 >>> 8) & IntraLanes.EVEN;
-            long c = values2 & IntraLanes.EVEN;
-            long d = (values2 >>> 8) & IntraLanes.EVEN;
-            long e = values4 & IntraLanes.EVEN;
-            long even = (((b + c) * 9L) - a - d) + UPSAMPLE_BIAS;
-            long odd = (((c + d) * 9L) - b - e) + UPSAMPLE_BIAS;
-            even = IntraLanes.clamp((even >>> 4) & 0x0FFF0FFF0FFF0FFFL);
-            odd = IntraLanes.clamp((odd >>> 4) & 0x0FFF0FFF0FFF0FFFL);
-            long between = even | (odd << 8);
-            int position = START + (i << 1) - 1;
-            IntraLanes.setLong(upsampled, position, IntraLanes.spread((int) between) | (IntraLanes.spread((int) values2) << 8));
-            IntraLanes.setLong(upsampled, position + 8, IntraLanes.spread((int) (between >>> 32)) | (IntraLanes.spread((int) (values2 >>> 32)) << 8));
-        }
-    }
+    /** The intra edge filter process with the kernel 0, 5, 6, 5, 0. */
+    abstract void filterMedium(byte[] pixels, byte[] filtered, int length);
+
+    /** The intra edge filter process with the kernel 2, 4, 4, 4, 2. */
+    abstract void filterStrong(byte[] pixels, byte[] filtered, int length);
+
+    /** The intra edge upsample process (section 7.11.2.11 of the specification): puts a new pixel in front of every pixel. */
+    abstract void upsample(byte[] pixels, byte[] upsampled, int length);
 
 }

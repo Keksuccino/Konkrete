@@ -6,7 +6,6 @@ import de.keksuccino.persephone.media.video.av1.entropy.Cdfs;
 import de.keksuccino.persephone.media.video.av1.entropy.RangeDecoder;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import org.jetbrains.annotations.NotNull;
-import java.util.Arrays;
 
 /**
  * Reads the transform sizes of blocks (sections 5.11.15 to 5.11.17 of the specification).
@@ -14,7 +13,7 @@ import java.util.Arrays;
 final class TransformSizeParser {
 
     private static final int MAX_VARTX_DEPTH = 2;
-    // Every block size: get_tx_size for the chroma planes
+    // Every size of a chroma block: get_tx_size for the chroma planes
     private static final byte[] CHROMA_TX_SIZE = new byte[Av1Constants.BLOCK_SIZES];
     // Every block size: the part of the txfm_split context that depends on maxTxSz, and maxTxSz itself
     private static final byte[] SPLIT_CONTEXT = new byte[Av1Constants.BLOCK_SIZES];
@@ -22,10 +21,12 @@ final class TransformSizeParser {
 
     static {
         for (int size = 0; size < Av1Constants.BLOCK_SIZES; size++) {
-            byte chroma = Av1Tables.MAX_TX_SIZE_RECT[Av1Tables.CHROMA_BLOCK_SIZE[size]];
+            byte chroma = Av1Tables.MAX_TX_SIZE_RECT[size];
             CHROMA_TX_SIZE[size] = switch (chroma) {
-                // These are all sizes with 64 pixels that chroma blocks of 4:2:0 video can have
+                // Chroma never has transforms with 64 pixels
                 case Av1Constants.TX_64X64, Av1Constants.TX_64X32, Av1Constants.TX_32X64 -> Av1Constants.TX_32X32;
+                case Av1Constants.TX_16X64 -> Av1Constants.TX_16X32;
+                case Av1Constants.TX_64X16 -> Av1Constants.TX_32X16;
                 default -> chroma;
             };
             int log2 = Math.min(4, Math.max(Av1Tables.BLOCK_WIDTH_4_LOG2[size], Av1Tables.BLOCK_HEIGHT_4_LOG2[size]));
@@ -72,7 +73,7 @@ final class TransformSizeParser {
         int size = block.size;
         int maxTxSize = Av1Tables.MAX_TX_SIZE_RECT[size];
         block.txSize = maxTxSize;
-        block.chromaTxSize = CHROMA_TX_SIZE[size];
+        block.chromaTxSize = CHROMA_TX_SIZE[block.chromaSize];
         if (!this.select || (size == Av1Constants.BLOCK_4X4)) return;
         if (!block.isInter) {
             block.txSize = this.readDepth(size, maxTxSize);
@@ -154,11 +155,9 @@ final class TransformSizeParser {
             return;
         }
         block.txSize = txSize;
-        BlockContexts.fill(this.contexts.aboveTx, column, width4, width4);
-        BlockContexts.fill(this.contexts.leftTx, row & 31, height4, height4);
-        for (int position = (y * 32) + x; position < ((y + height4) * 32); position += 32) {
-            Arrays.fill(block.interTxSizes, position, position + width4, (byte) txSize);
-        }
+        Runs.fill(this.contexts.aboveTx, column, width4, width4);
+        Runs.fill(this.contexts.leftTx, row & 31, height4, height4);
+        Runs.fillRows(block.interTxSizes, (y * 32) + x, 32, width4, height4, txSize);
     }
 
     private boolean readSplit(int row, int column, int txSize, int width4, int height4) {

@@ -29,20 +29,22 @@ final class DecodedBlocks {
      * @param size4 Width of a superblock in units of 4 luma pixels.
      * @param miRowEnd Where the rows of the tile end, exclusive (MiRowEnd).
      * @param miColEnd Where the columns of the tile end, exclusive (MiColEnd).
+     * @param chromaShiftX The horizontal subsampling of the chroma planes, 0 or 1.
+     * @param chromaShiftY The vertical subsampling of the chroma planes, 0 or 1.
      */
-    public void startSuperblock(int miRow, int miCol, int size4, int miRowEnd, int miColEnd) {
-        this.startPlane(0, size4, miRowEnd - miRow, miColEnd - miCol);
-        this.startPlane(1, size4 >> 1, (miRowEnd - miRow) >> 1, (miColEnd - miCol) >> 1);
-        this.startPlane(2, size4 >> 1, (miRowEnd - miRow) >> 1, (miColEnd - miCol) >> 1);
+    public void startSuperblock(int miRow, int miCol, int size4, int miRowEnd, int miColEnd, int chromaShiftX, int chromaShiftY) {
+        this.startPlane(0, size4, size4, miRowEnd - miRow, miColEnd - miCol);
+        this.startPlane(1, size4 >> chromaShiftX, size4 >> chromaShiftY, (miRowEnd - miRow) >> chromaShiftY, (miColEnd - miCol) >> chromaShiftX);
+        this.startPlane(2, size4 >> chromaShiftX, size4 >> chromaShiftY, (miRowEnd - miRow) >> chromaShiftY, (miColEnd - miCol) >> chromaShiftX);
     }
 
-    private void startPlane(int plane, int size, int rowsLeft, int columnsLeft) {
+    private void startPlane(int plane, int width, int height, int rowsLeft, int columnsLeft) {
         long[] rows = this.rows;
         int first = plane * ROWS;
         // Units -1 to columnsLeft - 1 of the row above, but at most up to the first unit of the next superblock
-        rows[first] = (1L << (Math.min(columnsLeft, size + 1) + 1)) - 1L;
+        rows[first] = (1L << (Math.min(columnsLeft, width + 1) + 1)) - 1L;
         // The unit on the left of every row that belongs to the tile, and nothing in the rows after that
-        System.arraycopy(LEFT_UNITS, MAX_SIZE - Math.min(rowsLeft, size), rows, first + 1, size + 1);
+        System.arraycopy(LEFT_UNITS, MAX_SIZE - Math.min(rowsLeft, height), rows, first + 1, height + 1);
     }
 
     /**

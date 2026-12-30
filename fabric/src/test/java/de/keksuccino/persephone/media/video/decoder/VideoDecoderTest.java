@@ -1,22 +1,24 @@
 package de.keksuccino.persephone.media.video.decoder;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
-import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongFunction;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -150,6 +152,24 @@ public abstract class VideoDecoderTest {
         }
     }
 
+    /** Videos that got cut in the middle start with frames that miss their references. When they loop, the ones from the end of the round before must not get used instead. */
+    @Test
+    void nothingBeforeARestartGetsUsedAfterIt() throws Exception {
+        List<byte[]> packets = this.keyFrames.packets();
+        List<byte[]> cut = packets.subList(1, packets.size());
+        try (VideoDecoder decoder = this.createDecoder()) {
+            submit(decoder, packets.subList(0, 1));
+            decoder.restart();
+            // The picture that isn't finished yet stays
+            assertEquals(1, decoder.getPendingPictures());
+            decoder.await(WAIT_MILLIS).release();
+            Result first = decode(decoder, cut);
+            assertEquals(packets.size() - this.secondKeyFrame, first.pictures());
+            decoder.restart();
+            assertEquals(first, decode(decoder, cut));
+        }
+    }
+
     @Test
     void aFewBytesCanNotFillTheMemoryWithPictures() throws Exception {
         byte[] keyFrame = this.keyFrames.packets().get(0);
@@ -247,11 +267,47 @@ public abstract class VideoDecoderTest {
     }
 
     @Test
-    void degradationKeepsReferenceFramesExact() throws Exception {
+    void degradationOnlyChangesPicturesThatAreNotMarkedAsExact() throws Exception {
         List<byte[]> packets = this.unusedFrames.packets();
-        assertNotEquals(this.hashes(packets, Degradation.NONE), this.hashes(packets, Degradation.SKIP_FILTERS));
-        assertEquals(this.usedFrames, this.hashes(packets, Degradation.SKIP_FRAMES).size());
-        for (VideoSample sample : this.samples) assertTrue(this.keepsReferencesExact(sample.packets()));
+        assertTrue(countExact(this.decode(packets, Degradation.SKIP_FILTERS)) < packets.size());
+        assertEquals(this.usedFrames, this.decode(packets, Degradation.SKIP_FRAMES).size());
+        assertEquals(this.usedFrames, countExact(this.decode(packets, Degradation.NOT_SHOWN)));
+        for (VideoSample sample : this.samples) assertTrue(this.marksPicturesCorrectly(sample.packets()));
+    }
+
+    @Test
+    void picturesAreExactAgainFromTheNextKeyFrameOn() throws Exception {
+        List<byte[]> packets = this.keyFrames.packets();
+        Map<Long, Picture> expected = this.decode(packets, Degradation.NONE);
+        try (VideoDecoder decoder = this.createDecoder()) {
+            decoder.setDegradation(Degradation.SKIP_FRAMES);
+            for (int i = 0; i < packets.size(); i++) {
+                if (i == this.secondKeyFrame) decoder.setDegradation(Degradation.NONE);
+                decoder.submit(packets.get(i), 0, packets.get(i).length, i);
+            }
+            int exactPictures = 0;
+            for (DecodedPicture picture = decoder.await(WAIT_MILLIS); picture != null; picture = decoder.await(WAIT_MILLIS)) {
+                if (picture.timestamp >= this.secondKeyFrame) {
+                    assertEquals(expected.get(picture.timestamp), new Picture(hash(picture), picture.frame.exact));
+                    exactPictures++;
+                }
+                picture.release();
+            }
+            assertEquals(packets.size() - this.secondKeyFrame, exactPictures);
+        }
+    }
+
+    /** The pace decides how many threads work, which must never change what they do. */
+    @ParameterizedTest
+    @ValueSource(longs = {-1_000_000_000_000L, 0L, 5_000_000L, 1_000_000_000_000L})
+    void picturesDoNotDependOnThePace(long timeLeft) throws Exception {
+        for (VideoSample sample : this.samples) {
+            try (VideoDecoder decoder = this.createDecoder()) {
+                decoder.setPace(0L, 1.0D, -timeLeft);
+                assertEquals(expected(sample), decode(decoder, sample.packets()));
+                decoder.clearPace();
+            }
+        }
     }
 
     @Test
@@ -273,14 +329,14 @@ public abstract class VideoDecoderTest {
     // For codecs with random videos
 
     /**
-     * Compares lots of random videos with another decoder. Also starts in the middle of them, and checks that leaving out frames or filters doesn't change the frames that others use.
+     * Compares lots of random videos with another decoder. Also starts in the middle of them, and checks that leaving out frames or filters only changes pictures that tell it.
      *
      * @param videos Creates the packets of a video, with the seed as parameter.
      * @param hashes The first 8 digits of the MD5 of every video, one seed after the other. Dashes for videos that aren't valid.
      */
     protected final void assertRandomVideos(@NotNull LongFunction<List<byte[]>> videos, long firstSeed, @NotNull String hashes) throws Exception {
         List<Long> wrong = new ArrayList<>();
-        List<Long> wrongReferences = new ArrayList<>();
+        List<Long> wronglyMarked = new ArrayList<>();
         try (VideoDecoder decoder = this.createDecoder()) {
             for (int i = 0; i < hashes.length(); i += HASH_LENGTH) {
                 String hash = hashes.substring(i, i + HASH_LENGTH);
@@ -291,7 +347,7 @@ public abstract class VideoDecoderTest {
                     // Frames that need something from before the start get dropped. The video is right from its next key frame on, and the first one is a key frame.
                     decode(decoder, packets.subList(1, packets.size()));
                     if (!decode(decoder, packets).md5().startsWith(hash)) wrong.add(seed);
-                    if (!this.keepsReferencesExact(packets)) wrongReferences.add(seed);
+                    if (!this.marksPicturesCorrectly(packets)) wronglyMarked.add(seed);
                 } catch (VideoFormatException ex) {
                     wrong.add(seed);
                 }
@@ -299,7 +355,7 @@ public abstract class VideoDecoderTest {
             }
         }
         assertEquals(List.of(), wrong, "Seeds of wrong videos");
-        assertEquals(List.of(), wrongReferences, "Seeds of videos that go wrong when something gets left out");
+        assertEquals(List.of(), wronglyMarked, "Seeds of videos that go wrong when something gets left out");
     }
 
     // Helpers
@@ -342,24 +398,47 @@ public abstract class VideoDecoderTest {
     }
 
     /**
-     * If a video keeps all frames exact that other frames use, also if the decoder leaves something out.
+     * If all pictures that are marked as exact really are, no matter what the decoder leaves out. Without filters, also checks that no frame gets worse that others use, see {@link #keepsReferencesExact()}.
      */
-    private boolean keepsReferencesExact(List<byte[]> packets) throws Exception {
-        List<String> withoutUnused = this.hashes(packets, Degradation.SKIP_FRAMES);
-        return this.hashes(packets, Degradation.NONE).containsAll(withoutUnused) && this.hashes(packets, Degradation.SKIP_FILTERS).containsAll(withoutUnused);
+    private boolean marksPicturesCorrectly(List<byte[]> packets) throws Exception {
+        Map<Long, Picture> expected = this.decode(packets, Degradation.NONE);
+        Map<Long, Picture> used = this.decode(packets, Degradation.NOT_SHOWN);
+        Map<Long, Picture> unfiltered = this.decode(packets, Degradation.SKIP_FILTERS);
+        if (countExact(expected) != expected.size()) return false;
+        if (!expected.entrySet().containsAll(used.entrySet()) || !unfiltered.keySet().equals(expected.keySet())) return false;
+        if (this.keepsReferencesExact() && !unfiltered.entrySet().containsAll(used.entrySet())) return false;
+        return areExactOnesRight(expected, unfiltered) && areExactOnesRight(expected, this.decode(packets, Degradation.SKIP_FRAMES));
     }
 
-    private List<String> hashes(List<byte[]> packets, Degradation degradation) throws Exception {
-        List<String> hashes = new ArrayList<>();
+    private static boolean areExactOnesRight(Map<Long, Picture> expected, Map<Long, Picture> pictures) {
+        return pictures.entrySet().stream().allMatch(entry -> !entry.getValue().exact() || entry.getValue().equals(expected.get(entry.getKey())));
+    }
+
+    private static long countExact(Map<Long, Picture> pictures) {
+        return pictures.values().stream().filter(Picture::exact).count();
+    }
+
+    /**
+     * If the codec never leaves out filters in frames that others use as reference.
+     */
+    protected boolean keepsReferencesExact() {
+        return true;
+    }
+
+    /**
+     * @return The pictures by the index of their packet.
+     */
+    private Map<Long, Picture> decode(List<byte[]> packets, Degradation degradation) throws Exception {
+        Map<Long, Picture> pictures = new HashMap<>();
         try (VideoDecoder decoder = this.createDecoder()) {
             decoder.setDegradation(degradation);
-            submit(decoder, packets);
+            for (int i = 0; i < packets.size(); i++) decoder.submit(packets.get(i), 0, packets.get(i).length, i);
             for (DecodedPicture picture = decoder.await(WAIT_MILLIS); picture != null; picture = decoder.await(WAIT_MILLIS)) {
-                hashes.add(hash(picture));
+                pictures.put(picture.timestamp, new Picture(hash(picture), picture.frame.exact));
                 picture.release();
             }
         }
-        return hashes;
+        return pictures;
     }
 
     /**
@@ -379,16 +458,13 @@ public abstract class VideoDecoderTest {
     }
 
     private static void addPixels(MessageDigest digest, DecodedPicture picture) {
-        for (int plane = 0; plane < picture.frame.numPlanes; plane++) {
-            int shift = (plane == 0) ? 0 : 1;
-            int width = (picture.width + shift) >> shift;
-            for (int y = 0; y < ((picture.height + shift) >> shift); y++) {
-                digest.update(picture.frame.planes[plane], VideoFrame.ORIGIN + (y * picture.frame.strides[plane]), width);
-            }
-        }
+        for (int plane = 0; plane < picture.frame.numPlanes; plane++) digest.update(picture.copyPlane(plane));
     }
 
     public record Result(String md5, int pictures) {
+    }
+
+    private record Picture(String hash, boolean exact) {
     }
 
 }

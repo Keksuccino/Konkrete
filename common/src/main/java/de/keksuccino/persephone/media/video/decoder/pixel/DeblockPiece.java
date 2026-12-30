@@ -17,7 +17,6 @@ final class DeblockPiece {
 
     /** The rows p7 to p0 and q0 to q7. */
     final long[] rows = new long[DeblockKernels.ROWS];
-    private final long[] scratch = new long[DeblockKernels.ROWS];
     /** The flat pixels between {@link #filter} and {@link #filterOuter}. */
     private long flat;
     /** If the current pixels are smooth, see {@link DeblockSmoothKernels}. */
@@ -86,7 +85,7 @@ final class DeblockPiece {
             this.smooth = smooth;
             return NEEDS_OUTER_ROWS;
         }
-        DeblockWideFilters.filter(rows, this.scratch, flat, size, smooth);
+        DeblockWideFilters.filter(rows, flat, size, smooth);
         return (size == 6) ? 2 : 3;
     }
 
@@ -105,9 +104,9 @@ final class DeblockPiece {
         if (isUniform(this.rows, size)) return 0;
         long flat = this.flat;
         long outerFlat = ((flat == LANES) && this.smooth && DeblockSmoothKernels.isOuterFlat(this.rows, size)) ? LANES : (flat & DeblockWideFilters.findOuterFlat(this.rows, size));
-        if (outerFlat != flat) DeblockWideFilters.filter(this.rows, this.scratch, flat ^ outerFlat, 8, this.smooth);
+        if (outerFlat != flat) DeblockWideFilters.filter(this.rows, flat ^ outerFlat, 8, this.smooth);
         if (outerFlat == 0L) return 3;
-        DeblockWideFilters.filter(this.rows, this.scratch, outerFlat, size, this.smooth);
+        DeblockWideFilters.filter(this.rows, outerFlat, size, this.smooth);
         return (size >> 1) - 1;
     }
 

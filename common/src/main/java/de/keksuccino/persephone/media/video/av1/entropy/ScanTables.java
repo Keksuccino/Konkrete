@@ -13,7 +13,8 @@ import de.keksuccino.persephone.media.video.av1.Av1Tables;
  * <pre>
  * 0  - 10   index in the array of coefficients that were already read
  * 11 - 20   position like in the specification: row * min(width, 32) + column
- * 21 - 25   context offset of coeff_br
+ * 21 - 24   context offset of coeff_br
+ * 25        {@link #AFTER_NEIGHBOR}
  * 26 - 31   context offset of coeff_base (Coeff_Base_Ctx_Offset or Coeff_Base_Pos_Ctx_Offset)
  * </pre>
  */
@@ -30,7 +31,12 @@ final class ScanTables {
     static final int POSITION_SHIFT = 11;
     static final int POSITION_MASK = 1023;
     static final int RANGE_OFFSET_SHIFT = 21;
-    static final int RANGE_OFFSET_MASK = 31;
+    static final int RANGE_OFFSET_MASK = 15;
+    /**
+     * Set if the coefficient that gets read right before this one is one of its neighbors, so its level is a part of the context for coeff_base. That's only the case at the start of some diagonals,
+     * because coefficients on the same diagonal are never neighbors. Only valid for {@link #CLASS_2D}.
+     */
+    static final int AFTER_NEIGHBOR = 1 << 25;
     /** Unsigned shift needed. */
     static final int BASE_OFFSET_SHIFT = 26;
 
@@ -104,7 +110,20 @@ final class ScanTables {
                 table[index++] = entry((row * STRIDE) + column, baseOffset, rangeOffset, (row * columns) + column);
             }
         }
+        // The levels get read from the end to the start
+        for (int i = 0; i < table.length - 1; i++) {
+            if (isNeighbor((table[i + 1] & LEVEL_INDEX_MASK) - (table[i] & LEVEL_INDEX_MASK))) table[i] |= AFTER_NEIGHBOR;
+        }
         return table;
+    }
+
+    /**
+     * If a coefficient is one of the 5 neighbors for the context of coeff_base in the class TX_CLASS_2D (Sig_Ref_Diff_Offset_2D of the specification).
+     *
+     * @param distance How far it's behind the other one in the array of coefficients that were already read.
+     */
+    private static boolean isNeighbor(int distance) {
+        return (distance == 1) || (distance == 2) || (distance == STRIDE) || (distance == (STRIDE + 1)) || (distance == (2 * STRIDE));
     }
 
     /**

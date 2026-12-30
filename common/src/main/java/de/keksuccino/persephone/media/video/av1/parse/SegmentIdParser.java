@@ -123,8 +123,8 @@ final class SegmentIdParser {
     }
 
     private void setPredicted(int predicted) {
-        BlockContexts.fill(this.abovePredicted, this.block.miCol, this.block.width4, predicted);
-        BlockContexts.fill(this.leftPredicted, this.block.miRow & 31, this.block.height4, predicted);
+        Runs.fill(this.abovePredicted, this.block.miCol, this.block.width4, predicted);
+        Runs.fill(this.leftPredicted, this.block.miRow & 31, this.block.height4, predicted);
     }
 
     /** The smallest id that the previous segmentation map has inside of the block (get_segment_id), or 0 without a previous map. */
@@ -189,10 +189,7 @@ final class SegmentIdParser {
         int width = Math.min(this.miCols - block.miCol, block.width4);
         int height = Math.min(this.miRows - block.miRow, block.height4);
         int position = (block.miRow * this.miCols) + block.miCol;
-        for (int y = 0; y < height; y++) {
-            BlockContexts.fill(this.ids, position, width, block.segmentId);
-            position += this.miCols;
-        }
+        Runs.fillRows(this.ids, position, this.miCols, width, height, block.segmentId);
     }
 
 }

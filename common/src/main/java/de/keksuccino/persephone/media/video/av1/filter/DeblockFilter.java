@@ -3,9 +3,7 @@ package de.keksuccino.persephone.media.video.av1.filter;
 import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
-import de.keksuccino.persephone.media.video.decoder.pixel.DeblockColumns;
 import de.keksuccino.persephone.media.video.decoder.pixel.DeblockLimits;
-import de.keksuccino.persephone.media.video.decoder.pixel.DeblockRows;
 import de.keksuccino.persephone.media.video.decoder.pixel.DeblockType;
 import org.jetbrains.annotations.NotNull;
 
@@ -22,19 +20,28 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
  * </ul>
  * <b>All vertical edges of an area have to be filtered before its horizontal ones</b>, because those have to work with the changed pixels.<br><br>
  *
- * Edges get filtered in pieces of 8 pixels (two units of {@link DeblockEdges}): the horizontal ones by {@link DeblockRows}, the vertical ones by {@link DeblockColumns}.
+ * Edges get filtered in pieces of 8 pixels (two units of {@link DeblockEdges}). This class finds them, and the {@link EdgeKernels} calculate with their pixels.<br><br>
+ *
+ * The object is only for frames with one bit depth.
  */
 public final class DeblockFilter {
 
     /** The level bits of all units of a segment. */
     private static final long UNIT_LEVELS = DeblockEdges.LEVEL_MASK * 0x0101010101010101L;
 
-    private final DeblockColumns columns = new DeblockColumns();
-    private final DeblockRows rows = new DeblockRows();
-    /** For pieces with units that have different limits. */
-    private final DeblockLimits combinedLimits = new DeblockLimits();
+    private final EdgeKernels kernels;
+    /** {@link de.keksuccino.persephone.media.video.decoder.frame.PixelFormat#pixelShift()} of all frames. */
+    private final int pixelShift;
     /** Index of the limits of level 0 for the sharpness of the current frame. */
     private int firstLimits;
+
+    /**
+     * @param bitDepth Bits per pixel of all frames that the object gets used for.
+     */
+    public DeblockFilter(int bitDepth) {
+        this.kernels = (bitDepth == 8) ? new ByteEdgeKernels() : new ShortEdgeKernels(bitDepth);
+        this.pixelShift = (bitDepth == 8) ? 0 : 1;
+    }
 
     /** Filters all vertical edges of a superblock row. All blocks of the row have to be reconstructed. */
     public void filterVerticalEdges(@NotNull DecodingFrame frame, int superblockRow) {
@@ -56,10 +63,11 @@ public final class DeblockFilter {
             boolean chroma = plane > 0;
             if (chroma && (header.loopFilterLevel[plane + 1] == 0)) continue;
             // Size of the picture and the superblock in units of 4 pixels of the plane. Units that start outside of the picture don't get filtered.
-            int unitShift = chroma ? 3 : 2;
-            int columns = (header.frameWidth + (1 << unitShift) - 1) >> unitShift;
-            int rows = (header.frameHeight + (1 << unitShift) - 1) >> unitShift;
-            int height = frame.superblockSize4 >> (chroma ? 1 : 0);
+            int shiftX = chroma ? frame.sequence.subsamplingX : 0;
+            int shiftY = chroma ? frame.sequence.subsamplingY : 0;
+            int columns = (header.frameWidth + (4 << shiftX) - 1) >> (2 + shiftX);
+            int rows = (header.frameHeight + (4 << shiftY) - 1) >> (2 + shiftY);
+            int height = frame.superblockSize4 >> shiftY;
             int firstRow = superblockRow * height;
             int endRow = Math.min(rows, firstRow + height);
             DeblockEdges edges = frame.deblock.getEdges(vertical, chroma);
@@ -76,6 +84,7 @@ public final class DeblockFilter {
         byte[] pixels = picture.planes[plane];
         int stride = picture.strides[plane];
         byte[] masks = edges.masks;
+        int unitShift = 2 + this.pixelShift;
         for (int row = firstRow; row < endRow; row += DeblockEdges.SEGMENT_LENGTH) {
             int firstSegment = (row >> DeblockEdges.SEGMENT_SHIFT) * edges.segmentStep;
             int visible = getVisibleUnits(endRow - row);
@@ -87,7 +96,7 @@ public final class DeblockFilter {
                     int mask = (int) (left >>> (index << 3)) & visible;
                     left &= ~(0xFFL << (index << 3));
                     int segment = firstSegment + first + index;
-                    this.filterSegment(pixels, position + ((first + index) * 4), stride, true, plane > 0, combineUnits(units[segment], units[segment - 1], mask));
+                    this.filterSegment(pixels, position + ((first + index) << unitShift), stride, true, plane > 0, combineUnits(units[segment], units[segment - 1], mask));
                 }
             }
         }
@@ -98,6 +107,7 @@ public final class DeblockFilter {
         int stride = picture.strides[plane];
         byte[] masks = edges.masks;
         int lineStep = edges.lineStep;
+        int unitShift = 2 + this.pixelShift;
         int segments = (columns + DeblockEdges.SEGMENT_LENGTH - 1) >> DeblockEdges.SEGMENT_SHIFT;
         for (int row = Math.max(1, firstRow); row < endRow; row++) {
             int firstSegment = row * lineStep;
@@ -109,7 +119,7 @@ public final class DeblockFilter {
                     int mask = (int) (left >>> (index << 3)) & getVisibleUnits(columns - column);
                     left &= ~(0xFFL << (index << 3));
                     int segment = firstSegment + first + index;
-                    this.filterSegment(pixels, position + (column * 4), stride, false, plane > 0, combineUnits(units[segment], units[segment - lineStep], mask));
+                    this.filterSegment(pixels, position + (column << unitShift), stride, false, plane > 0, combineUnits(units[segment], units[segment - lineStep], mask));
                 }
             }
         }
@@ -161,7 +171,7 @@ public final class DeblockFilter {
      * @param units The result of {@link #combineUnits}.
      */
     private void filterSegment(byte[] pixels, int position, int stride, boolean vertical, boolean chroma, long units) {
-        int pieceDistance = vertical ? (8 * stride) : 8;
+        int pieceDistance = vertical ? (8 * stride) : (8 << this.pixelShift);
         while (units != 0L) {
             int piece = (int) units & 0xFFFF;
             int count = 0;
@@ -195,17 +205,10 @@ public final class DeblockFilter {
         if (size == 0) type = DeblockType.AV1_4;
         else if (chroma) type = DeblockType.AV1_6;
         else type = (size == DeblockEdges.SIZE_16) ? DeblockType.AV1_14 : DeblockType.WIDE_8;
-        DeblockLimits limits = this.getLimits(first, second);
-        if (vertical) this.columns.filter(pixels, position, stride, count, type, limits);
-        else this.rows.filter(pixels, position, stride, count, type, limits);
-    }
-
-    /** The limits of both units of a piece. */
-    private DeblockLimits getLimits(int first, int second) {
-        DeblockLimits limits = DeblockLimits.get(this.firstLimits + (first & DeblockEdges.LEVEL_MASK));
-        if (first == second) return limits;
-        this.combinedLimits.combine(limits, DeblockLimits.get(this.firstLimits + (second & DeblockEdges.LEVEL_MASK)));
-        return this.combinedLimits;
+        int firstLimits = this.firstLimits + (first & DeblockEdges.LEVEL_MASK);
+        int secondLimits = this.firstLimits + (second & DeblockEdges.LEVEL_MASK);
+        if (vertical) this.kernels.filterVertical(pixels, position, stride, count, type, firstLimits, secondLimits);
+        else this.kernels.filterHorizontal(pixels, position, stride, count, type, firstLimits, secondLimits);
     }
 
 }

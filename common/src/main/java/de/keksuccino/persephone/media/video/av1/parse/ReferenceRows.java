@@ -11,11 +11,11 @@ import org.jetbrains.annotations.NotNull;
  */
 final class ReferenceRows {
 
-    /** Rows below a block that the 8-tap filters read. It's 4 rows in every plane, and a chroma row is as high as 2 luma rows. */
+    /** Rows below a block that the 8-tap filters read. It's 4 rows in every plane, and a chroma row can be as high as 2 luma rows. */
     private static final int FILTER_ROWS = 8;
     /**
-     * Rows below the projected bottom edge of a block that the warp filter reads. It reads 8 rows from the projected centers of 8x8 blocks on, which are 16 luma rows for chroma,
-     * but the centers of chroma blocks are 8 luma rows above the bottom edge. Warping can make that distance up to 1/8 smaller.
+     * Rows below the projected bottom edge of a block that the warp filter reads. It reads 8 rows from the projected centers of 8x8 blocks on. That's the most for 4:2:0 chroma, where they are 16 luma rows,
+     * but the centers of these blocks are 8 luma rows above the bottom edge. Warping can make that distance up to 1/8 smaller.
      */
     private static final int WARP_ROWS = 12;
 
@@ -49,7 +49,7 @@ final class ReferenceRows {
      */
     void add(int refFrame, int endRow, int mv) {
         int mvRow = BlockCommands.mvRow(mv);
-        // Whole pixels in both luma and chroma don't need a filter
+        // Whole pixels in both luma and chroma don't need a filter. That's checked for chroma with half the height, all others need less.
         this.addRows(refFrame, endRow + (mvRow >> 3) + (((mvRow & 15) != 0) ? FILTER_ROWS : 0));
     }
 
@@ -67,7 +67,7 @@ final class ReferenceRows {
     }
 
     private void addRows(int refFrame, int rows) {
-        // Rows above the frame are copies of the first one, which is part of the first two luma rows for chroma
+        // Rows above the frame are copies of the first one, which can be part of the first two luma rows for chroma
         rows = this.scaled[refFrame] ? this.heights[refFrame] : Math.min(Math.max(rows, 2), this.heights[refFrame]);
         int index = this.offset + refFrame;
         if (this.requiredRows[index] < rows) this.requiredRows[index] = rows;

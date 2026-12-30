@@ -66,11 +66,12 @@ final class LoopRestorationParser {
         FrameHeader header = this.header;
         for (int plane = 0; plane < this.planes; plane++) {
             if (header.frameRestorationType[plane] == Av1Constants.RESTORE_NONE) continue;
-            int miSize = (plane == 0) ? 4 : 2;
+            int miWidth = (plane == 0) ? 4 : (4 >> header.sequence.subsamplingX);
+            int miHeight = (plane == 0) ? 4 : (4 >> header.sequence.subsamplingY);
             int unitSize = header.loopRestorationSize[plane];
-            int rowStart = ((miRow * miSize) + unitSize - 1) / unitSize;
-            int rowEnd = Math.min(this.restoration.unitRows(plane), (((miRow + this.superblockSize4) * miSize) + unitSize - 1) / unitSize);
-            int numerator = header.useSuperres ? (miSize * header.superresDenom) : miSize;
+            int rowStart = ((miRow * miHeight) + unitSize - 1) / unitSize;
+            int rowEnd = Math.min(this.restoration.unitRows(plane), (((miRow + this.superblockSize4) * miHeight) + unitSize - 1) / unitSize);
+            int numerator = header.useSuperres ? (miWidth * header.superresDenom) : miWidth;
             int denominator = header.useSuperres ? (unitSize * Av1Constants.SUPERRES_NUM) : unitSize;
             int columnStart = ((miCol * numerator) + denominator - 1) / denominator;
             int columnEnd = Math.min(this.restoration.unitColumns(plane), (((miCol + this.superblockSize4) * numerator) + denominator - 1) / denominator);

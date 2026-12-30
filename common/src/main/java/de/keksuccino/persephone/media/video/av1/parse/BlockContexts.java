@@ -55,20 +55,25 @@ final class BlockContexts {
     final byte[] leftTx = new byte[32];
     // 1 if the chroma mode is one of the smooth modes, one entry per 4 chroma pixels. Blocks without chroma don't change it.
     private byte[] aboveSmoothChroma = new byte[0];
-    private final byte[] leftSmoothChroma = new byte[16];
+    private final byte[] leftSmoothChroma = new byte[32];
 
     private boolean selectTx;
+    private int chromaShiftX;
+    private int chromaShiftY;
 
     void startTile(@NotNull FrameHeader header, int miColStart, int miColEnd) {
         int length = header.miCols + 32;
         if (this.aboveInfo.length < length) {
             this.aboveInfo = new int[length];
             this.aboveTx = new byte[length];
-            this.aboveSmoothChroma = new byte[length >> 1];
+            this.aboveSmoothChroma = new byte[length];
         }
         Arrays.fill(this.aboveInfo, miColStart, miColEnd, UNAVAILABLE);
         Arrays.fill(this.aboveTx, miColStart, miColEnd, UNAVAILABLE_TX);
-        Arrays.fill(this.aboveSmoothChroma, miColStart >> 1, (miColEnd + 1) >> 1, (byte) 0);
+        this.chromaShiftX = header.sequence.subsamplingX;
+        this.chromaShiftY = header.sequence.subsamplingY;
+        // Tiles always start and end at even positions
+        Arrays.fill(this.aboveSmoothChroma, miColStart >> this.chromaShiftX, miColEnd >> this.chromaShiftX, (byte) 0);
         this.selectTx = header.txMode == Av1Constants.TX_MODE_SELECT;
     }
 
@@ -97,17 +102,17 @@ final class BlockContexts {
         int width4 = block.width4;
         int height4 = block.height4;
         int info = pack(block);
-        fill(this.aboveInfo, column, width4, info);
-        fill(this.leftInfo, row, height4, info);
+        Runs.fill(this.aboveInfo, column, width4, info);
+        Runs.fill(this.leftInfo, row, height4, info);
         if (this.selectTx && !block.hasInterTxSizes) {
             boolean wholeBlock = block.skip && block.isInter;
-            fill(this.aboveTx, column, width4, wholeBlock ? width4 : (Av1Tables.TX_WIDTH[block.txSize] >> 2));
-            fill(this.leftTx, row, height4, wholeBlock ? height4 : (Av1Tables.TX_HEIGHT[block.txSize] >> 2));
+            Runs.fill(this.aboveTx, column, width4, wholeBlock ? width4 : (Av1Tables.TX_WIDTH[block.txSize] >> 2));
+            Runs.fill(this.leftTx, row, height4, wholeBlock ? height4 : (Av1Tables.TX_HEIGHT[block.txSize] >> 2));
         }
         if (block.hasChroma) {
             int smooth = (!block.isInter && isSmooth(block.uvMode)) ? 1 : 0;
-            fill(this.aboveSmoothChroma, column >> 1, (width4 + 1) >> 1, smooth);
-            fill(this.leftSmoothChroma, row >> 1, (height4 + 1) >> 1, smooth);
+            Runs.fill(this.aboveSmoothChroma, column >> this.chromaShiftX, Av1Tables.BLOCK_WIDTH_4[block.chromaSize], smooth);
+            Runs.fill(this.leftSmoothChroma, row >> this.chromaShiftY, Av1Tables.BLOCK_HEIGHT_4[block.chromaSize], smooth);
         }
     }
 
@@ -120,18 +125,6 @@ final class BlockContexts {
             if (block.skipMode) info |= 1 << SKIP_MODE_SHIFT;
         }
         return info;
-    }
-
-    static void fill(int[] array, int start, int count, int value) {
-        for (int i = start; i < start + count; i++) {
-            array[i] = value;
-        }
-    }
-
-    static void fill(byte[] array, int start, int count, int value) {
-        for (int i = start; i < start + count; i++) {
-            array[i] = (byte) value;
-        }
     }
 
     static int refFrame0(int info) {
@@ -160,7 +153,7 @@ final class BlockContexts {
      * The block that counts is always the last one that had chroma at the position. Only works before {@link #finishBlock(Block)}, which overwrites it.
      */
     boolean hasSmoothNeighborChroma(@NotNull Block block) {
-        return (this.aboveSmoothChroma[block.miCol >> 1] | this.leftSmoothChroma[(block.miRow & 31) >> 1]) != 0;
+        return (this.aboveSmoothChroma[block.miCol >> this.chromaShiftX] | this.leftSmoothChroma[(block.miRow & 31) >> this.chromaShiftY]) != 0;
     }
 
 }

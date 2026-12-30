@@ -21,7 +21,7 @@ final class InterReconstructor {
 
     private final SubpelPredictor subpel = new SubpelPredictor();
     private final ScaledPredictor scaled = new ScaledPredictor();
-    private final ReferenceWindow window = new ReferenceWindow();
+    private final ReferenceWindow window = new ReferenceWindow(0);
 
     // The current block
     private InterFrameInfo info;

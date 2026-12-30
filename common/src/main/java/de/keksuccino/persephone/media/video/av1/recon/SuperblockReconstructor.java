@@ -24,14 +24,14 @@ public final class SuperblockReconstructor {
      */
     public static void reconstruct(@NotNull ReconstructionContext context, @NotNull RowCommands commands, int superblock) {
         DecodingFrame frame = context.frame;
-        context.decoded.startSuperblock(context.superblockMiRow, context.superblockMiCol, frame.superblockSize4, context.tileMiRowEnd, context.tileMiColEnd);
+        context.decoded.startSuperblock(context.superblockMiRow, context.superblockMiCol, frame.superblockSize4, context.tileMiRowEnd, context.tileMiColEnd, context.chromaShiftX, context.chromaShiftY);
         int[] data = commands.data;
         int position = commands.superblockStarts[superblock];
         int end = commands.superblockStarts[superblock + 1];
         while (position < end) {
             position = reconstructBlock(context, frame, data, position);
         }
-        saveBottomLine(frame, context.superblockMiRow, context.superblockMiCol);
+        saveBottomLine(context);
     }
 
     private static int reconstructBlock(ReconstructionContext context, DecodingFrame frame, int[] data, int position) {
@@ -60,7 +60,7 @@ public final class SuperblockReconstructor {
 
     private static int addResidual(ReconstructionContext context, DecodingFrame frame, int[] data, int position, int header, int miRow, int miCol, int levels) {
         Av1Frame picture = context.picture;
-        InverseTransform transform = context.transform;
+        ResidualKernels kernels = context.residual;
         DeblockInfo deblock = frame.deblock;
         boolean lossless = (header & BlockCommands.HEADER_LOSSLESS) != 0;
         boolean onEdge = isOnFrameEdge(frame.header, miRow, miCol, header & BlockCommands.HEADER_SIZE_MASK);
@@ -77,11 +77,12 @@ public final class SuperblockReconstructor {
                 if (onEdge) markTransform(context, false, miCol + x4, miRow + y4, txSize);
             }
             if (coefficients > 0) {
-                int shift = (plane == 0) ? 0 : 1;
+                int shiftX = (plane == 0) ? 0 : context.chromaShiftX;
+                int shiftY = (plane == 0) ? 0 : context.chromaShiftY;
                 int stride = picture.strides[plane];
-                int offset = Av1Frame.ORIGIN + ((((miRow >> shift) + y4) << 2) * stride) + (((miCol >> shift) + x4) << 2);
+                int offset = Av1Frame.ORIGIN + ((((miRow >> shiftY) + y4) << 2) * stride) + (((miCol >> shiftX) + x4) << (2 + context.pixelShift));
                 int txType = (command >> BlockCommands.TX_TYPE_SHIFT) & 15;
-                transform.add(data, position, coefficients, txSize, txType, lossless, picture.planes[plane], offset, stride);
+                kernels.add(data, position, coefficients, txSize, txType, lossless, picture.planes[plane], offset, stride);
                 position += coefficients;
             }
         }
@@ -101,13 +102,15 @@ public final class SuperblockReconstructor {
         int height4 = Av1Tables.BLOCK_HEIGHT_4[blockSize];
         int x4 = miCol - context.superblockMiCol;
         int y4 = miRow - context.superblockMiRow;
+        int shiftX = context.chromaShiftX;
+        int shiftY = context.chromaShiftY;
         if (!isOnFrameEdge(header, miRow, miCol, blockSize)) {
             context.decoded.mark(false, x4, y4, width4, height4);
-            if (chroma) context.decoded.mark(true, x4 >> 1, y4 >> 1, (width4 + 1) >> 1, (height4 + 1) >> 1);
+            if (chroma) context.decoded.mark(true, x4 >> shiftX, y4 >> shiftY, (width4 + shiftX) >> shiftX, (height4 + shiftY) >> shiftY);
             return;
         }
         if (skip) markTransforms(context, false, miCol, miRow, width4, height4, header.miCols, header.miRows, txSize);
-        if (chroma) markTransforms(context, true, miCol >> 1, miRow >> 1, (width4 + 1) >> 1, (height4 + 1) >> 1, header.miCols >> 1, header.miRows >> 1, chromaTxSize);
+        if (chroma) markTransforms(context, true, miCol >> shiftX, miRow >> shiftY, (width4 + shiftX) >> shiftX, (height4 + shiftY) >> shiftY, header.miCols >> shiftX, header.miRows >> shiftY, chromaTxSize);
     }
 
     private static void markTransforms(ReconstructionContext context, boolean chroma, int startX4, int startY4, int width4, int height4, int frameWidth4, int frameHeight4, int txSize) {
@@ -121,23 +124,27 @@ public final class SuperblockReconstructor {
     }
 
     private static void markTransform(ReconstructionContext context, boolean chroma, int x4, int y4, int txSize) {
-        int shift = chroma ? 1 : 0;
-        context.decoded.mark(chroma, x4 - (context.superblockMiCol >> shift), y4 - (context.superblockMiRow >> shift), Av1Tables.TX_WIDTH[txSize] >> 2, Av1Tables.TX_HEIGHT[txSize] >> 2);
+        int shiftX = chroma ? context.chromaShiftX : 0;
+        int shiftY = chroma ? context.chromaShiftY : 0;
+        context.decoded.mark(chroma, x4 - (context.superblockMiCol >> shiftX), y4 - (context.superblockMiRow >> shiftY), Av1Tables.TX_WIDTH[txSize] >> 2, Av1Tables.TX_HEIGHT[txSize] >> 2);
     }
 
     /**
      * Copies the last row of pixels of a superblock, see {@link DecodingFrame#bottomLines}.
      */
-    private static void saveBottomLine(DecodingFrame frame, int miRow, int miCol) {
+    private static void saveBottomLine(ReconstructionContext context) {
+        DecodingFrame frame = context.frame;
+        int miRow = context.superblockMiRow;
         int size4 = frame.superblockSize4;
         if ((miRow + size4) >= frame.header.miRows) return;
-        Av1Frame picture = frame.picture;
+        Av1Frame picture = context.picture;
         for (int plane = 0; plane < picture.numPlanes; plane++) {
-            int shift = (plane == 0) ? 2 : 1;
+            int shiftX = ((plane == 0) ? 2 : (2 - context.chromaShiftX)) + context.pixelShift;
+            int shiftY = (plane == 0) ? 2 : (2 - context.chromaShiftY);
             int stride = picture.strides[plane];
-            int x = miCol << shift;
-            int source = Av1Frame.ORIGIN + ((((miRow + size4) << shift) - 1) * stride) + x;
-            System.arraycopy(picture.planes[plane], source, frame.bottomLines[plane], frame.bottomLineOffset(plane, miRow / size4) + x, size4 << shift);
+            int x = context.superblockMiCol << shiftX;
+            int source = Av1Frame.ORIGIN + ((((miRow + size4) << shiftY) - 1) * stride) + x;
+            System.arraycopy(picture.planes[plane], source, frame.bottomLines[plane], frame.bottomLineOffset(plane, miRow / size4) + x, size4 << shiftX);
         }
     }
 

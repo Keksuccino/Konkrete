@@ -1,6 +1,5 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
@@ -27,23 +26,25 @@ final class ScaledPredictor {
     /**
      * Predicts a block, either as finished pixels (if {@code target} isn't NULL) or as predictions for {@link CompoundBlender}.
      *
-     * @param window Has all pixels that the filters read, so it starts 3 columns and 3 rows before the position of the first pixel.
+     * @param source The pixels of the reference frame. All pixels that the filters read have to be there: 3 before and 4 after the block in every direction.
+     * @param position Index of the whole-pixel position of the first pixel in {@code source}.
      * @param filterX Horizontal filter, see {@link SubpelFilters#select(int, int)}.
      * @param fractionX Position of the first pixel between two pixels of the reference, in units of 1/1024 pixels.
      * @param stepX Distance between two columns in the reference, in units of 1/1024 pixels.
      * @param width Gets rounded up to a multiple of 8.
      */
-    void predict(ReferenceWindow window, int filterX, int fractionX, int stepX, int filterY, int fractionY, int stepY, int width, int height, byte[] target, int offset, int targetStride, long[] lanes) {
+    void predict(byte[] source, int position, int stride, int filterX, int fractionX, int stepX, int filterY, int fractionY, int stepY, int width, int height, byte[] target, int offset, int targetStride, long[] lanes) {
         int count = ((fractionY + (stepY * (height - 1))) >> 10) + 8;
         for (int column = 0; column < width; column += 8) {
             for (int x = 0; x < 8; x++) {
-                int position = fractionX + (stepX * (column + x));
-                int filter = SubpelFilters.index(filterX, (position >> 6) & 15) >> 2;
-                this.columns[x] = position >> 10;
+                // Narrower blocks get the same pixel several times on the right, because the pixels behind the block don't have to be there
+                int sourceX = fractionX + (stepX * Math.min(column + x, width - 1));
+                int filter = SubpelFilters.index(filterX, (sourceX >> 6) & 15) >> 2;
+                this.columns[x] = sourceX >> 10;
                 this.evenFilters[x] = PackedFilters.SUBPEL_ROWS[filter];
                 this.oddFilters[x] = PackedFilters.SUBPEL_ROWS[filter + 1];
             }
-            this.filterRows(window.pixels, window.offset, window.stride, count);
+            this.filterRows(source, position - (3 * stride) - 3, stride, count);
             this.filterColumns(filterY, fractionY, stepY, height, target, offset + column, targetStride, lanes, (column >> 2) * height);
         }
     }

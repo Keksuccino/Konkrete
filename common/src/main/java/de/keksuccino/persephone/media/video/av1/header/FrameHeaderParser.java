@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.decoder.BitReader;
 import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
+import de.keksuccino.persephone.media.video.decoder.VideoLimits;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -108,6 +109,7 @@ public final class FrameHeaderParser {
         } else {
             this.readReferences(bits, header, references);
         }
+        VideoLimits.checkSize(header.upscaledWidth, header.frameHeight, header.frameType == Av1Constants.KEY_FRAME);
         header.disableFrameEndUpdateCdf = sequence.reducedStillPictureHeader || header.disableCdfUpdate || bits.readFlag();
         // The frame that load_previous of the specification loads values from. Without one, the values start with their defaults (setup_past_independence).
         FrameHeader previous = (header.primaryRefFrame == Av1Constants.PRIMARY_REF_NONE) ? null : references[header.refFrameIdx[header.primaryRefFrame]];

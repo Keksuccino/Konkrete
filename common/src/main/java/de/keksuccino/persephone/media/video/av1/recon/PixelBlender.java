@@ -48,8 +48,10 @@ final class PixelBlender {
             int position = offset + x;
             int secondPosition = x;
             int maskPosition = x;
+            long weights = (long) LONGS.get(mask, maskPosition);
             for (int y = 0; y < height; y++) {
-                long weights = (long) LONGS.get(mask, maskPosition);
+                // If all rows have the same weights, reading them only once also lets the JIT compiler prepare them only once
+                if (maskStride != 0) weights = (long) LONGS.get(mask, maskPosition);
                 long a = (long) LONGS.get(target, position);
                 long b = (long) LONGS.get(second, secondPosition);
                 long even = blend(a & BYTES, b & BYTES, weights & BYTES);

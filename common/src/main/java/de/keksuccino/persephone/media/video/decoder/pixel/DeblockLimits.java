@@ -96,6 +96,20 @@ public final class DeblockLimits {
     }
 
     /**
+     * The sharpness of an index from {@link #getIndex}.
+     */
+    public static int getSharpness(int index) {
+        return index / LEVELS;
+    }
+
+    /**
+     * The level of an index from {@link #getIndex}. With level 0, nothing gets filtered.
+     */
+    public static int getLevel(int index) {
+        return index % LEVELS;
+    }
+
+    /**
      * The limit of the differences between neighbor pixels. All codecs calculate it the same way.
      */
     public static int getLimit(int sharpness, int level) {

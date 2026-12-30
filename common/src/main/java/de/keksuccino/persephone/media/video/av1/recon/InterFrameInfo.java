@@ -27,6 +27,9 @@ public final class InterFrameInfo {
     final int[] lastY = new int[8 * 2];
     /** If a reference frame has the same size as the current frame. */
     final boolean[] unscaled = new boolean[8];
+    /** The chroma subsampling of all pictures, 0 or 1. */
+    int chromaShiftX;
+    int chromaShiftY;
     /** xScale and yScale: size of the reference frame relative to the current frame, {@code 1 << 14} is the same size. */
     final int[] scaleX = new int[8];
     final int[] scaleY = new int[8];
@@ -47,6 +50,8 @@ public final class InterFrameInfo {
 
     public void prepare(@NotNull DecodingFrame frame) {
         FrameHeader header = frame.header;
+        this.chromaShiftX = header.sequence.subsamplingX;
+        this.chromaShiftY = header.sequence.subsamplingY;
         // Intra block copy can read everything up to the end of the last blocks (step 11 of section 7.11.3.1)
         this.setReference(0, frame.picture, header, header.frameWidth, header.frameHeight);
         this.setSize(0, header.miCols * 4, header.miRows * 4);
@@ -88,8 +93,8 @@ public final class InterFrameInfo {
     private void setSize(int index, int width, int height) {
         this.lastX[index * 2] = width - 1;
         this.lastY[index * 2] = height - 1;
-        this.lastX[(index * 2) + 1] = ((width + 1) >> 1) - 1;
-        this.lastY[(index * 2) + 1] = ((height + 1) >> 1) - 1;
+        this.lastX[(index * 2) + 1] = ((width + this.chromaShiftX) >> this.chromaShiftX) - 1;
+        this.lastY[(index * 2) + 1] = ((height + this.chromaShiftY) >> this.chromaShiftY) - 1;
     }
 
     /**

@@ -2,7 +2,9 @@ package de.keksuccino.persephone.media.video.av1.filter;
 
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
@@ -12,8 +14,8 @@ import java.util.Arrays;
  *
  * These are the terms that all CDEF classes use:
  * <ul>
- *     <li><b>Direction:</b> the one of 8 directions that the edges in a block run along. {@link CdefDirection} finds it for every block of 8x8 luma pixels, and the chroma
- *     blocks use the same one.</li>
+ *     <li><b>Direction:</b> the one of 8 directions that the edges in a block run along. {@link CdefKernels#findDirections} finds it for every block of 8x8 luma pixels, and the chroma
+ *     blocks use the one of their luma block.</li>
  *     <li><b>Taps:</b> the neighbors that a pixel gets mixed with. The primary taps are 1 and 2 pixels away in the direction of the block, on both sides. The secondary
  *     taps are the same in the two directions that are 45 degrees next to it.</li>
  *     <li><b>Strength:</b> how much the taps can change a pixel, 0 to 15 for the primary and 0, 1, 2 or 4 for the secondary ones. With 0, they don't get used. A frame has
@@ -23,24 +25,27 @@ import java.util.Arrays;
  * </ul>
  * Blocks without coefficients (skip) don't get filtered at all.<br><br>
  *
- * It works on a copy of the unfiltered stripe ({@link CdefSource}) and writes into the frame, so the order of the blocks doesn't matter. There are several ways to filter a
- * block, and all of them have the same result:
- * <ul>
- *     <li>Without a primary strength all blocks have the same direction, so {@link CdefCrossFilter} filters whole rows of blocks at once.</li>
- *     <li>Smooth blocks only need a weighted sum of pixels ({@link CdefSmoothFilter}).</li>
- *     <li>All others get collected and filtered together with others that have similar strengths ({@link CdefBatch}).</li>
- * </ul>
+ * This class finds the blocks and their strengths, and the {@link CdefKernels} calculate with their pixels. The object is only for frames with one bit depth.
  */
 public final class CdefFilter {
 
-    // A block of the stripe as an int: column | row << 16 | cdef_idx << 19, in units of 8x8 luma pixels
+    // A block of the stripe as an int: column | row << 16 | cdef_idx << 19, in units of 8x8 luma pixels. CdefKernels.findDirections knows this format too
     private static final int COLUMN_MASK = 0xFFFF;
     private static final int ROW_SHIFT = 16;
     private static final int INDEX_SHIFT = 19;
 
-    private final CdefPlaneFilter luma = new CdefPlaneFilter(false);
-    private final CdefPlaneFilter chroma = new CdefPlaneFilter(true);
-    private final CdefDirection direction = new CdefDirection();
+    /** Cdef_Uv_Dir for 4:2:2 video. Its chroma pixels are twice as wide as high, so edges have another direction there. In all other formats that CDEF gets, the direction is the same. */
+    private static final int[] DIRECTIONS_422 = {7, 0, 2, 4, 5, 6, 6, 6};
+
+    /** What the strengths of the frame header get shifted by, and what the damping gets on top (coeffShift). */
+    private final int strengthShift;
+    private final CdefKernels luma;
+    /** NULL before the first video with colors. */
+    @Nullable
+    private CdefKernels chroma;
+    /** The format that {@link #chroma} is for. */
+    @Nullable
+    private PixelFormat format;
 
     private int[] blocks = new int[0];
     private int blockCount;
@@ -54,16 +59,25 @@ public final class CdefFilter {
     private boolean needsLuma;
     private boolean needsChroma;
 
-    // The blocks that need their direction: positions in the source, and the results of CdefDirection
-    private int[] directionPositions = new int[0];
+    // The blocks that need their direction, and the results of CdefKernels.findDirections
+    private int[] directionBlocks = new int[0];
+    private int directionCount;
     private int[] directions = new int[0];
+
+    /**
+     * @param bitDepth Bits per pixel of all frames that the object gets used for.
+     */
+    public CdefFilter(int bitDepth) {
+        this.strengthShift = bitDepth - 8;
+        this.luma = CdefKernels.createLuma(bitDepth);
+    }
 
     /**
      * Forgets the frame, so a thread without work doesn't keep its memory alive.
      */
     public void clearFrame() {
         this.luma.clearFrame();
-        this.chroma.clearFrame();
+        if (this.chroma != null) this.chroma.clearFrame();
     }
 
     /**
@@ -76,9 +90,16 @@ public final class CdefFilter {
         this.findBlocks(frame);
         if (this.blockCount == 0) return;
         FrameHeader header = frame.header;
-        if (this.needsLuma) this.luma.start(frame, stripe, this.startRow, this.endRow, this.lumaColumns, header.cdefDamping);
-        if (this.needsChroma) this.chroma.start(frame, stripe, this.startRow, this.endRow, this.chromaColumns, header.cdefDamping - 1);
-        this.findDirections(header);
+        if (this.needsLuma) this.luma.start(frame, stripe, this.startRow, this.endRow, this.lumaColumns, header.cdefDamping + this.strengthShift);
+        if (this.needsChroma) {
+            PixelFormat format = frame.picture.format;
+            if (!format.equals(this.format)) {
+                this.chroma = CdefKernels.createChroma(format);
+                this.format = format;
+            }
+            this.chroma.start(frame, stripe, this.startRow, this.endRow, this.chromaColumns, header.cdefDamping + this.strengthShift - 1);
+        }
+        if (this.directionCount != 0) this.luma.findDirections(this.directionBlocks, this.directionCount, this.directions);
         int nextDirection = 0;
         for (int start = 0; start < this.blockCount;) {
             int row = (this.blocks[start] >> ROW_SHIFT) & 7;
@@ -93,13 +114,13 @@ public final class CdefFilter {
         if (this.needsChroma) this.chroma.finish();
     }
 
-    /** Fills the list with all blocks of the stripe that have coefficients and any strength above 0, row by row. */
+    /** Fills the lists with all blocks of the stripe that have coefficients and any strength above 0, row by row, and with the ones of them that have a primary strength, so they need a direction. */
     private void findBlocks(@NotNull DecodingFrame frame) {
         FrameHeader header = frame.header;
         int columns = header.miCols >> 1;
         if (this.blocks.length < (columns * 8)) {
             this.blocks = new int[columns * 8];
-            this.directionPositions = new int[columns * 8];
+            this.directionBlocks = new int[columns * 8];
             this.directions = new int[columns * 8];
         }
         int columns64 = (columns + 7) >> 3;
@@ -112,6 +133,7 @@ public final class CdefFilter {
         this.needsLuma = false;
         this.needsChroma = false;
         int count = 0;
+        int directionCount = 0;
         for (int row = this.startRow; row < this.endRow; row++) {
             for (int column64 = 0; column64 < columns64; column64++) {
                 int coded = (int) (frame.cdef.getCoded(row >> 3, column64) >>> ((row & 7) * 8)) & 255;
@@ -119,7 +141,8 @@ public final class CdefFilter {
                 int index = frame.cdef.getIndex(row >> 3, column64);
                 if (index < 0) continue;
                 // The direction of chroma blocks is the one of the luma blocks
-                boolean luma = (header.cdefYPriStrength[index] | header.cdefYSecStrength[index] | header.cdefUvPriStrength[index]) != 0;
+                boolean direction = (header.cdefYPriStrength[index] | header.cdefUvPriStrength[index]) != 0;
+                boolean luma = direction || (header.cdefYSecStrength[index] != 0);
                 boolean chroma = (header.cdefUvPriStrength[index] | header.cdefUvSecStrength[index]) != 0;
                 if (!luma && !chroma) continue;
                 this.lumaColumns[column64] |= luma;
@@ -127,25 +150,19 @@ public final class CdefFilter {
                 this.needsLuma |= luma;
                 this.needsChroma |= chroma;
                 int block = (column64 * 8) | ((row - this.startRow) << ROW_SHIFT) | (index << INDEX_SHIFT);
+                int first = count;
                 for (; coded != 0; coded &= coded - 1) {
                     this.blocks[count++] = block + Integer.numberOfTrailingZeros(coded);
+                }
+                if (direction) {
+                    for (int i = first; i < count; i++) {
+                        this.directionBlocks[directionCount++] = this.blocks[i];
+                    }
                 }
             }
         }
         this.blockCount = count;
-    }
-
-    /** Finds the directions of all blocks with a primary strength. */
-    private void findDirections(@NotNull FrameHeader header) {
-        int count = 0;
-        for (int i = 0; i < this.blockCount; i++) {
-            int block = this.blocks[i];
-            int index = block >> INDEX_SHIFT;
-            if ((header.cdefYPriStrength[index] | header.cdefUvPriStrength[index]) != 0) {
-                this.directionPositions[count++] = CdefSource.position(((block >> ROW_SHIFT) & 7) * 8) + ((block & COLUMN_MASK) * 8);
-            }
-        }
-        if (count != 0) this.direction.find(this.luma.source.pixels, this.directionPositions, count, this.directions);
+        this.directionCount = directionCount;
     }
 
     /**
@@ -156,34 +173,46 @@ public final class CdefFilter {
     private int filterRow(@NotNull FrameHeader header, int row, int start, int end, int nextDirection) {
         if (this.needsLuma) this.luma.startRow(row);
         if (this.needsChroma) this.chroma.startRow(row);
+        boolean is422 = this.needsChroma && (this.format.chromaShiftX() != 0) && (this.format.chromaShiftY() == 0);
+        int lastIndex = -1;
+        int lumaStrength = 0;
+        int lumaSecondary = 0;
+        int chromaStrength = 0;
+        int chromaSecondary = 0;
         for (int i = start; i < end; i++) {
             int column = this.blocks[i] & COLUMN_MASK;
             int index = this.blocks[i] >> INDEX_SHIFT;
-            int lumaStrength = header.cdefYPriStrength[index];
-            int chromaStrength = header.cdefUvPriStrength[index];
+            if (index != lastIndex) {
+                lumaStrength = header.cdefYPriStrength[index] << this.strengthShift;
+                lumaSecondary = header.cdefYSecStrength[index] << this.strengthShift;
+                chromaStrength = header.cdefUvPriStrength[index] << this.strengthShift;
+                chromaSecondary = header.cdefUvSecStrength[index] << this.strengthShift;
+                lastIndex = index;
+            }
             int found = ((lumaStrength | chromaStrength) != 0) ? this.directions[nextDirection++] : 0;
-            // Cdef_Uv_Dir doesn't change the direction for 4:2:0 video
             int direction = found & 7;
+            // Without a primary strength in the header, the direction is 0, no matter what the other plane needs
             if (lumaStrength != 0) {
-                this.luma.filter(column, direction, adjustStrength(lumaStrength, found >>> 3), header.cdefYSecStrength[index]);
-            } else if (header.cdefYSecStrength[index] != 0) {
-                this.luma.addCrossBlock(column, header.cdefYSecStrength[index]);
+                int adjusted = adjustStrength(lumaStrength, found >>> 3);
+                if ((adjusted | lumaSecondary) != 0) this.luma.filter(column, direction, adjusted, lumaSecondary);
+            } else if (lumaSecondary != 0) {
+                this.luma.filterSecondary(column, lumaSecondary);
             }
             if (chromaStrength != 0) {
-                this.chroma.filter(column, direction, chromaStrength, header.cdefUvSecStrength[index]);
-            } else if (header.cdefUvSecStrength[index] != 0) {
-                this.chroma.addCrossBlock(column, header.cdefUvSecStrength[index]);
+                this.chroma.filter(column, is422 ? DIRECTIONS_422[direction] : direction, chromaStrength, chromaSecondary);
+            } else if (chromaSecondary != 0) {
+                this.chroma.filterSecondary(column, chromaSecondary);
             }
         }
-        this.luma.filterCrossBlocks();
-        this.chroma.filterCrossBlocks();
+        if (this.needsLuma) this.luma.finishRow();
+        if (this.needsChroma) this.chroma.finishRow();
         return nextDirection;
     }
 
     /**
      * Lowers the primary strength of luma blocks without a clear direction (steps 4 and 5 of the CDEF block process, section 7.15.1).
      *
-     * @param variance How clear the direction is, see {@link CdefDirection#find}. With 0, the block has no primary strength anymore.
+     * @param variance How clear the direction is, see {@link CdefKernels#findDirections}. With 0, the block has no primary strength anymore.
      */
     private static int adjustStrength(int strength, int variance) {
         if (variance == 0) return 0;

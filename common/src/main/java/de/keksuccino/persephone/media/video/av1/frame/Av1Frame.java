@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.av1.frame;
 import de.keksuccino.persephone.media.video.av1.entropy.CdfContext;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
@@ -16,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 @ApiStatus.Internal
 public final class Av1Frame extends VideoFrame {
 
-    /** The header of the frame. NULL while the frame is in the pool, and for the copies of frames that get film grain. */
+    /** The header of the frame. NULL while the frame is in the pool. */
     @Nullable
     public FrameHeader header;
     /** The CDFs that frames start with when they use this frame as their primary reference frame. */
@@ -37,8 +38,8 @@ public final class Av1Frame extends VideoFrame {
     /** SavedOrderHints: the order hints of the reference frames that this frame used. */
     public final int[] savedOrderHints = new int[8];
 
-    public Av1Frame(@NotNull FramePool<?> pool, int alignedWidth, int alignedHeight, int numPlanes) {
-        super(pool, alignedWidth, alignedHeight, numPlanes);
+    public Av1Frame(@NotNull FramePool<?> pool, int alignedWidth, int alignedHeight, @NotNull PixelFormat format) {
+        super(pool, alignedWidth, alignedHeight, format);
     }
 
     @Override

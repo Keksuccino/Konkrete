@@ -28,7 +28,7 @@ final class Av1FrameJob extends TiledFrameJob<Av1Tools> {
     final DecodingFrame frame = new DecodingFrame();
     private FrameHeader header;
     private Av1Frame picture;
-    private boolean skipFilters;
+    private int skippedSteps;
     private final int[] tileColumnStarts = new int[Av1Constants.MAX_TILE_COLS + 1];
     private final int[] tileRowStarts = new int[Av1Constants.MAX_TILE_ROWS + 1];
     /** If the motion field still has to get projected. The parser would do that on its own, but it's faster when another thread is ahead of it. */
@@ -49,12 +49,12 @@ final class Av1FrameJob extends TiledFrameJob<Av1Tools> {
     /**
      * Sets the job up for a new frame. The job takes over one reference to the picture and to every reference frame.
      *
-     * @param skipFilters If CDEF and loop restoration get left out to save time.
+     * @param skippedSteps The filters that get left out: a combination of {@link Av1Decoder#DEBLOCKING}, {@link Av1Decoder#CDEF} and {@link Av1Decoder#LOOP_RESTORATION}.
      */
-    void start(@NotNull FrameHeader header, @NotNull Av1Frame picture, @Nullable Av1Frame @NotNull [] references, boolean skipFilters) {
+    void start(@NotNull FrameHeader header, @NotNull Av1Frame picture, @Nullable Av1Frame @NotNull [] references, int skippedSteps) {
         this.header = header;
         this.picture = picture;
-        this.skipFilters = skipFilters;
+        this.skippedSteps = skippedSteps;
         this.frame.header = header;
         this.frame.picture = picture;
         System.arraycopy(references, 0, this.frame.references, 0, references.length);
@@ -99,9 +99,7 @@ final class Av1FrameJob extends TiledFrameJob<Av1Tools> {
 
     @Override
     protected void clearTools(@NotNull Av1Tools tools) {
-        tools.parser.clearFrame();
-        tools.reconstruction.clearFrame();
-        tools.cdef.clearFrame();
+        tools.clearFrame();
     }
 
     // Preparing
@@ -180,16 +178,15 @@ final class Av1FrameJob extends TiledFrameJob<Av1Tools> {
 
     @Override
     protected void startRow(@NotNull Av1Tools tools, int row, int tileRow) {
-        ReconstructionContext context = tools.reconstruction;
-        context.frame = this.frame;
-        context.picture = this.picture;
+        ReconstructionContext context = tools.getReconstruction(this.header.sequence.bitDepth);
+        context.setFrame(this.frame, this.picture);
         context.superblockMiRow = row * this.frame.superblockSize4;
         context.tileMiRowEnd = this.header.miRowStarts[tileRow + 1];
     }
 
     @Override
     protected void reconstruct(@NotNull Av1Tools tools, int row, int column, int tileColumn, @NotNull RowCommands commands, int index) {
-        ReconstructionContext context = tools.reconstruction;
+        ReconstructionContext context = tools.getReconstruction(this.header.sequence.bitDepth);
         context.superblockMiCol = column * this.frame.superblockSize4;
         context.tileMiColStart = this.header.miColStarts[tileColumn];
         context.tileMiColEnd = this.header.miColStarts[tileColumn + 1];
@@ -198,10 +195,14 @@ final class Av1FrameJob extends TiledFrameJob<Av1Tools> {
 
     @Override
     protected void endRow(@NotNull Av1Tools tools, int row) {
-        tools.deblock.filterVerticalEdges(this.frame, row);
+        if (!this.skips(Av1Decoder.DEBLOCKING)) tools.getFilters(this.header.sequence.bitDepth).deblock.filterVerticalEdges(this.frame, row);
     }
 
     // Loop filters
+
+    private boolean skips(int step) {
+        return (this.skippedSteps & step) != 0;
+    }
 
     @Override
     protected boolean pickFilter(@NotNull DecoderWorker worker) {
@@ -218,28 +219,27 @@ final class Av1FrameJob extends TiledFrameJob<Av1Tools> {
     }
 
     @Override
-    protected boolean runFilter(@NotNull Av1Tools tools, int task, int index) {
+    protected void runFilter(@NotNull Av1Tools tools, int task, int index) {
         switch (task) {
             case PROJECT_MOTION_FIELD -> this.projectMotionField();
-            case DEBLOCK_ROW -> this.deblockRow(tools, index);
-            default -> this.filterStripe(tools, index);
+            case DEBLOCK_ROW -> this.deblockRow(tools.getFilters(this.header.sequence.bitDepth), index);
+            default -> this.filterStripe(tools.getFilters(this.header.sequence.bitDepth), index);
         }
-        return true;
     }
 
-    private void deblockRow(Av1Tools tools, int row) {
-        tools.deblock.filterHorizontalEdges(this.frame, row);
-        if (this.skipFilters) return;
+    private void deblockRow(Av1Filters filters, int row) {
+        if (!this.skips(Av1Decoder.DEBLOCKING)) filters.deblock.filterHorizontalEdges(this.frame, row);
+        if (this.skips(Av1Decoder.CDEF) && this.skips(Av1Decoder.LOOP_RESTORATION)) return;
         int rows64PerRow = this.frame.superblockSize4 >> 4;
         for (int stripe = row * rows64PerRow; stripe < Math.min(this.frame.rows64, (row + 1) * rows64PerRow); stripe++) {
-            this.frame.boundaries.save(this.frame, stripe);
+            this.frame.boundaries.save(this.frame, stripe, filters.superResolution);
         }
     }
 
-    private void filterStripe(Av1Tools tools, int stripe) {
-        if (!this.skipFilters) tools.cdef.filterStripe(this.frame, stripe);
-        if (this.header.useSuperres) tools.superResolution.upscaleStripe(this.frame, stripe);
-        if (!this.skipFilters && this.header.usesLr) tools.restoration.filterStripe(this.frame, stripe);
+    private void filterStripe(Av1Filters filters, int stripe) {
+        if (!this.skips(Av1Decoder.CDEF)) filters.cdef.filterStripe(this.frame, stripe);
+        if (this.header.useSuperres) filters.superResolution.upscaleStripe(this.frame, stripe);
+        if (!this.skips(Av1Decoder.LOOP_RESTORATION) && this.header.usesLr) filters.restoration.filterStripe(this.frame, stripe);
     }
 
     @Override

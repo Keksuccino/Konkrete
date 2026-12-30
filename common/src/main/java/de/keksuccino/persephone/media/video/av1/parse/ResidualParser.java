@@ -26,11 +26,21 @@ final class ResidualParser {
     /** Bits of the contexts, see {@link #above}, in all 8 bytes of a long. */
     private static final long LEVELS = 0x3F3F3F3F3F3F3F3FL;
     private static final long LEVELS_ABOVE_3 = 0x3C3C3C3C3C3C3C3CL;
-    private static final long NEGATIVE_DC = 0x4040404040404040L;
-    private static final long POSITIVE_DC = 0x8080808080808080L;
+    private static final int NEGATIVE_DC_SHIFT = 6;
+    private static final int POSITIVE_DC_SHIFT = 7;
+    /** The lowest bit of all 8 bytes of a long. */
+    private static final long ONES = 0x0101010101010101L;
 
     /** Context of all_zero for luma blocks with several transforms, at {@code above * 3 + left}, with 0 for no levels, 1 for levels up to 3 and 2 for higher ones. */
     private static final byte[] LUMA_ALL_ZERO_CONTEXTS = {1, 2, 3, 2, 4, 5, 3, 5, 6};
+    /** The transform size for every width and height, at {@code log2(width / 4) * 5 + log2(height / 4)}. */
+    private static final byte[] TX_SIZES = new byte[25];
+
+    static {
+        for (int txSize = 0; txSize < Av1Constants.TX_SIZES_ALL; txSize++) {
+            TX_SIZES[((Av1Tables.TX_WIDTH_LOG2[txSize] - 2) * 5) + Av1Tables.TX_HEIGHT_LOG2[txSize] - 2] = (byte) txSize;
+        }
+    }
 
     /**
      * What transform blocks need to know about the ones above them to calculate their contexts (AboveLevelContext and AboveDcContext): one byte per unit of 4 pixels for every
@@ -48,6 +58,9 @@ final class ResidualParser {
     private Block block;
     private RowCommands output;
     private int transformBlocks;
+    /** The subsampling of the chroma planes. */
+    private int chromaShiftX;
+    private int chromaShiftY;
     /** The quantizer index that the quantizers below are for. */
     private int qIndex;
     /** Quantizers of the current block, per plane. */
@@ -64,6 +77,8 @@ final class ResidualParser {
     public void startTile(@NotNull DecodingFrame frame, @NotNull RangeDecoder decoder, int miRowStart, int miRowEnd, int miColStart, int miColEnd) {
         this.header = frame.header;
         this.decoder = decoder;
+        this.chromaShiftX = this.header.sequence.subsamplingX;
+        this.chromaShiftY = this.header.sequence.subsamplingY;
         this.qIndex = -1;
         this.types.startTile(this.header, decoder);
         for (int plane = 0; plane < 3; plane++) {
@@ -72,7 +87,7 @@ final class ResidualParser {
             if (this.above[plane].length < length) this.above[plane] = new byte[length];
             Arrays.fill(this.above[plane], (byte) 0);
         }
-        this.coefficients.reset();
+        this.coefficients.startTile(this.header.sequence.bitDepth);
     }
 
     /** Clears the contexts on the left, at the start of every superblock row of a tile. */
@@ -89,11 +104,12 @@ final class ResidualParser {
     public void skip(@NotNull Block block) {
         int planes = block.hasChroma ? 3 : 1;
         for (int plane = 0; plane < planes; plane++) {
-            int shift = (plane == 0) ? 0 : 1;
-            int x4 = block.miCol >> shift;
-            int y4 = (block.miRow >> shift) & 31;
-            Arrays.fill(this.above[plane], x4, x4 + Math.max(1, block.width4 >> shift), (byte) 0);
-            Arrays.fill(this.left[plane], y4, y4 + Math.max(1, block.height4 >> shift), (byte) 0);
+            int shiftX = (plane == 0) ? 0 : this.chromaShiftX;
+            int shiftY = (plane == 0) ? 0 : this.chromaShiftY;
+            int x4 = block.miCol >> shiftX;
+            int y4 = (block.miRow >> shiftY) & 31;
+            Runs.fill(this.above[plane], x4, Math.max(1, block.width4 >> shiftX), 0);
+            Runs.fill(this.left[plane], y4, Math.max(1, block.height4 >> shiftY), 0);
         }
     }
 
@@ -108,15 +124,17 @@ final class ResidualParser {
         // The residual of blocks above 64x64 is split into 64x64 chunks
         int width4 = Math.min(block.width4, 16);
         int height4 = Math.min(block.height4, 16);
+        int chromaWidth4 = Math.max(1, width4 >> this.chromaShiftX);
+        int chromaHeight4 = Math.max(1, height4 >> this.chromaShiftY);
         for (int y4 = 0; y4 < block.height4; y4 += 16) {
             for (int x4 = 0; x4 < block.width4; x4 += 16) {
                 this.parseLuma(block.miCol + x4, block.miRow + y4, width4, height4);
                 if (block.hasChroma) {
-                    int chromaX4 = (block.miCol + x4) >> 1;
-                    int chromaY4 = (block.miRow + y4) >> 1;
+                    int chromaX4 = (block.miCol + x4) >> this.chromaShiftX;
+                    int chromaY4 = (block.miRow + y4) >> this.chromaShiftY;
                     int txSize = block.lossless ? Av1Constants.TX_4X4 : block.chromaTxSize;
-                    this.parseUniform(1, chromaX4, chromaY4, Math.max(1, width4 >> 1), Math.max(1, height4 >> 1), txSize);
-                    this.parseUniform(2, chromaX4, chromaY4, Math.max(1, width4 >> 1), Math.max(1, height4 >> 1), txSize);
+                    this.parseUniform(1, chromaX4, chromaY4, chromaWidth4, chromaHeight4, txSize);
+                    this.parseUniform(2, chromaX4, chromaY4, chromaWidth4, chromaHeight4, txSize);
                 }
             }
         }
@@ -128,13 +146,14 @@ final class ResidualParser {
      */
     private void updateQuantizers(int qIndex) {
         FrameHeader header = this.header;
+        int bitDepth = header.sequence.bitDepth;
         this.qIndex = qIndex;
-        this.dcQuantizers[0] = Quantizers.dc(qIndex + header.deltaQYDc);
-        this.dcQuantizers[1] = Quantizers.dc(qIndex + header.deltaQUDc);
-        this.dcQuantizers[2] = Quantizers.dc(qIndex + header.deltaQVDc);
-        this.acQuantizers[0] = Quantizers.ac(qIndex);
-        this.acQuantizers[1] = Quantizers.ac(qIndex + header.deltaQUAc);
-        this.acQuantizers[2] = Quantizers.ac(qIndex + header.deltaQVAc);
+        this.dcQuantizers[0] = Quantizers.dc(qIndex + header.deltaQYDc, bitDepth);
+        this.dcQuantizers[1] = Quantizers.dc(qIndex + header.deltaQUDc, bitDepth);
+        this.dcQuantizers[2] = Quantizers.dc(qIndex + header.deltaQVDc, bitDepth);
+        this.acQuantizers[0] = Quantizers.ac(qIndex, bitDepth);
+        this.acQuantizers[1] = Quantizers.ac(qIndex + header.deltaQUAc, bitDepth);
+        this.acQuantizers[2] = Quantizers.ac(qIndex + header.deltaQVAc, bitDepth);
     }
 
     private void parseLuma(int x4, int y4, int width4, int height4) {
@@ -168,7 +187,7 @@ final class ResidualParser {
         Block block = this.block;
         int txSize = block.hasInterTxSizes ? block.interTxSizes[((y4 - block.miRow) << 5) + (x4 - block.miCol)] : block.txSize;
         if ((width4 <= (Av1Tables.TX_WIDTH[txSize] >> 2)) && (height4 <= (Av1Tables.TX_HEIGHT[txSize] >> 2))) {
-            this.parseTransformBlock(0, x4, y4, findTxSize(width4 << 2, height4 << 2));
+            this.parseTransformBlock(0, x4, y4, findTxSize(width4, height4));
             return;
         }
         int stepX = (width4 >= height4) ? (width4 >> 1) : width4;
@@ -180,12 +199,8 @@ final class ResidualParser {
         }
     }
 
-    private static int findTxSize(int width, int height) {
-        int txSize = 0;
-        while ((Av1Tables.TX_WIDTH[txSize] != width) || (Av1Tables.TX_HEIGHT[txSize] != height)) {
-            txSize++;
-        }
-        return txSize;
+    private static int findTxSize(int width4, int height4) {
+        return TX_SIZES[(Integer.numberOfTrailingZeros(width4) * 5) + Integer.numberOfTrailingZeros(height4)];
     }
 
     /**
@@ -197,9 +212,10 @@ final class ResidualParser {
      */
     private void parseTransformBlock(int plane, int x4, int y4, int txSize) {
         Block block = this.block;
-        int shift = (plane == 0) ? 0 : 1;
-        int maxX4 = this.header.miCols >> shift;
-        int maxY4 = this.header.miRows >> shift;
+        int shiftX = (plane == 0) ? 0 : this.chromaShiftX;
+        int shiftY = (plane == 0) ? 0 : this.chromaShiftY;
+        int maxX4 = this.header.miCols >> shiftX;
+        int maxY4 = this.header.miRows >> shiftY;
         if ((x4 >= maxX4) || (y4 >= maxY4)) return;
         RangeDecoder decoder = this.decoder;
         byte[] above = this.above[plane];
@@ -208,8 +224,8 @@ final class ResidualParser {
         int width4 = Av1Tables.TX_WIDTH[txSize] >> 2;
         int height4 = Av1Tables.TX_HEIGHT[txSize] >> 2;
         int sizeContext = (Av1Tables.TX_SIZE_SQR[txSize] + Av1Tables.TX_SIZE_SQR_UP[txSize] + 1) >> 1;
-        int relativeX4 = x4 - (block.miCol >> shift);
-        int relativeY4 = y4 - (block.miRow >> shift);
+        int relativeX4 = x4 - (block.miCol >> shiftX);
+        int relativeY4 = y4 - (block.miRow >> shiftY);
 
         // Only transform blocks with 64 pixels have edges with 16 units
         long aboveContexts = loadContexts(above, x4, width4);
@@ -229,7 +245,7 @@ final class ResidualParser {
         if (!allZero) {
             int planeType = (plane == 0) ? 0 : 1;
             int endOfBlock = this.coefficients.readEndOfBlock(decoder, planeType, txSize, sizeContext, txType);
-            int signContext = dcSignContext(dcSum(aboveContexts) + dcSum(aboveContexts2) + dcSum(leftContexts) + dcSum(leftContexts2));
+            int signContext = dcSignContext(countBits(aboveContexts, aboveContexts2, leftContexts, leftContexts2, POSITIVE_DC_SHIFT) - countBits(aboveContexts, aboveContexts2, leftContexts, leftContexts2, NEGATIVE_DC_SHIFT));
             byte[] matrices = null;
             int matrix = 0;
             if (this.header.usingQmatrix && (txType < Av1Constants.IDTX) && (this.header.segQmLevel[plane][block.segmentId] < 15)) {
@@ -245,8 +261,9 @@ final class ResidualParser {
                 | (relativeY4 << BlockCommands.TX_Y_SHIFT) | (plane << BlockCommands.TX_PLANE_SHIFT);
         this.transformBlocks++;
 
-        storeContext(above, x4, width4, maxX4 - x4, context);
-        storeContext(left, leftIndex, height4, maxY4 - y4, context);
+        // Only inside of the frame, see the comment of the field above
+        Runs.fill(above, x4, Math.min(width4, maxX4 - x4), context);
+        Runs.fill(left, leftIndex, Math.min(height4, maxY4 - y4), context);
     }
 
     private int lumaAllZeroContext(long aboveContexts, long leftContexts, int width4, int height4) {
@@ -256,7 +273,7 @@ final class ResidualParser {
 
     private int chromaAllZeroContext(long aboveContexts, long leftContexts, int width4, int height4) {
         int context = 7 + ((aboveContexts != 0L) ? 1 : 0) + ((leftContexts != 0L) ? 1 : 0);
-        int blockSize = Math.max(1, this.block.width4 >> 1) * Math.max(1, this.block.height4 >> 1);
+        int blockSize = Math.max(1, this.block.width4 >> this.chromaShiftX) * Math.max(1, this.block.height4 >> this.chromaShiftY);
         return (blockSize > (width4 * height4)) ? (context + 3) : context;
     }
 
@@ -269,12 +286,17 @@ final class ResidualParser {
     }
 
     /**
-     * The number of positive DC coefficients minus the number of negative ones.
+     * Counts in how many of the 32 bytes of 4 longs a bit is set. That needs fewer steps than four times {@link Long#bitCount(long)}, which is slow on ARM processors.
      */
-    private static int dcSum(long contexts) {
-        return Long.bitCount(contexts & POSITIVE_DC) - Long.bitCount(contexts & NEGATIVE_DC);
+    private static int countBits(long a, long b, long c, long d, int shift) {
+        // One sum of up to 4 per byte. The multiplication adds all of them up in the highest byte
+        long sums = ((a >>> shift) & ONES) + ((b >>> shift) & ONES) + ((c >>> shift) & ONES) + ((d >>> shift) & ONES);
+        return (int) ((sums * ONES) >>> 56);
     }
 
+    /**
+     * @param sum The number of positive DC coefficients minus the number of negative ones.
+     */
     private static int dcSignContext(int sum) {
         return (sum < 0) ? 1 : (sum > 0) ? 2 : 0;
     }
@@ -290,27 +312,6 @@ final class ResidualParser {
             case 4 -> (int) INTS.get(contexts, index) & 0xFFFFFFFFL;
             default -> (long) LONGS.get(contexts, index);
         };
-    }
-
-    /**
-     * Stores the context of a transform block along one of its edges, but only inside of the frame.
-     */
-    private static void storeContext(byte[] contexts, int index, int length, int lengthInFrame, int context) {
-        if (length > lengthInFrame) {
-            Arrays.fill(contexts, index, index + lengthInFrame, (byte) context);
-            return;
-        }
-        long repeated = context * 0x0101010101010101L;
-        switch (length) {
-            case 1 -> contexts[index] = (byte) context;
-            case 2 -> SHORTS.set(contexts, index, (short) repeated);
-            case 4 -> INTS.set(contexts, index, (int) repeated);
-            case 8 -> LONGS.set(contexts, index, repeated);
-            default -> {
-                LONGS.set(contexts, index, repeated);
-                LONGS.set(contexts, index + 8, repeated);
-            }
-        }
     }
 
 }

@@ -87,9 +87,10 @@ final class DecoderWarmUp {
         long end = System.nanoTime() + MAX_NANOS;
         List<byte[]> packets = readPackets(getVideo(codec));
         try (ThreadedDecoder<?> decoder = createDecoder(codec)) {
+            decoder.setBackground();
             int pictures = 0;
             while ((pictures < PICTURES) && (System.nanoTime() < end)) {
-                if (DecoderThreads.INSTANCE.hasOtherDecoders(decoder)) return false;
+                if (DecoderThreads.INSTANCE.hasPlayingDecoders() || DecoderThreads.INSTANCE.hasBusyDecoders()) return false;
                 for (byte[] packet : packets) {
                     decoder.submit(packet, 0, packet.length, 0L);
                 }

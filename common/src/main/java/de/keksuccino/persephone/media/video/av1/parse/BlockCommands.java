@@ -15,10 +15,10 @@ import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
  * <pre>
  * [intra]            see the INTRA constants
  * [cfl]              only if the chroma mode is UV_CFL_PRED: CflAlphaU &lt;&lt; 16 | (CflAlphaV &amp; 0xFFFF)
- * [Y palette]        only with INTRA_PALETTE_Y: [size] [2 ints with 8 colors, 8 bits each, the first color in the lowest bits]
- *                    [ColorMapY of the whole block: 4 bits per pixel, first pixel in the lowest bits, every row starts with a new int and has max(1, width / 8) ints]
- * [UV palette]       only with INTRA_PALETTE_UV: [size] [2 ints with the U colors] [2 ints with the V colors] [ColorMapUV in the same format, with the size of the
- *                    chroma block]
+ * [Y palette]        only with INTRA_PALETTE_Y: [size] [8 colors, the first one in the lowest bits: 2 ints with 8 bits per color for 8-bit video, otherwise 4 ints with
+ *                    16 bits per color] [ColorMapY of the whole block: 4 bits per pixel, first pixel in the lowest bits, every row starts with a new int and has
+ *                    max(1, width / 8) ints]
+ * [UV palette]       only with INTRA_PALETTE_UV: [size] [U colors] [V colors] [ColorMapUV in the same format, with the size of the chroma block]
  * </pre>
  * Inter blocks (HEADER_INTER set, also for intra block copy) continue with:
  * <pre>
@@ -27,7 +27,8 @@ import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
  * [mv 1]             only if the second reference frame is above INTRA_FRAME
  * [warp]             only with INTER_LOCAL_WARP_VALID: the 6 values of LocalWarpParams
  * [chroma blocks]    only with INTER_CHROMA_FROM_NEIGHBORS: the blocks that chroma gets predicted from (sub8x8 chroma), row by row, the block itself is the last one.
- *                    There are (block width 4 ? 2 : 1) * (block height 4 ? 2 : 1) of them with 2 ints each: [see the NEIGHBOR constants] [mv 0]
+ *                    There are 2 per row if the block has a width of 4 and the chroma planes have half the width, otherwise 1. The same goes for the height and the number
+ *                    of rows. Each has 2 ints: [see the NEIGHBOR constants] [mv 0]
  * [obmc]             only with motion mode OBMC: [number of blocks above | number of blocks on the left &lt;&lt; 8], then all blocks above and all blocks on the left with
  *                    2 ints each: [see the NEIGHBOR constants] [mv 0]
  * </pre>
@@ -37,8 +38,9 @@ import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
  * [count]            number of transform blocks
  * per transform block:
  *   [transform]      see the TX constants
- *   [coefficients]   for every coefficient that isn't 0: position &lt;&lt; 16 | (value &amp; 0xFFFF). The value is dequantized and fits into a short. The position is the one of
- *                    the specification: row * min(width, 32) + column. They are in the scan order.
+ *   [coefficients]   for every coefficient that isn't 0: position &lt;&lt; COEFFICIENT_POSITION_SHIFT | (value &amp; COEFFICIENT_VALUE_MASK). The value is dequantized and has 8 more bits
+ *                    than the pixels, so for 8-bit video it's just (short) of the int. The position is the one of the specification: row * min(width, 32) + column. Getting it needs an unsigned shift. They
+ *                    are in the scan order.
  * </pre>
  */
 public final class BlockCommands {
@@ -133,6 +135,12 @@ public final class BlockCommands {
     public static final int TX_Y_SHIFT = 25;
     /** 2 bits: plane, unsigned shift needed. */
     public static final int TX_PLANE_SHIFT = 30;
+
+    // Coefficients
+    /** Position of the coefficient. Shifts to get it out have to be unsigned ({@code >>>}), because it uses the sign bit. */
+    public static final int COEFFICIENT_POSITION_SHIFT = 22;
+    /** 22 bits: value of the coefficient with its sign. */
+    public static final int COEFFICIENT_VALUE_MASK = (1 << COEFFICIENT_POSITION_SHIFT) - 1;
 
     private BlockCommands() {
     }

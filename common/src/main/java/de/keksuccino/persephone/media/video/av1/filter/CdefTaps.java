@@ -9,10 +9,15 @@ import static de.keksuccino.persephone.media.video.av1.filter.CdefLanes.*;
  *
  * The JIT compiler turns these loops into vector instructions, like all other loops over long arrays in the CDEF classes. That only works while the loops are long enough,
  * don't get much larger than they are, use few arrays, and the same index for all of them. Even {@code array[i + 1]} or a second tap in the same loop stops it, and every
- * Java version gives up at another point. So check the machine code of Java 17, 21 and 25 on x86 and ARM after changing any of them.<br>
- * Differences are {@code neighbor - pixel + 127}, so the highest bit of a lane tells if the neighbor is higher.
+ * Java version gives up at another point. So check the machine code of Java 17, 21 and 25 on x86 and ARM after changing any of them.<br><br>
+ *
+ * Differences are {@code neighbor - pixel + 127}, so the highest bit of a lane tells if the neighbor is higher. They only have 8 bits, no matter how many bits the pixels have. That's enough while the damping is
+ * at most {@link #MAX_DAMPING}: the result is 0 for all differences from 124 on then, so everything that doesn't fit can get limited to -127 and 128.
  */
 final class CdefTaps {
+
+    /** With a higher damping, differences that don't fit into 8 bits can have a result above 0. Only possible with more than 8 bits per pixel. */
+    static final int MAX_DAMPING = 6;
 
     private CdefTaps() {
     }
@@ -39,10 +44,10 @@ final class CdefTaps {
      * {@code target = constrain(differences) + offset}, see {@link CdefTaps} for the formula. The results are signed lanes, so the offset has to be large enough if
      * anything else than + and - happens to them afterwards.
      *
-     * @param biases {@link #bias} for every long.
+     * @param bias The result of {@link #bias}.
      * @param shift The result of {@link #shift}.
      */
-    static void constrain(long[] differences, long[] biases, long[] target, int start, int end, int shift, long offset) {
+    static void constrain(long[] differences, long[] target, int start, int end, long bias, int shift, long offset) {
         long shiftMask = ONES * (255 >> shift);
         for (int i = start; i < end; i++) {
             long difference = differences[i];
@@ -52,7 +57,7 @@ final class CdefTaps {
             // 255 - |difference|
             long inverted = (difference ^ side) - positive;
             // max(0, strength - (|difference| >> shift))
-            long limit = above128(biases[i] + ((inverted >>> shift) & shiftMask));
+            long limit = above128(bias + ((inverted >>> shift) & shiftMask));
             // The smaller one of |difference| and limit
             long result = limit - above128(limit + inverted - LOW);
             // With the sign of the difference
@@ -61,32 +66,16 @@ final class CdefTaps {
     }
 
     /** {@code sums += constrain(differences)}, the same as {@link #constrain} for the other taps of a sum. */
-    static void add(long[] differences, long[] biases, long[] sums, int start, int end, int shift) {
+    static void add(long[] differences, long[] sums, int start, int end, long bias, int shift) {
         long shiftMask = ONES * (255 >> shift);
         for (int i = start; i < end; i++) {
             long difference = differences[i];
             long positive = (difference >>> 7) & ONES;
             long side = HIGH - positive;
             long inverted = (difference ^ side) - positive;
-            long limit = above128(biases[i] + ((inverted >>> shift) & shiftMask));
+            long limit = above128(bias + ((inverted >>> shift) & shiftMask));
             long result = limit - above128(limit + inverted - LOW);
             sums[i] += side - (result ^ side);
-        }
-    }
-
-    /**
-     * Calculates the differences between any two rows of pixels. Differences that don't fit into 8 bits become 0 or 128. That's fine, because constrain is 0 for all
-     * differences above 120.
-     */
-    static void subtract(long[] neighbors, long[] pixels, long[] target, int start, int end) {
-        for (int i = start; i < end; i++) {
-            long neighbor = neighbors[i];
-            long pixel = pixels[i];
-            long differentHighBits = (neighbor ^ pixel) & HIGH;
-            long difference = ((neighbor & LOW) + (LOW - (pixel & LOW))) ^ differentHighBits;
-            // If the highest bits differ, the one of the neighbor tells the sign. The difference is too large if it has the wrong sign.
-            long tooLarge = differentHighBits & (difference ^ neighbor);
-            target[i] = difference | (tooLarge - (tooLarge >>> 7));
         }
     }
 

@@ -1,6 +1,5 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
-import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
@@ -31,32 +30,16 @@ final class WarpPredictor {
     private final long[] rows = new long[(1 + 15) * 8];
 
     /**
-     * Predicts a block, either as finished pixels (if {@code target} isn't NULL) or as predictions for {@link CompoundBlender}.
+     * Predicts one area, either as finished pixels (if {@code target} isn't NULL) or as predictions for {@link CompoundBlender}. {@link InterKernels#warped} explains the parameters.
      *
-     * @param subsampling 0 for luma, 1 for chroma.
-     * @param plane The pixels of the reference frame.
-     * @param origin Index of the first pixel of the plane.
-     * @param x Position of the block in the current frame.
-     * @param width A multiple of 8.
+     * @param lane Index of the first long of the area in {@code lanes}.
      */
-    void predict(WarpModel model, int subsampling, ReferenceWindow window, byte[] plane, int origin, int planeStride, int lastX, int lastY, int x, int y, int width, int height, byte[] target, int offset, int targetStride, long[] lanes) {
-        int[] params = model.params;
-        for (int row = 0; row < height; row += 8) {
-            int count = Math.min(8, height - row);
-            long centerY = (long) (y + row + 4) << subsampling;
-            for (int column = 0; column < width; column += 8) {
-                long centerX = (long) (x + column + 4) << subsampling;
-                long positionX = ((params[2] * centerX) + (params[3] * centerY) + params[0]) >> subsampling;
-                long positionY = ((params[4] * centerX) + (params[5] * centerY) + params[1]) >> subsampling;
-                window.select(plane, origin, planeStride, lastX, lastY, (int) (positionX >> 16) - 7, (int) (positionY >> 16) - 7, 15, count + 7);
-                filterRows(window.pixels, window.offset, window.stride, count + 7, (int) (positionX & 0xFFFF) - (4 * model.alpha) - (7 * model.beta), model.alpha, model.beta, this.rows);
-                int fraction = (int) (positionY & 0xFFFF) - (4 * model.gamma) - (4 * model.delta);
-                if (target != null) {
-                    filterColumns(this.rows, count, fraction, model.gamma, model.delta, target, offset + (row * targetStride) + column, targetStride);
-                } else {
-                    filterColumns(this.rows, count, fraction, model.gamma, model.delta, lanes, ((column >> 2) * height) + (2 * row));
-                }
-            }
+    void predict(WarpModel model, byte[] source, int position, int stride, int fractionX, int fractionY, int height, byte[] target, int offset, int targetStride, long[] lanes, int lane) {
+        filterRows(source, position, stride, height + 7, fractionX, model.alpha, model.beta, this.rows);
+        if (target != null) {
+            filterColumns(this.rows, height, fractionY, model.gamma, model.delta, target, offset, targetStride);
+        } else {
+            filterColumns(this.rows, height, fractionY, model.gamma, model.delta, lanes, lane);
         }
     }
 

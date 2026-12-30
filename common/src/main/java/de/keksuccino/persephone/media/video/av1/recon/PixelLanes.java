@@ -28,6 +28,8 @@ final class PixelLanes {
     static final long PREDICTION_BIAS = 0x2000200020002000L;
     /** The bits of results. */
     static final long RESULT_BITS = 0x07FF07FF07FF07FFL;
+    /** What the result of {@link #mix} has too much in every lane. */
+    static final long MIX_BIAS = 0x0100010001000100L;
     private static final long RESULT_BIAS = 0x0200020002000200L;
     private static final long ONES = 0x0001000100010001L;
 
@@ -69,6 +71,21 @@ final class PixelLanes {
         long low = (lanes & 0xFFFFFFFFL) * ((factors & 0xFFFFL) | ((factors & 0xFFFF0000L) << 16));
         long high = (lanes >>> 32) * (((factors >>> 32) & 0xFFFFL) | ((factors >>> 16) & 0x0000FFFF00000000L));
         return (low & 0xFFFFL) | ((low >>> 32) & 0xFFFF0000L) | ((high << 32) & 0x0000FFFF00000000L) | (high & 0xFFFF000000000000L);
+    }
+
+    /**
+     * Mixes two predictions with the same weight for all lanes: {@code second + (((first - second) * weight + rounding) >> shift)} plus {@link #MIX_BIAS}. This works for all bit depths, with any lanes from 0 to 65535.
+     *
+     * @param weight 0 to {@code 1 << shift}, the weight of {@code first}. The other prediction has the rest.
+     * @param roundings The rounding for every lane, up to {@code 63 << shift}, plus {@code MIX_BIAS << shift}.
+     * @param shift 4 to 6.
+     */
+    static long mix(long first, long second, int weight, long roundings, int shift) {
+        // The product would need more than 16 bits, so the higher and the lower 8 bits of the difference get multiplied separately. The higher ones only need to be shifted to the left, so they can't lose anything.
+        // The products of the lower ones are from -255 << shift to 255 << shift, and the bias in the roundings makes them positive.
+        long high = (((first >>> 8) & BYTES) - ((second >>> 8) & BYTES)) * weight;
+        long low = (((first & BYTES) - (second & BYTES)) * weight) + roundings;
+        return second + (high << (8 - shift)) + ((low >>> shift) & (ONES * (65535 >> shift)));
     }
 
 }

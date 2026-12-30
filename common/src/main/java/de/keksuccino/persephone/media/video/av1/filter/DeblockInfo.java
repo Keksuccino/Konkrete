@@ -15,6 +15,9 @@ public final class DeblockInfo {
     private final DeblockEdges chromaVertical = new DeblockEdges(true, true);
     private final DeblockEdges chromaHorizontal = new DeblockEdges(false, true);
     private boolean enabled;
+    /** The subsampling of the chroma planes. */
+    private int chromaShiftX;
+    private int chromaShiftY;
 
     /** If anything of a frame gets deblocked (section 7.4). The chroma levels don't matter for that. */
     static boolean isEnabled(@NotNull FrameHeader header) {
@@ -29,9 +32,11 @@ public final class DeblockInfo {
         int rows = (frame.header.miRows + 31) & ~31;
         this.lumaVertical.prepare(columns, rows);
         this.lumaHorizontal.prepare(columns, rows);
+        this.chromaShiftX = frame.sequence.subsamplingX;
+        this.chromaShiftY = frame.sequence.subsamplingY;
         if (frame.sequence.numPlanes > 1) {
-            this.chromaVertical.prepare(columns >> 1, rows >> 1);
-            this.chromaHorizontal.prepare(columns >> 1, rows >> 1);
+            this.chromaVertical.prepare(columns >> this.chromaShiftX, rows >> this.chromaShiftY);
+            this.chromaHorizontal.prepare(columns >> this.chromaShiftX, rows >> this.chromaShiftY);
         }
     }
 
@@ -69,12 +74,12 @@ public final class DeblockInfo {
             add(this.lumaVertical, this.lumaHorizontal, miRow, miCol, width, height, txSize, innerEdges, levels & 0xFF, 0, (levels >>> 8) & 0xFF, 0);
         }
         if (hasChroma) {
-            int chromaSize = Av1Tables.CHROMA_BLOCK_SIZE[blockSize];
+            int chromaSize = Av1Tables.chromaBlockSize(blockSize, this.chromaShiftX, this.chromaShiftY);
             int width = Av1Tables.BLOCK_WIDTH_4[chromaSize];
             int height = Av1Tables.BLOCK_HEIGHT_4[chromaSize];
             int levelU = (levels >>> 16) & 0xFF;
             int levelV = levels >>> 24;
-            add(this.chromaVertical, this.chromaHorizontal, miRow >> 1, miCol >> 1, width, height, chromaTxSize, innerEdges, levelU, levelV, levelU, levelV);
+            add(this.chromaVertical, this.chromaHorizontal, miRow >> this.chromaShiftY, miCol >> this.chromaShiftX, width, height, chromaTxSize, innerEdges, levelU, levelV, levelU, levelV);
         }
     }
 

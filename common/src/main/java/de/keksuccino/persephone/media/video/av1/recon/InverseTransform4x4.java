@@ -8,37 +8,31 @@ import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
  */
 final class InverseTransform4x4 {
 
-    /** Where the input of the column transforms starts in the scratch memory. It has 4 longs per row like {@link ResidualAdder#add4} needs it, but only uses two of them. */
-    private static final int COLUMNS = 8;
-
     private InverseTransform4x4() {
     }
 
     /**
-     * Transforms a block and adds it to the prediction.
+     * Transforms a block.
      *
-     * @param coefficients All 16 coefficients, row by row. They are zero afterwards.
-     * @param lanes Scratch memory with at least 24 values.
+     * @param coefficients Four longs per column. The first one has the rows 0 and 1, the second one the rows 2 and 3. They are zero afterwards.
+     * @param residual Gets the result with four longs per row. Only the first two are used, see {@link InverseTransform#addColumns4}.
      */
-    static void add(int[] coefficients, long[] lanes, int horizontal, int vertical, boolean flipRows, boolean flipColumns, byte[] pixels, int offset, int stride) {
-        for (int n = 0; n < 4; n++) {
-            lanes[n] = coefficients[n] + ((long) coefficients[n + 4] << 32);
-            lanes[n + 4] = coefficients[n + 8] + ((long) coefficients[n + 12] << 32);
-            coefficients[n] = 0;
-            coefficients[n + 4] = 0;
-            coefficients[n + 8] = 0;
-            coefficients[n + 12] = 0;
-        }
-        transform(horizontal, lanes, 0, 1);
-        transform(horizontal, lanes, 4, 1);
-        int flip = flipColumns ? 3 : 0;
+    static void transform(long[] coefficients, long[] residual, int horizontal, int vertical, boolean flipColumns) {
+        transform(horizontal, coefficients, 0);
+        transform(horizontal, coefficients, 1);
+        int flip = flipColumns ? 12 : 0;
         for (int pair = 0; pair < 2; pair++) {
-            transpose(lanes[pair ^ flip], lanes[(pair + 2) ^ flip], lanes, COLUMNS + pair);
-            transpose(lanes[4 + (pair ^ flip)], lanes[4 + ((pair + 2) ^ flip)], lanes, COLUMNS + 8 + pair);
+            int left = (pair * 4) ^ flip;
+            int right = left ^ 8;
+            transpose(coefficients[left], coefficients[right], residual, pair);
+            transpose(coefficients[left + 1], coefficients[right + 1], residual, 8 + pair);
         }
-        transform(vertical, lanes, COLUMNS, 4);
-        transform(vertical, lanes, COLUMNS + 1, 4);
-        ResidualAdder.add4(lanes, flipRows ? (COLUMNS + 12) : COLUMNS, flipRows ? -4 : 4, pixels, offset, stride, 4);
+        for (int n = 0; n < 16; n += 4) {
+            coefficients[n] = 0L;
+            coefficients[n + 1] = 0L;
+        }
+        transform(vertical, residual, 0);
+        transform(vertical, residual, 1);
     }
 
     /**
@@ -52,10 +46,11 @@ final class InverseTransform4x4 {
         rows[target + 4] = ((left - leftLow) >> 32) + (right - rightLow);
     }
 
-    private static void transform(int kind, long[] lanes, int first, int step) {
-        int second = first + step;
-        int third = second + step;
-        int fourth = third + step;
+    /** Transforms two rows or columns, whose values are 4 longs apart. */
+    private static void transform(int kind, long[] lanes, int first) {
+        int second = first + 4;
+        int third = first + 8;
+        int fourth = first + 12;
         long t0 = lanes[first];
         long t1 = lanes[second];
         long t2 = lanes[third];

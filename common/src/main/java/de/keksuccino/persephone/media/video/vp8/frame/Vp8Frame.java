@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.vp8.frame;
 
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
@@ -14,8 +15,8 @@ public final class Vp8Frame extends VideoFrame {
     /** segment_id of all macroblocks, row by row. Has leftovers of another frame if this one didn't update the map. */
     public byte @NotNull [] segmentIds = new byte[0];
 
-    public Vp8Frame(@NotNull FramePool<?> pool, int alignedWidth, int alignedHeight, int numPlanes) {
-        super(pool, alignedWidth, alignedHeight, numPlanes);
+    public Vp8Frame(@NotNull FramePool<?> pool, int alignedWidth, int alignedHeight, @NotNull PixelFormat format) {
+        super(pool, alignedWidth, alignedHeight, format);
     }
 
     /**

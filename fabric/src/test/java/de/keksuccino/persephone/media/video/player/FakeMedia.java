@@ -4,6 +4,9 @@ import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
@@ -11,6 +14,7 @@ import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -144,7 +148,7 @@ final class FakeMedia implements MediaSource, Media {
     boolean hasLeakedPictures() {
         synchronized (this.knownFrames) {
             for (int i = this.knownFrames.size(); i > 0; i--) {
-                if (!this.knownFrames.contains(this.pool.acquire(16, 16, 1))) return true;
+                if (!this.knownFrames.contains(this.pool.acquire(16, 16, PixelFormat.MONOCHROME_8))) return true;
             }
         }
         return false;
@@ -268,13 +272,13 @@ final class FakeMedia implements MediaSource, Media {
             if ((this.degradation == Degradation.SKIP_FRAMES) && ((frame % 2) == 1)) return;
             VideoFrame picture;
             synchronized (FakeMedia.this.knownFrames) {
-                picture = FakeMedia.this.pool.acquire(16, 16, 1);
+                picture = FakeMedia.this.pool.acquire(16, 16, PixelFormat.MONOCHROME_8);
                 FakeMedia.this.knownFrames.add(picture);
             }
             long time = FakeMedia.this.getFrameTime(frame);
             for (int i = 0; i < 8; i++) picture.planes[0][VideoFrame.ORIGIN + i] = (byte) (time >> (56 - (8 * i)));
-            VideoColors colors = new VideoColors(VideoColors.UNSPECIFIED, false, true, false, FakeMedia.this.hdr);
-            this.pictures.add(new DecodedPicture(picture, 16, 16, timestamp, colors));
+            VideoColors colors = new VideoColors(VideoColors.UNSPECIFIED, FakeMedia.this.hdr ? ColorInfo.TRANSFER_PQ : VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED, false, true, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
+            this.pictures.add(new DecodedPicture(picture, 16, 16, timestamp, colors, null));
             long now = FakeMedia.this.nanoTime.getAsLong();
             long cost = FakeMedia.this.decodeNanos;
             if (this.degradation == Degradation.SKIP_FILTERS) cost = (cost * 3L) / 4L;
@@ -303,12 +307,34 @@ final class FakeMedia implements MediaSource, Media {
         }
 
         @Override
+        public void restart() {
+        }
+
+        @Override
         public void reset() {
             this.started = false;
             this.skipping = false;
             this.finishedAt.clear();
             for (DecodedPicture picture : this.pictures) picture.release();
             this.pictures.clear();
+        }
+
+        @Override
+        public void setPace(long timestamp, double nanosPerUnit, long reserveNanos) {
+        }
+
+        @Override
+        public void clearPace() {
+        }
+
+        @Override
+        public long estimateNanos(int size, long timestamp) {
+            return FakeMedia.this.decodeNanos;
+        }
+
+        @Override
+        public double getLoad() {
+            return (FakeMedia.this.decodeNanos * FakeMedia.this.framesPerSecond) / 1.0E9D;
         }
 
         @Override

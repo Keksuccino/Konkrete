@@ -108,7 +108,7 @@ public final class FrameHeaderParser {
         int width = ((data[position + 3] & 0xFF) | ((data[position + 4] & 0xFF) << 8)) & 0x3FFF;
         int height = ((data[position + 5] & 0xFF) | ((data[position + 6] & 0xFF) << 8)) & 0x3FFF;
         if ((width == 0) || (height == 0)) throw broken("VP8 picture is empty");
-        VideoLimits.checkSize(width, height);
+        VideoLimits.checkSize(width, height, true);
         this.width = width;
         this.height = height;
     }

@@ -128,7 +128,7 @@ final class CommandWriter {
             } else if (block.motionMode == Av1Constants.OBMC) {
                 position = this.writeOverlappedNeighbors(data, position);
             }
-            if (block.hasChroma && ((block.width4 == 1) || (block.height4 == 1)) && this.isChromaFromNeighbors()) {
+            if (block.hasChroma && ((block.sharedX | block.sharedY) != 0) && this.isChromaFromNeighbors()) {
                 inter |= BlockCommands.INTER_CHROMA_FROM_NEIGHBORS;
                 position = this.writeChromaNeighbors(data, position);
             }
@@ -149,13 +149,13 @@ final class CommandWriter {
     }
 
     /**
-     * If chroma of a block with a width or height of 4 gets predicted from all luma blocks that it covers (compute_prediction). That's only the case if all of them are inter blocks.
+     * If a chroma block that belongs to several luma blocks gets predicted from all of them (compute_prediction). That's only the case if all of them are inter blocks.
      */
     private boolean isChromaFromNeighbors() {
         Block block = this.block;
         ModeInfoMap modeInfo = this.modeInfo;
-        boolean narrow = block.width4 == 1;
-        boolean low = block.height4 == 1;
+        boolean narrow = block.sharedX != 0;
+        boolean low = block.sharedY != 0;
         if (narrow && (modeInfo.refFrame0(block.miRow, block.miCol - 1) == Av1Constants.INTRA_FRAME)) return false;
         if (low && (modeInfo.refFrame0(block.miRow - 1, block.miCol) == Av1Constants.INTRA_FRAME)) return false;
         return !narrow || !low || (modeInfo.refFrame0(block.miRow - 1, block.miCol - 1) != Av1Constants.INTRA_FRAME);
@@ -164,8 +164,8 @@ final class CommandWriter {
     private int writeChromaNeighbors(int[] data, int position) {
         Block block = this.block;
         int endRow = (block.miRow + block.height4) * 4;
-        boolean narrow = block.width4 == 1;
-        if (block.height4 == 1) {
+        boolean narrow = block.sharedX != 0;
+        if (block.sharedY != 0) {
             if (narrow) position = this.writeNeighbor(data, position, block.miRow - 1, block.miCol - 1, 0, endRow);
             position = this.writeNeighbor(data, position, block.miRow - 1, block.miCol, 0, endRow);
         }

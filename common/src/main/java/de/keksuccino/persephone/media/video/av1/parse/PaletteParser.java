@@ -18,8 +18,9 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 final class PaletteParser {
 
     /** The most ints that {@link #writeLuma} and {@link #writeChroma} write together. */
-    static final int MAX_INTS = 3 + (64 * 8) + 5 + (32 * 4);
+    static final int MAX_INTS = 1 + 4 + (64 * 8) + 1 + (2 * 4) + (64 * 8);
 
+    private static final int MAX_COLORS = 8;
     private static final int MAP_STRIDE = 64;
     // Palette size - 2: the CDFs of the color indices for context 0
     private static final int[] LUMA_COLOR_CDFS = {
@@ -41,23 +42,29 @@ final class PaletteParser {
 
     private int miRows;
     private int miCols;
+    private int bitDepth;
+    /** The highest value of a pixel. */
+    private int maxColor;
+    /** The subsampling of the chroma planes. */
+    private int chromaShiftX;
+    private int chromaShiftY;
 
-    // Palettes of the blocks above and on the left, one entry per 4 luma pixels: 4 bits PaletteSizeY and 4 bits PaletteSizeUV, and 8 colors with 8 bits each, the first one
-    // in the lowest bits. The colors are only valid if the size isn't 0.
+    // Palettes of the blocks above and on the left, one entry per 4 luma pixels: 4 bits PaletteSizeY and 4 bits PaletteSizeUV, and the 8 colors of a palette in a row. The colors are only valid if the size
+    // isn't 0.
     private byte[] aboveSizes = new byte[0];
-    private long[] aboveLuma = new long[0];
-    private long[] aboveChroma = new long[0];
+    private char[] aboveLuma = new char[0];
+    private char[] aboveChroma = new char[0];
     private final byte[] leftSizes = new byte[32];
-    private final long[] leftLuma = new long[32];
-    private final long[] leftChroma = new long[32];
+    private final char[] leftLuma = new char[32 * MAX_COLORS];
+    private final char[] leftChroma = new char[32 * MAX_COLORS];
 
-    private final int[] cache = new int[16];
-    private final int[] colorsY = new int[8];
-    private final int[] colorsU = new int[8];
-    private final int[] colorsV = new int[8];
+    private final int[] cache = new int[2 * MAX_COLORS];
+    private final char[] colorsY = new char[MAX_COLORS];
+    private final char[] colorsU = new char[MAX_COLORS];
+    private final char[] colorsV = new char[MAX_COLORS];
     // ColorMapY and ColorMapUV. Packing them reads 8 pixels at once, so there are a few more bytes at the end.
     private final byte[] mapY = new byte[(64 * MAP_STRIDE) + 8];
-    private final byte[] mapUV = new byte[(32 * MAP_STRIDE) + 8];
+    private final byte[] mapUV = new byte[(64 * MAP_STRIDE) + 8];
 
     PaletteParser(@NotNull RangeDecoder decoder, @NotNull Block block) {
         this.decoder = decoder;
@@ -67,11 +74,15 @@ final class PaletteParser {
     void startTile(@NotNull FrameHeader header, int miColStart, int miColEnd) {
         this.miRows = header.miRows;
         this.miCols = header.miCols;
+        this.bitDepth = header.sequence.bitDepth;
+        this.maxColor = (1 << this.bitDepth) - 1;
+        this.chromaShiftX = header.sequence.subsamplingX;
+        this.chromaShiftY = header.sequence.subsamplingY;
         int length = header.miCols + 32;
         if (this.aboveSizes.length < length) {
             this.aboveSizes = new byte[length];
-            this.aboveLuma = new long[length];
-            this.aboveChroma = new long[length];
+            this.aboveLuma = new char[length * MAX_COLORS];
+            this.aboveChroma = new char[length * MAX_COLORS];
         }
         Arrays.fill(this.aboveSizes, miColStart, miColEnd, (byte) 0);
     }
@@ -87,26 +98,22 @@ final class PaletteParser {
         Block block = this.block;
         int row = block.miRow & 31;
         int sizes = block.paletteSizeY | (block.paletteSizeUV << 4);
-        BlockContexts.fill(this.aboveSizes, block.miCol, block.width4, sizes);
-        BlockContexts.fill(this.leftSizes, row, block.height4, sizes);
+        Runs.fill(this.aboveSizes, block.miCol, block.width4, sizes);
+        Runs.fill(this.leftSizes, row, block.height4, sizes);
         if (block.paletteSizeY != 0) {
-            long colors = packColors(this.colorsY);
-            Arrays.fill(this.aboveLuma, block.miCol, block.miCol + block.width4, colors);
-            Arrays.fill(this.leftLuma, row, row + block.height4, colors);
+            storeColors(this.colorsY, this.aboveLuma, block.miCol, block.width4);
+            storeColors(this.colorsY, this.leftLuma, row, block.height4);
         }
         if (block.paletteSizeUV != 0) {
-            long colors = packColors(this.colorsU);
-            Arrays.fill(this.aboveChroma, block.miCol, block.miCol + block.width4, colors);
-            Arrays.fill(this.leftChroma, row, row + block.height4, colors);
+            storeColors(this.colorsU, this.aboveChroma, block.miCol, block.width4);
+            storeColors(this.colorsU, this.leftChroma, row, block.height4);
         }
     }
 
-    private static long packColors(int[] colors) {
-        long packed = 0L;
-        for (int i = 7; i >= 0; i--) {
-            packed = (packed << 8) | colors[i];
+    private static void storeColors(char[] colors, char[] target, int start, int count) {
+        for (int i = start; i < (start + count); i++) {
+            System.arraycopy(colors, 0, target, i * MAX_COLORS, MAX_COLORS);
         }
-        return packed;
     }
 
     /**
@@ -142,28 +149,22 @@ final class PaletteParser {
      * @param sizeShift Position of the size of the plane in the entries of the size arrays.
      * @return The number of colors.
      */
-    private int fillCache(int sizeShift, long[] aboveColors, long[] leftColors) {
+    private int fillCache(int sizeShift, char[] aboveColors, char[] leftColors) {
         Block block = this.block;
         int row = block.miRow & 31;
         // Palettes from above don't get used across the borders of 64x64 blocks
         int aboveCount = ((block.miRow & 15) != 0) ? ((this.aboveSizes[block.miCol] >> sizeShift) & 15) : 0;
         int leftCount = (this.leftSizes[row] >> sizeShift) & 15;
-        long above = aboveColors[block.miCol];
-        long left = leftColors[row];
+        int above = block.miCol * MAX_COLORS;
+        int left = row * MAX_COLORS;
+        int aboveEnd = above + aboveCount;
+        int leftEnd = left + leftCount;
         int[] cache = this.cache;
         int count = 0;
         int last = -1;
-        while ((aboveCount > 0) || (leftCount > 0)) {
-            int color;
-            if ((leftCount == 0) || ((aboveCount > 0) && ((above & 255L) <= (left & 255L)))) {
-                color = (int) above & 255;
-                above >>>= 8;
-                aboveCount--;
-            } else {
-                color = (int) left & 255;
-                left >>>= 8;
-                leftCount--;
-            }
+        while ((above < aboveEnd) || (left < leftEnd)) {
+            boolean takeAbove = (left == leftEnd) || ((above < aboveEnd) && (aboveColors[above] <= leftColors[left]));
+            int color = takeAbove ? aboveColors[above++] : leftColors[left++];
             if (color != last) cache[count++] = color;
             last = color;
         }
@@ -175,50 +176,51 @@ final class PaletteParser {
      *
      * @param minDifference The smallest possible difference between two coded colors.
      */
-    private void readAscendingColors(int[] colors, int size, int cacheSize, int minDifference) {
+    private void readAscendingColors(char[] colors, int size, int cacheSize, int minDifference) {
         RangeDecoder decoder = this.decoder;
+        int maxColor = this.maxColor;
         int index = 0;
         for (int i = 0; (i < cacheSize) && (index < size); i++) {
-            if (decoder.bit() != 0) colors[index++] = this.cache[i];
+            if (decoder.bit() != 0) colors[index++] = (char) this.cache[i];
         }
         if (index < size) {
-            colors[index++] = decoder.literal(8);
-            int bits = (index < size) ? (5 + decoder.literal(2)) : 0;
+            colors[index++] = (char) decoder.literal(this.bitDepth);
+            int bits = (index < size) ? (this.bitDepth - 3 + decoder.literal(2)) : 0;
             while (index < size) {
-                int color = Math.min(255, colors[index - 1] + decoder.literal(bits) + minDifference);
-                colors[index++] = color;
-                bits = Math.min(bits, ceilLog2(256 - color - minDifference));
+                int color = Math.min(maxColor, colors[index - 1] + decoder.literal(bits) + minDifference);
+                colors[index++] = (char) color;
+                bits = Math.min(bits, ceilLog2(maxColor + 1 - color - minDifference));
             }
         }
         // The cached and the coded colors are ascending on their own, so only a few colors have to move
         for (int i = 1; i < size; i++) {
-            int color = colors[i];
+            char color = colors[i];
             int j = i - 1;
             for (; (j >= 0) && (colors[j] > color); j--) {
                 colors[j + 1] = colors[j];
             }
             colors[j + 1] = color;
         }
-        Arrays.fill(colors, size, 8, 0);
+        Arrays.fill(colors, size, MAX_COLORS, (char) 0);
     }
 
     private void readColorsV(int size) {
         RangeDecoder decoder = this.decoder;
-        int[] colors = this.colorsV;
-        Arrays.fill(colors, size, 8, 0);
+        char[] colors = this.colorsV;
+        Arrays.fill(colors, size, MAX_COLORS, (char) 0);
         if (decoder.bit() == 0) {
             for (int i = 0; i < size; i++) {
-                colors[i] = decoder.literal(8);
+                colors[i] = (char) decoder.literal(this.bitDepth);
             }
             return;
         }
-        int bits = 4 + decoder.literal(2);
-        colors[0] = decoder.literal(8);
+        int bits = this.bitDepth - 4 + decoder.literal(2);
+        colors[0] = (char) decoder.literal(this.bitDepth);
         for (int i = 1; i < size; i++) {
             int difference = decoder.literal(bits);
             if ((difference != 0) && (decoder.bit() != 0)) difference = -difference;
-            // Differences have up to 7 bits, so this is the wrap around of the specification
-            colors[i] = (colors[i - 1] + difference) & 255;
+            // Differences have fewer bits than colors, so this is the wrap around of the specification
+            colors[i] = (char) ((colors[i - 1] + difference) & this.maxColor);
         }
     }
 
@@ -239,9 +241,11 @@ final class PaletteParser {
         if (block.paletteSizeY != 0) this.readColorMap(this.mapY, block.paletteSizeY, LUMA_COLOR_CDFS, width, height, visibleWidth, visibleHeight);
         if (block.paletteSizeUV != 0) {
             // Chroma blocks are never smaller than 4 pixels
-            int extraWidth = (width < 8) ? 2 : 0;
-            int extraHeight = (height < 8) ? 2 : 0;
-            this.readColorMap(this.mapUV, block.paletteSizeUV, CHROMA_COLOR_CDFS, (width >> 1) + extraWidth, (height >> 1) + extraHeight, (visibleWidth >> 1) + extraWidth, (visibleHeight >> 1) + extraHeight);
+            int shiftX = this.chromaShiftX;
+            int shiftY = this.chromaShiftY;
+            int extraWidth = ((width >> shiftX) < 4) ? 2 : 0;
+            int extraHeight = ((height >> shiftY) < 4) ? 2 : 0;
+            this.readColorMap(this.mapUV, block.paletteSizeUV, CHROMA_COLOR_CDFS, (width >> shiftX) + extraWidth, (height >> shiftY) + extraHeight, (visibleWidth >> shiftX) + extraWidth, (visibleHeight >> shiftY) + extraHeight);
         }
     }
 
@@ -337,7 +341,7 @@ final class PaletteParser {
      */
     int writeLuma(int[] data, int position) {
         data[position] = this.block.paletteSizeY;
-        position = writeColors(this.colorsY, data, position + 1);
+        position = this.writeColors(this.colorsY, data, position + 1);
         return writeMap(this.mapY, this.block.width4 * 4, this.block.height4 * 4, data, position);
     }
 
@@ -348,16 +352,23 @@ final class PaletteParser {
      */
     int writeChroma(int[] data, int position) {
         data[position] = this.block.paletteSizeUV;
-        position = writeColors(this.colorsU, data, position + 1);
-        position = writeColors(this.colorsV, data, position);
-        return writeMap(this.mapUV, Math.max(4, this.block.width4 * 2), Math.max(4, this.block.height4 * 2), data, position);
+        position = this.writeColors(this.colorsU, data, position + 1);
+        position = this.writeColors(this.colorsV, data, position);
+        int size = this.block.chromaSize;
+        return writeMap(this.mapUV, Av1Tables.BLOCK_WIDTH_4[size] * 4, Av1Tables.BLOCK_HEIGHT_4[size] * 4, data, position);
     }
 
-    private static int writeColors(int[] colors, int[] data, int position) {
-        long packed = packColors(colors);
-        data[position] = (int) packed;
-        data[position + 1] = (int) (packed >>> 32);
-        return position + 2;
+    private int writeColors(char[] colors, int[] data, int position) {
+        if (this.bitDepth == 8) {
+            for (int i = 0; i < MAX_COLORS; i += 4) {
+                data[position++] = colors[i] | (colors[i + 1] << 8) | (colors[i + 2] << 16) | (colors[i + 3] << 24);
+            }
+        } else {
+            for (int i = 0; i < MAX_COLORS; i += 2) {
+                data[position++] = colors[i] | (colors[i + 1] << 16);
+            }
+        }
+        return position;
     }
 
     private static int writeMap(byte[] map, int width, int height, int[] data, int position) {

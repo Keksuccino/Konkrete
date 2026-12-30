@@ -77,7 +77,7 @@ final class IntraModeParser {
         Block block = this.block;
         boolean cflAllowed;
         if (block.lossless) {
-            cflAllowed = Av1Tables.CHROMA_BLOCK_SIZE[block.size] == Av1Constants.BLOCK_4X4;
+            cflAllowed = block.chromaSize == Av1Constants.BLOCK_4X4;
         } else {
             cflAllowed = (block.width4 <= 8) && (block.height4 <= 8);
         }

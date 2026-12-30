@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.av1.entropy;
 import de.keksuccino.persephone.media.util.ByteAccess;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.av1.Av1Tables;
+import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
@@ -11,7 +12,7 @@ import java.util.Arrays;
  * Reads the coefficients of transform blocks, the numbers that the difference between the prediction and the real pixels is stored as, and multiplies them with the quantizer
  * (dequantizes them). That's the second part of the coeffs syntax in section 5.11.39 of the AV1 specification. One object per thread.<br><br>
  *
- * {@link #reset()} has to get called before every tile. Then three calls follow for every transform block that isn't all 0: {@link #readEndOfBlock}, {@link #read} and
+ * {@link #startTile} has to get called before every tile. Then three calls follow for every transform block that isn't all 0: {@link #readEndOfBlock}, {@link #read} and
  * {@link #getCount()}.<br>
  * The absolute value of a coefficient before it gets multiplied is called its level.<br><br>
  *
@@ -42,6 +43,24 @@ public final class CoefficientReader {
     /** Min( ( mag + 1 ) >> 1, 4 ) for every sum of 5 neighbors: 4 bits per result, mag is the index. */
     private static final long BASE_CONTEXTS = 0x4444444443322110L;
 
+    // Reading several signs at once, see readSigns
+    /** The lowest 8 bits of SymbolRange in {@link RangeDecoder#range}, and the value that they have as soon as the range doesn't change anymore. */
+    private static final long LOW_BYTE = 0xFFL << RangeDecoder.VALUE_SHIFT;
+    private static final long STABLE_LOW_BYTE = 8L << RangeDecoder.VALUE_SHIFT;
+    /** The position of the divisor in a stable range. SymbolRange is 8 times the divisor. */
+    private static final int DIVISOR_SHIFT = RangeDecoder.VALUE_SHIFT + 3;
+    /** {@link RangeDecoder#window} always has at least this many bits of the data below SymbolValue, because no symbol needs more than that. */
+    private static final int MAX_SIGNS = 15;
+    /** 1 / divisor as a fixed-point number with {@link #RECIPROCAL_SHIFT} bits after the point, rounded up. The index is {@code divisor >> 5}, see {@link #divide}. */
+    private static final long[] RECIPROCALS = new long[256];
+    private static final int RECIPROCAL_SHIFT = 44;
+
+    static {
+        for (int i = 128; i < RECIPROCALS.length; i++) {
+            RECIPROCALS[i] = ((1L << RECIPROCAL_SHIFT) / ((i * 32) + 1)) + 1L;
+        }
+    }
+
     /**
      * The levels of the coefficients that were already read, in the order of {@link ScanTables}: min(level, 3) &lt;&lt; 2 | level &lt;&lt; 8. So one sum of neighbors has the sums
      * for the contexts of coeff_base (lowest 8 bits, 5 neighbors) and coeff_br (the bits above them, 3 neighbors). Always all 0 between two transform blocks.
@@ -54,6 +73,8 @@ public final class CoefficientReader {
     private final int[] entries = new int[1024];
     /** The number of coefficients that the last {@link #read} call wrote. */
     private int count;
+    /** The highest value of a coefficient, the lowest one is {@code -maxValue - 1}. They have 8 more bits than the pixels, so with 8-bit video they fit into a short. */
+    private int maxValue;
 
     /**
      * How many coefficients the last {@link #read} call wrote. That can be less than the result of {@link #readEndOfBlock}, because coefficients that are 0 get left out.
@@ -63,10 +84,12 @@ public final class CoefficientReader {
     }
 
     /**
-     * Throws away what an exception in the middle of a transform block could have left behind. Has to get called before every tile, otherwise the next blocks would use wrong
-     * contexts.
+     * Prepares the reader for a tile. It also throws away what an exception in the middle of a transform block could have left behind, otherwise the next blocks would use wrong contexts.
+     *
+     * @param bitDepth Bits per pixel, 8, 10 or 12.
      */
-    public void reset() {
+    public void startTile(int bitDepth) {
+        this.maxValue = (1 << (bitDepth + 7)) - 1;
         Arrays.fill(this.levels, (char) 0);
     }
 
@@ -90,7 +113,8 @@ public final class CoefficientReader {
     }
 
     /**
-     * Reads all coefficients of a transform block and writes the ones that aren't 0 in the format of the command stream: position &lt;&lt; 16 | (value &amp; 0xFFFF).
+     * Reads all coefficients of a transform block and writes the ones that aren't 0 in the format of {@link BlockCommands}. The
+     * position is {@code row * min(width, 32) + column}.
      *
      * @param planeType 0 for luma, 1 for chroma.
      * @param sizeContext Context for the transform size, the same as for {@link #readEndOfBlock}.
@@ -137,9 +161,8 @@ public final class CoefficientReader {
             dcCategory = negative ? 1 : 2;
             if (dcLevel == MAX_LEVEL) dcLevel = readGolomb(decoder);
             levelSum = dcLevel;
-            if (matrices != null) dcQuantizer = ((dcQuantizer * (matrices[matrix] & 0xFF)) + 16) >> 5;
-            int value = ((dcLevel * dcQuantizer) & 0xFFFFFF) >> shift;
-            output[index++] = (negative ? Math.max(-value, Short.MIN_VALUE) : Math.min(value, Short.MAX_VALUE)) & 0xFFFF;
+            if (matrices != null) dcQuantizer = weight(dcQuantizer, matrices[matrix]);
+            output[index++] = dequantize(0, dcLevel, negative ? -1 : 0, dcQuantizer, shift, this.maxValue);
             this.count++;
         }
         if (count > 0) levelSum += this.readSigns(decoder, count, shift, acQuantizer, matrices, matrix, output, index);
@@ -211,8 +234,23 @@ public final class CoefficientReader {
     }
 
     /**
+     * The sum of the 5 neighbors for the context of coeff_base in the class TX_CLASS_2D.
+     */
+    private static int sumOfNeighbors2D(char[] levels, int entry) {
+        int index = entry & ScanTables.LEVEL_INDEX_MASK;
+        return levels[index + 1] + levels[index + 2] + levels[index + STRIDE] + levels[index + STRIDE + 1] + levels[index + (2 * STRIDE)];
+    }
+
+    /**
      * Reads the levels of the coefficients {@code first} to 1 (coeff_base and coeff_br) for the class TX_CLASS_2D, and adapts the CDFs.<br>
-     * For speed, it contains the code of {@link RangeDecoder#shortSymbol} and {@link RangeDecoder#renormalize} twice. If anything changes there, it has to change here too.
+     * For speed, it contains the code of {@link RangeDecoder#shortSymbol} and {@link RangeDecoder#renormalize} twice. If anything changes there, it has to change here too.<br><br>
+     *
+     * <b>The order of the steps looks strange, but it's important for the speed:</b> every round calculates the context of the next coefficient before it looks at the level of its own one. Nobody can
+     * predict if a level is 0, so the processor often continues with the wrong side of that branch. When it notices that, it throws away everything behind the branch, also what doesn't depend on it.
+     * The context needs 5 loads. Behind the branch, the next symbol would have to wait for them after every wrong guess. In front of it, they are done already. That saves 5 to 13% of the time of the
+     * whole parser, although it takes more instructions.<br>
+     * The only level that isn't known at that point is the one of the current coefficient. The context gets calculated as if it was 0, like most of them, and corrected if it isn't. That's rare,
+     * because the next coefficient needs {@link ScanTables#AFTER_NEIGHBOR} for it.
      *
      * @return The number of coefficients that aren't 0, including the last coefficient of the block. Their entries are in {@link #entries}.
      */
@@ -226,12 +264,16 @@ public final class CoefficientReader {
         long range = decoder.range;
         long window = decoder.window;
         int count = 1;
+        int nextEntry = scan[first];
+        // The mask changes nothing, but without it the JIT compiler calculates the index twice, as int and as long
+        int nextCdf = (baseCdfs + baseContext(nextEntry, sumOfNeighbors2D(levels, nextEntry))) & Cdfs.INDEX_MASK;
         for (int c = first; c > 0; c--) {
-            int entry = scan[c];
-            int index = entry & ScanTables.LEVEL_INDEX_MASK;
-            int sum = levels[index + 1] + levels[index + STRIDE] + levels[index + STRIDE + 1];
-            // The mask changes nothing, but without it the JIT compiler calculates the index twice, as int and as long
-            int cdf = (baseCdfs + baseContext(entry, sum + levels[index + 2] + levels[index + (2 * STRIDE)])) & Cdfs.INDEX_MASK;
+            int entry = nextEntry;
+            int cdf = nextCdf;
+            // Has to stay in front of the first branch. In the last round it's the first coefficient of the block (DC), which has another context, so nobody uses it.
+            nextEntry = scan[c - 1];
+            int nextSum = sumOfNeighbors2D(levels, nextEntry);
+            nextCdf = (baseCdfs + baseContext(nextEntry, nextSum)) & Cdfs.INDEX_MASK;
             long values = cdfs[cdf];
             int rate = (int) (values >>> 61);
             long products = RangeDecoder.multiply(values, range, RangeDecoder.MINIMUMS_4);
@@ -280,7 +322,9 @@ public final class CoefficientReader {
                 window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
                 position = Math.min(position + 4, end);
             }
+            int index = entry & ScanTables.LEVEL_INDEX_MASK;
             if (level == 3) {
+                int sum = levels[index + 1] + levels[index + STRIDE] + levels[index + STRIDE + 1];
                 cdf = (rangeCdfs + rangeContext(entry, sum)) & Cdfs.INDEX_MASK;
                 int symbol;
                 do {
@@ -326,8 +370,10 @@ public final class CoefficientReader {
                     level += symbol;
                 } while ((symbol == 3) && (level < MAX_LEVEL));
             }
-            levels[index] = encodeLevel(level);
+            char encodedLevel = encodeLevel(level);
+            levels[index] = encodedLevel;
             entries[count++] = entry;
+            if ((nextEntry & ScanTables.AFTER_NEIGHBOR) != 0) nextCdf = (baseCdfs + baseContext(nextEntry, nextSum + encodedLevel)) & Cdfs.INDEX_MASK;
         }
         decoder.position = position;
         decoder.range = range;
@@ -362,7 +408,14 @@ public final class CoefficientReader {
     /**
      * Reads the signs and the Golomb codes of all coefficients except for the first one, dequantizes them (section 7.12.3 of the specification) and writes them.<br>
      * For speed, it contains the code of {@link RangeDecoder#bit()}, {@link RangeDecoder#renormalize} and {@link #readGolomb}. If anything changes there, it has to change
-     * here too.
+     * here too.<br><br>
+     *
+     * <b>Most of the signs get read with a single division, up to {@link #MAX_SIGNS} at once.</b> That's possible because of the way how bits without a CDF split the range: at
+     * {@code (H << 7) + 4}, where H are the highest 8 bits of SymbolRange. After the first bit that is 1, this is the new range, and the renormalization doubles it to {@code (H << 8) + 8}. It gets split
+     * exactly in the middle from there on, so both halves lead to the same range again, and it stays like that until the next symbol with a CDF.<br>
+     * Reading a bit only means then: if SymbolValue is in the upper half, subtract half of the range (the bit is 0), and double the rest. That's how a division on paper works. So the bits
+     * are the inverted digits of the quotient of SymbolValue and half of the range, and the rest of the division is the next SymbolValue. A Golomb code can come after every sign, but dropping digits at
+     * the end of a quotient gives the correct shorter quotient, so it's enough to subtract only the signs that were really used.
      *
      * @return The sum of the levels.
      */
@@ -374,68 +427,122 @@ public final class CoefficientReader {
         int position = decoder.position;
         long range = decoder.range;
         long window = decoder.window;
+        int maxValue = this.maxValue;
         int levelSum = 0;
-        for (int i = count - 1; i >= 0; i--) {
-            int entry = entries[i];
-            int levelIndex = entry & ScanTables.LEVEL_INDEX_MASK;
-            int level = levels[levelIndex] >> LEVEL_SHIFT;
-            levels[levelIndex] = 0;
-            int coefficient = (entry >> ScanTables.POSITION_SHIFT) & ScanTables.POSITION_MASK;
-            // sign_bit without branches, because nobody can predict it: mask is -1 if the bit is 1
-            long cur = ((range >>> 1) & RangeDecoder.HALF_MASK) + RangeDecoder.HALF_MINIMUM;
-            window -= cur;
-            long mask = window >> 63;
-            window += cur & mask;
-            range = (range - cur) + (((cur << 1) - range) & mask);
-            int sign = (int) mask;
-            int shift = Long.numberOfLeadingZeros(range) - 1;
-            range <<= shift;
-            window <<= shift;
+        int i = count - 1;
+        while (i >= 0) {
+            // The inverted signs of the next coefficients. The one of the first coefficient is the highest bit, and left is the number of signs that aren't used yet.
+            int signs;
+            int left;
+            int divisor = 0;
+            if ((range & LOW_BYTE) == STABLE_LOW_BYTE) {
+                divisor = (int) (range >>> DIVISOR_SHIFT);
+                left = Math.min(i + 1, MAX_SIGNS);
+                signs = divide(window >>> (DIVISOR_SHIFT - left), divisor);
+            } else {
+                // A single sign_bit without branches, because nobody can predict it: mask is -1 if the bit is 1
+                long cur = ((range >>> 1) & RangeDecoder.HALF_MASK) + RangeDecoder.HALF_MINIMUM;
+                window -= cur;
+                long mask = window >> 63;
+                window += cur & mask;
+                range = (range - cur) + (((cur << 1) - range) & mask);
+                signs = 1 + (int) mask;
+                left = 1;
+                int shift = Long.numberOfLeadingZeros(range) - 1;
+                range <<= shift;
+                window <<= shift;
+            }
+            int used = left;
+            int coefficient;
+            int level;
+            int sign;
+            do {
+                int entry = entries[i--];
+                int levelIndex = entry & ScanTables.LEVEL_INDEX_MASK;
+                level = levels[levelIndex] >> LEVEL_SHIFT;
+                levels[levelIndex] = 0;
+                coefficient = (entry >> ScanTables.POSITION_SHIFT) & ScanTables.POSITION_MASK;
+                left--;
+                sign = ((signs >> left) & 1) - 1;
+                if (level == MAX_LEVEL) break;
+                levelSum += level;
+                output[index++] = dequantize(coefficient, level, sign, (matrices != null) ? weight(quantizer, matrices[matrix + coefficient]) : quantizer, denominatorShift, maxValue);
+            } while (left > 0);
+            if (divisor != 0) {
+                used -= left;
+                window = (window - (((long) (signs >> left) * divisor) << (DIVISOR_SHIFT - used))) << used;
+            }
             if ((int) window == 0) {
                 int marker = Long.numberOfTrailingZeros(window);
                 window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
                 position = Math.min(position + 4, end);
             }
-            if (level == MAX_LEVEL) {
-                // golomb_length_bit until the first 1, afterwards as many golomb_data_bit as there were zeros
-                int zeros = 0;
-                int x = 0;
-                do {
-                    cur = ((range >>> 1) & RangeDecoder.HALF_MASK) + RangeDecoder.HALF_MINIMUM;
-                    window -= cur;
-                    mask = window >> 63;
-                    window += cur & mask;
-                    range = (range - cur) + (((cur << 1) - range) & mask);
-                    int bit = (int) mask;
-                    shift = Long.numberOfLeadingZeros(range) - 1;
-                    range <<= shift;
-                    window <<= shift;
-                    if ((int) window == 0) {
-                        int marker = Long.numberOfTrailingZeros(window);
-                        window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
-                        position = Math.min(position + 4, end);
-                    }
-                    if (x != 0) {
-                        x = (x << 1) - bit;
-                        zeros--;
-                    } else if ((bit != 0) || (zeros == MAX_GOLOMB_ZEROS)) {
-                        x = 1;
-                    } else {
-                        zeros++;
-                    }
-                } while ((x == 0) || (zeros > 0));
-                level = (x + MAX_LEVEL - 1) & 0xFFFFF;
-            }
+            if (level != MAX_LEVEL) continue;
+            // golomb_length_bit until the first 1, afterwards as many golomb_data_bit as there were zeros
+            int zeros = 0;
+            int x = 0;
+            do {
+                long cur = ((range >>> 1) & RangeDecoder.HALF_MASK) + RangeDecoder.HALF_MINIMUM;
+                window -= cur;
+                long mask = window >> 63;
+                window += cur & mask;
+                range = (range - cur) + (((cur << 1) - range) & mask);
+                int bit = (int) mask;
+                int shift = Long.numberOfLeadingZeros(range) - 1;
+                range <<= shift;
+                window <<= shift;
+                if ((int) window == 0) {
+                    int marker = Long.numberOfTrailingZeros(window);
+                    window = (window & (window - 1L)) | ((((long) ~(int) ByteAccess.BIG_ENDIAN_INTS.get(data, position) << 32) | RangeDecoder.MARKER) >>> (63 - marker));
+                    position = Math.min(position + 4, end);
+                }
+                if (x != 0) {
+                    x = (x << 1) - bit;
+                    zeros--;
+                } else if ((bit != 0) || (zeros == MAX_GOLOMB_ZEROS)) {
+                    x = 1;
+                } else {
+                    zeros++;
+                }
+            } while ((x == 0) || (zeros > 0));
+            level = (x + MAX_LEVEL - 1) & 0xFFFFF;
             levelSum += level;
-            int coefficientQuantizer = (matrices != null) ? (((quantizer * (matrices[matrix + coefficient] & 0xFF)) + 16) >> 5) : quantizer;
-            // The product can overflow, but only its lowest 24 bits are used. Negative values can be one larger than positive ones
-            int value = Math.min(((level * coefficientQuantizer) & 0xFFFFFF) >> denominatorShift, Short.MAX_VALUE - sign);
-            output[index++] = (coefficient << 16) | (((value ^ sign) - sign) & 0xFFFF);
+            output[index++] = dequantize(coefficient, level, sign, (matrices != null) ? weight(quantizer, matrices[matrix + coefficient]) : quantizer, denominatorShift, maxValue);
         }
         decoder.position = position;
         decoder.range = range;
         decoder.window = window;
         return levelSum;
+    }
+
+    /**
+     * Divides two numbers with a multiplication, which is a lot faster. The result is exact, not only close to it: the reciprocal is too large by at most 1, which adds at most
+     * {@code dividend / 2^44} to the quotient before it gets rounded down. With the limits below, that's never enough to reach the next whole number.
+     *
+     * @param dividend At most 28 bits, 13 of the divisor and up to {@link #MAX_SIGNS} for the result.
+     * @param divisor {@code 32 * n + 1}, with 128 to 255 as n. That's what a stable range has, see {@link #readSigns}.
+     */
+    static int divide(long dividend, int divisor) {
+        // The mask changes nothing, but saves the bounds check
+        return (int) ((dividend * RECIPROCALS[(divisor >> 5) & 0xFF]) >>> RECIPROCAL_SHIFT);
+    }
+
+    /**
+     * Multiplies a quantizer with an entry of a quantizer matrix.
+     */
+    private static int weight(int quantizer, byte weight) {
+        return ((quantizer * (weight & 0xFF)) + 16) >> 5;
+    }
+
+    /**
+     * Multiplies a level with the quantizer and returns the coefficient in the format of the command stream.
+     *
+     * @param sign -1 for negative coefficients, otherwise 0.
+     */
+    private static int dequantize(int position, int level, int sign, int quantizer, int denominatorShift, int maxValue) {
+        // The product can overflow, but only its lowest 24 bits are used. Negative values can be one larger than positive ones
+        int value = Math.min(((level * quantizer) & 0xFFFFFF) >> denominatorShift, maxValue - sign);
+        return (position << BlockCommands.COEFFICIENT_POSITION_SHIFT) | (((value ^ sign) - sign) & BlockCommands.COEFFICIENT_VALUE_MASK);
     }
 
 }

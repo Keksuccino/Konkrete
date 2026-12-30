@@ -99,7 +99,7 @@ final class FilterParamsParser {
         } else if (unitShift != 0) {
             unitShift += bits.readBits(1);
         }
-        int uvShift = usesChromaLr ? bits.readBits(1) : 0;
+        int uvShift = (usesChromaLr && (header.sequence.subsamplingX != 0) && (header.sequence.subsamplingY != 0)) ? bits.readBits(1) : 0;
         header.loopRestorationSize[0] = MIN_RESTORATION_SIZE << unitShift;
         header.loopRestorationSize[1] = header.loopRestorationSize[0] >> uvShift;
         header.loopRestorationSize[2] = header.loopRestorationSize[1];

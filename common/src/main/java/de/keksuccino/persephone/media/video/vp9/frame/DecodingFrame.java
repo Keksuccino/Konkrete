@@ -142,10 +142,10 @@ public final class DecodingFrame {
         FrameHeader header = this.header;
         for (int segment = 0; segment < Vp9Constants.MAX_SEGMENTS; segment++) {
             int qIndex = header.getQIndex(segment);
-            this.quantizers[segment * 4] = Quantizers.dc(qIndex + header.deltaQYDc);
-            this.quantizers[(segment * 4) + 1] = Quantizers.ac(qIndex);
-            this.quantizers[(segment * 4) + 2] = Quantizers.dc(qIndex + header.deltaQUvDc);
-            this.quantizers[(segment * 4) + 3] = Quantizers.ac(qIndex + header.deltaQUvAc);
+            this.quantizers[segment * 4] = Quantizers.dc(qIndex + header.deltaQYDc, 8);
+            this.quantizers[(segment * 4) + 1] = Quantizers.ac(qIndex, 8);
+            this.quantizers[(segment * 4) + 2] = Quantizers.dc(qIndex + header.deltaQUvDc, 8);
+            this.quantizers[(segment * 4) + 3] = Quantizers.ac(qIndex + header.deltaQUvAc, 8);
         }
     }
 

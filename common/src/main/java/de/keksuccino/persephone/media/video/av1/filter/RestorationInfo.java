@@ -9,7 +9,7 @@ import java.util.Arrays;
 /**
  * The filters that {@link LoopRestoration} uses, and their parameters. The parser fills it.<br><br>
  *
- * Every plane is split into square units of 64, 128 or 256 pixels, for chroma also 32. Each unit has its own filter. The last unit of a row or column can be up to one
+ * Every plane is split into square units of 64, 128 or 256 pixels, for the chroma planes of 4:2:0 video also 32. Each unit has its own filter. The last unit of a row or column can be up to one
  * and a half times as large. Units that never get set stay unfiltered.<br><br>
  *
  * Every unit is a single {@code long}, so tiles that get parsed at the same time never write to the same array element: the lowest 8 bits are its type (one of the
@@ -27,10 +27,9 @@ public final class RestorationInfo {
             this.unitRows[plane] = 0;
             this.unitColumns[plane] = 0;
             if ((plane >= frame.sequence.numPlanes) || (header.frameRestorationType[plane] == Av1Constants.RESTORE_NONE)) continue;
-            int shift = (plane == 0) ? 0 : 1;
             int unitSize = header.loopRestorationSize[plane];
-            int rows = countUnits(unitSize, (header.frameHeight + shift) >> shift);
-            int columns = countUnits(unitSize, (header.upscaledWidth + shift) >> shift);
+            int rows = countUnits(unitSize, frame.picture.format.planeHeight(plane, header.frameHeight));
+            int columns = countUnits(unitSize, frame.picture.format.planeWidth(plane, header.upscaledWidth));
             this.unitRows[plane] = rows;
             this.unitColumns[plane] = columns;
             if (this.units[plane].length < (rows * columns)) {
@@ -61,7 +60,7 @@ public final class RestorationInfo {
     }
 
     /**
-     * Lets a unit use the {@link WienerFilter}. It's symmetric, so 3 of the 7 coefficients are enough for each direction. The one in the center gets calculated, because
+     * Lets a unit use the Wiener filter, see {@link RestorationKernels#wiener}. It's symmetric, so 3 of the 7 coefficients are enough for each direction. The one in the center gets calculated, because
      * the sum always has to be 128. The specification calls them LrWiener[ plane ][ unitRow ][ unitCol ][ pass ][ i ], where pass 0 is vertical and pass 1 is horizontal.
      *
      * @param v0 The outermost coefficient of the vertical filter. Has to be 0 for chroma.
@@ -76,7 +75,7 @@ public final class RestorationInfo {
     }
 
     /**
-     * Lets a unit use the {@link SelfGuidedFilter}.
+     * Lets a unit use the self-guided filter, see {@link RestorationKernels#selfGuided}.
      *
      * @param set Number of a fixed set of parameters from the specification, 0 to 15 (LrSgrSet).
      * @param xqd0 Weight of the 5x5 filter in 1/128 (LrSgrXqd[ 0 ]).

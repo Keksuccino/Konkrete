@@ -34,6 +34,7 @@ final class InverseTransform {
     /** Input of the column transforms: 8 columns after each other, long {@code n} of a row has the columns {@code n} and {@code n + 4}. */
     private final long[] intermediate = new long[4 * 4 * 32];
     private final int[] lossless = new int[16];
+    private final int[] losslessCommands = new int[16];
 
     /**
      * Reads the coefficients of a transform block from the command stream, transforms them and adds the result to the prediction.
@@ -45,7 +46,9 @@ final class InverseTransform {
      */
     void add(int[] commands, int position, int count, int txSize, int txType, boolean lossless, byte[] pixels, int offset, int stride) {
         if (lossless) {
-            InverseWalshHadamard.add(this.lossless, commands, position, count, pixels, offset, stride);
+            // This transform expects the places of the coefficients in higher bits
+            for (int n = 0; n < count; n++) this.losslessCommands[n] = ((commands[position + n] >>> 16) << 22) | (commands[position + n] & 0xFFFF);
+            InverseWalshHadamard.add(this.lossless, this.losslessCommands, 0, count, pixels, offset, stride);
             return;
         }
         if ((count == 1) && (txType == Vp9Constants.DCT_DCT) && ((commands[position] >>> 16) == 0)) {

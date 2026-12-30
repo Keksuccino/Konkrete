@@ -9,7 +9,7 @@ import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 final class RecursiveIntraPredictor {
 
     /** Intra_Filter_Taps[ mode ][ pixel ][ neighbor ], flat. Every one of the 8 pixels in a 4x2 block is a weighted sum of the 7 pixels around the block, and these are the weights. */
-    private static final byte[] TAPS = {
+    static final byte[] TAPS = {
             -6, 10, 0, 0, 0, 12, 0, -5, 2, 10, 0, 0, 9, 0, -3, 1, 1, 10, 0, 7, 0, -3, 1, 1, 2, 10, 5, 0,
             -4, 6, 0, 0, 0, 2, 12, -3, 2, 6, 0, 0, 2, 9, -3, 2, 2, 6, 0, 2, 7, -3, 1, 2, 2, 6, 3, 5,
             -10, 16, 0, 0, 0, 10, 0, -6, 0, 16, 0, 0, 6, 0, -4, 0, 0, 16, 0, 4, 0, -2, 0, 0, 0, 16, 2, 0,

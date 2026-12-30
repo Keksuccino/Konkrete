@@ -18,6 +18,7 @@ public final class ObuParser {
     public static final int OBU_TEMPORAL_DELIMITER = 2;
     public static final int OBU_FRAME_HEADER = 3;
     public static final int OBU_TILE_GROUP = 4;
+    public static final int OBU_METADATA = 5;
     public static final int OBU_FRAME = 6;
     public static final int OBU_REDUNDANT_FRAME_HEADER = 7;
 
@@ -38,7 +39,7 @@ public final class ObuParser {
     }
 
     /**
-     * Goes to the next OBU that matters for decoding, which is one of the types that this class has constants for. Everything else gets skipped, also OBUs of layers that
+     * Goes to the next OBU that matters for decoding or showing the video, which is one of the types that this class has constants for. Everything else gets skipped, also OBUs of layers that
      * don't belong to the operating point.<br>
      * A video can have several layers with different frame rates or sizes, and an operating point is a selection of them.
      *
@@ -64,7 +65,7 @@ public final class ObuParser {
             this.payloadSize = (int) size;
             this.nextOffset = this.payloadOffset + this.payloadSize;
             if ((this.type == OBU_SEQUENCE_HEADER) || (this.type == OBU_TEMPORAL_DELIMITER)) return true;
-            boolean needed = (this.type == OBU_FRAME) || (this.type == OBU_FRAME_HEADER) || (this.type == OBU_TILE_GROUP) || (this.type == OBU_REDUNDANT_FRAME_HEADER);
+            boolean needed = (this.type == OBU_FRAME) || (this.type == OBU_METADATA) || (this.type == OBU_FRAME_HEADER) || (this.type == OBU_TILE_GROUP) || (this.type == OBU_REDUNDANT_FRAME_HEADER);
             if (needed && (!hasExtension || this.isInOperatingPoint(operatingPointIdc))) return true;
         }
         return false;

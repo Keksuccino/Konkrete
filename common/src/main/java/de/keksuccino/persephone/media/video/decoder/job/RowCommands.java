@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.decoder.job;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
@@ -26,6 +27,10 @@ public final class RowCommands {
      * at {@code superblock * REFERENCES + reference frame}. The numbers of the reference frames are the ones of the array that the {@link FrameJob} got.
      */
     public int @NotNull [] requiredRows = new int[64 * REFERENCES];
+
+    /** Only for {@link RowCommandPool}. */
+    @Nullable
+    RowCommands nextUnused;
 
     /**
      * @param initialCapacity The length of {@link #data} at the start.

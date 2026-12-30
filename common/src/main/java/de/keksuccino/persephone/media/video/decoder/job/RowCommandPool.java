@@ -1,14 +1,16 @@
 package de.keksuccino.persephone.media.video.decoder.job;
 
 import org.jetbrains.annotations.NotNull;
-import java.util.ArrayDeque;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Unused {@link RowCommands}, shared by all frames of a decoder. {@link TiledFrameJob} takes them for the parser and gives them back once their row is reconstructed. Works on any thread.
  */
 public final class RowCommandPool {
 
-    private final ArrayDeque<RowCommands> unused = new ArrayDeque<>();
+    /** The object that gets used next. All others follow through {@link RowCommands#nextUnused}. Unlike a collection, this never needs memory for giving something back. */
+    @Nullable
+    private RowCommands firstUnused;
     private final int initialCapacity;
 
     /**
@@ -24,8 +26,11 @@ public final class RowCommandPool {
      */
     @NotNull
     synchronized RowCommands take() {
-        RowCommands commands = this.unused.pollFirst();
-        return (commands != null) ? commands : new RowCommands(this.initialCapacity);
+        RowCommands commands = this.firstUnused;
+        if (commands == null) return new RowCommands(this.initialCapacity);
+        this.firstUnused = commands.nextUnused;
+        commands.nextUnused = null;
+        return commands;
     }
 
     /**
@@ -33,7 +38,8 @@ public final class RowCommandPool {
      */
     synchronized void recycle(@NotNull RowCommands commands) {
         // The one that got used last is still in the caches of the CPU
-        this.unused.addFirst(commands);
+        commands.nextUnused = this.firstUnused;
+        this.firstUnused = commands;
     }
 
 }

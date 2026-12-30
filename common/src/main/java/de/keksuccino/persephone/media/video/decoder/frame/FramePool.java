@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.decoder.frame;
 import de.keksuccino.persephone.media.video.decoder.VideoLimits;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 
 /**
@@ -19,13 +20,18 @@ public final class FramePool<F extends VideoFrame> {
     /** Every single frame needs less than this, also with its alignment. */
     private static final int MAX_SHARED_PIXELS = 2 * VideoLimits.MAX_PIXELS;
 
+    /** Far more than any video needs. With this limit, {@link #free} never has to grow, so giving a frame back works without any free memory. */
+    private static final int MAX_FREE = 64;
+
     private final Factory<F> factory;
     /** The size of the memory of a frame is a multiple of this, minus 1. */
     private final int alignmentMask;
-    private final ArrayDeque<F> free = new ArrayDeque<>();
+    private final ArrayDeque<F> free = new ArrayDeque<>(MAX_FREE);
     private int alignedWidth;
     private int alignedHeight;
-    private int numPlanes;
+    /** NULL before the first frame. */
+    @Nullable
+    private PixelFormat format;
     private boolean closed;
 
     /**
@@ -40,37 +46,31 @@ public final class FramePool<F extends VideoFrame> {
      * Returns a frame with memory for at least the given size. The caller owns one reference to it, and has to release it. Its pixels are leftovers of an older frame.
      *
      * @param width Size of the picture in luma pixels, gets rounded up to the alignment of the pool.
-     * @param numPlanes 1 for monochrome video, otherwise 3.
+     * @param format How the pixels get stored. Another one than the last time also starts with new memory.
      */
     @NotNull
-    public synchronized F acquire(int width, int height, int numPlanes) {
-        int alignedWidth = Math.max(this.alignedWidth, (width + this.alignmentMask) & ~this.alignmentMask);
-        int alignedHeight = Math.max(this.alignedHeight, (height + this.alignmentMask) & ~this.alignmentMask);
-        if ((alignedWidth * alignedHeight) > MAX_SHARED_PIXELS) {
-            // A frame that is as wide as one frame and as tall as another one can need many times the memory of both
-            alignedWidth = (width + this.alignmentMask) & ~this.alignmentMask;
-            alignedHeight = (height + this.alignmentMask) & ~this.alignmentMask;
+    public F acquire(int width, int height, @NotNull PixelFormat format) {
+        int alignedWidth;
+        int alignedHeight;
+        F frame;
+        synchronized (this) {
+            alignedWidth = Math.max(this.alignedWidth, (width + this.alignmentMask) & ~this.alignmentMask);
+            alignedHeight = Math.max(this.alignedHeight, (height + this.alignmentMask) & ~this.alignmentMask);
+            if ((alignedWidth * alignedHeight) > MAX_SHARED_PIXELS) {
+                // A frame that is as wide as one frame and as tall as another one can need many times the memory of both
+                alignedWidth = (width + this.alignmentMask) & ~this.alignmentMask;
+                alignedHeight = (height + this.alignmentMask) & ~this.alignmentMask;
+            }
+            if ((alignedWidth != this.alignedWidth) || (alignedHeight != this.alignedHeight) || !format.equals(this.format)) {
+                this.free.clear();
+                this.alignedWidth = alignedWidth;
+                this.alignedHeight = alignedHeight;
+                this.format = format;
+            }
+            frame = this.free.pollFirst();
         }
-        if ((alignedWidth != this.alignedWidth) || (alignedHeight != this.alignedHeight) || (numPlanes != this.numPlanes)) {
-            this.free.clear();
-            this.alignedWidth = alignedWidth;
-            this.alignedHeight = alignedHeight;
-            this.numPlanes = numPlanes;
-        }
-        F frame = this.free.pollFirst();
-        if (frame == null) frame = this.factory.create(this, alignedWidth, alignedHeight, numPlanes);
-        frame.start();
-        return frame;
-    }
-
-    /**
-     * Returns a frame with the same memory layout as another one, for a changed copy of it. The caller owns one reference to it. Unlike {@link #acquire(int, int, int)}, this never changes the size of
-     * the frames of the pool, because the other frame can still belong to the video sequence before the current one.
-     */
-    @NotNull
-    public synchronized F acquireLike(@NotNull F other) {
-        F frame = other.fits(this.alignedWidth, this.alignedHeight, this.numPlanes) ? this.free.pollFirst() : null;
-        if (frame == null) frame = this.factory.create(this, other.alignedWidth, other.alignedHeight, other.numPlanes);
+        // Never with the lock. Allocating a large frame can take milliseconds, and the render thread needs the lock too when it gives a frame back
+        if (frame == null) frame = this.factory.create(this, alignedWidth, alignedHeight, format);
         frame.start();
         return frame;
     }
@@ -92,7 +92,7 @@ public final class FramePool<F extends VideoFrame> {
     synchronized void recycle(@NotNull VideoFrame frame) {
         frame.end();
         // First in, first out would touch cold memory, so the frame that got used last gets used first again
-        if (!this.closed && frame.fits(this.alignedWidth, this.alignedHeight, this.numPlanes)) this.free.addFirst((F) frame);
+        if (!this.closed && (this.free.size() < MAX_FREE) && (this.format != null) && frame.fits(this.alignedWidth, this.alignedHeight, this.format)) this.free.addFirst((F) frame);
     }
 
     /**
@@ -110,7 +110,7 @@ public final class FramePool<F extends VideoFrame> {
     public interface Factory<F extends VideoFrame> {
 
         @NotNull
-        F create(@NotNull FramePool<F> pool, int alignedWidth, int alignedHeight, int numPlanes);
+        F create(@NotNull FramePool<F> pool, int alignedWidth, int alignedHeight, @NotNull PixelFormat format);
 
     }
 

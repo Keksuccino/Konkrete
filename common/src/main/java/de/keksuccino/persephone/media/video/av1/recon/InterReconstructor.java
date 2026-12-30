@@ -12,14 +12,14 @@ import static de.keksuccino.persephone.media.util.ByteAccess.SHORTS;
 
 /**
  * Predicts inter blocks (section 7.11.3 of the specification). An inter block copies its pixels from a reference frame, and its motion vector tells from where. This class only
- * makes the prediction, {@link SuperblockReconstructor} adds the residual. One object per thread, because it has scratch memory.<br><br>
+ * makes the prediction, {@link SuperblockReconstructor} adds the residual. The {@link InterKernels} do all calculations with pixels. One object per thread, because it has scratch memory.<br><br>
  *
  * There are some special kinds of inter blocks:
  * <ul>
  *     <li><b>Intra block copy:</b> copies the pixels from the current frame, where it's already decoded. That's for recordings of a screen, where things like text often
  *     repeat.</li>
- *     <li><b>Compound:</b> mixes the predictions from two reference frames, see {@link CompoundBlender}.</li>
- *     <li><b>Inter-intra:</b> mixes the prediction from a reference frame with an intra prediction, see {@link PixelBlender}.</li>
+ *     <li><b>Compound:</b> mixes the predictions from two reference frames, see {@link InterKernels}.</li>
+ *     <li><b>Inter-intra:</b> mixes the prediction from a reference frame with an intra prediction, see {@link InterMasks}.</li>
  *     <li><b>Warped:</b> doesn't only move the pixels, but also rotates, scales or shears them, see {@link WarpModel}. The block has its own model (local warp), or uses the one
  *     of the frame for its reference frame (global motion).</li>
  *     <li><b>Overlapped (OBMC):</b> also predicts the top and the left side of the block with the motion vectors of the neighbor blocks there, and blends both. That hides the
@@ -29,23 +29,28 @@ import static de.keksuccino.persephone.media.util.ByteAccess.SHORTS;
  */
 final class InterReconstructor {
 
-    /** Distance between two rows in {@link #overlay}. */
-    private static final int OVERLAY_STRIDE = 64;
-    /** Distance between two rows in {@link #narrow}. */
+    /** Distance between two rows in {@link #narrow}, in bytes. */
     private static final int NARROW_STRIDE = 8;
     private static final int[] INTER_INTRA_MODES = {Av1Constants.DC_PRED, Av1Constants.V_PRED, Av1Constants.H_PRED, Av1Constants.SMOOTH_PRED};
 
-    private final BlockPredictor predictor = new BlockPredictor();
+    private final InterKernels kernels;
+    /** Turns pixels into bytes. */
+    private final int pixelShift;
+    /** Blocks that are narrower than this many pixels need {@link #narrow}. */
+    private final int directWidth;
+    private final BlockPredictor predictor;
     private final WarpModel localWarp = new WarpModel();
-    /** Both predictions of a compound block, see {@link PixelLanes}. */
-    private final long[] firstPrediction = new long[(128 * 128) / 4];
-    private final long[] secondPrediction = new long[(128 * 128) / 4];
+    /** Both predictions of a compound block, see {@link InterKernels}. */
+    private final long[] firstPrediction;
+    private final long[] secondPrediction;
     /** The pixels that get blended into the block: the intra part of inter-intra prediction, or an overlapped prediction. */
-    private final byte[] overlay = new byte[OVERLAY_STRIDE * 64];
-    /** The mask of COMPOUND_DIFFWTD for luma and chroma. */
+    private final byte[] overlay;
+    /** Distance between two rows in {@link #overlay}, in bytes. */
+    private final int overlayStride;
+    /** The mask of COMPOUND_DIFFWTD for luma, and the one for chroma planes that are smaller than the luma plane. */
     private final byte[] differenceMask = new byte[(128 * 128) + 8];
-    private final byte[] chromaDifferenceMask = new byte[(64 * 64) + 8];
-    /** Blocks with a width of 2 or 4 get predicted here with a width of {@link #NARROW_STRIDE} first, because the filters always write 8 pixels at once. */
+    private final byte[] chromaDifferenceMask = new byte[(64 * 128) + 8];
+    /** Blocks with less than {@link #NARROW_STRIDE} bytes per row get predicted here first, because the kernels always write that many. */
     private final byte[] narrow = new byte[NARROW_STRIDE * 64];
 
     // The current block
@@ -55,6 +60,20 @@ final class InterReconstructor {
     private int blockSize;
     /** The parameters of the block if it uses a local warp, otherwise NULL. */
     private WarpModel blockWarp;
+
+    /**
+     * @param pixelShift See {@link ReconstructionContext#pixelShift}.
+     */
+    InterReconstructor(InterKernels kernels, int pixelShift) {
+        this.kernels = kernels;
+        this.pixelShift = pixelShift;
+        this.directWidth = NARROW_STRIDE >> pixelShift;
+        this.predictor = new BlockPredictor(kernels, pixelShift);
+        this.firstPrediction = kernels.createPredictions();
+        this.secondPrediction = kernels.createPredictions();
+        this.overlayStride = 64 << pixelShift;
+        this.overlay = new byte[this.overlayStride * 64];
+    }
 
     /**
      * See {@link ReconstructionContext#clearFrame()}.
@@ -93,23 +112,26 @@ final class InterReconstructor {
         }
         int chromaBlocks = position;
         boolean chromaFromNeighbors = (inter & BlockCommands.INTER_CHROMA_FROM_NEIGHBORS) != 0;
-        if (chromaFromNeighbors) position += 2 * ((width4 == 1) ? 2 : 1) * ((height4 == 1) ? 2 : 1);
+        int chromaShiftX = context.chromaShiftX;
+        int chromaShiftY = context.chromaShiftY;
+        if (chromaFromNeighbors) position += 2 << (((width4 == 1) ? chromaShiftX : 0) + ((height4 == 1) ? chromaShiftY : 0));
         int overlaps = position;
         boolean overlapped = ((inter >> BlockCommands.INTER_MOTION_MODE_SHIFT) & 3) == Av1Constants.OBMC;
         if (overlapped) position += 1 + (2 * ((commands[position] & 0xFF) + ((commands[position] >> 8) & 0xFF)));
 
         int planes = ((header & BlockCommands.HEADER_CHROMA) != 0) ? 3 : 1;
         for (int plane = 0; plane < planes; plane++) {
-            int subsampling = (plane == 0) ? 0 : 1;
-            int x = (miCol >> subsampling) * 4;
-            int y = (miRow >> subsampling) * 4;
+            int shiftX = (plane == 0) ? 0 : chromaShiftX;
+            int shiftY = (plane == 0) ? 0 : chromaShiftY;
+            int x = (miCol >> shiftX) * 4;
+            int y = (miRow >> shiftY) * 4;
             // Chroma blocks have at least 4x4 pixels, smaller luma blocks share them
-            int width = Math.max(4, (width4 * 4) >> subsampling);
-            int height = Math.max(4, (height4 * 4) >> subsampling);
-            int visibleWidth = visible(width, ((frameHeader.miCols * 4) >> subsampling) - x);
-            int visibleHeight = Math.min(height, ((frameHeader.miRows * 4) >> subsampling) - y);
+            int width = Math.max(4, (width4 * 4) >> shiftX);
+            int height = Math.max(4, (height4 * 4) >> shiftY);
+            int visibleWidth = visible(width, ((frameHeader.miCols * 4) >> shiftX) - x);
+            int visibleHeight = Math.min(height, ((frameHeader.miRows * 4) >> shiftY) - y);
             if ((plane != 0) && chromaFromNeighbors) {
-                this.predictFromNeighbors(commands, chromaBlocks, plane, x, y, (width4 * 4) >> 1, (height4 * 4) >> 1, visibleWidth, visibleHeight);
+                this.predictFromNeighbors(commands, chromaBlocks, plane, x, y, (width4 * 4) >> shiftX, (height4 * 4) >> shiftY, visibleWidth, visibleHeight);
                 continue;
             }
             this.predictPlane(plane, x, y, width, height, visibleWidth, visibleHeight, mv0, mv1);
@@ -129,21 +151,21 @@ final class InterReconstructor {
     private void predictPlane(int plane, int x, int y, int width, int height, int visibleWidth, int visibleHeight, int mv0, int mv1) {
         byte[] pixels = this.picture.planes[plane];
         int stride = this.picture.strides[plane];
-        int offset = Av1Frame.ORIGIN + (y * stride) + x;
-        if (visibleWidth >= 8) {
+        int offset = Av1Frame.ORIGIN + (y * stride) + (x << this.pixelShift);
+        if (visibleWidth >= this.directWidth) {
             this.predictPlane(plane, x, y, width, height, visibleWidth, visibleHeight, mv0, mv1, pixels, offset, stride);
         } else {
             this.predictPlane(plane, x, y, width, height, visibleWidth, visibleHeight, mv0, mv1, this.narrow, 0, NARROW_STRIDE);
-            copyNarrow(this.narrow, pixels, offset, stride, visibleWidth, visibleHeight);
+            copyNarrow(this.narrow, pixels, offset, stride, visibleWidth << this.pixelShift, visibleHeight);
         }
     }
 
     /**
-     * Copies a block with a width of 2 or 4 to its place in the picture.
+     * Copies a block with 2 or 4 bytes per row to its place in the picture.
      */
-    private static void copyNarrow(byte[] narrow, byte[] target, int offset, int stride, int width, int height) {
+    private static void copyNarrow(byte[] narrow, byte[] target, int offset, int stride, int rowBytes, int height) {
         for (int y = 0; y < height; y++) {
-            if (width == 4) {
+            if (rowBytes == 4) {
                 INTS.set(target, offset, (int) INTS.get(narrow, y * NARROW_STRIDE));
             } else {
                 SHORTS.set(target, offset, (short) SHORTS.get(narrow, y * NARROW_STRIDE));
@@ -174,16 +196,16 @@ final class InterReconstructor {
         }
         this.predictor.predict(this.info, reference1, plane, x, y, width, height, visibleWidth, visibleHeight, mv1, filterX, filterY, secondWarp, null, 0, 0, second);
         switch (compoundType) {
-            case Av1Constants.COMPOUND_AVERAGE -> CompoundBlender.average(first, second, target, offset, stride, visibleWidth, visibleHeight);
-            case Av1Constants.COMPOUND_DISTANCE -> CompoundBlender.weighted(first, second, this.info.forwardWeights[(reference0 * 8) + reference1], target, offset, stride, visibleWidth, visibleHeight);
-            case Av1Constants.COMPOUND_WEDGE -> CompoundBlender.masked(first, second, this.wedge(plane), width, target, offset, stride, visibleWidth, visibleHeight);
+            case Av1Constants.COMPOUND_AVERAGE -> this.kernels.average(first, second, target, offset, stride, visibleWidth, visibleHeight);
+            case Av1Constants.COMPOUND_DISTANCE -> this.kernels.weighted(first, second, this.info.forwardWeights[(reference0 * 8) + reference1], target, offset, stride, visibleWidth, visibleHeight);
+            case Av1Constants.COMPOUND_WEDGE -> this.kernels.masked(first, second, this.wedge(plane), width, target, offset, stride, visibleWidth, visibleHeight);
             case Av1Constants.COMPOUND_DIFFWTD -> {
-                if (plane == 0) {
-                    CompoundBlender.createDifferenceMask(first, second, ((inter >> BlockCommands.INTER_MASK_TYPE_SHIFT) & 1) != 0, this.differenceMask, 128, visibleWidth, visibleHeight);
-                    CompoundBlender.masked(first, second, this.differenceMask, 128, target, offset, stride, visibleWidth, visibleHeight);
+                if (plane == 0) this.kernels.createDifferenceMask(first, second, ((inter >> BlockCommands.INTER_MASK_TYPE_SHIFT) & 1) != 0, this.differenceMask, 128, visibleWidth, visibleHeight);
+                if ((plane == 0) || (this.info.chromaShiftX == 0)) {
+                    this.kernels.masked(first, second, this.differenceMask, 128, target, offset, stride, visibleWidth, visibleHeight);
                 } else {
-                    if (plane == 1) InterMasks.subsample(this.differenceMask, 128, this.chromaDifferenceMask, 64, visibleWidth, visibleHeight);
-                    CompoundBlender.masked(first, second, this.chromaDifferenceMask, 64, target, offset, stride, visibleWidth, visibleHeight);
+                    if (plane == 1) InterMasks.subsample(this.differenceMask, 128, this.chromaDifferenceMask, 64, visibleWidth, visibleHeight, this.info.chromaShiftY);
+                    this.kernels.masked(first, second, this.chromaDifferenceMask, 64, target, offset, stride, visibleWidth, visibleHeight);
                 }
             }
             default -> throw new IllegalStateException("Invalid AV1 compound type");
@@ -197,29 +219,29 @@ final class InterReconstructor {
      */
     private boolean averageWholePixels(int reference0, int reference1, int plane, int x, int y, int width, int height, int visibleWidth, int visibleHeight, int mv0, int mv1, byte[] target, int offset, int stride) {
         InterFrameInfo info = this.info;
-        int subsampling = (plane == 0) ? 0 : 1;
-        int fraction = (8 << subsampling) - 1;
-        if ((((mv0 | mv1) & ((fraction << 16) | fraction)) != 0) || !info.unscaled[reference0] || !info.unscaled[reference1]) return false;
+        int shiftX = 3 + ((plane == 0) ? 0 : info.chromaShiftX);
+        int shiftY = 3 + ((plane == 0) ? 0 : info.chromaShiftY);
+        if ((((mv0 | mv1) & ((((1 << shiftY) - 1) << 16) | ((1 << shiftX) - 1))) != 0) || !info.unscaled[reference0] || !info.unscaled[reference1]) return false;
         if ((this.warp(reference0, width, height) != null) || (this.warp(reference1, width, height) != null)) return false;
-        int shift = 3 + subsampling;
-        int x0 = x + (BlockCommands.mvColumn(mv0) >> shift);
-        int y0 = y + (BlockCommands.mvRow(mv0) >> shift);
-        int x1 = x + (BlockCommands.mvColumn(mv1) >> shift);
-        int y1 = y + (BlockCommands.mvRow(mv1) >> shift);
+        int x0 = x + (BlockCommands.mvColumn(mv0) >> shiftX);
+        int y0 = y + (BlockCommands.mvRow(mv0) >> shiftY);
+        int x1 = x + (BlockCommands.mvColumn(mv1) >> shiftX);
+        int y1 = y + (BlockCommands.mvRow(mv1) >> shiftY);
         // Both reference frames have the same size
-        int lastX = info.lastX[(reference0 * 2) + subsampling];
-        int lastY = info.lastY[(reference0 * 2) + subsampling];
+        int area = (reference0 * 2) + ((plane == 0) ? 0 : 1);
+        int lastX = info.lastX[area];
+        int lastY = info.lastY[area];
         if (!ReferenceWindow.isInside(lastX, lastY, x0, y0, visibleWidth, visibleHeight) || !ReferenceWindow.isInside(lastX, lastY, x1, y1, visibleWidth, visibleHeight)) return false;
         Av1Frame first = info.pictures[reference0];
         Av1Frame second = info.pictures[reference1];
         int stride0 = first.strides[plane];
         int stride1 = second.strides[plane];
-        CompoundBlender.averagePixels(first.planes[plane], Av1Frame.ORIGIN + (y0 * stride0) + x0, stride0, second.planes[plane], Av1Frame.ORIGIN + (y1 * stride1) + x1, stride1, target, offset, stride, visibleWidth, visibleHeight);
+        this.kernels.averagePixels(first.planes[plane], Av1Frame.ORIGIN + (y0 * stride0) + (x0 << this.pixelShift), stride0, second.planes[plane], Av1Frame.ORIGIN + (y1 * stride1) + (x1 << this.pixelShift), stride1, target, offset, stride, visibleWidth, visibleHeight);
         return true;
     }
 
     private byte[] wedge(int plane) {
-        return InterMasks.wedge(this.blockSize, (this.inter >> BlockCommands.INTER_WEDGE_SIGN_SHIFT) & 1, (this.inter >> BlockCommands.INTER_WEDGE_INDEX_SHIFT) & 15, plane != 0);
+        return InterMasks.wedge(this.blockSize, (this.inter >> BlockCommands.INTER_WEDGE_SIGN_SHIFT) & 1, (this.inter >> BlockCommands.INTER_WEDGE_INDEX_SHIFT) & 15, (plane == 0) ? 0 : this.info.chromaShiftX, (plane == 0) ? 0 : this.info.chromaShiftY);
     }
 
     /**
@@ -242,10 +264,10 @@ final class InterReconstructor {
         for (int partY = 0; partY < Math.max(4, height); partY += height) {
             for (int partX = 0; partX < Math.max(4, width); partX += width) {
                 int neighbor = commands[position];
-                int offset = Av1Frame.ORIGIN + ((y + partY) * stride) + x + partX;
-                boolean direct = width >= 8;
+                int offset = Av1Frame.ORIGIN + ((y + partY) * stride) + ((x + partX) << this.pixelShift);
+                boolean direct = width >= this.directWidth;
                 this.predictor.predict(this.info, (neighbor >> BlockCommands.NEIGHBOR_REF_SHIFT) & 7, plane, x + partX, y + partY, width, height, Math.min(width, visibleWidth), Math.min(height, visibleHeight), commands[position + 1], (neighbor >> BlockCommands.NEIGHBOR_FILTER_X_SHIFT) & 3, (neighbor >> BlockCommands.NEIGHBOR_FILTER_Y_SHIFT) & 3, null, direct ? pixels : this.narrow, direct ? offset : 0, direct ? stride : NARROW_STRIDE, null);
-                if (!direct) copyNarrow(this.narrow, pixels, offset, stride, width, height);
+                if (!direct) copyNarrow(this.narrow, pixels, offset, stride, width << this.pixelShift, height);
                 position += 2;
             }
         }
@@ -258,12 +280,12 @@ final class InterReconstructor {
         boolean haveLeft = (header & ((plane == 0) ? BlockCommands.HEADER_AVAILABLE_LEFT : BlockCommands.HEADER_AVAILABLE_LEFT_CHROMA)) != 0;
         boolean haveAbove = (header & ((plane == 0) ? BlockCommands.HEADER_AVAILABLE_ABOVE : BlockCommands.HEADER_AVAILABLE_ABOVE_CHROMA)) != 0;
         int mode = (this.inter >> BlockCommands.INTER_INTERINTRA_MODE_SHIFT) & 3;
-        context.intra.predictInterIntra(context, plane, x, y, width, height, INTER_INTRA_MODES[mode], haveLeft, haveAbove, this.overlay, 0, OVERLAY_STRIDE);
+        context.intra.predictInterIntra(context, plane, x, y, width, height, INTER_INTRA_MODES[mode], haveLeft, haveAbove, this.overlay, 0, this.overlayStride);
         boolean wedge = ((this.inter >> BlockCommands.INTER_COMPOUND_TYPE_SHIFT) & 7) == Av1Constants.COMPOUND_WEDGE;
         int size = Math.max(width, height);
         byte[] mask = wedge ? this.wedge(plane) : InterMasks.interIntra(mode, size);
         int stride = this.picture.strides[plane];
-        PixelBlender.blend(this.picture.planes[plane], Av1Frame.ORIGIN + (y * stride) + x, stride, this.overlay, OVERLAY_STRIDE, mask, wedge ? width : size, visibleWidth, visibleHeight);
+        this.kernels.blend(this.picture.planes[plane], Av1Frame.ORIGIN + (y * stride) + (x << this.pixelShift), stride, this.overlay, this.overlayStride, mask, wedge ? width : size, visibleWidth, visibleHeight);
     }
 
     /**
@@ -271,45 +293,46 @@ final class InterReconstructor {
      * the prediction. Then the same with the blocks on the left.
      */
     private void blendOverlaps(int[] commands, int position, int plane, int x, int y, int width, int height, int visibleWidth, int visibleHeight) {
-        int subsampling = (plane == 0) ? 0 : 1;
+        int shiftX = (plane == 0) ? 0 : this.info.chromaShiftX;
+        int shiftY = (plane == 0) ? 0 : this.info.chromaShiftY;
         byte[] pixels = this.picture.planes[plane];
         int stride = this.picture.strides[plane];
-        int offset = Av1Frame.ORIGIN + (y * stride) + x;
+        int offset = Av1Frame.ORIGIN + (y * stride) + (x << this.pixelShift);
         int above = commands[position] & 0xFF;
         int left = (commands[position] >> 8) & 0xFF;
         position++;
-        if ((plane == 0) || (Av1Tables.CHROMA_BLOCK_SIZE[this.blockSize] >= Av1Constants.BLOCK_8X8)) {
-            int overlap = Math.min(height >> 1, 32 >> subsampling);
+        if ((plane == 0) || (Av1Tables.chromaBlockSize(this.blockSize, shiftX, shiftY) >= Av1Constants.BLOCK_8X8)) {
+            int overlap = Math.min(height >> 1, 32 >> shiftY);
             // The last quarter has no weight
             int rows = Math.min(overlap - (overlap >> 2), visibleHeight);
             byte[] weights = InterMasks.overlap(overlap);
             for (int i = 0; i < above; i++) {
                 int neighbor = commands[position + (2 * i)];
-                int start = ((neighbor & BlockCommands.NEIGHBOR_POSITION_MASK) * 4) >> subsampling;
-                int length = (((neighbor >> BlockCommands.NEIGHBOR_LENGTH_SHIFT) & 63) * 4) >> subsampling;
+                int start = ((neighbor & BlockCommands.NEIGHBOR_POSITION_MASK) * 4) >> shiftX;
+                int length = (((neighbor >> BlockCommands.NEIGHBOR_LENGTH_SHIFT) & 63) * 4) >> shiftX;
                 int columns = visible(length, visibleWidth - start);
                 this.predictOverlap(neighbor, commands[position + (2 * i) + 1], plane, x + start, y, length, overlap, columns, rows);
-                PixelBlender.blendRows(pixels, offset + start, stride, this.overlay, OVERLAY_STRIDE, weights, columns, rows);
+                this.kernels.blendRows(pixels, offset + (start << this.pixelShift), stride, this.overlay, this.overlayStride, weights, columns, rows);
             }
         }
         position += 2 * above;
-        int overlap = Math.min(width >> 1, 32 >> subsampling);
+        int overlap = Math.min(width >> 1, 32 >> shiftX);
         int columns = visible(overlap, overlap - (overlap >> 2));
         byte[] weights = InterMasks.overlap(overlap);
         for (int i = 0; i < left; i++) {
             int neighbor = commands[position + (2 * i)];
-            int start = ((neighbor & BlockCommands.NEIGHBOR_POSITION_MASK) * 4) >> subsampling;
-            int length = (((neighbor >> BlockCommands.NEIGHBOR_LENGTH_SHIFT) & 63) * 4) >> subsampling;
+            int start = ((neighbor & BlockCommands.NEIGHBOR_POSITION_MASK) * 4) >> shiftY;
+            int length = (((neighbor >> BlockCommands.NEIGHBOR_LENGTH_SHIFT) & 63) * 4) >> shiftY;
             int rows = Math.min(length, visibleHeight - start);
             this.predictOverlap(neighbor, commands[position + (2 * i) + 1], plane, x, y + start, overlap, length, columns, rows);
-            PixelBlender.blend(pixels, offset + (start * stride), stride, this.overlay, OVERLAY_STRIDE, weights, 0, columns, rows);
+            this.kernels.blend(pixels, offset + (start * stride), stride, this.overlay, this.overlayStride, weights, 0, columns, rows);
         }
     }
 
     private void predictOverlap(int neighbor, int mv, int plane, int x, int y, int width, int height, int visibleWidth, int visibleHeight) {
         int filterY = (neighbor >> BlockCommands.NEIGHBOR_FILTER_Y_SHIFT) & 3;
         int filterX = (neighbor >> BlockCommands.NEIGHBOR_FILTER_X_SHIFT) & 3;
-        this.predictor.predict(this.info, (neighbor >> BlockCommands.NEIGHBOR_REF_SHIFT) & 7, plane, x, y, width, height, visibleWidth, visibleHeight, mv, filterX, filterY, null, this.overlay, 0, OVERLAY_STRIDE, null);
+        this.predictor.predict(this.info, (neighbor >> BlockCommands.NEIGHBOR_REF_SHIFT) & 7, plane, x, y, width, height, visibleWidth, visibleHeight, mv, filterX, filterY, null, this.overlay, 0, this.overlayStride, null);
     }
 
 }

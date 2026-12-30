@@ -14,7 +14,7 @@ final class PackedFilters {
      * pixels, so the number of a filter is {@code position * 64 + 64}.<br>
      * Positions below 0 and above 1 exist because a warp moves the position a bit more with every pixel, while the filter still reads the pixels that a block without a warp would use.
      */
-    private static final byte[] WARP_COEFFICIENTS = {
+    static final byte[] WARP_COEFFICIENTS = {
             0, 0, 127, 1, 0, 0, 0, 0, 0, -1, 127, 2, 0, 0, 0, 0, 1, -3, 127, 4, -1, 0, 0, 0,
             1, -4, 126, 6, -2, 1, 0, 0, 1, -5, 126, 8, -3, 1, 0, 0, 1, -6, 125, 11, -4, 1, 0, 0,
             1, -7, 124, 13, -4, 1, 0, 0, 2, -8, 123, 15, -5, 1, 0, 0, 2, -9, 122, 18, -6, 1, 0, 0,
@@ -95,6 +95,18 @@ final class PackedFilters {
     static final long[] WARP_COLUMNS = new long[256 * 4];
     /** {@link SubpelFilters#COEFFICIENTS} in the format of {@link #WARP_ROWS}. */
     static final long[] SUBPEL_ROWS = packRows(SubpelFilters.COEFFICIENTS, new long[SubpelFilters.COEFFICIENTS.length / 4]);
+    /**
+     * Horizontal warp filters for pixels with 10 and 12 bits. The filter with the number {@code n} is at {@code n * 4}. Its four longs have two coefficients each, the first one in the upper 32 bits: 0 and 2, 1 and 3, 4
+     * and 6, 5 and 7. They fit to the lanes 0 and 2 or 1 and 3 of four pixels, so the sum of both products is in the upper 32 bits.
+     */
+    static final long[] WARP_ROW_PAIRS = packPairs(WARP_COEFFICIENTS, 1, new long[256 * 4]);
+    /**
+     * Vertical warp filters for video with 10 and 12 bits. The same as {@link #WARP_ROW_PAIRS} with the coefficients 0 and 1, 2 and 3, 4 and 5, 6 and 7. They are for two results of the horizontal filter with 32
+     * bits each.
+     */
+    static final long[] WARP_COLUMN_PAIRS = packPairs(WARP_COEFFICIENTS, 0, new long[256 * 4]);
+    /** {@link SubpelFilters#COEFFICIENTS} in the format of {@link #WARP_ROW_PAIRS}. */
+    static final long[] SUBPEL_ROW_PAIRS = packPairs(SubpelFilters.COEFFICIENTS, 1, new long[SubpelFilters.COEFFICIENTS.length / 2]);
 
     static {
         packRows(WARP_COEFFICIENTS, WARP_ROWS);
@@ -113,6 +125,17 @@ final class PackedFilters {
         for (int i = 0; i < (coefficients.length / 4); i++) {
             int c = ((i >> 1) * 8) + (i & 1);
             packed[i] = coefficients[c + 6] + ((long) coefficients[c + 4] << 16) + ((long) coefficients[c + 2] << 32) + ((long) coefficients[c] << 48);
+        }
+        return packed;
+    }
+
+    /**
+     * @param gap Number of coefficients between the two of a pair, 0 or 1.
+     */
+    private static long[] packPairs(byte[] coefficients, int gap, long[] packed) {
+        for (int i = 0; i < (coefficients.length / 2); i++) {
+            int c = (gap == 0) ? (2 * i) : (((i >> 1) * 4) + (i & 1));
+            packed[i] = coefficients[c + 1 + gap] + ((long) coefficients[c] << 32);
         }
         return packed;
     }

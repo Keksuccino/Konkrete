@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
 import java.util.Arrays;
 
 /**
@@ -15,8 +16,8 @@ final class ClampingInverseTransform {
             3229, 3166, 3102, 3035, 2967, 2896, 2824, 2751, 2675, 2598, 2520, 2440, 2359, 2276, 2191, 2106, 2019, 1931, 1842, 1751, 1660, 1567, 1474, 1380, 1285, 1189, 1092,
             995, 897, 799, 700, 601, 501, 401, 301, 201, 101, 0
     };
-    /** Distance between the values n and n + 1 of a transform in {@link #values}. */
-    private static final int STEP = 64;
+    /** Distance between the values n and n + 1 of a transform in {@link #values}, so also the one between two rows of the result. */
+    static final int STEP = 64;
 
     /** The coefficients, and later the output of the row transforms: 64 values per row. */
     private final int[] block = new int[64 * 64];
@@ -25,43 +26,41 @@ final class ClampingInverseTransform {
     private final int[] adstOutput = new int[16];
     /** Number of transforms at once. */
     private int transforms;
+    /** The highest value that the additions of the current transforms can have. */
+    private int maximum;
 
     /**
-     * Transforms the coefficients of a transform block and adds the result to the prediction. {@link InverseTransform} calls it if its own code could overflow.
+     * Transforms the coefficients of a transform block. {@link InverseTransform} calls it if its own code could overflow.
      *
-     * @param commands The command stream, with coefficients in the format of {@link de.keksuccino.persephone.media.video.av1.parse.BlockCommands}.
+     * @param commands The command stream, with coefficients in the format of {@link BlockCommands}.
      * @param position Index of the first coefficient.
      * @param count Number of coefficients.
      * @param rowShift How many bits the results of the row transforms get shifted to the right (Transform_Row_Shift).
      * @param horizontal The kind of the row transforms: {@link InverseTransform#DCT}, {@link InverseTransform#ADST} or {@link InverseTransform#IDENTITY}.
      * @param vertical The kind of the column transforms.
-     * @param flipRows Turns the result upside down.
-     * @param flipColumns Swaps the left and the right side of the result.
-     * @param pixels The plane with the prediction, which gets the result.
-     * @param offset Index of the first pixel of the block.
+     * @param rowMaximum The highest value inside of the row transforms, the lowest one is {@code -rowMaximum - 1}.
+     * @param columnMaximum The same for the column transforms.
+     * @return The residual before its last shift, with {@link #STEP} values per row. It's only valid until the next call.
      */
-    void add(int[] commands, int position, int count, int widthLog2, int heightLog2, int rowShift, int horizontal, int vertical, boolean flipRows, boolean flipColumns, byte[] pixels, int offset, int stride) {
+    int[] transform(int[] commands, int position, int count, int widthLog2, int heightLog2, int rowShift, int horizontal, int vertical, int rowMaximum, int columnMaximum) {
         int width = 1 << widthLog2;
-        int height = 1 << heightLog2;
-        int[] block = this.block;
-        Arrays.fill(block, 0, height * 64, 0);
+        // Only the first 32 rows and columns can have coefficients
+        int rows = Math.min(1 << heightLog2, 32);
         int columnBits = Math.min(widthLog2, 5);
+        int[] block = this.block;
+        Arrays.fill(block, 0, STEP << heightLog2, 0);
         for (int n = position; n < (position + count); n++) {
-            int index = commands[n] >>> 16;
-            block[((index >> columnBits) * 64) + (index & ((1 << columnBits) - 1))] = InverseTransform.scaleInput((short) commands[n], widthLog2, heightLog2);
+            int index = commands[n] >>> BlockCommands.COEFFICIENT_POSITION_SHIFT;
+            block[((index >> columnBits) * STEP) + (index & ((1 << columnBits) - 1))] = InverseTransform.scaleInput(InverseTransform.value(commands[n]), widthLog2, heightLog2);
         }
-        this.transform(horizontal, widthLog2, Math.min(height, 32), 1, 64);
-        for (int y = 0; y < Math.min(height, 32); y++) {
-            for (int x = 0; x < width; x++) block[(y * 64) + x] = clamp((this.values[(x * STEP) + y] + ((1 << rowShift) >> 1)) >> rowShift);
+        this.maximum = rowMaximum;
+        this.transform(horizontal, widthLog2, rows, 1, STEP);
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < width; x++) block[(y * STEP) + x] = Math.max(-columnMaximum - 1, Math.min((this.values[(x * STEP) + y] + ((1 << rowShift) >> 1)) >> rowShift, columnMaximum));
         }
-        this.transform(vertical, heightLog2, width, 64, 1);
-        for (int y = 0; y < height; y++) {
-            int row = offset + ((flipRows ? (height - 1 - y) : y) * stride);
-            for (int x = 0; x < width; x++) {
-                int pixel = row + (flipColumns ? (width - 1 - x) : x);
-                pixels[pixel] = (byte) Math.max(0, Math.min((pixels[pixel] & 0xFF) + InverseTransform.round(this.values[(y * STEP) + x], 4), 255));
-            }
-        }
+        this.maximum = columnMaximum;
+        this.transform(vertical, heightLog2, width, STEP, 1);
+        return this.values;
     }
 
     /**
@@ -96,10 +95,6 @@ final class ClampingInverseTransform {
         return Integer.reverse(value) >>> (32 - bits);
     }
 
-    private static int clamp(int value) {
-        return Math.max(Short.MIN_VALUE, Math.min(value, Short.MAX_VALUE));
-    }
-
     private static int cos128(int angle) {
         int half = angle & 127;
         int cos = (half <= 64) ? COS[half] : -COS[128 - half];
@@ -109,8 +104,9 @@ final class ClampingInverseTransform {
     /** The function B of the specification: rotates the values {@code a} and {@code b} by an angle, in units of pi / 128. {@code flip} swaps the results. */
     private void rotate(int a, int b, int angle, boolean flip) {
         int[] values = this.values;
-        int cos = cos128(angle);
-        int sin = cos128(angle - 64);
+        // The products don't fit into 32 bits with 12 bits per pixel
+        long cos = cos128(angle);
+        long sin = cos128(angle - 64);
         int targetX = (flip ? b : a) * STEP;
         int targetY = (flip ? a : b) * STEP;
         a *= STEP;
@@ -124,18 +120,19 @@ final class ClampingInverseTransform {
     }
 
     /**
-     * The function H of the specification: replaces the values {@code a} and {@code b} with {@code a + b} and {@code a - b}, clamped to 16 bits. With {@code flip}, they swap
-     * their roles: {@code b} gets the sum, and {@code a} gets {@code b - a}.
+     * The function H of the specification: replaces the values {@code a} and {@code b} with {@code a + b} and {@code a - b}, clamped to the range of the current transforms. With {@code flip}, they
+     * swap their roles: {@code b} gets the sum, and {@code a} gets {@code b - a}.
      */
     private void add(int a, int b, boolean flip) {
         int[] values = this.values;
+        int maximum = this.maximum;
         int sum = (flip ? b : a) * STEP;
         int difference = (flip ? a : b) * STEP;
         for (int m = 0; m < this.transforms; m++) {
             int x = values[sum + m];
             int y = values[difference + m];
-            values[sum + m] = clamp(x + y);
-            values[difference + m] = clamp(x - y);
+            values[sum + m] = Math.max(-maximum - 1, Math.min(x + y, maximum));
+            values[difference + m] = Math.max(-maximum - 1, Math.min(x - y, maximum));
         }
     }
 
@@ -222,12 +219,12 @@ final class ClampingInverseTransform {
     private void adst4() {
         int[] values = this.values;
         for (int m = 0; m < this.transforms; m++) {
-            int t0 = values[m];
-            int t1 = values[STEP + m] * 3344;
-            int t2 = values[(2 * STEP) + m];
-            int t3 = values[(3 * STEP) + m];
-            int s0 = (t0 * 1321) + (t2 * 3803) + (t3 * 2482);
-            int s1 = (t0 * 2482) - (t2 * 1321) - (t3 * 3803);
+            long t0 = values[m];
+            long t1 = values[STEP + m] * 3344L;
+            long t2 = values[(2 * STEP) + m];
+            long t3 = values[(3 * STEP) + m];
+            long s0 = (t0 * 1321) + (t2 * 3803) + (t3 * 2482);
+            long s1 = (t0 * 2482) - (t2 * 1321) - (t3 * 3803);
             values[m] = InverseTransform.round(s0 + t1, 12);
             values[STEP + m] = InverseTransform.round(s1 + t1, 12);
             values[(2 * STEP) + m] = InverseTransform.round((t0 - t2 + t3) * 3344, 12);

@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -178,11 +179,24 @@ final class VideoTrack {
         return true;
     }
 
+    /**
+     * The decoders support more than the player can show.
+     */
+    @Nullable
+    private static VideoFormatException findProblem(DecodedPicture picture) {
+        PixelFormat format = picture.frame.format;
+        if (picture.colors.isHdr()) return new VideoFormatException(Problem.HDR);
+        if (format.bitDepth() > 8) return new VideoFormatException(Problem.BIT_DEPTH, format.bitDepth());
+        if ((format.numPlanes() > 1) && ((format.chromaShiftX() + format.chromaShiftY()) < 2)) return new VideoFormatException(Problem.CHROMA_FORMAT, (format.chromaShiftX() == 1) ? "4:2:2" : ((format.chromaShiftY() == 1) ? "4:4:0" : "4:4:4"));
+        return null;
+    }
+
     private void accept(@NotNull DecodedPicture picture) throws VideoFormatException {
         // Normally that gets noticed when opening the video, but not every file tells it there
-        if (picture.colors.hdr()) {
+        VideoFormatException problem = findProblem(picture);
+        if (problem != null) {
             picture.release();
-            throw new VideoFormatException(Problem.HDR);
+            throw problem;
         }
         this.hadPicture = true;
         this.brokenParts = 0;

@@ -20,9 +20,10 @@ import java.util.concurrent.TimeUnit;
  * <ol>
  *     <li>{@link #checkPendingPictures()} stops data that would need too much memory.</li>
  *     <li>{@link #takeJob()} returns a {@link FrameJob}, or NULL if the decoder got closed. Then there is nothing left to do.</li>
- *     <li>The codec sets up the job, retains the frame for its own reference slots, and creates an {@link OutputJob} if the frame gets shown, which also retains it.</li>
+ *     <li>The codec sets up the job, retains the frame for its own reference slots, and creates an {@link OutputPicture} if the frame gets shown, which also retains it.</li>
  *     <li>{@link #startJob} hands the job to the threads, or {@link #discardJob} throws it away if something is wrong with the frame.</li>
- *     <li>{@link #addOutput} adds the picture, if there is one. That can also happen before {@link #startJob}, only the order of the pictures matters.</li>
+ *     <li>{@link #addOutput} adds the picture, if there is one. Never do that before {@link #startJob}: if something goes wrong in between, for example because the memory is full, everybody would wait forever for a picture
+ *     whose frame never gets decoded.</li>
  * </ol>
  * All of these methods are only for the thread that uses the decoder. They take the {@link DecoderThreads#lock lock} on their own if they need it.
  *
@@ -30,11 +31,6 @@ import java.util.concurrent.TimeUnit;
  */
 public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecoder {
 
-    /**
-     * Only this many of the next pictures get finished ahead of time if there is something to do after decoding, because every one of them needs its own frame then. A few bytes of
-     * data can show the same frame thousands of times.
-     */
-    private static final int MAX_PREPARED_OUTPUTS = 4;
     /** Far more pictures than any player lets wait. Without a limit, they would need a lot more memory than the few bytes of data that show the same frame again and again. */
     private static final int MAX_PENDING_PICTURES = 1000;
     /**
@@ -43,14 +39,18 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
      */
     protected static final long MAX_PENDING_BYTES = 512L * 1024L * 1024L;
 
+    /** More frames at once keep more threads busy, but every one of them needs several megabytes of memory. */
+    static final int MAX_ACTIVE_JOBS = 4;
+    /** The {@link #getTimeLeft() time left} of decoders without a frame that has a deadline. */
+    static final double NO_DEADLINE = Double.POSITIVE_INFINITY;
+
     @NotNull
     private final DecoderThreads threads = DecoderThreads.INSTANCE;
     @NotNull
     private final String codecName;
     @NotNull
     private final FramePool<?> framePool;
-    /** More frames at once keep more threads busy, but every one of them needs several megabytes of memory. */
-    private final int maxActiveJobs = Math.min(4, 1 + (this.threads.getMaxThreads() + 1) / 2);
+    private final int maxActiveJobs = Math.min(MAX_ACTIVE_JOBS, 1 + (this.threads.getMaxThreads() + 1) / 2);
     private final long maxPendingBytes;
     @NotNull
     private volatile Degradation degradation = Degradation.NONE;
@@ -61,9 +61,16 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     private final List<J> activeJobs = new ArrayList<>();
     private final ArrayDeque<J> unusedJobs = new ArrayDeque<>();
     /** The pictures that didn't get returned yet, in the order of the video. */
-    private final ArrayDeque<OutputJob> outputs = new ArrayDeque<>();
+    private final ArrayDeque<OutputPicture> outputs = new ArrayDeque<>();
     @Nullable
     private Throwable error;
+    private final FrameCosts costs = new FrameCosts();
+    private final DecodingPace pace = new DecodingPace();
+    /** How many nanoseconds were left at the time of the last plan until the most urgent frame should be finished. */
+    private double timeLeft = NO_DEADLINE;
+
+    /** The timestamp of the packet that gets read right now. Only the thread that uses the decoder needs it. */
+    private long currentTimestamp;
 
     /**
      * Subclasses have to call {@link #start()} at the end of their constructor.
@@ -86,6 +93,15 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
         this.threads.add(this);
     }
 
+    /**
+     * Makes this decoder give way to all others, for work that nobody waits for. It only gets a single thread, and only while no normal decoder has anything to do, see
+     * {@link DecoderThreads}. Has to get called right after creating the decoder, before the first {@link #submit}. There is no way back.<br>
+     * A video that plays can take all the time, so never let anybody wait for the pictures of such a decoder without a limit.
+     */
+    public final void setBackground() {
+        this.threads.setBackground(this);
+    }
+
     // For the codec
 
     /**
@@ -97,10 +113,12 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     protected abstract void decode(byte @NotNull [] data, int offset, int size, long timestamp) throws VideoFormatException;
 
     /**
-     * Forgets all reference frames, so decoding can start again at the next key frame. Frames that already get decoded and pictures that wait for getting returned stay.<br>
-     * Gets called by the thread that uses the decoder, after a problem in {@link #decode} and when the decoder gets reset. A job that got taken but not started has to go to {@link #discardJob}.
+     * {@inheritDoc}<br><br>
+     *
+     * Also gets called after a problem in {@link #decode} and when the decoder gets reset, always by the thread that uses the decoder. A job that got taken but not started has to go to {@link #discardJob}.
      */
-    protected abstract void restart();
+    @Override
+    public abstract void restart();
 
     /**
      * Creates an empty job. {@link #takeJob()} calls it when there is no used one left, with the lock.
@@ -141,22 +159,27 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     private void removeCompleteJobs() {
-        this.activeJobs.removeIf(job -> {
-            if (!job.isComplete()) return false;
-            this.unusedJobs.addFirst(job);
-            return true;
-        });
+        for (int i = 0; i < this.activeJobs.size(); i++) {
+            J job = this.activeJobs.get(i);
+            if (!job.isComplete()) continue;
+            this.activeJobs.remove(i--);
+            if (job.isReusable()) this.unusedJobs.addFirst(job);
+        }
     }
 
     /**
      * Hands a job that is completely set up to the worker threads.<br>
      * <b>Don't touch the job or its frames anymore afterwards.</b> The threads can finish it before this method returns, and then its frames go back to the pool. So retain the frame before for
-     * everything else that needs it, like the reference slots and the {@link OutputJob}.
+     * everything else that needs it, like the reference slots and the {@link OutputPicture}.
+     *
+     * @param dataSize How many bytes the data of the frame has. The headers of the packet may count too. It's only for estimating how long the frame takes.
      */
-    protected final void startJob(@NotNull J job) {
+    protected final void startJob(@NotNull J job, int dataSize) {
         this.threads.lock.lock();
         try {
+            job.startPlanning(dataSize, this.currentTimestamp, this.pace.addFrame(this.currentTimestamp), this.costs.estimateNanos(dataSize));
             this.activeJobs.add(job);
+            this.threads.onFrameStarted(this);
         } finally {
             this.threads.lock.unlock();
         }
@@ -181,7 +204,7 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
      * Adds the next picture of the video. The order of the calls is the order in which the pictures get returned, each of them once its frame is decoded. The output belongs to the decoder afterwards.
      * If the decoder got closed, it gets cancelled right away.
      */
-    protected final void addOutput(@NotNull OutputJob output) {
+    protected final void addOutput(@NotNull OutputPicture output) {
         this.threads.lock.lock();
         try {
             if (this.closed) {
@@ -192,13 +215,12 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
         } finally {
             this.threads.lock.unlock();
         }
-        this.threads.signalWork();
     }
 
     /**
      * Throws a picture away that didn't get added with {@link #addOutput}, so its frame gets released.
      */
-    protected final void discardOutput(@NotNull OutputJob output) {
+    protected final void discardOutput(@NotNull OutputPicture output) {
         this.threads.lock.lock();
         try {
             output.cancel();
@@ -222,7 +244,7 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
         try {
             if (this.outputs.size() >= MAX_PENDING_PICTURES) return true;
             long bytes = 0L;
-            for (OutputJob output : this.outputs) {
+            for (OutputPicture output : this.outputs) {
                 bytes += output.getBytes();
             }
             return bytes >= this.maxPendingBytes;
@@ -237,6 +259,7 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     public final void submit(byte @NotNull [] data, int offset, int size, long timestamp) throws VideoFormatException {
         if (this.closed) return;
         VideoFormatException olderProblem = this.takePendingProblem();
+        this.currentTimestamp = timestamp;
         try {
             this.decode(data, offset, size, timestamp);
         } catch (VideoFormatException ex) {
@@ -272,9 +295,7 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     @Nullable
     private DecodedPicture pollLocked() {
         while (!this.outputs.isEmpty() && this.outputs.peekFirst().isComplete()) {
-            OutputJob output = this.outputs.removeFirst();
-            // There can be something to do for another picture now
-            this.threads.signalWork();
+            OutputPicture output = this.outputs.removeFirst();
             if (!output.isFailed()) return output.toPicture();
             output.cancel();
         }
@@ -320,18 +341,59 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     }
 
     private void cancelAll() {
-        for (OutputJob output : this.outputs) {
-            output.cancel();
-        }
-        this.outputs.clear();
-        for (J job : this.activeJobs) {
-            job.cancel();
-        }
+        for (OutputPicture output = this.outputs.pollFirst(); output != null; output = this.outputs.pollFirst()) output.cancel();
+        this.cancelJobs();
+    }
+
+    private void cancelJobs() {
+        for (int i = 0; i < this.activeJobs.size(); i++) this.activeJobs.get(i).cancel();
     }
 
     @Override
     public final void setDegradation(@NotNull Degradation degradation) {
         this.degradation = degradation;
+    }
+
+    @Override
+    public final void setPace(long timestamp, double nanosPerUnit, long reserveNanos) {
+        boolean moreThreads;
+        this.threads.lock.lock();
+        try {
+            this.pace.set(timestamp, System.nanoTime(), nanosPerUnit, reserveNanos);
+            moreThreads = this.threads.updatePlan();
+        } finally {
+            this.threads.lock.unlock();
+        }
+        if (moreThreads) this.threads.signalWork();
+    }
+
+    @Override
+    public final void clearPace() {
+        boolean moreThreads;
+        this.threads.lock.lock();
+        try {
+            if (!this.pace.isSet()) return;
+            this.pace.clear();
+            moreThreads = this.threads.updatePlan();
+        } finally {
+            this.threads.lock.unlock();
+        }
+        if (moreThreads) this.threads.signalWork();
+    }
+
+    @Override
+    public final long estimateNanos(int size, long timestamp) {
+        this.threads.lock.lock();
+        try {
+            return this.threads.estimateNanos(this.costs.estimateNanos(size), this.pace.isSet() ? this.pace.getTimeLeft(timestamp, System.nanoTime()) : NO_DEADLINE);
+        } finally {
+            this.threads.lock.unlock();
+        }
+    }
+
+    @Override
+    public final double getLoad() {
+        return this.threads.getLoad();
     }
 
     @Override
@@ -353,34 +415,105 @@ public abstract class ThreadedDecoder<J extends FrameJob> implements VideoDecode
     // For the jobs and threads
 
     /**
-     * Gives the worker the most important task that can start now. Gets called with the lock.
+     * Gives the worker the most important task that can start now. Gets called with the lock, and never throws anything, because that would end the worker.
      */
     final boolean pick(@NotNull DecoderWorker worker) {
-        int count = 0;
-        for (OutputJob output : this.outputs) {
-            if (output.pick(worker)) return true;
-            if (++count == MAX_PREPARED_OUTPUTS) break;
+        try {
+            return this.pickTask(worker);
+        } catch (Throwable ex) {
+            // Nobody knows which job it was, and what it still needs. All frames in the works get lost, and the video goes on at the next key frame
+            this.reportError(ex);
+            this.cancelJobs();
+            return false;
         }
+    }
+
+    // Everything that the workers do in here goes through the jobs with an index, because an iterator needs memory, see DecoderThreads.work
+
+    private boolean pickTask(DecoderWorker worker) {
         // Parsing depends on the frame before most of the time, so it can't be split between many threads. It should never wait for a free thread, but one thread is enough.
         if (!this.isParsing() && this.pickParsing(worker)) return true;
-        for (J job : this.activeJobs) {
-            if (job.pickPixels(worker)) return true;
+        for (int i = 0; i < this.activeJobs.size(); i++) {
+            if (this.activeJobs.get(i).pickPixels(worker)) return true;
         }
         return this.pickParsing(worker);
     }
 
     private boolean isParsing() {
-        for (J job : this.activeJobs) {
+        for (int i = 0; i < this.activeJobs.size(); i++) {
+            J job = this.activeJobs.get(i);
             if (!job.isComplete() && job.isParsing()) return true;
         }
         return false;
     }
 
     private boolean pickParsing(DecoderWorker worker) {
-        for (J job : this.activeJobs) {
-            if (job.pickParsing(worker)) return true;
+        for (int i = 0; i < this.activeJobs.size(); i++) {
+            if (this.activeJobs.get(i).pickParsing(worker)) return true;
         }
         return false;
+    }
+
+    /**
+     * Adds all frames in the works to the plan of the threads. Gets called with the lock.
+     */
+    final void addTo(@NotNull WorkPlan plan, long now) {
+        this.timeLeft = NO_DEADLINE;
+        for (int i = 0; i < this.activeJobs.size(); i++) {
+            J job = this.activeJobs.get(i);
+            if (job.isComplete()) continue;
+            if (this.pace.isSet()) {
+                double timeLeft = this.pace.getTimeLeft(job.getTimestamp(), now);
+                this.timeLeft = Math.min(this.timeLeft, timeLeft);
+                plan.add(job.getRemainingNanos(), timeLeft);
+            } else {
+                plan.addUrgent(job.getRemainingNanos());
+            }
+        }
+    }
+
+    /**
+     * How urgent the frames in the works were when they got added to the plan the last time, for comparing it with other decoders. Needs the lock.
+     *
+     * @return {@link #NO_DEADLINE} if there are none, or if they are needed as soon as possible. A video that plays comes before such decoders.
+     */
+    final double getTimeLeft() {
+        return this.timeLeft;
+    }
+
+    /**
+     * Gets called with the lock when a frame is decoded.
+     *
+     * @param nanos How long all of its tasks took together.
+     * @param duration See {@link DecodingPace#addFrame}.
+     */
+    final void learnCosts(int dataSize, long nanos, long duration) {
+        this.costs.learn(dataSize, nanos);
+        if (duration >= 0L) this.costs.addPacedFrame(nanos, duration);
+    }
+
+    /**
+     * If there is a frame that isn't finished yet. Finished ones don't count, although they stay in the list until the next one gets started. Needs the lock.
+     */
+    final boolean isBusy() {
+        for (J job : this.activeJobs) {
+            if (!job.isComplete()) return true;
+        }
+        return false;
+    }
+
+    /**
+     * If the decoder knows when its pictures are needed, see {@link #setPace}. Needs the lock.
+     */
+    final boolean hasPace() {
+        return this.pace.isSet();
+    }
+
+    /**
+     * How many threads the video needs all the time on average, or 0 if it doesn't play. Needs the lock.
+     */
+    final double getNeededThreads() {
+        return this.pace.isSet() ? (this.costs.getLoad() / this.pace.getNanosPerUnit()) : 0.0D;
     }
 
     /**

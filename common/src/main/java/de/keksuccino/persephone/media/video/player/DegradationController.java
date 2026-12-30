@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
  */
 final class DegradationController {
 
-    private static final Degradation[] LEVELS = Degradation.values();
+    private static final Degradation[] LEVELS = {Degradation.NONE, Degradation.SKIP_FILTERS, Degradation.SKIP_FRAMES};
     /** That many more late than punctual pictures lead to the next level. */
     static final int MAX_LATE_PICTURES = 6;
     /** Time the last change gets to show an effect. */

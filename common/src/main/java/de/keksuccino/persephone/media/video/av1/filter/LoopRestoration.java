@@ -10,17 +10,23 @@ import org.jetbrains.annotations.NotNull;
  * Loop restoration (section 7.17 of the specification), the last loop filter. It brings the pixels closer to the original video. The encoder knows the original, so it
  * can find out which filter helps the most and write its parameters into the video. One object per thread, because it has scratch memory.<br><br>
  *
- * Every plane is split into square areas, the units. Each of them has its own choice in {@link RestorationInfo}: the {@link WienerFilter}, the {@link SelfGuidedFilter}
- * or nothing. This class goes through the units of a stripe and calls the right filter.
+ * Every plane is split into square areas, the units. Each of them has its own choice in {@link RestorationInfo}: the Wiener filter, the self-guided filter or nothing. This class goes through the units of a
+ * stripe and calls the right one of the {@link RestorationKernels}.<br><br>
+ *
+ * The object is only for frames with one bit depth.
  */
 public final class LoopRestoration {
 
-    @NotNull
-    private final RestorationRows rows = new RestorationRows();
-    @NotNull
-    private final WienerFilter wiener = new WienerFilter();
-    @NotNull
-    private final SelfGuidedFilter selfGuided = new SelfGuidedFilter();
+    private final RestorationRows rows;
+    private final RestorationKernels kernels;
+
+    /**
+     * @param bitDepth Bits per pixel of all frames that the object gets used for.
+     */
+    public LoopRestoration(int bitDepth) {
+        this.rows = new RestorationRows((bitDepth == 8) ? 0 : 1);
+        this.kernels = (bitDepth == 8) ? new ByteRestorationKernels() : new ShortRestorationKernels(bitDepth);
+    }
 
     /**
      * Filters one stripe in place, after CDEF and super resolution of the stripe are done.
@@ -35,16 +41,16 @@ public final class LoopRestoration {
     private void filterPlane(@NotNull DecodingFrame frame, int plane, int stripe) {
         FrameHeader header = frame.header;
         RestorationInfo info = frame.restoration;
-        int shift = (plane == 0) ? 0 : 1;
-        int planeWidth = (header.upscaledWidth + shift) >> shift;
-        int planeHeight = (header.frameHeight + shift) >> shift;
-        int startY = Math.max(0, ((64 * stripe) - 8) >> shift);
-        int endY = Math.min(planeHeight, ((64 * stripe) + 56) >> shift);
+        int shiftY = frame.picture.format.shiftY(plane);
+        int planeWidth = frame.picture.format.planeWidth(plane, header.upscaledWidth);
+        int planeHeight = frame.picture.format.planeHeight(plane, header.frameHeight);
+        int startY = Math.max(0, ((64 * stripe) - 8) >> shiftY);
+        int endY = Math.min(planeHeight, ((64 * stripe) + 56) >> shiftY);
 
         int unitSize = header.loopRestorationSize[plane];
         int unitColumns = info.unitColumns(plane);
         // Units are shifted up by 8 luma rows like the stripes, so all rows of a stripe belong to the same row of units
-        int unitRow = Math.min(info.unitRows(plane) - 1, ((64 * stripe) >> shift) / unitSize);
+        int unitRow = Math.min(info.unitRows(plane) - 1, ((64 * stripe) >> shiftY) / unitSize);
         if (!hasFilteredUnit(info, plane, unitRow, unitColumns)) return;
 
         int stride = frame.picture.strides[plane];
@@ -83,9 +89,9 @@ public final class LoopRestoration {
         if (type == Av1Constants.RESTORE_NONE) return false;
         this.rows.keepRightPixels();
         if (type == Av1Constants.RESTORE_WIENER) {
-            this.wiener.filter(this.rows, unit);
+            this.kernels.wiener(this.rows, unit);
         } else {
-            this.selfGuided.filter(this.rows, RestorationInfo.parameter(unit, 0), RestorationInfo.parameter(unit, 1), RestorationInfo.parameter(unit, 2));
+            this.kernels.selfGuided(this.rows, RestorationInfo.parameter(unit, 0), RestorationInfo.parameter(unit, 1), RestorationInfo.parameter(unit, 2));
         }
         return true;
     }

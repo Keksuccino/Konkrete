@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.BlockCopier;
+
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
@@ -44,6 +46,11 @@ final class SubpelPredictor {
             this.filterBoth(source, position, stride, x, kindX, y, kindY, width, height, target, offset, targetStride, lanes);
             return;
         }
+        if ((kindX == kindY) && (lanes == null)) {
+            // Both kinds are NONE
+            BlockCopier.copy(source, position, stride, target, offset, targetStride, width, height);
+            return;
+        }
         PixelFilter filter = (kindX != SubpelFilters.NONE) ? ROW_FILTERS[kindX] : COLUMN_FILTERS[kindY];
         int index = (kindX != SubpelFilters.NONE) ? x : y;
         for (int column = 0; column < width; column += 8) {
@@ -51,8 +58,6 @@ final class SubpelPredictor {
             if (filter == null) {
                 if (target == null) {
                     copyPredictions(source, position + column, stride, height, lanes, lane);
-                } else if (lanes == null) {
-                    copyPixels(source, position + column, stride, height, target, offset + column, targetStride);
                 } else {
                     CompoundBlender.averageStrip(lanes, lane, source, position + column, stride, target, offset + column, targetStride, height);
                 }
@@ -82,14 +87,6 @@ final class SubpelPredictor {
         }
     }
 
-    private static void copyPixels(byte[] source, int position, int stride, int height, byte[] target, int offset, int targetStride) {
-        for (int y = 0; y < height; y++) {
-            LONGS.set(target, offset, (long) LONGS.get(source, position));
-            position += stride;
-            offset += targetStride;
-        }
-    }
-
     /**
      * Turns whole pixels into predictions.
      */
@@ -105,7 +102,7 @@ final class SubpelPredictor {
     /**
      * The methods of {@link SubpelRowFilter} and {@link SubpelColumnFilter}, which filter the pixels of a reference frame in one direction.
      */
-    private interface PixelFilter {
+    interface PixelFilter {
 
         /**
          * Filters one strip, so 8 pixels in width and any height. The output is either finished pixels or predictions.
@@ -123,7 +120,7 @@ final class SubpelPredictor {
     /**
      * The methods of {@link SubpelRowSplitter}, the horizontal filters for blocks that also have a vertical one.
      */
-    private interface Splitter {
+    interface Splitter {
 
         /**
          * Filters one or two strips horizontally. The output is for a {@link LaneFilter}.
@@ -142,7 +139,7 @@ final class SubpelPredictor {
     /**
      * The methods of {@link SubpelLaneFilter}, the vertical filters that come after a {@link Splitter}.
      */
-    private interface LaneFilter {
+    interface LaneFilter {
 
         /**
          * Filters one strip vertically. {@link PredictionWriter#write} describes what the output is, depending on which of {@code target} and {@code lanes} are NULL.

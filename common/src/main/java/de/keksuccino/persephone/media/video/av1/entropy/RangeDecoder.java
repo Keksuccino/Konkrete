@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.av1.entropy;
 
 import de.keksuccino.persephone.media.util.ByteAccess;
 import org.jetbrains.annotations.NotNull;
+import java.util.Arrays;
 
 /**
  * Reads the symbols of a tile (section 8.2 of the AV1 specification) and adapts its CDFs while it reads. The {@link de.keksuccino.persephone.media.video.av1.entropy package}
@@ -9,7 +10,8 @@ import org.jetbrains.annotations.NotNull;
  *
  * Call {@link #start} for every tile, and then the methods for the different kinds of symbols, in exactly the order of the specification. Every thread needs its own object,
  * which can get reused for other tiles.<br>
- * Nothing here checks the data. After its end, there are only zeros, and broken data leads to wrong symbols instead of an exception.<br><br>
+ * Nothing here checks the data. After its end, there are only zeros, and broken data leads to wrong symbols instead of an exception. {@link #isOverrun()} tells if a tile needed more data than it
+ * has.<br><br>
  *
  * <b>How it works:</b> The data of a tile is one very long number, and there is always a range of values that it can have at the moment. Every possible symbol owns a part of
  * that range, as large as its probability. The part that the number is in tells the symbol, and becomes the new range for the next one. Unlikely symbols make the range a lot
@@ -34,8 +36,15 @@ public final class RangeDecoder {
     /** Shift to get SymbolRange &gt;&gt; 8. */
     static final int SCALE_SHIFT = VALUE_SHIFT + 8;
     static final long VALUE_MASK = 0xFFFFL << VALUE_SHIFT;
-    /** The number of zero bytes behind the data in {@link #data}. */
-    private static final int PADDING = 4;
+    /**
+     * How many bytes {@link #position} can get behind the data. A valid tile gets new bytes at most once after its end, and a second time would need this number of them. So the position only stops there
+     * if the tile is broken.
+     */
+    private static final int MAX_OVERRUN = 8;
+    /** The number of zero bytes behind the data in {@link #data}: 4 more than the highest position, because that's how many get read at once. */
+    private static final int PADDING = MAX_OVERRUN + 4;
+    /** The lowest value that SymbolMaxBits of the specification can have at the end of a valid tile (section 8.2.4). Below 0, it counts the bits that got read behind the data. */
+    private static final int MIN_SYMBOL_MAX_BITS = -14;
     /** The marker bit behind 4 new bytes of data in the upper half of a long, see {@link #window}. */
     static final long MARKER = 1L << 31;
 
@@ -81,6 +90,7 @@ public final class RangeDecoder {
     byte[] data = new byte[1 << 16];
     /** Index of the next byte of {@link #data}, at most {@link #end}. */
     int position;
+    /** Where {@link #position} stops, {@link #MAX_OVERRUN} bytes behind the data. */
     int end;
     /** SymbolValue with the next bits of the data below it, see the Javadoc of the class. */
     long window;
@@ -99,13 +109,22 @@ public final class RangeDecoder {
     public void start(byte @NotNull [] data, int offset, int size, @NotNull CdfContext cdfs, boolean adapt) {
         if (this.data.length < (size + PADDING)) this.data = new byte[size + (size >> 2) + PADDING];
         System.arraycopy(data, offset, this.data, 0, size);
-        ByteAccess.BIG_ENDIAN_INTS.set(this.data, size, 0);
+        Arrays.fill(this.data, size, size + PADDING, (byte) 0);
         this.cdfs = cdfs.values;
         this.adapt = adapt;
         this.position = 0;
-        this.end = size;
+        this.end = size + MAX_OVERRUN;
         // No data, only the marker. The highest bit of SymbolValue stays 0, because it starts with 15 bits
         this.renormalize(1L << (VALUE_SHIFT + 14), 1L << (VALUE_SHIFT + 15));
+    }
+
+    /**
+     * If the symbols until here need more data than the tile has. That's never the case for valid tiles, not even after their last symbol. So all later symbols are only made of the zeros behind the data.
+     */
+    public boolean isOverrun() {
+        // The bits between SymbolValue and the marker are the ones that didn't get used yet
+        int unused = VALUE_SHIFT - 1 - Long.numberOfTrailingZeros(this.window);
+        return (((this.end - MAX_OVERRUN - this.position) * 8) + unused) < MIN_SYMBOL_MAX_BITS;
     }
 
     /**

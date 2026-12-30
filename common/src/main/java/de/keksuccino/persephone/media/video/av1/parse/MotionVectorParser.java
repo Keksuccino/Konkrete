@@ -123,8 +123,8 @@ final class MotionVectorParser {
         int bottom = top + (block.height4 * 4);
         int right = left + (block.width4 * 4);
         if (block.hasChroma) {
-            if (block.width4 == 1) left -= 4;
-            if (block.height4 == 1) top -= 4;
+            left -= block.sharedX * 4;
+            top -= block.sharedY * 4;
         }
         if ((top < (this.miRowStart * 4)) || (left < (this.miColStart * 4)) || (bottom > (this.miRowEnd * 4)) || (right > (this.miColEnd * 4))) return false;
         int superblockShift = this.use128x128Superblock ? 7 : 6;

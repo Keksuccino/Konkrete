@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.av1.header;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.av1.Av1Constants;
 import de.keksuccino.persephone.media.video.decoder.BitReader;
+import de.keksuccino.persephone.media.video.decoder.grain.FilmGrainParams;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,11 +38,12 @@ final class FilmGrainParser {
         }
         params.numYPoints = readPoints(bits, params.pointYValue, params.pointYScaling, MAX_LUMA_POINTS);
         params.chromaScalingFromLuma = !header.sequence.monoChrome && bits.readFlag();
-        // The decoder only supports 4:2:0, where chroma planes without luma points never have points
-        if (!header.sequence.monoChrome && !params.chromaScalingFromLuma && (params.numYPoints > 0)) {
+        boolean is420 = (header.sequence.subsamplingX != 0) && (header.sequence.subsamplingY != 0);
+        // In 4:2:0 video, the chroma planes only have points if luma has some, and then either both of them or none
+        if (!header.sequence.monoChrome && !params.chromaScalingFromLuma && (!is420 || (params.numYPoints > 0))) {
             params.numCbPoints = readPoints(bits, params.pointCbValue, params.pointCbScaling, MAX_CHROMA_POINTS);
             params.numCrPoints = readPoints(bits, params.pointCrValue, params.pointCrScaling, MAX_CHROMA_POINTS);
-            if ((params.numCbPoints == 0) != (params.numCrPoints == 0)) throw FrameHeaderParser.broken("AV1 film grain has points for only one chroma plane");
+            if (is420 && ((params.numCbPoints == 0) != (params.numCrPoints == 0))) throw FrameHeaderParser.broken("AV1 film grain has points for only one chroma plane");
         }
         params.grainScaling = bits.readBits(2) + 8;
         params.arCoeffLag = bits.readBits(2);

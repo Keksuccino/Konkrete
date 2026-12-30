@@ -5,7 +5,8 @@ import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
-import de.keksuccino.persephone.media.video.decoder.job.OutputJob;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
+import de.keksuccino.persephone.media.video.decoder.job.OutputPicture;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommandPool;
 import de.keksuccino.persephone.media.video.decoder.job.ThreadedDecoder;
 import de.keksuccino.persephone.media.video.vp9.frame.FrameHistory;
@@ -19,8 +20,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Decodes VP9 video in pure Java. Only supports profile 0 (8-bit 4:2:0). All other videos throw a {@link VideoFormatException} at their first key frame.<br><br>
  *
- * Normally, {@link de.keksuccino.persephone.media.video.VideoDecoders#prepare} is the right way to get a decoder for a video file. It finds most of the unsupported videos before anything gets
- * decoded, also HDR videos, which would just have wrong colors in here. The constructors don't check anything.<br><br>
+ * Normally, {@link de.keksuccino.persephone.media.video.VideoDecoders#prepare} is the right way to get a decoder for a video file. It also takes care of the colors that only the file knows.<br><br>
  *
  * {@link de.keksuccino.persephone.media.video.decoder.VideoDecoder} has an example for the use. The decoder needs one whole packet of the file at a time. When it starts in the middle of a video,
  * there are normally no pictures until the next key frame, but also no exception. <b>Always close the decoder</b>, otherwise it keeps its memory and the shared worker threads until the game exits.
@@ -53,7 +53,7 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     private int videoHeight;
     /** The picture that the current packet shows. NULL if there is none yet. */
     @Nullable
-    private OutputJob output;
+    private OutputPicture output;
 
     /**
      * For videos without color information outside of the video data. If the file has some, use {@link #Vp9Decoder(ColorInfo)}.
@@ -65,8 +65,8 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     /**
      * For videos with color information in the file.
      *
-     * @param fileColors The colors from the file. Only their matrix gets used, and only if the video data doesn't have one. If both don't have it,
-     * {@link de.keksuccino.persephone.media.video.decoder.YuvMatrix} picks one by the height of the video.
+     * @param fileColors The colors from the file. The video data only tells the matrix, so HDR videos can only get recognized with them. If both don't have the matrix,
+     * {@link de.keksuccino.persephone.media.video.decoder.YuvMatrix} picks one by the size of the video.
      */
     public Vp9Decoder(@NotNull ColorInfo fileColors) {
         this(fileColors, MAX_PENDING_BYTES);
@@ -100,7 +100,7 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
                 this.readFrame(data, this.superframe.getOffset(i), this.superframe.getSize(i), timestamp);
             }
         } finally {
-            OutputJob output = this.output;
+            OutputPicture output = this.output;
             this.output = null;
             if (output != null) this.addOutput(output);
         }
@@ -115,11 +115,11 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
                 // An empty slot is the same case as a missing reference frame
                 this.setOutput((frame != null) ? this.createOutput(frame, timestamp) : null);
             } else {
-                this.startFrame(header, data, offset + size, timestamp);
+                this.startFrame(header, data, offset, offset + size, timestamp);
             }
         } catch (MissingReferenceException ex) {
-            // This can only happen after starting in the middle of the video or after broken data, because key frames set all slots and probabilities. So the frame just gets dropped until the next key
-            // frame comes. Everything that later frames would have taken over from it is missing too
+            // This can only happen after starting in the middle of the video or after broken data, because key frames set all slots and probabilities. So the frame just gets dropped until the next
+            // key frame comes. Everything that later frames would have taken over from it is missing too
             this.clearSlots(ex.getRefreshFrameFlags());
             this.history.clear();
             // The packet can have a smaller layer that isn't missing anything, but that's not the picture to show
@@ -127,7 +127,7 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
         }
     }
 
-    private void startFrame(FrameHeader header, byte[] data, int end, long timestamp) throws VideoFormatException {
+    private void startFrame(FrameHeader header, byte[] data, int start, int end, long timestamp) throws VideoFormatException {
         if (header.keyFrame && ((header.frameWidth != this.videoWidth) || (header.frameHeight != this.videoHeight))) {
             this.videoWidth = header.frameWidth;
             this.videoHeight = header.frameHeight;
@@ -135,10 +135,10 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
         }
         Vp9FrameJob job = this.takeJob();
         if (job == null) return;
-        Vp9Frame picture = this.framePool.acquire(header.frameWidth, header.frameHeight, 3);
+        Vp9Frame picture = this.framePool.acquire(header.frameWidth, header.frameHeight, PixelFormat.YUV_420_8);
         picture.width = header.frameWidth;
         picture.height = header.frameHeight;
-        picture.colors = header.colors.withMatrixFrom(this.fileColors);
+        picture.colors = header.colors.withMissingFrom(this.fileColors);
         Vp9Frame[] references = new Vp9Frame[Vp9Constants.REFS_PER_FRAME + 1];
         if (!header.frameIsIntra) {
             for (int i = 0; i < Vp9Constants.REFS_PER_FRAME; i++) {
@@ -150,8 +150,9 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
         Degradation degradation = this.getDegradation();
         job.start(header, picture, references);
         // Later frames can still need the probabilities, motion vectors and segment ids of a frame without pixels
-        job.frame.parseOnly = unusedFrame && (degradation == Degradation.SKIP_FRAMES);
-        job.frame.skipLoopFilter = unusedFrame && (degradation == Degradation.SKIP_FILTERS);
+        job.frame.parseOnly = unusedFrame && degradation.isSkippingFrames();
+        job.frame.skipLoopFilter = unusedFrame && degradation.isSkippingFilters();
+        if (job.frame.skipLoopFilter) picture.exact = false;
         try {
             job.setData(data, end);
             this.history.advance(job.frame);
@@ -159,17 +160,19 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
             this.discardJob(job);
             throw ex;
         }
-        // Without its pixels, the packet has no picture, also not the one of a smaller layer
-        if (header.showFrame) this.setOutput(job.frame.parseOnly ? null : this.createOutput(picture, timestamp));
+        // Needs its own reference to the frame before the threads can finish it. But if something goes wrong until the job starts, nobody may wait for the picture
+        OutputPicture output = (header.showFrame && !job.frame.parseOnly) ? this.createOutput(picture, timestamp) : null;
         this.updateSlots(header.refreshFrameFlags, picture);
-        this.startJob(job);
+        this.startJob(job, end - start);
+        // Without its pixels, the packet has no picture, also not the one of a smaller layer
+        if (header.showFrame) this.setOutput(output);
     }
 
-    private OutputJob createOutput(Vp9Frame frame, long timestamp) {
-        return new OutputJob(this, frame, frame.width, frame.height, timestamp, frame.colors);
+    private OutputPicture createOutput(Vp9Frame frame, long timestamp) {
+        return new OutputPicture(frame, frame.width, frame.height, timestamp, frame.colors, null);
     }
 
-    private void setOutput(@Nullable OutputJob output) {
+    private void setOutput(@Nullable OutputPicture output) {
         if (this.output != null) this.discardOutput(this.output);
         this.output = output;
     }
@@ -182,22 +185,24 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
     private void updateSlots(int slots, Vp9Frame frame) {
         for (int i = 0; i < this.slots.length; i++) {
             if ((slots & (1 << i)) == 0) continue;
+            Vp9Frame before = this.slots[i];
             frame.retain();
-            if (this.slots[i] != null) this.slots[i].release();
             this.slots[i] = frame;
+            if (before != null) before.release();
         }
     }
 
     private void clearSlots(int slots) {
         for (int i = 0; i < this.slots.length; i++) {
-            if (((slots & (1 << i)) == 0) || (this.slots[i] == null)) continue;
-            this.slots[i].release();
+            Vp9Frame before = this.slots[i];
+            if (((slots & (1 << i)) == 0) || (before == null)) continue;
             this.slots[i] = null;
+            before.release();
         }
     }
 
     @Override
-    protected void restart() {
+    public void restart() {
         this.clearSlots(ALL_SLOTS);
         this.history.clear();
     }

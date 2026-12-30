@@ -260,7 +260,7 @@ final class VideoSubtitles {
     }
 
     private static boolean isBt709(@NotNull ShownPicture picture) {
-        return YuvMatrix.isLimitedBt709(picture.colors(), picture.height());
+        return YuvMatrix.isLimitedBt709(picture.colors(), picture.width(), picture.height());
     }
 
     /**

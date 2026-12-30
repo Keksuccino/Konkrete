@@ -19,6 +19,13 @@
  * The filters also read the rows above and below their stripe, but the neighbor stripes may already have changed them. That's why {@link StripeBoundaries} saves these
  * rows first.<br><br>
  *
+ * <b>Pixels with one or two bytes:</b> the classes that find blocks, edges and rows don't care how large a pixel is. All calculations with pixels are behind interfaces instead, the kernels:
+ * {@link EdgeKernels}, {@link UpscaleKernels} and {@link RestorationKernels}.
+ * There is one implementation per size of a pixel. The ones with "Byte" in their name are for 8-bit video, and the ones with "Short" are for 10 and 12 bits. {@link SelfGuidedFilter} belongs to
+ * 8-bit video, and {@link WienerFilter} is the same for all bit depths.<br>
+ * CDEF is different. It mostly calculates with the differences between pixels, which always have 8 bits, so there is only one class for {@link CdefKernels}. The classes that load and write its pixels have "Byte"
+ * or "Short" in their names, and all other classes with "Cdef" in their names are for all bit depths.<br><br>
+ *
  * The package docs of {@link de.keksuccino.persephone.media.video.av1.recon} explain the basic terms, like planes, skip and the units of positions.<br>
  * Only for the decoder, everything in here can change at any time.
  */

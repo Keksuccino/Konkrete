@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.vp9.parse;
 
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import de.keksuccino.persephone.media.video.vp9.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.vp9.frame.Vp9Frame;
@@ -72,7 +73,7 @@ class ReferenceRowsTest {
         frame.parseOnly = parseOnly;
         FramePool<Vp9Frame> pool = new FramePool<>(Vp9Frame::new, 64);
         for (int i = 1; i < frame.references.length; i++) {
-            Vp9Frame reference = pool.acquire(64, HEIGHT, 3);
+            Vp9Frame reference = pool.acquire(64, HEIGHT, PixelFormat.YUV_420_8);
             reference.width = 64;
             reference.height = (i == GOLDEN_FRAME) ? (HEIGHT / 2) : HEIGHT;
             frame.references[i] = reference;

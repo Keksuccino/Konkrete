@@ -21,7 +21,7 @@ final class VideoColorConversion {
      * that turn a pixel position of the picture into a texture coordinate of the chroma planes. The shader reads all pixels as values from 0 to 1.
      */
     static float @NotNull [] create(@NotNull VideoColors colors, int width, int height) {
-        float[] info = Arrays.copyOf(YuvMatrix.create(colors, height), FLOATS);
+        float[] info = Arrays.copyOf(YuvMatrix.create(colors, 8, width, height), FLOATS);
         // A chroma pixel covers 2x2 luma pixels. Its center is at the left luma pixels, vertically between both of them, or at the upper ones when it's colocated.
         // Moving the sampling position by a quarter of a chroma pixel makes up for that, compared to a center in the middle of all four.
         int chromaWidth = (width + 1) >> 1;
@@ -29,7 +29,7 @@ final class VideoColorConversion {
         info[12] = 0.5F / chromaWidth;
         info[13] = 0.5F / chromaHeight;
         info[14] = 0.25F / chromaWidth;
-        info[15] = colors.chromaColocated() ? (0.25F / chromaHeight) : 0.0F;
+        info[15] = (0.25F - (0.5F * colors.findChromaPosition().y)) / chromaHeight;
         return info;
     }
 

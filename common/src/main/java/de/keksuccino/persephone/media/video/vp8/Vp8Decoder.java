@@ -2,10 +2,10 @@ package de.keksuccino.persephone.media.video.vp8;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
-import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
-import de.keksuccino.persephone.media.video.decoder.job.OutputJob;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
+import de.keksuccino.persephone.media.video.decoder.job.OutputPicture;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommandPool;
 import de.keksuccino.persephone.media.video.decoder.job.ThreadedDecoder;
 import de.keksuccino.persephone.media.video.vp8.frame.DecodingFrame;
@@ -26,7 +26,6 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
 
     /** Width and height of a macroblock. */
     private static final int FRAME_ALIGNMENT = 16;
-    private static final int PLANES = 3;
     /** Initial number of ints for the commands of a row of macroblocks. Most rows of normal videos need less, even in Full HD. */
     private static final int ROW_COMMANDS = 1 << 11;
     /** The range of {@link ColorInfo} for pixels that use all values from 0 to 255. */
@@ -69,7 +68,8 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
     private Vp8Decoder(@NotNull ColorInfo fileColors, long maxPendingBytes, @NotNull FramePool<Vp8Frame> framePool) {
         super("VP8", framePool, maxPendingBytes);
         this.framePool = framePool;
-        this.colors = new VideoColors(VideoColors.UNSPECIFIED, fileColors.range() == FULL_RANGE, false, false, false).withMatrixFrom(fileColors);
+        VideoColors unknown = VideoColors.UNKNOWN.withMissingFrom(fileColors);
+        this.colors = new VideoColors(unknown.primaries(), unknown.transferCharacteristics(), unknown.matrixCoefficients(), fileColors.range() == FULL_RANGE, false, unknown.chromaPosition(), unknown.hdrMetadata());
         this.start();
     }
 
@@ -85,10 +85,10 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
         this.checkPendingPictures();
         FrameHeader header = this.headerParser.parse(data, offset, size);
         if (keyFrame) this.startKeyFrame(header);
-        if (!header.isReference() && (this.getDegradation() == Degradation.SKIP_FRAMES)) {
+        if (!header.isReference() && this.getDegradation().isSkippingFrames()) {
             this.skipFrame(header);
         } else {
-            this.startFrame(header, data, timestamp);
+            this.startFrame(header, data, size, timestamp);
         }
     }
 
@@ -102,27 +102,33 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
         this.framePool.startSequence();
     }
 
-    private void startFrame(FrameHeader header, byte[] data, long timestamp) {
+    private void startFrame(FrameHeader header, byte[] data, int size, long timestamp) {
         Vp8FrameJob job = this.takeJob();
         if (job == null) return;
-        Vp8Frame picture = this.framePool.acquire(header.width, header.height, PLANES);
+        Vp8Frame picture = this.framePool.acquire(header.width, header.height, PixelFormat.YUV_420_8);
         DecodingFrame frame = job.frame;
         frame.header = header;
         frame.picture = picture;
-        frame.filtered = (header.filterLevel != 0) && (header.isReference() || (this.getDegradation() == Degradation.NONE));
+        frame.filtered = (header.filterLevel != 0) && (header.isReference() || !this.getDegradation().isSkippingFilters());
         frame.probabilities.copyFrom(this.headerParser.getProbabilities());
         frame.modes = this.headerParser.exchangeDecoder(frame.modes);
+        boolean exact = frame.filtered || (header.filterLevel == 0);
         for (int i = 0; i < this.references.length; i++) {
             Vp8Frame reference = this.references[i];
             boolean needed = (i == DecodingFrame.SEGMENT_MAP) ? (header.segmentationEnabled && !header.updateSegmentMap) : !header.keyFrame;
             if ((reference == null) || !needed) continue;
             reference.retain();
             frame.references[i] = reference;
+            // Segment maps are always exact, only the pixels of their frame can be wrong. The job can't tell them apart, so its result gets replaced below
+            if ((i != DecodingFrame.SEGMENT_MAP) && !reference.exact) exact = false;
         }
         job.start(data);
-        if (header.showFrame) this.addOutput(new OutputJob(this, picture, header.width, header.height, timestamp, this.colors));
+        picture.exact = exact;
+        // Needs its own reference to the frame before the threads can finish it. But if something goes wrong until the job starts, nobody may wait for the picture
+        OutputPicture output = header.showFrame ? new OutputPicture(picture, header.width, header.height, timestamp, this.colors, null) : null;
         this.updateReferences(header, picture);
-        this.startJob(job);
+        this.startJob(job, size);
+        if (output != null) this.addOutput(output);
     }
 
     /**
@@ -133,7 +139,7 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
             this.updateReferences(header, null);
             return;
         }
-        Vp8Frame picture = this.framePool.acquire(header.width, header.height, PLANES);
+        Vp8Frame picture = this.framePool.acquire(header.width, header.height, PixelFormat.YUV_420_8);
         picture.prepareSegmentIds(header.mbRows * header.mbCols);
         this.modeParser.startFrame(header, this.headerParser.getDecoder(), this.headerParser.getProbabilities(), picture.segmentIds);
         this.modeParser.parseAll();
@@ -156,13 +162,14 @@ public final class Vp8Decoder extends ThreadedDecoder<Vp8FrameJob> {
     }
 
     private void setReference(int index, @Nullable Vp8Frame frame) {
+        Vp8Frame before = this.references[index];
         if (frame != null) frame.retain();
-        if (this.references[index] != null) this.references[index].release();
         this.references[index] = frame;
+        if (before != null) before.release();
     }
 
     @Override
-    protected void restart() {
+    public void restart() {
         for (int i = 0; i < this.references.length; i++) this.setReference(i, null);
         this.starting = true;
     }

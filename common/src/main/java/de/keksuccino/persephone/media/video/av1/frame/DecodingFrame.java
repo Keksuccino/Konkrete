@@ -66,7 +66,7 @@ public final class DecodingFrame {
     public int rows64;
     /**
      * Number of stripes, the parts that CDEF, super resolution and loop restoration work on (StripeNum of the specification). Stripe {@code s} covers the luma rows from
-     * {@code max(0, 64 * s - 8)} to {@code min(frameHeight, 64 * s + 56)} (exclusive), and half of that in the chroma planes. So there can be one more stripe than
+     * {@code max(0, 64 * s - 8)} to {@code min(frameHeight, 64 * s + 56)} (exclusive), and half of that in chroma planes with half the height. So there can be one more stripe than
      * {@link #rows64}, with the last 8 or less rows of the picture.
      */
     public int stripes;

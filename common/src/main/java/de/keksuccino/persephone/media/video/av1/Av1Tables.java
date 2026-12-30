@@ -151,15 +151,44 @@ public final class Av1Tables {
             0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 0, 0
     };
 
-    /** Subsampled_Size for 4:2:0 video: the block size of the chroma planes for every block size. */
-    public static final byte[] CHROMA_BLOCK_SIZE = {
-            Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X8, Av1Constants.BLOCK_8X4,
-            Av1Constants.BLOCK_8X8, Av1Constants.BLOCK_8X16, Av1Constants.BLOCK_16X8, Av1Constants.BLOCK_16X16, Av1Constants.BLOCK_16X32, Av1Constants.BLOCK_32X16,
-            Av1Constants.BLOCK_32X32, Av1Constants.BLOCK_32X64, Av1Constants.BLOCK_64X32, Av1Constants.BLOCK_64X64, Av1Constants.BLOCK_4X8, Av1Constants.BLOCK_8X4,
-            Av1Constants.BLOCK_4X16, Av1Constants.BLOCK_16X4, Av1Constants.BLOCK_8X32, Av1Constants.BLOCK_32X8
+    /** Subsampled_Size, for {@link #chromaBlockSize}. The four values of a block size are the ones for 4:4:4, 4:4:0, 4:2:2 and 4:2:0 video. */
+    private static final byte[] SUBSAMPLED_SIZE = {
+            Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X4,
+            Av1Constants.BLOCK_4X8, Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_4X4,
+            Av1Constants.BLOCK_8X4, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_4X4, Av1Constants.BLOCK_4X4,
+            Av1Constants.BLOCK_8X8, Av1Constants.BLOCK_8X4, Av1Constants.BLOCK_4X8, Av1Constants.BLOCK_4X4,
+            Av1Constants.BLOCK_8X16, Av1Constants.BLOCK_8X8, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_4X8,
+            Av1Constants.BLOCK_16X8, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_8X8, Av1Constants.BLOCK_8X4,
+            Av1Constants.BLOCK_16X16, Av1Constants.BLOCK_16X8, Av1Constants.BLOCK_8X16, Av1Constants.BLOCK_8X8,
+            Av1Constants.BLOCK_16X32, Av1Constants.BLOCK_16X16, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_8X16,
+            Av1Constants.BLOCK_32X16, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_16X16, Av1Constants.BLOCK_16X8,
+            Av1Constants.BLOCK_32X32, Av1Constants.BLOCK_32X16, Av1Constants.BLOCK_16X32, Av1Constants.BLOCK_16X16,
+            Av1Constants.BLOCK_32X64, Av1Constants.BLOCK_32X32, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_16X32,
+            Av1Constants.BLOCK_64X32, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_32X32, Av1Constants.BLOCK_32X16,
+            Av1Constants.BLOCK_64X64, Av1Constants.BLOCK_64X32, Av1Constants.BLOCK_32X64, Av1Constants.BLOCK_32X32,
+            Av1Constants.BLOCK_64X128, Av1Constants.BLOCK_64X64, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_32X64,
+            Av1Constants.BLOCK_128X64, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_64X64, Av1Constants.BLOCK_64X32,
+            Av1Constants.BLOCK_128X128, Av1Constants.BLOCK_128X64, Av1Constants.BLOCK_64X128, Av1Constants.BLOCK_64X64,
+            Av1Constants.BLOCK_4X16, Av1Constants.BLOCK_4X8, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_4X8,
+            Av1Constants.BLOCK_16X4, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_8X4, Av1Constants.BLOCK_8X4,
+            Av1Constants.BLOCK_8X32, Av1Constants.BLOCK_8X16, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_4X16,
+            Av1Constants.BLOCK_32X8, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_16X8, Av1Constants.BLOCK_16X4,
+            Av1Constants.BLOCK_16X64, Av1Constants.BLOCK_16X32, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_8X32,
+            Av1Constants.BLOCK_64X16, Av1Constants.BLOCK_INVALID, Av1Constants.BLOCK_32X16, Av1Constants.BLOCK_32X8
     };
 
     private Av1Tables() {
+    }
+
+    /**
+     * get_plane_residual_size of the specification for the chroma planes: the size of the chroma block that belongs to a block. It never gets smaller than 4x4.
+     *
+     * @param shiftX 1 if the chroma planes only have half the width of the luma plane (subsampling_x), otherwise 0.
+     * @param shiftY The same for the height (subsampling_y).
+     * @return {@link Av1Constants#BLOCK_INVALID} for the block sizes that 4:2:2 video must not use, because their chroma blocks would be too narrow.
+     */
+    public static int chromaBlockSize(int blockSize, int shiftX, int shiftY) {
+        return SUBSAMPLED_SIZE[(blockSize << 2) | (shiftX << 1) | shiftY];
     }
 
 }

@@ -1,6 +1,5 @@
 package de.keksuccino.persephone.media.video;
 
-import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.av1.Av1Decoder;
 import de.keksuccino.persephone.media.video.av1.header.SequenceHeader;
 import de.keksuccino.persephone.media.video.av1.header.SequenceHeaderParser;
@@ -27,6 +26,8 @@ import org.jetbrains.annotations.NotNull;
  *     // Use and release the last pictures, which decoder.await(timeout) returns
  * }
  * }</pre>
+ * <b>Never use a decoder on a thread with a low priority.</b> All decoders share a lock. Windows can stop such a thread for seconds while the computer is busy, and if it has the lock at that moment, all other videos stand
+ * still too.
  */
 public final class VideoDecoders {
 
@@ -38,13 +39,10 @@ public final class VideoDecoders {
      *
      * @return Creates any number of decoders for the video. The first packet that each of them gets has to be a key frame, for example the first one of the video or the first one after a seek.
      * @throws VideoFormatException If the headers of the file tell that the video isn't supported. Not all files tell everything there, so {@link VideoDecoder#submit(byte[], int, int, long)} can
-     *                              still throw the same problems later. The only exception is {@link Problem#HDR}: if only the video data tells it, the pictures get decoded without any
-     *                              exception, but have wrong colors. Check {@code hdr()} of {@link de.keksuccino.persephone.media.video.decoder.DecodedPicture#colors} for that.
+     *                              still throw the same problems later.
      */
     @NotNull
     public static Factory prepare(@NotNull VideoTrackInfo track) throws VideoFormatException {
-        // HDR videos can get decoded, but their colors would look wrong
-        if (track.colorInfo().isHdr()) throw new VideoFormatException(Problem.HDR);
         ColorInfo colors = getColors(track);
         return switch (track.codec()) {
             case AV1 -> prepareAv1(track, colors);
@@ -57,18 +55,18 @@ public final class VideoDecoders {
     }
 
     /**
-     * Pictures can change their size in the middle of a video, but their colors have to stay the same. So if nobody tells how to turn them into RGB, the size of the whole video decides about it.
+     * Pictures can change their size in the middle of a video, but their colors have to stay the same. So if nobody tells how to turn them into RGB, the size of the whole video decides about it. This only fills in
+     * something for normal videos, see {@link VideoColors#withMissingFrom}.
      */
     private static ColorInfo getColors(VideoTrackInfo track) {
         ColorInfo colors = track.colorInfo();
         boolean known = (colors.matrixCoefficients() != VideoColors.UNSPECIFIED) && (colors.matrixCoefficients() != VideoColors.IDENTITY);
-        if (known || (track.height() <= 0)) return colors;
-        return colors.withMatrix(YuvMatrix.guess(track.height()));
+        if (known || (track.width() <= 0) || (track.height() <= 0)) return colors;
+        return colors.withMatrix(YuvMatrix.guess(track.width(), track.height()));
     }
 
     private static Factory prepareAv1(VideoTrackInfo track, ColorInfo colors) throws VideoFormatException {
         SequenceHeader sequence = SequenceHeaderParser.parseCodecPrivate(track.codecPrivate());
-        if ((sequence != null) && sequence.getColors().hdr()) throw new VideoFormatException(Problem.HDR);
         return () -> new Av1Decoder(sequence, colors);
     }
 

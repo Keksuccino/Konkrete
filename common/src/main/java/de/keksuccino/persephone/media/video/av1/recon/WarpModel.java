@@ -2,7 +2,7 @@ package de.keksuccino.persephone.media.video.av1.recon;
 
 /**
  * Describes how a warped block moves, rotates, scales and shears: an affine motion model, and the two shears it gets split into (section 7.11.3.6 of the specification). Because of the
- * split, {@link WarpPredictor} can use a horizontal and a vertical filter one after the other, instead of a much slower one for both directions at once.
+ * split, {@link InterKernels#warped} can use a horizontal and a vertical filter one after the other, instead of a much slower one for both directions at once.
  */
 public final class WarpModel {
 

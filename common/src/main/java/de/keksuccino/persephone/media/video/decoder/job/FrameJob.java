@@ -24,7 +24,10 @@ import org.jetbrains.annotations.Nullable;
  *
  * A task never waits for another one: a task that can't go on gets paused, and the thread looks for something else to do. That way threads can't block each other, no matter how many there are.
  */
-public abstract class FrameJob extends DecoderJob {
+public abstract class FrameJob {
+
+    /** The part of the expected time that a frame always still needs, as long as it isn't complete. */
+    private static final double MIN_REMAINING = 0.1D;
 
     @NotNull
     protected final DecoderThreads threads;
@@ -35,6 +38,15 @@ public abstract class FrameJob extends DecoderJob {
     private int runningTasks;
     private boolean failed;
     private boolean complete;
+    private boolean outOfMemory;
+
+    // For the WorkPlan. The times are nanoseconds of a single thread.
+    private int dataSize;
+    private long timestamp;
+    private long duration;
+    private double expectedNanos;
+    /** How long the finished tasks took. */
+    private long nanos;
 
     protected FrameJob(@NotNull ThreadedDecoder<?> decoder) {
         this.decoder = decoder;
@@ -42,7 +54,8 @@ public abstract class FrameJob extends DecoderJob {
     }
 
     /**
-     * Sets the job up for a new frame. The thread that uses the decoder calls it before it hands the job to the workers with {@link ThreadedDecoder#startJob}, so it doesn't need the lock.
+     * Sets the job up for a new frame. The thread that uses the decoder calls it before it hands the job to the workers with {@link ThreadedDecoder#startJob}, so it doesn't need the lock. If a filter gets left out, the codec
+     * has to change {@link VideoFrame#exact} of the picture afterwards.
      *
      * @param picture The frame that gets decoded. The job takes over one reference to it and gives it back at the end.
      * @param references The frames that the picture needs, with NULL for unused entries. The job takes over one reference to every one of them, so the caller has to retain them before. The array
@@ -54,6 +67,45 @@ public abstract class FrameJob extends DecoderJob {
         this.runningTasks = 0;
         this.failed = false;
         this.complete = false;
+        this.outOfMemory = false;
+        picture.exact = true;
+        for (VideoFrame reference : references) {
+            if ((reference != null) && !reference.exact) picture.exact = false;
+        }
+    }
+
+    /**
+     * Sets everything that the {@link WorkPlan} has to know. Has to get called for every frame before a worker can see it.
+     *
+     * @param dataSize How many bytes the frame has.
+     * @param timestamp The one of the packet.
+     * @param duration See {@link DecodingPace#addFrame}.
+     * @param expectedNanos How long all tasks together probably take.
+     */
+    final void startPlanning(int dataSize, long timestamp, long duration, double expectedNanos) {
+        this.dataSize = dataSize;
+        this.timestamp = timestamp;
+        this.duration = duration;
+        this.expectedNanos = expectedNanos;
+        this.nanos = 0L;
+    }
+
+    final long getTimestamp() {
+        return this.timestamp;
+    }
+
+    /**
+     * How long the remaining tasks probably take. Never 0, because there is always something left until the frame {@link #isComplete() is complete}, also if it takes longer than expected. Needs the lock.
+     */
+    final double getRemainingNanos() {
+        return Math.max(this.expectedNanos * MIN_REMAINING, this.expectedNanos - this.nanos);
+    }
+
+    /**
+     * If the objects of the job can get used for other frames. After a task ran out of memory, that's not the case: when several arrays grow together, only some of them could have the new size, and all later frames would fail.
+     */
+    final boolean isReusable() {
+        return !this.outOfMemory;
     }
 
     /**
@@ -164,31 +216,53 @@ public abstract class FrameJob extends DecoderJob {
         this.picture.parsed = true;
     }
 
-    @Override
-    protected final void run(@NotNull DecoderWorker worker, int task, int index) {
+    /**
+     * Runs a task that got started with {@link #assign}. Gets called by the thread that has to do it, without the lock.<br>
+     * Never throws anything, not even an error. That would end the thread, and the job would wait forever for the end of the task.
+     */
+    final void run(@NotNull DecoderWorker worker, int task, int index) {
         Throwable error = null;
         boolean finished = true;
+        long start = System.nanoTime();
         try {
             finished = this.runTask(worker, task, index);
         } catch (Throwable ex) {
             error = ex;
+            if (ex instanceof OutOfMemoryError) worker.forgetTools();
         }
-        this.threads.lock.lock();
+        long nanos = System.nanoTime() - start;
+        this.threads.lockOnWorker();
         try {
             this.runningTasks--;
+            this.nanos += nanos;
+            if (error == null) error = this.endTask(finished, task, index);
             if (error != null) {
+                if (error instanceof OutOfMemoryError) this.outOfMemory = true;
                 // Tasks of a job that already failed or got cancelled can fail because of that, so only the first error counts
                 if (!this.failed) this.decoder.reportError(error);
                 this.fail();
-            } else if (!finished) {
-                this.pauseTask(task, index);
-            } else if (!this.failed) {
-                this.finishTask(task, index);
             }
             // The pixels can be done before the parser finished its last task, so all tasks have to be over
             if ((this.runningTasks == 0) && (this.failed || this.isDone())) this.complete();
         } finally {
             this.threads.lock.unlock();
+        }
+    }
+
+    /**
+     * @return What went wrong, or NULL if everything is fine. An exception would end the worker, and nobody would ever end the job.
+     */
+    @Nullable
+    private Throwable endTask(boolean finished, int task, int index) {
+        try {
+            if (!finished) {
+                this.pauseTask(task, index);
+            } else if (!this.failed) {
+                this.finishTask(task, index);
+            }
+            return null;
+        } catch (Throwable ex) {
+            return ex;
         }
     }
 
@@ -204,12 +278,17 @@ public abstract class FrameJob extends DecoderJob {
     }
 
     /**
-     * Ends the job after its last task, needs the lock. The picture counts as finished even if it failed, because others would wait for its rows forever otherwise.
+     * Ends the job after its last task, needs the lock. The picture counts as finished even if it failed, because others would wait for its rows forever otherwise. That's also why an error in here must not stop the rest.
      */
     private void complete() {
         this.complete = true;
+        if (!this.failed) this.decoder.learnCosts(this.dataSize, this.nanos, this.duration);
         this.picture.finishedRows = VideoFrame.ALL_ROWS;
-        this.releaseAll();
+        try {
+            this.releaseAll();
+        } catch (Throwable ex) {
+            this.decoder.reportError(ex);
+        }
         for (int i = 0; i < this.references.length; i++) {
             VideoFrame reference = this.references[i];
             this.references[i] = null;

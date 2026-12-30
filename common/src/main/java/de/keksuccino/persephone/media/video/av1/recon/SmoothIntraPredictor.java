@@ -12,7 +12,7 @@ import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 final class SmoothIntraPredictor {
 
     /** Sm_Weights_Tx_4x4 to Sm_Weights_Tx_64x64, one after the other. The weights of a size start at the index {@code size - 4}. */
-    private static final short[] WEIGHTS = {
+    static final short[] WEIGHTS = {
             255, 149, 85, 64,
             255, 197, 146, 105, 73, 50, 37, 32,
             255, 225, 196, 170, 145, 123, 102, 84, 68, 54, 43, 33, 26, 20, 17, 16,

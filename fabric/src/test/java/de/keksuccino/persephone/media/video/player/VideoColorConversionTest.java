@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
@@ -14,8 +16,8 @@ class VideoColorConversionTest {
     @Test
     void convertsColorsBack() {
         for (boolean fullRange : new boolean[]{false, true}) {
-            for (int matrix : new int[]{4, 5, 6}) assertConverts(matrix, fullRange, 1080, BT_601);
-            for (int matrix : new int[]{1, 3, 7, 8, 9, 14, 255}) assertConverts(matrix, fullRange, 480, BT_709);
+            for (int matrix : new int[]{5, 6}) assertConverts(matrix, fullRange, 1080, BT_601);
+            assertConverts(1, fullRange, 480, BT_709);
         }
     }
 
@@ -78,7 +80,7 @@ class VideoColorConversionTest {
 
     @NotNull
     private static VideoColors colors(int matrix, boolean fullRange, boolean monochrome, boolean chromaColocated) {
-        return new VideoColors(matrix, fullRange, monochrome, chromaColocated, false);
+        return new VideoColors(VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED, matrix, fullRange, monochrome, chromaColocated ? ChromaPosition.TOP_LEFT : ChromaPosition.LEFT, HdrMetadata.UNKNOWN);
     }
 
 }

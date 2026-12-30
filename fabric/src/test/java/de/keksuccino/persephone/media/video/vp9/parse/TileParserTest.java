@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.vp9.parse;
 
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import de.keksuccino.persephone.media.video.vp9.Vp9Sample;
 import de.keksuccino.persephone.media.video.vp9.frame.DecodingFrame;
@@ -39,7 +40,7 @@ class TileParserTest {
         assertEquals(2, header.sb64Rows);
         DecodingFrame frame = new DecodingFrame();
         frame.header = header;
-        frame.picture = new FramePool<>(Vp9Frame::new, 64).acquire(header.frameWidth, header.frameHeight, 3);
+        frame.picture = new FramePool<>(Vp9Frame::new, 64).acquire(header.frameWidth, header.frameHeight, PixelFormat.YUV_420_8);
         frame.tiles.start(header);
         frame.tiles.parse(Arrays.copyOf(packet, size), header.compressedHeaderOffset + header.compressedHeaderSize, size);
         new FrameHistory().advance(frame);

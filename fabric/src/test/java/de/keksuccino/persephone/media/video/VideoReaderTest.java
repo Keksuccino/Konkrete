@@ -262,9 +262,23 @@ class VideoReaderTest {
     }
 
     @Test
-    void refusesHdrVideosAndClosesTheirSource() {
+    void readsHdrVideosLikeAllOthers() throws IOException {
+        try (VideoReader normal = this.open(); VideoReader hdr = VideoReader.open(new ArrayByteSource(this.file(16)))) {
+            DecodedPicture normalPicture = normal.readPicture();
+            DecodedPicture hdrPicture = hdr.readPicture();
+            assertFalse(normalPicture.colors.isHdr());
+            assertTrue(hdrPicture.colors.isHdr());
+            // The pixels are the same, but they mean something else
+            assertFalse(Arrays.equals(normalPicture.toArgb(), hdrPicture.toArgb()));
+            normalPicture.release();
+            hdrPicture.release();
+        }
+    }
+
+    @Test
+    void closesTheSourceIfOpeningFails() {
         CountDownLatch closed = new CountDownLatch(1);
-        ByteSource source = new WrappedSource(this.file(16)) {
+        ByteSource source = new WrappedSource(new byte[1000]) {
 
             @Override
             public void close() {
@@ -272,7 +286,7 @@ class VideoReaderTest {
             }
 
         };
-        assertEquals(VideoFormatException.Problem.HDR, assertThrows(VideoFormatException.class, () -> VideoReader.open(source)).getProblem());
+        assertEquals(VideoFormatException.Problem.CONTAINER, assertThrows(VideoFormatException.class, () -> VideoReader.open(source)).getProblem());
         assertEquals(0L, closed.getCount());
     }
 

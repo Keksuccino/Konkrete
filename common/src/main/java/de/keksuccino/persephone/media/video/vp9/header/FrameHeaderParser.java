@@ -2,6 +2,8 @@ package de.keksuccino.persephone.media.video.vp9.header;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.decoder.BitReader;
 import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
@@ -132,7 +134,7 @@ public final class FrameHeaderParser {
             if (subsamplingX && subsamplingY) throw broken("VP9 frame with 4:2:0 pixels has the wrong profile");
             throw new VideoFormatException(Problem.CHROMA_FORMAT, subsamplingX ? "4:2:2" : (subsamplingY ? "4:4:0" : "4:4:4"));
         }
-        return new VideoColors(MATRIX_COEFFICIENTS[colorSpace], fullRange, false, false, false);
+        return new VideoColors(VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED, MATRIX_COEFFICIENTS[colorSpace], fullRange, false, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
     }
 
     private static void readInterFrame(BitReader bits, FrameHeader header, int profile, Vp9Frame[] slots) throws VideoFormatException {
@@ -176,7 +178,7 @@ public final class FrameHeaderParser {
     }
 
     private static void setFrameSize(FrameHeader header, int width, int height) throws VideoFormatException {
-        VideoLimits.checkSize(width, height);
+        VideoLimits.checkSize(width, height, header.keyFrame);
         header.frameWidth = width;
         header.frameHeight = height;
         header.miCols = (width + 7) >> 3;

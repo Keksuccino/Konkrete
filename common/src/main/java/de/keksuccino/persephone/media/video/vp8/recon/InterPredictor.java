@@ -21,7 +21,7 @@ final class InterPredictor {
     private static final int WHOLE_CHROMA_PIXELS = 0xFFF8FFF8;
 
     private final SubpelPredictor predictor = new SubpelPredictor();
-    private final ReferenceWindow window = new ReferenceWindow();
+    private final ReferenceWindow window = new ReferenceWindow(0);
     /** The motion vectors of the four subblocks of a quarter. */
     private final int[] quarterMvs = new int[4];
     /** The motion vectors of the four subblocks of the chroma planes. */

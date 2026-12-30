@@ -229,11 +229,9 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     }
 
     /**
-     * Does the work of a task of {@link #pickFilter}, without the lock.
-     *
-     * @return False if the task can't go on right now, so it has to get paused. {@link #pauseFilter} has to be overridden then.
+     * Does the work of a task of {@link #pickFilter}, without the lock. Unlike the reconstruction, these tasks can't get paused, so {@link #pickFilter} must only start them when everything that they need is there.
      */
-    protected boolean runFilter(@NotNull T tools, int task, int index) {
+    protected void runFilter(@NotNull T tools, int task, int index) {
         throw new IllegalStateException("There are no filter tasks");
     }
 
@@ -241,13 +239,6 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
      * Gets called with the lock when a task of {@link #pickFilter} is done. As soon as more rows are completely filtered, this has to call {@link #setFinishedRows}.
      */
     protected void finishFilter(int task, int index) {
-    }
-
-    /**
-     * Gets called with the lock when a task of {@link #pickFilter} has to get paused, because {@link #runFilter} returned false. By default, that isn't possible and throws an exception.
-     */
-    protected void pauseFilter(int task, int index) {
-        throw new IllegalStateException("The task can't get paused");
     }
 
     /**
@@ -334,9 +325,7 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
                 case RECONSTRUCT_ROW -> {
                     return this.reconstructRow(tools, index);
                 }
-                default -> {
-                    return this.runFilter(tools, task, index);
-                }
+                default -> this.runFilter(tools, task, index);
             }
             return true;
         } finally {
@@ -383,11 +372,8 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
 
     @Override
     protected final void pauseTask(int task, int index) {
-        if (task == RECONSTRUCT_ROW) {
-            this.reconstruction.pause(index);
-        } else {
-            this.pauseFilter(task, index);
-        }
+        // The only task that ever returns false
+        this.reconstruction.pause(index);
     }
 
     @Override
@@ -458,7 +444,7 @@ public abstract class TiledFrameJob<T> extends FrameJob implements RowProgress.R
     private void recycle(int index) {
         RowCommands commands = this.commands[index];
         this.commands[index] = null;
-        if (commands != null) this.commandPool.recycle(commands);
+        if ((commands != null) && this.isReusable()) this.commandPool.recycle(commands);
     }
 
 }

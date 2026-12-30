@@ -69,6 +69,9 @@ public final class TileParser {
     private int nextMiRow;
     private int superblockSize;
     private int superblockSize4;
+    /** The subsampling of the chroma planes. */
+    private int chromaShiftX;
+    private int chromaShiftY;
     private boolean usesReferences;
     private boolean usesCdef;
     private boolean usesRestoration;
@@ -100,6 +103,8 @@ public final class TileParser {
         this.nextMiRow = this.miRowStart;
         this.superblockSize = sequence.use128x128Superblock ? Av1Constants.BLOCK_128X128 : Av1Constants.BLOCK_64X64;
         this.superblockSize4 = frame.superblockSize4;
+        this.chromaShiftX = sequence.subsamplingX;
+        this.chromaShiftY = sequence.subsamplingY;
         this.usesReferences = !header.frameIsIntra;
         this.usesCdef = sequence.enableCdef && !header.codedLossless && !header.allowIntrabc;
         this.usesRestoration = header.usesLr;
@@ -141,6 +146,7 @@ public final class TileParser {
      * Parses the next superblock row of the tile. Must not get called more often than the tile has rows.
      *
      * @param output Gets cleared first.
+     * @throws RuntimeException If the parser notices that the tile is broken. The rest of it can't get parsed then.
      */
     public void parseRow(@NotNull RowCommands output) {
         int miRow = this.nextMiRow;
@@ -164,6 +170,7 @@ public final class TileParser {
         }
         output.superblockStarts[superblock] = output.size;
         this.nextMiRow = miRow + this.superblockSize4;
+        if (this.decoder.isOverrun()) throw new IllegalStateException("AV1 tile ends too early");
     }
 
     private void parseSuperblock(int miRow, int miCol, int superblock) {
@@ -305,12 +312,19 @@ public final class TileParser {
         block.size = size;
         block.width4 = width4;
         block.height4 = height4;
-        // Blocks with a width or height of 4 share their chroma block, it belongs to the last one of them
-        block.hasChroma = (this.frame.sequence.numPlanes > 1) && ((height4 > 1) || ((miRow & 1) != 0)) && ((width4 > 1) || ((miCol & 1) != 0));
+        block.chromaSize = Av1Tables.chromaBlockSize(size, this.chromaShiftX, this.chromaShiftY);
+        // Only broken 4:2:2 video has such blocks, and everything after this needs a real size
+        if (block.chromaSize == Av1Constants.BLOCK_INVALID) throw new IllegalStateException("Invalid AV1 block size for 4:2:2");
+        // Blocks with a width or height of 4 share their chroma block if it would be smaller than that, and it belongs to the last one of them
+        int sharedX = (width4 == 1) ? this.chromaShiftX : 0;
+        int sharedY = (height4 == 1) ? this.chromaShiftY : 0;
+        block.sharedX = sharedX;
+        block.sharedY = sharedY;
+        block.hasChroma = (this.frame.sequence.numPlanes > 1) && (((sharedX & ~miCol) | (sharedY & ~miRow)) == 0);
         block.availU = miRow > this.miRowStart;
         block.availL = miCol > this.miColStart;
-        block.availUChroma = block.hasChroma && ((miRow - ((height4 == 1) ? 1 : 0)) > this.miRowStart);
-        block.availLChroma = block.hasChroma && ((miCol - ((width4 == 1) ? 1 : 0)) > this.miColStart);
+        block.availUChroma = block.hasChroma && ((miRow - sharedY) > this.miRowStart);
+        block.availLChroma = block.hasChroma && ((miCol - sharedX) > this.miColStart);
     }
 
     /** Reads everything about a block of an intra frame, except for color maps, transform sizes and coefficients (intra_frame_mode_info). */

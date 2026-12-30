@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.av1.recon;
 
 import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
+
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
@@ -11,11 +12,13 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
  */
 final class CompoundBlender {
 
-    private static final long HALVES = PixelLanes.HALVES;
     private static final long RESULT_BITS = PixelLanes.RESULT_BITS;
     private static final long SIGNS = 0x8000800080008000L;
     private static final long ONES = 0x0001000100010001L;
     private static final long AVERAGE_ROUNDING = ONES << 4;
+    // For PixelLanes.mix. The last 4 bits of the results aren't part of the pixels, so the whole shifts are 8 and 10.
+    private static final long WEIGHTED_ROUNDING = (ONES << 7) + (PixelLanes.MIX_BIAS << 4);
+    private static final long MASKED_ROUNDING = (ONES << 9) + (PixelLanes.MIX_BIAS << 6);
 
     private CompoundBlender() {
     }
@@ -86,19 +89,13 @@ final class CompoundBlender {
         for (int x = 0; x < width; x += 8) {
             int position = offset + x;
             for (int y = 0; y < height; y++) {
-                PixelLanes.store(target, position, weighted(first[lane], second[lane], weight), weighted(first[lane + 1], second[lane + 1], weight), 0);
+                long even = PixelLanes.mix(first[lane], second[lane], weight, WEIGHTED_ROUNDING, 4) - PixelLanes.MIX_BIAS;
+                long odd = PixelLanes.mix(first[lane + 1], second[lane + 1], weight, WEIGHTED_ROUNDING, 4) - PixelLanes.MIX_BIAS;
+                PixelLanes.store(target, position, even, odd, 4);
                 position += stride;
                 lane += 2;
             }
         }
-    }
-
-    private static long weighted(long a, long b, int weight) {
-        // a * weight + b * (16 - weight), in lanes with 32 bits because it needs 19 of them
-        long a0 = a & HALVES, a1 = (a >>> 16) & HALVES, b0 = b & HALVES, b1 = (b >>> 16) & HALVES;
-        long sum0 = ((a0 - b0) * weight) + (b0 << 4) + 0x0000008000000080L;
-        long sum1 = ((a1 - b1) * weight) + (b1 << 4) + 0x0000008000000080L;
-        return ((sum0 >>> 8) & 0x000007FF000007FFL) | ((sum1 << 8) & 0x07FF000007FF0000L);
     }
 
     /**
@@ -114,9 +111,15 @@ final class CompoundBlender {
             int maskPosition = x;
             for (int y = 0; y < height; y++) {
                 long weights = (long) LONGS.get(mask, maskPosition);
-                long even = masked(first[lane], second[lane], weights & PixelLanes.BYTES);
-                long odd = masked(first[lane + 1], second[lane + 1], (weights >>> 8) & PixelLanes.BYTES);
-                PixelLanes.store(target, position, even, odd, 0);
+                int weight = (int) weights & 0xFF;
+                // Difference masks have the same weight for all 8 pixels in nearly all cases. That needs only half of the time.
+                if (weights == (weight * 0x0101010101010101L)) {
+                    long even = PixelLanes.mix(first[lane], second[lane], weight, MASKED_ROUNDING, 6) - PixelLanes.MIX_BIAS;
+                    long odd = PixelLanes.mix(first[lane + 1], second[lane + 1], weight, MASKED_ROUNDING, 6) - PixelLanes.MIX_BIAS;
+                    PixelLanes.store(target, position, even, odd, 4);
+                } else {
+                    PixelLanes.store(target, position, masked(first[lane], second[lane], weights & PixelLanes.BYTES), masked(first[lane + 1], second[lane + 1], (weights >>> 8) & PixelLanes.BYTES), 0);
+                }
                 position += stride;
                 maskPosition += maskStride;
                 lane += 2;
@@ -132,7 +135,7 @@ final class CompoundBlender {
         long difference = a - b + (ONES << 14);
         long upper = PixelLanes.multiply((difference >>> 7) & PixelLanes.BYTES, weights);
         long lower = PixelLanes.multiply(difference & 0x007F007F007F007FL, weights);
-        // Everything divided by 64: only the lower part has bits that get lost, and the bias of the difference is 256 * weight now
+        // Everything divided by 64: only the lower part has bits that get lost, and the bias of the difference is 256 * weight after that
         long sum = (upper << 1) + b - (weights << 8) + (((lower + (ONES << 9)) >>> 6) & PixelLanes.BYTES);
         return (sum >>> 4) & RESULT_BITS;
     }
@@ -150,8 +153,15 @@ final class CompoundBlender {
         for (int x = 0; x < width; x += 8) {
             int position = x;
             for (int y = 0; y < height; y++) {
-                long weights = differenceWeights(first[lane], second[lane]) | (differenceWeights(first[lane + 1], second[lane + 1]) << 8);
-                LONGS.set(mask, position, inverse ? (0x4040404040404040L - weights) : weights);
+                // Differences from -247 to 247 give the lowest weight, and that's nearly always the case for all 8 pixels. Every lane has to be between 0 and 494 then.
+                long even = first[lane] - second[lane] + (ONES * 247);
+                long odd = first[lane + 1] - second[lane + 1] + (ONES * 247);
+                if (((even | (even + (ONES * 17)) | odd | (odd + (ONES * 17))) & (ONES * 0xFE00)) == 0L) {
+                    LONGS.set(mask, position, inverse ? (26 * 0x0101010101010101L) : (38 * 0x0101010101010101L));
+                } else {
+                    long weights = differenceWeights(first[lane], second[lane]) | (differenceWeights(first[lane + 1], second[lane + 1]) << 8);
+                    LONGS.set(mask, position, inverse ? (0x4040404040404040L - weights) : weights);
+                }
                 position += maskStride;
                 lane += 2;
             }

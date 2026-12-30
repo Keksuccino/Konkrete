@@ -5,28 +5,31 @@ import de.keksuccino.persephone.media.video.av1.Av1Tables;
 import de.keksuccino.persephone.media.video.av1.frame.Av1Frame;
 import de.keksuccino.persephone.media.video.av1.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.av1.parse.BlockCommands;
-import de.keksuccino.persephone.media.video.decoder.pixel.BasicIntraPredictor;
 
 /**
- * Reconstructs intra blocks, which only use pixels of the same frame: predicts every transform block from the pixels around it, and adds its residual. One object per thread, because
- * it has scratch memory.
+ * Reconstructs intra blocks, which only use pixels of the same frame: predicts every transform block from the pixels around it, and adds its residual. This class finds the pixels around the block, and the
+ * {@link IntraKernels} calculate with them. One object per thread, because it has scratch memory.
  */
 final class IntraReconstructor {
 
-    /** Mode_To_Angle: the angle in degrees for the directional modes, see {@link DirectionalIntraPredictor#predict}. */
+    /** Mode_To_Angle: the angle in degrees for the directional modes, see {@link IntraKernels#directional}. */
     private static final short[] MODE_TO_ANGLE = {0, 90, 180, 45, 135, 113, 157, 203, 67};
     private static final int ANGLE_STEP = 3;
     /** Values of {@link #mode} for blocks that don't use their normal mode. */
     private static final int MODE_FILTER = Av1Constants.UV_CFL_PRED + 1;
     private static final int MODE_PALETTE = Av1Constants.UV_CFL_PRED + 2;
-    /** Index of the first pixel of the scratch edges. The pixel in front of the row above is the one at the top left of the block. */
-    private static final int EDGE_START = 8;
+    private static final int EDGE_START = IntraKernels.EDGE_START;
 
-    private final DirectionalIntraPredictor directional = new DirectionalIntraPredictor();
-    private final ChromaFromLumaPredictor chromaFromLuma = new ChromaFromLumaPredictor();
-    // Edges of blocks that don't have all of their neighbor pixels
-    private final byte[] aboveScratch = new byte[EDGE_START + 64 + 8];
-    private final byte[] leftScratch = new byte[EDGE_START + 64 + 8];
+    private final IntraKernels kernels;
+    /** Turns pixels into bytes. */
+    private final int pixelShift;
+    /** Turns units of 4 pixels into bytes. */
+    private final int unitShift;
+    /** Number of ints with the 8 colors of a palette, which have 8 or 16 bits each. */
+    private final int colorInts;
+    // Edges of blocks that don't have all of their neighbor pixels, see IntraKernels.completeEdges
+    private final byte[] aboveScratch;
+    private final byte[] leftScratch;
 
     // The current block in the current plane, positions and sizes are in units of 4 pixels of the plane
     private int startX4;
@@ -44,13 +47,25 @@ final class IntraReconstructor {
     private int angle;
     private int filterMode;
     private boolean smoothNeighbor;
-    /** Index of the two ints with the colors of the plane. */
+    /** Index of the first int with the colors of the plane. */
     private int paletteColors;
     /** Index of the first int of the color map. */
     private int paletteMap;
     /** Number of ints in every row of the color map. */
     private int paletteStride;
     private int cflAlpha;
+
+    /**
+     * @param pixelShift See {@link ReconstructionContext#pixelShift}.
+     */
+    IntraReconstructor(IntraKernels kernels, int pixelShift) {
+        this.kernels = kernels;
+        this.pixelShift = pixelShift;
+        this.unitShift = 2 + pixelShift;
+        this.colorInts = 2 << pixelShift;
+        this.aboveScratch = new byte[EDGE_START + (64 << pixelShift) + 8];
+        this.leftScratch = new byte[EDGE_START + (64 << pixelShift) + 8];
+    }
 
     /**
      * Reconstructs an intra block.
@@ -62,15 +77,18 @@ final class IntraReconstructor {
         int blockSize = header & BlockCommands.HEADER_SIZE_MASK;
         int width4 = Av1Tables.BLOCK_WIDTH_4[blockSize];
         int height4 = Av1Tables.BLOCK_HEIGHT_4[blockSize];
-        int chromaWidth4 = (width4 + 1) >> 1;
-        int chromaHeight4 = (height4 + 1) >> 1;
+        int shiftX = context.chromaShiftX;
+        int shiftY = context.chromaShiftY;
+        int chromaWidth4 = (width4 + shiftX) >> shiftX;
+        int chromaHeight4 = (height4 + shiftY) >> shiftY;
+        int colorInts = this.colorInts;
         int intra = commands[position++];
         int cflAlphas = 0;
         if (((intra >> BlockCommands.INTRA_CHROMA_MODE_SHIFT) & 15) == Av1Constants.UV_CFL_PRED) cflAlphas = commands[position++];
         int lumaPalette = position;
-        if ((intra & BlockCommands.INTRA_PALETTE_Y) != 0) position += 3 + ((height4 << 2) * ((width4 + 1) >> 1));
+        if ((intra & BlockCommands.INTRA_PALETTE_Y) != 0) position += 1 + colorInts + ((height4 << 2) * ((width4 + 1) >> 1));
         int chromaPalette = position;
-        if ((intra & BlockCommands.INTRA_PALETTE_UV) != 0) position += 5 + ((chromaHeight4 << 2) * ((chromaWidth4 + 1) >> 1));
+        if ((intra & BlockCommands.INTRA_PALETTE_UV) != 0) position += 1 + (2 * colorInts) + ((chromaHeight4 << 2) * ((chromaWidth4 + 1) >> 1));
         boolean residual = (header & BlockCommands.HEADER_SKIP) == 0;
         // The number of transform blocks isn't needed, it follows from the sizes
         if (residual) position++;
@@ -85,10 +103,14 @@ final class IntraReconstructor {
                 txSize = (header >> BlockCommands.HEADER_CHROMA_TX_SIZE_SHIFT) & 31;
                 this.startChroma(context, intra, header, miRow, miCol, chromaWidth4, chromaPalette);
                 if (this.mode == Av1Constants.UV_CFL_PRED) this.loadCflLuma(context, header, miRow, miCol, width4, height4, txSize);
+                int fromX4 = chunkX4 >> shiftX;
+                int fromY4 = chunkY4 >> shiftY;
+                int toX4 = Math.min(fromX4 + (16 >> shiftX), chromaWidth4);
+                int toY4 = Math.min(fromY4 + (16 >> shiftY), chromaHeight4);
                 for (int plane = 1; plane < 3; plane++) {
                     this.cflAlpha = (plane == 1) ? (cflAlphas >> 16) : (short) cflAlphas;
-                    this.paletteColors = chromaPalette + (plane << 1) - 1;
-                    position = this.reconstructChunk(context, commands, position, header, residual, plane, txSize, chunkX4 >> 1, chunkY4 >> 1, Math.min((chunkX4 >> 1) + 8, chromaWidth4), Math.min((chunkY4 >> 1) + 8, chromaHeight4));
+                    this.paletteColors = chromaPalette + 1 + ((plane - 1) * colorInts);
+                    position = this.reconstructChunk(context, commands, position, header, residual, plane, txSize, fromX4, fromY4, toX4, toY4);
                 }
             }
         }
@@ -108,7 +130,7 @@ final class IntraReconstructor {
         if ((intra & BlockCommands.INTRA_PALETTE_Y) != 0) {
             this.mode = MODE_PALETTE;
             this.paletteColors = palette + 1;
-            this.paletteMap = palette + 3;
+            this.paletteMap = palette + 1 + this.colorInts;
             this.paletteStride = (width4 + 1) >> 1;
         } else if ((intra & BlockCommands.INTRA_USE_FILTER) != 0) {
             this.mode = MODE_FILTER;
@@ -122,18 +144,20 @@ final class IntraReconstructor {
      * Prepares both chroma planes, except for the colors of their palettes and the alpha of UV_CFL_PRED.
      */
     private void startChroma(ReconstructionContext context, int intra, int header, int miRow, int miCol, int chromaWidth4, int palette) {
-        this.startX4 = miCol >> 1;
-        this.startY4 = miRow >> 1;
-        this.superblockX4 = (miCol - context.superblockMiCol) >> 1;
-        this.superblockY4 = (miRow - context.superblockMiRow) >> 1;
+        int shiftX = context.chromaShiftX;
+        int shiftY = context.chromaShiftY;
+        this.startX4 = miCol >> shiftX;
+        this.startY4 = miRow >> shiftY;
+        this.superblockX4 = (miCol - context.superblockMiCol) >> shiftX;
+        this.superblockY4 = (miRow - context.superblockMiRow) >> shiftY;
         this.availableAbove = (header & BlockCommands.HEADER_AVAILABLE_ABOVE_CHROMA) != 0;
         this.availableLeft = (header & BlockCommands.HEADER_AVAILABLE_LEFT_CHROMA) != 0;
-        this.frameWidth4 = context.frame.header.miCols >> 1;
-        this.frameHeight4 = context.frame.header.miRows >> 1;
+        this.frameWidth4 = context.frame.header.miCols >> shiftX;
+        this.frameHeight4 = context.frame.header.miRows >> shiftY;
         this.smoothNeighbor = (intra & BlockCommands.INTRA_SMOOTH_NEIGHBOR_CHROMA) != 0;
         if ((intra & BlockCommands.INTRA_PALETTE_UV) != 0) {
             this.mode = MODE_PALETTE;
-            this.paletteMap = palette + 5;
+            this.paletteMap = palette + 1 + (2 * this.colorInts);
             this.paletteStride = (chromaWidth4 + 1) >> 1;
         } else {
             this.setMode((intra >> BlockCommands.INTRA_CHROMA_MODE_SHIFT) & 15, (intra >> BlockCommands.INTRA_CHROMA_ANGLE_SHIFT) & 7);
@@ -165,12 +189,14 @@ final class IntraReconstructor {
         // The sizes of transform blocks are powers of two, so this rounds up to the end of the last one
         int endX4 = miCol + ((Math.min(width4, context.frame.header.miCols - miCol) + txWidth4 - 1) & -txWidth4);
         int endY4 = miRow + ((Math.min(height4, context.frame.header.miRows - miRow) + txHeight4 - 1) & -txHeight4);
-        // Chroma of blocks with a width or height of 4 also belongs to the luma blocks in front of them
-        int lumaX4 = miCol & ~1;
-        int lumaY4 = miRow & ~1;
+        int shiftX = context.chromaShiftX;
+        int shiftY = context.chromaShiftY;
+        // Smaller chroma planes can have blocks that also belong to the luma blocks in front of this one
+        int lumaX4 = miCol & -(1 << shiftX);
+        int lumaY4 = miRow & -(1 << shiftY);
         int stride = picture.strides[0];
-        int offset = Av1Frame.ORIGIN + ((lumaY4 << 2) * stride) + (lumaX4 << 2);
-        this.chromaFromLuma.load(picture.planes[0], offset, stride, Av1Tables.TX_WIDTH[chromaTxSize], Av1Tables.TX_HEIGHT[chromaTxSize], (endX4 - lumaX4) << 1, (endY4 - lumaY4) << 1);
+        int offset = Av1Frame.ORIGIN + ((lumaY4 << 2) * stride) + (lumaX4 << this.unitShift);
+        this.kernels.loadLuma(picture.planes[0], offset, stride, shiftX, shiftY, Av1Tables.TX_WIDTH[chromaTxSize], Av1Tables.TX_HEIGHT[chromaTxSize], (endX4 - lumaX4) << (2 - shiftX), (endY4 - lumaY4) << (2 - shiftY));
     }
 
     /**
@@ -186,13 +212,14 @@ final class IntraReconstructor {
         // Transform blocks that start outside of the frame don't exist
         toX4 = Math.min(toX4, this.frameWidth4 - this.startX4);
         toY4 = Math.min(toY4, this.frameHeight4 - this.startY4);
-        int row = Av1Frame.ORIGIN + ((this.startY4 + fromY4) * (stride << 2)) + (this.startX4 << 2);
+        int unitShift = this.unitShift;
+        int row = Av1Frame.ORIGIN + ((this.startY4 + fromY4) * (stride << 2)) + (this.startX4 << unitShift);
         for (int y4 = fromY4; y4 < toY4; y4 += height4, row += stride * height) {
             for (int x4 = fromX4; x4 < toX4; x4 += width4) {
-                int offset = row + (x4 << 2);
+                int offset = row + (x4 << unitShift);
                 if (this.mode == MODE_PALETTE) {
                     int map = this.paletteMap + ((y4 << 2) * this.paletteStride) + (x4 >> 1);
-                    PaletteIntraPredictor.predict(pixels, offset, stride, width, height, commands, this.paletteColors, map, this.paletteStride, (x4 & 1) != 0);
+                    this.kernels.palette(pixels, offset, stride, width, height, commands, this.paletteColors, map, this.paletteStride, (x4 & 1) != 0);
                 } else {
                     this.predict(context, plane, pixels, offset, stride, x4, y4, width, height);
                 }
@@ -200,7 +227,7 @@ final class IntraReconstructor {
                     int command = commands[position++];
                     int count = command & BlockCommands.TX_COUNT_MASK;
                     if (count > 0) {
-                        context.transform.add(commands, position, count, txSize, (command >> BlockCommands.TX_TYPE_SHIFT) & 15, (header & BlockCommands.HEADER_LOSSLESS) != 0, pixels, offset, stride);
+                        context.residual.add(commands, position, count, txSize, (command >> BlockCommands.TX_TYPE_SHIFT) & 15, (header & BlockCommands.HEADER_LOSSLESS) != 0, pixels, offset, stride);
                         position += count;
                     }
                 }
@@ -224,7 +251,7 @@ final class IntraReconstructor {
         int aboveOffset = offset - stride;
         if ((superblockY4 == 0) && haveAbove) {
             above = context.frame.bottomLines[plane];
-            aboveOffset = bottomLineOffset(context, plane) + ((this.startX4 + x4) << 2);
+            aboveOffset = bottomLineOffset(context, plane) + ((this.startX4 + x4) << this.unitShift);
         }
         // Number of pixels up to the end of the frame
         int leftoverWidth = (this.frameWidth4 - this.startX4 - x4) << 2;
@@ -241,42 +268,42 @@ final class IntraReconstructor {
             }
             aboveCount = Math.min(aboveCount, leftoverWidth);
             leftCount = Math.min(leftCount, leftoverHeight);
-            this.directional.predict(pixels, offset, stride, width, height, angle, above, aboveOffset, aboveCount, leftCount, haveAbove, haveLeft, context.frame.sequence.enableIntraEdgeFilter, this.smoothNeighbor);
+            this.kernels.directional(pixels, offset, stride, width, height, angle, above, aboveOffset, aboveCount, leftCount, haveAbove, haveLeft, context.frame.sequence.enableIntraEdgeFilter, this.smoothNeighbor);
             return;
         }
         byte[] left = pixels;
-        int leftOffset = offset - 1;
+        int leftOffset = offset - (1 << this.pixelShift);
         int leftStep = stride;
         if (!haveAbove || !haveLeft || (leftoverWidth < width) || (leftoverHeight < height)) {
-            this.completeEdges(above, aboveOffset, pixels, leftOffset, stride, width, height, haveAbove, haveLeft, leftoverWidth, leftoverHeight);
+            this.kernels.completeEdges(above, aboveOffset, pixels, leftOffset, stride, width, height, haveAbove, haveLeft, leftoverWidth, leftoverHeight, this.aboveScratch, this.leftScratch);
             above = this.aboveScratch;
             left = this.leftScratch;
             aboveOffset = EDGE_START;
             leftOffset = EDGE_START;
-            leftStep = 1;
+            leftStep = 1 << this.pixelShift;
         }
         if (mode == Av1Constants.UV_CFL_PRED) {
-            int dc = BasicIntraPredictor.dc(width, height, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft);
-            this.chromaFromLuma.predict(pixels, offset, stride, width, height, this.cflAlpha, dc);
+            this.kernels.chromaFromLuma(pixels, offset, stride, width, height, this.cflAlpha, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft);
         } else if (mode == MODE_FILTER) {
-            RecursiveIntraPredictor.predict(pixels, offset, stride, width, height, this.filterMode, above, aboveOffset, left, leftOffset, leftStep);
+            this.kernels.recursive(pixels, offset, stride, width, height, this.filterMode, above, aboveOffset, left, leftOffset, leftStep);
         } else {
-            predictSimple(pixels, offset, stride, width, height, mode, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft);
+            this.predictSimple(pixels, offset, stride, width, height, mode, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft);
         }
     }
 
     /**
      * Predicts a block with one of the modes that only need the pixels directly above and on the left of the block.
      */
-    private static void predictSimple(byte[] target, int offset, int stride, int width, int height, int mode, byte[] above, int aboveOffset, byte[] left, int leftOffset, int leftStep, boolean haveAbove, boolean haveLeft) {
+    private void predictSimple(byte[] target, int offset, int stride, int width, int height, int mode, byte[] above, int aboveOffset, byte[] left, int leftOffset, int leftStep, boolean haveAbove, boolean haveLeft) {
+        IntraKernels kernels = this.kernels;
         switch (mode) {
-            case Av1Constants.DC_PRED -> BasicIntraPredictor.fill(target, offset, stride, width, height, BasicIntraPredictor.dc(width, height, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft));
-            case Av1Constants.V_PRED -> BasicIntraPredictor.vertical(target, offset, stride, width, height, above, aboveOffset);
-            case Av1Constants.H_PRED -> BasicIntraPredictor.horizontal(target, offset, stride, width, height, left, leftOffset, leftStep);
-            case Av1Constants.SMOOTH_PRED -> SmoothIntraPredictor.smooth(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
-            case Av1Constants.SMOOTH_V_PRED -> SmoothIntraPredictor.smoothVertical(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
-            case Av1Constants.SMOOTH_H_PRED -> SmoothIntraPredictor.smoothHorizontal(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
-            default -> PaethIntraPredictor.predict(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
+            case Av1Constants.DC_PRED -> kernels.dc(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft);
+            case Av1Constants.V_PRED -> kernels.vertical(target, offset, stride, width, height, above, aboveOffset);
+            case Av1Constants.H_PRED -> kernels.horizontal(target, offset, stride, width, height, left, leftOffset, leftStep);
+            case Av1Constants.SMOOTH_PRED -> kernels.smooth(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
+            case Av1Constants.SMOOTH_V_PRED -> kernels.smoothVertical(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
+            case Av1Constants.SMOOTH_H_PRED -> kernels.smoothHorizontal(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
+            default -> kernels.paeth(target, offset, stride, width, height, above, aboveOffset, left, leftOffset, leftStep);
         }
     }
 
@@ -287,31 +314,6 @@ final class IntraReconstructor {
         return context.frame.bottomLineOffset(plane, (context.superblockMiRow / context.frame.superblockSize4) - 1);
     }
 
-    /**
-     * Writes AboveRow and LeftCol of the specification into the scratch edges, for blocks at the edges of the frame or tile. Pixels that don't exist get replaced with others.
-     *
-     * @param availableWidth Number of pixels up to the end of the frame, may be larger than the width.
-     */
-    private void completeEdges(byte[] above, int aboveOffset, byte[] left, int leftOffset, int leftStep, int width, int height, boolean haveAbove, boolean haveLeft, int availableWidth, int availableHeight) {
-        byte[] aboveScratch = this.aboveScratch;
-        byte[] leftScratch = this.leftScratch;
-        int corner = 128;
-        if (haveAbove) {
-            corner = above[haveLeft ? (aboveOffset - 1) : aboveOffset];
-            for (int x = 0; x < width; x++) {
-                aboveScratch[EDGE_START + x] = above[aboveOffset + Math.min(x, availableWidth - 1)];
-            }
-        }
-        if (haveLeft) {
-            if (!haveAbove) corner = left[leftOffset];
-            for (int y = 0; y < height; y++) {
-                leftScratch[EDGE_START + y] = left[leftOffset + (Math.min(y, availableHeight - 1) * leftStep)];
-            }
-        }
-        if (!haveAbove) BasicIntraPredictor.fill(aboveScratch, EDGE_START, 0, width, 1, haveLeft ? (corner & 255) : 127);
-        if (!haveLeft) BasicIntraPredictor.fill(leftScratch, EDGE_START, 0, height, 1, haveAbove ? (corner & 255) : 129);
-        aboveScratch[EDGE_START - 1] = (byte) corner;
-    }
 
     /**
      * Predicts the intra part of an inter-intra block.
@@ -321,27 +323,29 @@ final class IntraReconstructor {
      */
     public void predictInterIntra(ReconstructionContext context, int plane, int x, int y, int width, int height, int mode, boolean haveLeft, boolean haveAbove, byte[] target, int offset, int stride) {
         DecodingFrame frame = context.frame;
-        int shift = (plane == 0) ? 2 : 1;
+        int shiftX = (plane == 0) ? 2 : (2 - context.chromaShiftX);
+        int shiftY = (plane == 0) ? 2 : (2 - context.chromaShiftY);
         int leftStep = context.picture.strides[plane];
         byte[] left = context.picture.planes[plane];
-        int leftOffset = Av1Frame.ORIGIN + (y * leftStep) + x - 1;
+        int blockOffset = Av1Frame.ORIGIN + (y * leftStep) + (x << this.pixelShift);
+        int leftOffset = blockOffset - (1 << this.pixelShift);
         byte[] above = left;
-        int aboveOffset = leftOffset + 1 - leftStep;
-        if (haveAbove && (y == (context.superblockMiRow << shift))) {
+        int aboveOffset = blockOffset - leftStep;
+        if (haveAbove && (y == (context.superblockMiRow << shiftY))) {
             above = frame.bottomLines[plane];
-            aboveOffset = bottomLineOffset(context, plane) + x;
+            aboveOffset = bottomLineOffset(context, plane) + (x << this.pixelShift);
         }
-        int leftoverWidth = (frame.header.miCols << shift) - x;
-        int leftoverHeight = (frame.header.miRows << shift) - y;
+        int leftoverWidth = (frame.header.miCols << shiftX) - x;
+        int leftoverHeight = (frame.header.miRows << shiftY) - y;
         if (!haveAbove || !haveLeft || (leftoverWidth < width) || (leftoverHeight < height)) {
-            this.completeEdges(above, aboveOffset, left, leftOffset, leftStep, width, height, haveAbove, haveLeft, leftoverWidth, leftoverHeight);
+            this.kernels.completeEdges(above, aboveOffset, left, leftOffset, leftStep, width, height, haveAbove, haveLeft, leftoverWidth, leftoverHeight, this.aboveScratch, this.leftScratch);
             above = this.aboveScratch;
             left = this.leftScratch;
             aboveOffset = EDGE_START;
             leftOffset = EDGE_START;
-            leftStep = 1;
+            leftStep = 1 << this.pixelShift;
         }
-        predictSimple(target, offset, stride, width, height, mode, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft);
+        this.predictSimple(target, offset, stride, width, height, mode, above, aboveOffset, left, leftOffset, leftStep, haveAbove, haveLeft);
     }
 
 }

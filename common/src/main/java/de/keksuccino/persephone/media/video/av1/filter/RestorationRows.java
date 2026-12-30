@@ -16,19 +16,23 @@ import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
  * </ol>
  * Only the part of the unit inside of one stripe gets filtered at a time. Its rows are numbered from 0 to {@link #height} - 1, the rows around it reach from -3 to
  * {@link #height} + 2. The filters write their results directly into the picture, row after row from top to bottom. That works because they load every row before they
- * overwrite it, and because {@link #keepRightPixels()} saves the pixels that the next unit still needs unfiltered.
+ * overwrite it, and because {@link #keepRightPixels()} saves the pixels that the next unit still needs unfiltered.<br><br>
+ *
+ * Offsets and strides count bytes, and widths count pixels.
  */
 final class RestorationRows {
 
     /** No unit is wider, because the last one gets less than half a unit (of 256 pixels at most) on top. */
     static final int MAX_WIDTH = 384;
-    /** Index of the first pixel of the unit in a loaded row. */
+    /** Index of the first byte of the first pixel of the unit in a loaded row, no matter how many bytes a pixel has. */
     static final int PADDING = 8;
-    /** Size for arrays of loaded rows. Filters can read 24 bytes behind the unit. */
-    static final int ROW_SIZE = PADDING + MAX_WIDTH + 24;
+
+    /** {@link de.keksuccino.persephone.media.video.decoder.frame.PixelFormat#pixelShift()} of the picture. */
+    private final int pixelShift;
 
     byte[] picture;
     int stride;
+    /** Width of the unit in pixels. */
     int width;
     int height;
     /** Index of the first pixel of the unit in {@link #picture}. */
@@ -36,14 +40,29 @@ final class RestorationRows {
 
     private boolean firstColumn;
     private boolean lastColumn;
+    // Sizes in bytes for load, which runs for every row: the unit, and the pixels on both sides of it that the picture has
+    private int unitBytes;
+    private int leftBytes;
+    private int rightBytes;
     private byte[] boundaryRows;
     /** Index of the first pixel of the unit in the two rows above and below the stripe, or -1 where the picture ends. */
     private final int[] above = new int[2];
     private final int[] below = new int[2];
-    /** The last 8 unfiltered pixels of every row of the unit to the left, if that unit got filtered already. */
+    /** The last 8 bytes of every row of the unit to the left before it got filtered, so 4 or 8 pixels. Only used if that unit got filtered already. */
     private long[] leftPixels = new long[64];
     private long[] rightPixels = new long[64];
     private boolean hasLeftPixels;
+
+    RestorationRows(int pixelShift) {
+        this.pixelShift = pixelShift;
+    }
+
+    /**
+     * Size for arrays of loaded rows. Filters can read 24 pixels behind the unit.
+     */
+    static int rowSize(int pixelShift) {
+        return PADDING + ((MAX_WIDTH + 24) << pixelShift);
+    }
 
     /**
      * Starts a stripe.
@@ -80,20 +99,23 @@ final class RestorationRows {
     void nextUnit(int width, boolean lastColumn) {
         if (this.width > 0) {
             this.firstColumn = false;
-            this.offset += this.width;
+            this.offset += this.unitBytes;
             for (int i = 0; i < 2; i++) {
-                if (this.above[i] >= 0) this.above[i] += this.width;
-                if (this.below[i] >= 0) this.below[i] += this.width;
+                if (this.above[i] >= 0) this.above[i] += this.unitBytes;
+                if (this.below[i] >= 0) this.below[i] += this.unitBytes;
             }
         }
         this.width = width;
         this.lastColumn = lastColumn;
+        this.unitBytes = width << this.pixelShift;
+        this.leftBytes = this.firstColumn ? 0 : (3 << this.pixelShift);
+        this.rightBytes = lastColumn ? 0 : (3 << this.pixelShift);
     }
 
     /** Saves the last pixels of every row for the next unit. Has to get called before the unit gets filtered, otherwise the next one reads pixels that are filtered already. */
     void keepRightPixels() {
         if (this.lastColumn) return;
-        int position = this.offset + this.width - 8;
+        int position = this.offset + this.unitBytes - 8;
         for (int row = 0; row < this.height; row++, position += this.stride) this.rightPixels[row] = (long) LONGS.get(this.picture, position);
     }
 
@@ -108,8 +130,21 @@ final class RestorationRows {
 
     /**
      * Copies a row of the unit together with the 3 pixels to its left and right. The first pixel of the unit is at {@link #PADDING}.
+     *
+     * @param row From -3 to {@link #height} + 2.
+     * @param target Has at least {@link #rowSize} bytes.
      */
     void load(int row, byte @NotNull [] target) {
+        this.load(row, target, PADDING);
+    }
+
+    /**
+     * The same for any position in the target, so it can have many rows.
+     *
+     * @param offset Where the first byte of the unit goes. The {@link #PADDING} bytes in front of it can get overwritten too, no matter how many bytes a pixel has. Behind the unit, only the 3 pixels get written. So
+     *               rows right behind each other need that much space between them.
+     */
+    void load(int row, byte @NotNull [] target, int offset) {
         byte[] source = this.picture;
         int position;
         boolean inside = false;
@@ -124,17 +159,28 @@ final class RestorationRows {
             position = this.offset + (row * this.stride);
             inside = true;
         }
-        int left = this.firstColumn ? 0 : 3;
-        int right = this.lastColumn ? 0 : 3;
-        System.arraycopy(source, position - left, target, PADDING - left, left + this.width + right);
+        int left = this.leftBytes;
+        System.arraycopy(source, position - left, target, offset - left, left + this.unitBytes + this.rightBytes);
         if (this.firstColumn) {
-            Arrays.fill(target, PADDING - 3, PADDING, target[PADDING]);
+            repeatPixel(target, offset, offset - (3 << this.pixelShift), this.pixelShift);
         } else if (inside && this.hasLeftPixels) {
-            LONGS.set(target, PADDING - 8, this.leftPixels[row]);
+            LONGS.set(target, offset - PADDING, this.leftPixels[row]);
         }
         if (this.lastColumn) {
-            int end = PADDING + this.width;
-            Arrays.fill(target, end, end + 3, target[end - 1]);
+            int end = offset + this.unitBytes;
+            repeatPixel(target, end - (1 << this.pixelShift), end, this.pixelShift);
+        }
+    }
+
+    /** Writes a pixel three times to another position of the row. */
+    private static void repeatPixel(byte[] row, int pixel, int position, int pixelShift) {
+        if (pixelShift == 0) {
+            Arrays.fill(row, position, position + 3, row[pixel]);
+            return;
+        }
+        for (int i = position; i < (position + 6); i += 2) {
+            row[i] = row[pixel];
+            row[i + 1] = row[pixel + 1];
         }
     }
 

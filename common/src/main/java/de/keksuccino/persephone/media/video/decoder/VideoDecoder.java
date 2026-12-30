@@ -89,6 +89,13 @@ public interface VideoDecoder extends Closeable {
     int getPendingPictures();
 
     /**
+     * Forgets all reference frames, so decoding starts again at the next key frame, and everything in front of it gets left out. Pictures that didn't get returned yet stay, unlike with {@link #reset()}.<br>
+     * Has to get called when the next data doesn't belong to the one before, like at the start of the next round of a video that loops. Some videos got cut in the middle and don't start with a key frame. Their first frames
+     * would use the last ones of the round before, which looks completely broken.
+     */
+    void restart();
+
+    /**
      * Forgets everything, to go on at another position of the video. The next data should start with a key frame. Everything in front of the next key frame gets left out, because it needs frames from
      * before the reset.<br>
      * Pictures that got returned already stay valid until they get released, all others are gone. The degradation doesn't change.
@@ -96,10 +103,44 @@ public interface VideoDecoder extends Closeable {
     void reset();
 
     /**
-     * How much quality the decoder may give up when the computer is too slow for the video. Only frames that no other frame uses as reference get worse or left out, so errors never add up.<br>
-     * The default is {@link Degradation#NONE}. A change only counts for data that gets submitted afterwards, and stays until the next one, so it can be different for every packet.
+     * How much quality the decoder may give up when the computer is too slow for the video. After going back, the pictures can still have small errors until the next key frame, see
+     * {@link de.keksuccino.persephone.media.video.decoder.frame.VideoFrame#exact}.<br>
+     * The default is {@link Degradation#NONE}. Then all pictures are exact, no matter how slow the computer is. A change only counts for data that gets submitted afterwards, and stays until the next one, so it can be
+     * different for every packet.
      */
     void setDegradation(@NotNull Degradation degradation);
+
+    /**
+     * Tells when the pictures of a playing video are needed. Then the video that needs them first comes first, and if the system doesn't protect the game from busy threads, only as many of them work as necessary. The default is that
+     * all threads decode everything as fast as possible, which is right for everything else, like jumping to another position.<br>
+     * This never changes the pictures. The clock of the video and the one of the computer drift apart, so call it again from time to time, for example with every packet.
+     *
+     * @param timestamp The timestamp that belongs to this moment, also if no picture has exactly this one.
+     * @param nanosPerUnit How many nanoseconds pass while the timestamps grow by 1.
+     * @param reserveNanos How much earlier than on screen the pictures should be finished. That's for everything that takes longer than expected. With a reserve close to the time for which the data gets submitted in advance,
+     *                     more threads work than necessary.
+     */
+    void setPace(long timestamp, double nanosPerUnit, long reserveNanos);
+
+    /**
+     * Makes all threads decode as fast as possible again, for example after a jump. Does nothing if there is no pace.
+     */
+    void clearPace();
+
+    /**
+     * How many nanoseconds it probably takes until a packet would be finished if it got submitted now and all threads worked. The decoder learns that from the frames before, with the {@link Degradation} they had.
+     * Other videos count too, but only as far as their pictures are needed earlier.
+     *
+     * @param size Number of bytes of the packet.
+     * @param timestamp The one that the packet would get submitted with.
+     */
+    long estimateNanos(int size, long timestamp);
+
+    /**
+     * The part of the time that all threads have to work on average, so that all videos with a {@link #setPace pace} get their pictures in time. Above 1, the computer is too slow. It's an estimate too, and 0 if nothing is
+     * known yet.
+     */
+    double getLoad();
 
     /**
      * Stops decoding and frees everything. Works on any thread, also to abort a call of {@link #submit} or {@link #await} that waits on another one.<br>

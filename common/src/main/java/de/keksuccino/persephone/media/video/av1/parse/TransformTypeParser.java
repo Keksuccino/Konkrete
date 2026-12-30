@@ -6,7 +6,6 @@ import de.keksuccino.persephone.media.video.av1.entropy.Cdfs;
 import de.keksuccino.persephone.media.video.av1.entropy.RangeDecoder;
 import de.keksuccino.persephone.media.video.av1.header.FrameHeader;
 import org.jetbrains.annotations.NotNull;
-import java.util.Arrays;
 
 /**
  * Finds out the transform types of transform blocks (sections 5.11.40, 5.11.47 and 5.11.48 of the specification). A type is the combination of a vertical and a horizontal
@@ -54,10 +53,14 @@ final class TransformTypeParser {
     private final boolean[] codedTypes = new boolean[Av1Constants.MAX_SEGMENTS];
     private FrameHeader header;
     private RangeDecoder decoder;
+    private int chromaShiftX;
+    private int chromaShiftY;
 
     void startTile(@NotNull FrameHeader header, @NotNull RangeDecoder decoder) {
         this.header = header;
         this.decoder = decoder;
+        this.chromaShiftX = header.sequence.subsamplingX;
+        this.chromaShiftY = header.sequence.subsamplingY;
         for (int segment = 0; segment < Av1Constants.MAX_SEGMENTS; segment++) {
             this.codedTypes[segment] = header.getQIndex(segment, header.baseQIdx) > 0;
         }
@@ -105,9 +108,7 @@ final class TransformTypeParser {
      * @param x4 Position in the block, in units of 4 pixels.
      */
     void storeLuma(int x4, int y4, int width4, int height4, int txType) {
-        for (int y = y4; y < y4 + height4; y++) {
-            Arrays.fill(this.lumaTypes, (y << 5) + x4, (y << 5) + x4 + width4, (byte) txType);
-        }
+        Runs.fillRows(this.lumaTypes, (y4 << 5) + x4, 32, width4, height4, txType);
     }
 
     /**
@@ -118,7 +119,7 @@ final class TransformTypeParser {
     int getChroma(@NotNull Block block, int txSize, int x4, int y4) {
         if (block.lossless) return Av1Constants.DCT_DCT;
         int set = this.txSet(block, txSize);
-        int txType = block.isInter ? this.lumaTypes[(y4 << 6) + (x4 << 1)] : Av1Tables.MODE_TO_TX_TYPE[block.uvMode];
+        int txType = block.isInter ? this.lumaTypes[((y4 << this.chromaShiftY) << 5) + (x4 << this.chromaShiftX)] : Av1Tables.MODE_TO_TX_TYPE[block.uvMode];
         int allowed = block.isInter ? INTER_SET_TYPES[set] : INTRA_SET_TYPES[set];
         return (((allowed >> txType) & 1) != 0) ? txType : Av1Constants.DCT_DCT;
     }

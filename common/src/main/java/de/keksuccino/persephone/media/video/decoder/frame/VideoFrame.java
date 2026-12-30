@@ -10,28 +10,33 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <b>Only the decoder may change the pixels.</b> It uses them for the next frames too, so everything that somebody else writes into them can appear in later pictures.<br><br>
  *
- * Every plane is one byte array with one unsigned byte per pixel. Pixel {@code (x, y)} of a plane is at {@code ORIGIN + y * strides[plane] + x}:
+ * Every plane is one byte array. The {@link #format} tells how many bytes a pixel has and how large the chroma planes are. {@link #getPixel} reads any pixel of any format. That's fine for a few of them, but
+ * code that goes through whole pictures should calculate the index on its own. All of these numbers count bytes, and not pixels:
  * <pre>{@code
- * int luma = frame.planes[0][VideoFrame.ORIGIN + (y * frame.strides[0]) + x] & 0xFF;
- * int u = frame.planes[1][VideoFrame.ORIGIN + ((y >> 1) * frame.strides[1]) + (x >> 1)] & 0xFF;
- * int v = frame.planes[2][VideoFrame.ORIGIN + ((y >> 1) * frame.strides[2]) + (x >> 1)] & 0xFF;
+ * PixelFormat format = frame.format;
+ * int row = VideoFrame.ORIGIN + ((y >> format.shiftY(plane)) * frame.strides[plane]);
+ * int index = row + ((x >> format.shiftX(plane)) << format.pixelShift());
  * }</pre>
  * The memory is larger than the picture. Only the {@link de.keksuccino.persephone.media.video.decoder.DecodedPicture#width} and
  * {@link de.keksuccino.persephone.media.video.decoder.DecodedPicture#height} tell how much of it is visible. Everything on the right of that and below it is useless, like leftovers of older
  * frames.<br><br>
  *
- * <b>For decoders:</b> The width and height of the memory are multiples of the largest block of the codec, so blocks may reach over the edge of the picture. Between two rows there are
- * {@link #ROW_SLACK} unused bytes, half of them in front of a row and half of them behind it, and the array ends at least 64 bytes after the last row. So code that reads 8 bytes at once can read a
- * few bytes over the start and the end of a row, but it never gets useful pixels there. Never write into these unused bytes.<br><br>
+ * <b>For decoders:</b> The width and height of the memory are multiples of the largest block of the codec, so blocks may reach over the edge of the picture. Between two rows there are at least
+ * {@link #ROW_SLACK} unused bytes, there are {@link #ORIGIN} of them in front of the first row, and at least {@link #ROW_SLACK} behind the last one. So code that reads several pixels at once can read a few
+ * bytes over the start and the end of a row, but it never gets useful pixels there. Never write into these unused bytes.<br><br>
  *
  * Frames get reused, see {@link FramePool}. Everything that keeps a frame owns one reference to it, and has to give it back with {@link #release()}. {@link #retain()} makes another one.
  */
 public class VideoFrame {
 
-    /** Number of unused bytes between two rows of a plane. */
+    /** The smallest number of unused bytes between two rows of a plane, no matter how many bytes a pixel has. */
     public static final int ROW_SLACK = 64;
-    /** Array index of the first pixel of every plane. */
-    public static final int ORIGIN = ROW_SLACK / 2;
+    /**
+     * Array index of the first byte of the first pixel of every plane. An array normally has a header of 16 bytes in the memory and starts at a cache line if it's large, so this is the start of the next line.
+     */
+    public static final int ORIGIN = 48;
+    /** Number of bytes that processors move between the memory and their caches at once. */
+    private static final int CACHE_LINE = 64;
     /** Value of {@link #finishedRows} for frames that are completely done, no matter if decoding them worked or failed. */
     public static final int ALL_ROWS = Integer.MAX_VALUE;
 
@@ -39,11 +44,14 @@ public class VideoFrame {
     public final int alignedWidth;
     /** Height of the memory of the luma plane. The picture itself can be smaller, see the description of this class. */
     public final int alignedHeight;
-    /** 1 for monochrome video, otherwise 3. */
+    /** How the pixels are stored. */
+    @NotNull
+    public final PixelFormat format;
+    /** 1 for monochrome video, otherwise 3. The same as {@link PixelFormat#numPlanes()}. */
     public final int numPlanes;
     /** Y, U and V. The chroma planes of monochrome video are empty arrays. */
     public final byte[][] planes = new byte[3][];
-    /** The distance between the starts of two rows in bytes, for every plane. It's always larger than the width of the picture. */
+    /** The distance between the starts of two rows in bytes, for every plane. It's always larger than the rows of the picture. */
     public final int[] strides = new int[3];
 
     /**
@@ -65,6 +73,11 @@ public class VideoFrame {
      */
     @ApiStatus.Internal
     public volatile boolean failed;
+    /**
+     * If all pixels are exactly the ones that the specification of the codec wants. It's false if the decoder left out something because of a {@link de.keksuccino.persephone.media.video.decoder.Degradation}, for this frame or for
+     * one that it needs, so it stays false until the next key frame. Doesn't change anymore once the workers have the frame.
+     */
+    public boolean exact;
     private final AtomicInteger references = new AtomicInteger();
     @NotNull
     private final FramePool<?> pool;
@@ -72,20 +85,51 @@ public class VideoFrame {
     /**
      * Allocates the memory of a frame. Only for the {@link FramePool.Factory factory} of a pool, all others get their frames from {@link FramePool#acquire}.
      */
-    public VideoFrame(@NotNull FramePool<?> pool, int alignedWidth, int alignedHeight, int numPlanes) {
+    public VideoFrame(@NotNull FramePool<?> pool, int alignedWidth, int alignedHeight, @NotNull PixelFormat format) {
         this.pool = pool;
         this.alignedWidth = alignedWidth;
         this.alignedHeight = alignedHeight;
-        this.numPlanes = numPlanes;
+        this.format = format;
+        this.numPlanes = format.numPlanes();
         for (int plane = 0; plane < 3; plane++) {
-            int shift = (plane == 0) ? 0 : 1;
-            this.strides[plane] = (alignedWidth >> shift) + ROW_SLACK;
-            this.planes[plane] = (plane < numPlanes) ? new byte[ORIGIN + (this.strides[plane] * (alignedHeight >> shift)) + ROW_SLACK] : new byte[0];
+            this.strides[plane] = createStride((alignedWidth >> format.shiftX(plane)) << format.pixelShift());
+            this.planes[plane] = (plane < this.numPlanes) ? new byte[ORIGIN + (this.strides[plane] * (alignedHeight >> format.shiftY(plane))) + ROW_SLACK] : new byte[0];
         }
     }
 
-    final boolean fits(int alignedWidth, int alignedHeight, int numPlanes) {
-        return (this.alignedWidth == alignedWidth) && (this.alignedHeight == alignedHeight) && (this.numPlanes == numPlanes);
+    /**
+     * Every row starts at a cache line, so a block of pixels touches as few of them as possible. The number of lines per row is odd, because caches can only keep a few lines whose addresses have the same lower
+     * bits. With a power of two, all rows of a block would compete for the same places.
+     */
+    private static int createStride(int rowBytes) {
+        int lines = (rowBytes + ROW_SLACK + CACHE_LINE - 1) / CACHE_LINE;
+        return (lines | 1) * CACHE_LINE;
+    }
+
+    final boolean fits(int alignedWidth, int alignedHeight, @NotNull PixelFormat format) {
+        return (this.alignedWidth == alignedWidth) && (this.alignedHeight == alignedHeight) && this.format.equals(format);
+    }
+
+    /**
+     * How much memory the pixels need, with everything that isn't visible.
+     */
+    public final long getBytes() {
+        long bytes = 0L;
+        for (byte[] plane : this.planes) bytes += plane.length;
+        return bytes;
+    }
+
+    /**
+     * Reads a single pixel. It's a bit slow, because it looks at the format every time.
+     *
+     * @param x Position in the plane, which can be smaller than the picture.
+     * @return From 0 to {@link PixelFormat#maxValue()}.
+     */
+    public final int getPixel(int plane, int x, int y) {
+        byte[] pixels = this.planes[plane];
+        int row = ORIGIN + (y * this.strides[plane]);
+        if (this.format.pixelShift() == 0) return pixels[row + x] & 0xFF;
+        return (pixels[row + (2 * x)] & 0xFF) | ((pixels[row + (2 * x) + 1] & 0xFF) << 8);
     }
 
     /**

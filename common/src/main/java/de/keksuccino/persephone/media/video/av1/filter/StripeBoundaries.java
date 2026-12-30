@@ -18,7 +18,6 @@ public final class StripeBoundaries {
     private final byte[][] rows = {new byte[0], new byte[0], new byte[0]};
     private final byte[][] stretchedRows = {new byte[0], new byte[0], new byte[0]};
     private final int[] strides = new int[3];
-    private final SuperResolution superResolution = new SuperResolution();
     private int borders;
     private boolean stretched;
 
@@ -38,24 +37,23 @@ public final class StripeBoundaries {
      * Saves the last 2 rows of a stripe and the first 2 rows of the stripe below it. Does nothing if there is no stripe below it, or if the frame uses neither CDEF nor
      * loop restoration.<br>
      * This has to happen after the horizontal edges of the row of 64x64 blocks with the same number got deblocked, because these rows still change until then. And it has
-     * to happen before CDEF starts with one of the two stripes, because that changes them again.<br>
-     * Different stripes of a frame must not get saved at the same time, because they share the scratch memory for super resolution.
+     * to happen before CDEF starts with one of the two stripes, because that changes them again.
+     *
+     * @param superResolution The object of the calling thread, for the bit depth of the frame.
      */
-    public void save(@NotNull DecodingFrame frame, int stripe) {
+    public void save(@NotNull DecodingFrame frame, int stripe, @NotNull SuperResolution superResolution) {
         if (stripe >= this.borders) return;
         for (int plane = 0; plane < frame.sequence.numPlanes; plane++) {
-            int shift = (plane == 0) ? 0 : 1;
+            int shiftY = frame.picture.format.shiftY(plane);
             int stride = this.strides[plane];
             // The memory of a frame always has complete blocks of 8x8 luma pixels, so the pixels up to miCols * 4 exist, and CDEF and super resolution need all of them
-            int width = (frame.header.miCols * 4) >> shift;
-            int source = Av1Frame.ORIGIN + (((((stripe * 64) + 56) >> shift) - 2) * stride);
+            int length = ((frame.header.miCols * 4) >> frame.picture.format.shiftX(plane)) << frame.picture.format.pixelShift();
+            int source = Av1Frame.ORIGIN + (((((stripe * 64) + 56) >> shiftY) - 2) * stride);
             int target = this.rowAbove(plane, stripe + 1, 0);
             for (int row = 0; row < ROWS_PER_BORDER; row++) {
-                System.arraycopy(frame.picture.planes[plane], source, this.rows[plane], target, width);
-                if (this.stretched) this.superResolution.upscaleRow(frame, plane, this.rows[plane], target, this.stretchedRows[plane], target);
-                source += stride;
-                target += stride;
+                System.arraycopy(frame.picture.planes[plane], source + (row * stride), this.rows[plane], target + (row * stride), length);
             }
+            if (this.stretched) superResolution.upscaleRows(frame, plane, this.rows[plane], target, this.stretchedRows[plane], target, ROWS_PER_BORDER);
         }
     }
 

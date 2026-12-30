@@ -54,7 +54,7 @@ final class InterMasks {
             2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
     };
 
-    /** WedgeMasks, and the masks for chroma that belong to them, at {@link #wedgeIndex(int, int, int)}. NULL for block sizes without wedges. */
+    /** WedgeMasks, and the masks for the chroma planes of 4:2:0 video that belong to them, at {@link #wedgeIndex(int, int, int)}. NULL for block sizes without wedges. */
     private static final byte[][] WEDGES = new byte[Av1Constants.BLOCK_SIZES * 32][];
     private static final byte[][] CHROMA_WEDGES = new byte[Av1Constants.BLOCK_SIZES * 32][];
     /** The weights of intra prediction for square blocks with a size of 4, 8, 16 and 32, at mode * 4 + log2(size / 4). */
@@ -103,11 +103,13 @@ final class InterMasks {
      *
      * @param sign 0 or 1, swaps both sides.
      * @param wedge Number of the line, 0 to 15. It decides about the direction and the position.
-     * @param chroma If the mask is for the chroma planes, where every weight is the average of 4 luma weights.
+     * @param shiftX 1 if the plane has half the width of the luma plane, otherwise 0. Every weight is the average of the luma weights at the same place then.
+     * @param shiftY The same for the height. It can only be 1 if {@code shiftX} is 1 too.
      * @return The mask, which is shared by all blocks, so never change it. NULL for block sizes without wedges, see {@link Av1Tables#WEDGE_BITS}.
      */
-    static byte[] wedge(int blockSize, int sign, int wedge, boolean chroma) {
-        return (chroma ? CHROMA_WEDGES : WEDGES)[wedgeIndex(blockSize, sign, wedge)];
+    static byte[] wedge(int blockSize, int sign, int wedge, int shiftX, int shiftY) {
+        byte[][] masks = (shiftX == 0) ? WEDGES : (shiftY == 0) ? HalfWidthWedges.MASKS : CHROMA_WEDGES;
+        return masks[wedgeIndex(blockSize, sign, wedge)];
     }
 
     /**
@@ -130,17 +132,21 @@ final class InterMasks {
     }
 
     /**
-     * Creates the mask for the chroma planes from the one for luma, like the mask blend process (section 7.11.3.14 of the specification) does it for 4:2:0 video.
+     * Creates the mask for chroma planes with half the width of the luma plane, like the mask blend process (section 7.11.3.14 of the specification) does it. Every weight is the average of 4 luma weights
+     * for 4:2:0 video, and of 2 for 4:2:2.
      *
      * @param width Width of the chroma mask, a multiple of 4.
+     * @param shiftY 1 if the plane also has half the height, otherwise 0.
      */
-    static void subsample(byte[] luma, int lumaStride, byte[] chroma, int chromaStride, int width, int height) {
+    static void subsample(byte[] luma, int lumaStride, byte[] chroma, int chromaStride, int width, int height, int shiftY) {
+        // Counting the same row twice gives the average of 2 weights with the right rounding: (2 * (a + b) + 2) >> 2 is (a + b + 1) >> 1
+        int nextRow = (shiftY == 0) ? 0 : lumaStride;
         for (int y = 0; y < height; y++) {
-            int source = 2 * y * lumaStride;
+            int source = (y << shiftY) * lumaStride;
             int target = y * chromaStride;
             for (int x = 0; x < width; x += 4) {
                 long a = (long) LONGS.get(luma, source + (2 * x));
-                long b = (long) LONGS.get(luma, source + lumaStride + (2 * x));
+                long b = (long) LONGS.get(luma, source + nextRow + (2 * x));
                 long sum = (a & PixelLanes.BYTES) + ((a >>> 8) & PixelLanes.BYTES) + (b & PixelLanes.BYTES) + ((b >>> 8) & PixelLanes.BYTES) + 0x0002000200020002L;
                 // Four averages with 16 bits each, move them together
                 sum = (sum >>> 2) & PixelLanes.BYTES;
@@ -181,7 +187,7 @@ final class InterMasks {
                         }
                     }
                     byte[] chroma = new byte[((width * height) / 4) + PADDING];
-                    subsample(mask, width, chroma, width / 2, width / 2, height / 2);
+                    subsample(mask, width, chroma, width / 2, width / 2, height / 2, 1);
                     WEDGES[wedgeIndex(size, sign, wedge)] = mask;
                     CHROMA_WEDGES[wedgeIndex(size, sign, wedge)] = chroma;
                 }
@@ -212,6 +218,26 @@ final class InterMasks {
     private static int edge(byte[] weights, int start, int position) {
         if (position < start) return 0;
         return (position < (start + weights.length)) ? weights[position - start] : 64;
+    }
+
+    /**
+     * The wedges for the chroma planes of 4:2:2 video. They are in a class of their own, so they only get created and need memory once such a video uses one.
+     */
+    private static final class HalfWidthWedges {
+
+        private static final byte[][] MASKS = new byte[WEDGES.length][];
+
+        static {
+            for (int i = 0; i < MASKS.length; i++) {
+                if (WEDGES[i] == null) continue;
+                int size = i >> 5;
+                int width = Av1Tables.BLOCK_WIDTH_4[size] * 4;
+                int height = Av1Tables.BLOCK_HEIGHT_4[size] * 4;
+                MASKS[i] = new byte[((width * height) / 2) + PADDING];
+                subsample(WEDGES[i], width, MASKS[i], width / 2, width / 2, height, 0);
+            }
+        }
+
     }
 
 }
