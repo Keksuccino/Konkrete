@@ -11,6 +11,8 @@ import de.keksuccino.persephone.media.video.decoder.YuvMatrix;
 import de.keksuccino.persephone.media.video.vp8.Vp8Decoder;
 import de.keksuccino.persephone.media.video.vp9.Vp9Decoder;
 import org.jetbrains.annotations.NotNull;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Creates the decoder that turns the packets of a video into pictures. Only for code that has to control the decoding on its own. {@link VideoReader} is much easier for single pictures, and
@@ -29,6 +31,9 @@ import org.jetbrains.annotations.NotNull;
  * still too.
  */
 public final class VideoDecoders {
+
+    private static final int NORMAL_BIT_DEPTH = 8;
+    private static final int MIN_HDR_BIT_DEPTH = 10;
 
     private VideoDecoders() {
     }
@@ -67,16 +72,53 @@ public final class VideoDecoders {
     }
 
     /**
-     * Lets Java compile the decoders in the background, so the first video doesn't start with a slow decoder. This returns immediately, but the work needs a few seconds of CPU time for every
-     * codec. So only call it when a video will most likely get played soon, for example while the game still loads.<br><br>
+     * Makes the first video with 8 bits per color start faster and smoother. Java first runs new code very slowly, and this lets it compile the decoders before somebody needs them.<br>
+     * <b>When to call it:</b> while the game starts, if videos are a fixed part of the mod, like the background of a menu. For videos with 10 bits, use {@link #warmUp(VideoCodec, int)}, because they need other code. It's
+     * useless right before a video starts, because then both need the CPU at the same time.<br><br>
      *
-     * The warm-up stops as soon as a real video gets decoded, and doesn't start while there is one. The next call for the codec starts it again then. For codecs that are ready already, nothing
-     * happens.
+     * This returns immediately. The work needs several seconds of CPU time and about 5 MB of memory for every codec, so don't call it if there may never be a video. It makes long
+     * pauses, so it can take half a minute while the game loads, but it only makes loading about 1.5 seconds longer for every codec. Videos already start a lot faster after a third of that time.<br>
+     * Real videos are more important: the warm-up waits while they get opened, and ends when one plays. Then the next call for the codec starts it again. For codecs that are ready already, nothing happens.
      *
      * @param codecs The most important one first. None for all of them.
      */
     public static void warmUp(@NotNull VideoCodec @NotNull ... codecs) {
-        DecoderWarmUp.start(codecs);
+        VideoCodec[] chosen = (codecs.length > 0) ? codecs : VideoCodec.values();
+        DecoderWarmUp.INSTANCE.start(Arrays.stream(chosen).map(codec -> WarmUpVideo.of(codec, NORMAL_BIT_DEPTH)).toList());
+    }
+
+    /**
+     * Like {@link #warmUp(VideoCodec...)}, but for videos with a certain number of bits per color. All HDR videos have at least 10, and many normal AV1 videos too.
+     *
+     * @param bitDepth 8, 10 or 12. VP8 only has 8.
+     */
+    public static void warmUp(@NotNull VideoCodec codec, int bitDepth) {
+        DecoderWarmUp.INSTANCE.start(List.of(WarmUpVideo.of(codec, bitDepth)));
+    }
+
+    /**
+     * Like {@link #warmUp(VideoCodec, int)}, but for a video that is open already. That only helps if it waits for some seconds until it gets started. {@link de.keksuccino.persephone.media.video.player.VideoPlayer} calls
+     * this for all its videos.
+     */
+    public static void warmUp(@NotNull VideoTrackInfo track) {
+        warmUp(track.codec(), getBitDepth(track));
+    }
+
+    /**
+     * Some files with VP9 don't tell their bit depth. If the guess is wrong, the warm-up is useless, but nothing else happens.
+     */
+    private static int getBitDepth(VideoTrackInfo track) {
+        if (track.codec() == VideoCodec.AV1) {
+            try {
+                SequenceHeader sequence = SequenceHeaderParser.parseCodecPrivate(track.codecPrivate());
+                if (sequence != null) return sequence.bitDepth;
+            } catch (VideoFormatException ignored) {
+                // The decoder reports the same problem, and that one matters
+            }
+        }
+        int bits = track.colorInfo().bitsPerChannel();
+        if (bits > 0) return bits;
+        return track.colorInfo().isHdr() ? MIN_HDR_BIT_DEPTH : NORMAL_BIT_DEPTH;
     }
 
     /**
