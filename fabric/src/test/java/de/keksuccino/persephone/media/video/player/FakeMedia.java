@@ -1,12 +1,15 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
+import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.Chapter;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
+import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
@@ -36,6 +39,8 @@ final class FakeMedia implements MediaSource, Media {
     static final int PACKET_FRAMES = 1024;
     /** The first one gets played by default. The samples of the second one are negative, so tests can tell which one they hear. The header of the third one is broken. */
     static final List<TrackInfo> AUDIO_TRACKS = List.of(createAudioTrack(1L, "de"), createAudioTrack(2L, "ja"), createAudioTrack(3L, "en"));
+
+    private static final VideoTrackInfo VIDEO_TRACK = new VideoTrackInfo(new TrackInfo(4L, TrackType.VIDEO, "Fake", null, null, Set.of(), null), VideoCodec.VP8, new byte[0], 16, 16, 16, 16, 0L, ColorInfo.UNKNOWN);
 
     /** What one of its pictures needs. */
     static final long FRAME_BYTES = new VideoFrame(new FramePool<>(VideoFrame::new, 128), 128, 128, PixelFormat.MONOCHROME_8).getBytes();
@@ -135,7 +140,7 @@ final class FakeMedia implements MediaSource, Media {
     public MediaInfo getInfo() {
         boolean audio = this.audioFrames > 0;
         long duration = this.headerDuration;
-        return new MediaInfo(16, 16, this.framesPerSecond, (duration >= 0L) ? duration : this.getFrameTime(this.frames), 0L, audio ? AUDIO_TRACKS : List.of(), audio ? AUDIO_TRACKS.get(0) : null, null);
+        return new MediaInfo(16, 16, this.framesPerSecond, (duration >= 0L) ? duration : this.getFrameTime(this.frames), 0L, audio ? AUDIO_TRACKS : List.of(), VIDEO_TRACK, List.of(), List.of(), audio ? AUDIO_TRACKS.get(0) : null, null);
     }
 
     @Override

@@ -3,15 +3,19 @@ package de.keksuccino.persephone.media.video.player;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.container.AudioFrames;
+import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.DownloadSource;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.matroska.MatroskaWriter;
 import org.junit.jupiter.api.Test;
 import java.io.IOException;
+import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ContainerMediaTest {
@@ -45,6 +49,18 @@ class ContainerMediaTest {
         ContainerMedia media = new ContainerMedia(() -> source);
         source.downloaded = (int) source.size();
         assertNotNull(media.openAudioReader(media.getInfo().audioTrack()).read());
+    }
+
+    @Test
+    void theInfoHasTheDetailsOfAllTracks() throws IOException {
+        DownloadSource source = new DownloadSource(MatroskaWriter.videoFileWithLateAudio("A_MPEG/L3", AudioFrames.mpeg(AudioFrames.MP3_STEREO, 1)));
+        source.downloaded = (int) source.size();
+        MediaInfo info = new ContainerMedia(() -> source).getInfo();
+        assertEquals(info.tracks(), Stream.concat(Stream.of(info.videoDetails().track()), info.audioDetails().stream().map(AudioTrackInfo::track)).toList());
+        assertEquals(info.audioTrack(), info.audioDetails().getFirst().track());
+        assertEquals(List.of(), info.subtitleDetails());
+        // Values that get corrected later must not lose the details
+        assertSame(info.videoDetails(), info.withSize(64, 32).videoDetails());
     }
 
 }

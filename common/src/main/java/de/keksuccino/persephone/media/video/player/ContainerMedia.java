@@ -49,7 +49,7 @@ final class ContainerMedia implements Media {
             int height = (video.displayHeight() > 0) ? video.displayHeight() : video.height();
             long duration = Math.max(0L, this.firstDemuxer.getDurationNanos()) / 1000L;
             AudioTrackInfo audio = this.firstDemuxer.getAudioTrack();
-            this.info = new MediaInfo(width, height, video.framesPerSecond(), duration, this.firstDemuxer.getStartOffsetNanos() / 1000L, this.firstDemuxer.getTracks(), (audio != null) ? audio.track() : null, this.firstDemuxer.getAudioProblem());
+            this.info = new MediaInfo(width, height, video.framesPerSecond(), duration, this.firstDemuxer.getStartOffsetNanos() / 1000L, this.firstDemuxer.getTracks(), video, this.audioTracks, this.firstDemuxer.getSubtitleTracks(), (audio != null) ? audio.track() : null, this.firstDemuxer.getAudioProblem());
         } catch (Throwable ex) {
             CloseableUtils.closeAfterProblem(this, ex);
             throw ex;

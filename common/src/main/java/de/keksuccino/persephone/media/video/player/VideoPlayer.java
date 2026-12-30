@@ -7,10 +7,13 @@ import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoDecoders;
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.Chapter;
+import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
+import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import de.keksuccino.persephone.platform.Services;
@@ -505,6 +508,36 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     public List<TrackInfo> getTracks(@NotNull TrackType type) {
         MediaInfo info = this.engine.info;
         return (info != null) ? info.tracks().stream().filter(track -> track.type() == type).toList() : List.of();
+    }
+
+    /**
+     * What the file says about its pictures, like their codec, real size and colors. Some files only have a part of that, and the rest is in the pictures themselves. NULL as long as the video isn't
+     * loaded.
+     */
+    @Nullable
+    public VideoTrackInfo getVideoTrackInfo() {
+        MediaInfo info = this.engine.info;
+        return (info != null) ? info.videoDetails() : null;
+    }
+
+    /**
+     * What the file says about its audio tracks, like their sample rate and channels. {@link #getTracks(TrackType)} also has the tracks that can't get played, these are only the other ones. Empty as
+     * long as the video isn't loaded.
+     */
+    @NotNull
+    public List<AudioTrackInfo> getAudioTrackInfos() {
+        MediaInfo info = this.engine.info;
+        return (info != null) ? info.audioDetails() : List.of();
+    }
+
+    /**
+     * What the file says about its subtitle tracks, like their format. {@link #getTracks(TrackType)} also has the tracks that can't get shown, these are only the other ones. Empty as long as the video
+     * isn't loaded.
+     */
+    @NotNull
+    public List<SubtitleTrackInfo> getSubtitleTrackInfos() {
+        MediaInfo info = this.engine.info;
+        return (info != null) ? info.subtitleDetails() : List.of();
     }
 
     /**
