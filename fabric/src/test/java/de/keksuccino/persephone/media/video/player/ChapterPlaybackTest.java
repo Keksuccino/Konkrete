@@ -147,7 +147,7 @@ class ChapterPlaybackTest {
         assertEquals(List.of("a"), pollChanges(simulation));
         simulation.engine.play();
         // Nobody has to look at the video for that
-        simulation.rendersPerSecond = 0.0D;
+        simulation.watched = false;
         simulation.runUntil(() -> simulation.loops == 1, 5000);
         simulation.run(200);
         assertEquals(List.of("none", "b", "c", "a"), pollChanges(simulation));

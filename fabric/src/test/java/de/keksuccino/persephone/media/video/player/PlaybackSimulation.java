@@ -27,8 +27,10 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     private final ArrayDeque<Runnable> events = new ArrayDeque<>();
     private final Random random = new Random(1234L);
 
-    /** 0 while the game doesn't render. */
+    /** 0 while the game is frozen. */
     double rendersPerSecond = 60.0D;
+    /** If the rendered frames show the video. */
+    boolean watched = true;
     /** How much the moments differ at which the game asks for the picture. */
     long renderJitterNanos = 2_000_000L;
     private long nextRender;
@@ -147,9 +149,13 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
             this.audioDue = this.now + ((wait == AudioFeeder.WAIT_FOR_CHANGE) ? 3_600_000_000_000L : wait);
         }
         if ((this.rendersPerSecond > 0.0D) && ((this.nextRender - this.now) <= 0L)) {
-            this.engine.renderFrame();
-            this.renderedFrames++;
-            if (this.subtitles != null) this.updateSubtitles();
+            if (this.watched) {
+                this.engine.renderFrame();
+                this.renderedFrames++;
+                if (this.subtitles != null) this.updateSubtitles();
+            } else {
+                this.engine.skipFrame();
+            }
             long interval = (long) (1_000_000_000.0D / this.rendersPerSecond);
             this.renderTime = Math.max(this.renderTime + interval, this.now - interval);
             this.nextRender = this.renderTime + ((this.renderJitterNanos > 0L) ? this.random.nextLong(Math.min(this.renderJitterNanos, interval / 2L)) : 0L);

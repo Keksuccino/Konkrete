@@ -33,8 +33,8 @@ import java.util.function.LongSupplier;
  * <b>Start:</b> The clock only starts when there are some finished pictures in advance ({@link #preparingPictures}). The decoder needs a moment to get up to speed, especially for
  * the first video, because Java still has to compile it. Without waiting, the first pictures after the start would come too late.<br><br>
  *
- * <b>Nobody watches:</b> When no frame got rendered for {@link #INVISIBLE_NANOS}, only the audio goes on. When a video doesn't play for {@link #IDLE_NANOS}, all decoders get
- * freed. They start again on their own at the right position as soon as they are needed.<br><br>
+ * <b>Nobody watches:</b> When the game renders frames without the video for {@link #INVISIBLE_NANOS}, only the audio goes on. When a video doesn't play for {@link #IDLE_NANOS}, all decoders get
+ * freed. They start again on their own at the right position as soon as they are needed. A game that renders nothing at all is something else, see {@link #MAX_FREEZE_NANOS}.<br><br>
  *
  * <b>Loops:</b> Quiet videos only get decoded once. The {@link VideoTrack} records a loop and plays it from its memory afterwards.
  */
@@ -43,6 +43,11 @@ final class PlaybackEngine {
     private static final Logger LOGGER = LogManager.getLogger();
 
     static final long INVISIBLE_NANOS = 2_000_000_000L;
+    /**
+     * How long the pictures still get decoded while the game doesn't render any frames. It often freezes for some seconds, like while it loads a world, and somebody who watched before still does afterwards. Starting the decoder again
+     * would take much longer than going on, because it has to decode everything since the last key frame. There is a limit, because a game with a minimized window can look the same.
+     */
+    static final long MAX_FREEZE_NANOS = 10_000_000_000L;
     static final long IDLE_NANOS = 30_000_000_000L;
     /** Audio only starts when at least this much of it is there. */
     private static final long MIN_START_AUDIO = 100_000L;
@@ -152,7 +157,12 @@ final class PlaybackEngine {
     /** The seek that the pictures in the queue belong to. */
     private int picturesSeek;
     long pictureInterval = 1_000_000L / 60L;
+    /** When the last frame with the video got rendered. */
     long lastFrameNanos;
+    /** When the game rendered its last frame, no matter if with or without the video. */
+    private long lastGameFrameNanos;
+    /** When the first frame without the video got rendered, if the last frame of the game was one of these. */
+    private long unwatchedSinceNanos;
     /** Like {@link #lastFrameNanos}, but smoothed by the {@link FrameTimeFilter}. */
     private long lastFrameTime;
     /** What the clock showed at the start of the last frame. */
@@ -197,6 +207,8 @@ final class PlaybackEngine {
         this.loopMemory = loopMemory;
         this.pictureMemory = pictureMemory;
         this.lastFrameNanos = nanoTime.getAsLong();
+        this.lastGameFrameNanos = this.lastFrameNanos;
+        this.unwatchedSinceNanos = this.lastFrameNanos;
         this.lastFrameTime = this.lastFrameNanos;
         this.lastUseNanos = this.lastFrameNanos;
         this.audioFeeder = new AudioFeeder(this, audioOutput);
@@ -963,6 +975,8 @@ final class PlaybackEngine {
             long now = this.nanoTime.getAsLong();
             this.lastFrameTime = this.frameTimes.next(now);
             this.lastFrameNanos = now;
+            this.lastGameFrameNanos = now;
+            this.unwatchedSinceNanos = now;
             this.advance(now);
             this.lastFramePosition = this.clock.get(this.lastFrameTime);
             // The worker thread sleeps when the video doesn't play, so it wouldn't notice that somebody wants to see the picture now
@@ -1002,6 +1016,18 @@ final class PlaybackEngine {
             }
         } finally {
             this.pictureLock.unlock();
+        }
+    }
+
+    /**
+     * Has to get called for every frame of the game in which the video isn't visible. Without that, it would look like the game is frozen, see {@link #isVisible(long)}.
+     */
+    void skipFrame() {
+        synchronized (this.lock) {
+            long now = this.nanoTime.getAsLong();
+            // The first one after a frame with the video. The time between both doesn't count, because the game could have been frozen
+            if (this.lastGameFrameNanos == this.lastFrameNanos) this.unwatchedSinceNanos = now;
+            this.lastGameFrameNanos = now;
         }
     }
 
@@ -1057,10 +1083,10 @@ final class PlaybackEngine {
     }
 
     /**
-     * If somebody looked at the video a moment ago. Needs the lock.
+     * If somebody looked at the video a moment ago, or did that right before the game froze. Needs the lock.
      */
     boolean isVisible(long now) {
-        return (now - this.lastFrameNanos) < INVISIBLE_NANOS;
+        return ((this.lastGameFrameNanos - this.unwatchedSinceNanos) < INVISIBLE_NANOS) && ((now - this.lastGameFrameNanos) < MAX_FREEZE_NANOS);
     }
 
     // -------- Waiting of the worker thread --------

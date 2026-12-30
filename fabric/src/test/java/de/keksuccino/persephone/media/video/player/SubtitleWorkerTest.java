@@ -212,10 +212,10 @@ class SubtitleWorkerTest {
         simulation.engine.setLoop(true);
         simulation.engine.play();
         simulation.run(1000);
-        simulation.rendersPerSecond = 0.0D;
+        simulation.watched = false;
         simulation.run(40_000);
         assertEquals(0, subtitles.openReaders);
-        simulation.rendersPerSecond = 60.0D;
+        simulation.watched = true;
         simulation.run(6000);
         assertEquals(1, subtitles.openReaders);
         assertEquals(2, subtitles.openings);
@@ -249,10 +249,10 @@ class SubtitleWorkerTest {
         // The player frees its other pictures after a while, so from then on every request is the same
         simulation.engine.pause();
         simulation.run(35_000);
-        simulation.rendersPerSecond = 0.0D;
+        simulation.watched = false;
         simulation.run(40_000);
         assertEquals(0, subtitles.openReaders);
-        simulation.rendersPerSecond = 60.0D;
+        simulation.watched = true;
         simulation.run(100);
         subtitles.check(simulation.subtitleMoment.position());
         assertEquals(1, subtitles.openReaders);

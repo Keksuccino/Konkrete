@@ -329,13 +329,13 @@ class LoopPlaybackTest {
     @Test
     void freesTheRecordingWhenNobodyWatches() {
         PlaybackSimulation simulation = this.createRecorded();
-        simulation.rendersPerSecond = 0.0D;
+        simulation.watched = false;
         simulation.run(5000);
         // It would be a waste to record it again just because somebody looked away for a moment
         assertTrue(simulation.loopMemory.getUsed() > 0L);
         simulation.run(30_000);
         assertEquals(0L, simulation.loopMemory.getUsed());
-        simulation.rendersPerSecond = 60.0D;
+        simulation.watched = true;
         simulation.run(1000);
         assertTrue(Math.abs(simulation.engine.getTime() - simulation.engine.getPictureTime()) < (SECOND / 10L));
         simulation.run(4000);
@@ -355,7 +355,7 @@ class LoopPlaybackTest {
         simulation.engine.play();
         simulation.run(3000);
         assertPlaysRecording(simulation);
-        simulation.rendersPerSecond = 0.0D;
+        simulation.watched = false;
         simulation.run(5000);
         simulation.engine.pause();
         simulation.run(10);
@@ -369,9 +369,9 @@ class LoopPlaybackTest {
     void comesBackFromTheRecordingWhenSomebodyLooksAgain() {
         PlaybackSimulation simulation = this.createRecorded();
         for (int i = 0; i < 5; i++) {
-            simulation.rendersPerSecond = 0.0D;
+            simulation.watched = false;
             simulation.run(3700);
-            simulation.rendersPerSecond = 60.0D;
+            simulation.watched = true;
             simulation.run(100);
             assertTrue(Math.abs(simulation.engine.getTime() - simulation.engine.getPictureTime()) < (SECOND / 10L));
         }
@@ -389,7 +389,7 @@ class LoopPlaybackTest {
             PlaybackSimulation simulation = this.create(20 + random.nextInt(60), 30.0D, (random.nextInt(3) == 0) ? 1.0D : 0.0D, new LoopMemory(1L << 20));
             simulation.workerSleeps = true;
             for (int i = random.nextInt(25); i > 0; i--) {
-                switch (random.nextInt(12)) {
+                switch (random.nextInt(13)) {
                     case 0, 1, 2, 3 -> simulation.engine.play();
                     case 4 -> simulation.engine.pause();
                     case 5 -> simulation.engine.seek(random.nextLong(3L * SECOND), true);
@@ -398,10 +398,15 @@ class LoopPlaybackTest {
                     case 8 -> simulation.engine.setSpeed(0.25D + (random.nextDouble() * 1.75D));
                     case 9 -> simulation.engine.stepForward();
                     case 10 -> simulation.freeze(random.nextInt(2000));
-                    default -> {
+                    case 11 -> {
                         simulation.rendersPerSecond = 0.0D;
-                        simulation.run(2500);
+                        simulation.run(random.nextInt(4000));
                         simulation.rendersPerSecond = 60.0D;
+                    }
+                    default -> {
+                        simulation.watched = false;
+                        simulation.run(2500);
+                        simulation.watched = true;
                     }
                 }
                 simulation.run(random.nextInt(3) * random.nextInt(500));

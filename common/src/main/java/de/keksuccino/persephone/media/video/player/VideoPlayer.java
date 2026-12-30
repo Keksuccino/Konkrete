@@ -802,7 +802,10 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
      */
     void update(boolean gamePaused) {
         this.engine.setSuspended(gamePaused && this.pausingWithGame);
-        if (!this.textureRequested) return;
+        if (!this.textureRequested) {
+            this.engine.skipFrame();
+            return;
+        }
         this.textureRequested = false;
         try {
             this.engine.renderFrame();

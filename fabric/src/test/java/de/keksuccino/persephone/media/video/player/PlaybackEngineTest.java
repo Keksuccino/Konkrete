@@ -498,7 +498,7 @@ class PlaybackEngineTest {
         PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
         simulation.engine.play();
         simulation.run(500);
-        simulation.rendersPerSecond = 0.0D;
+        simulation.watched = false;
         simulation.run(2500);
         simulation.media.decodeNanos = 40_000_000L;
         simulation.engine.seek(5L * SECOND, true);
@@ -507,7 +507,7 @@ class PlaybackEngineTest {
         assertTrue(waited < 100.0D, "Waited " + waited + " ms");
         // Somebody looks at it again, which must not stop the sound
         int heard = simulation.audio.heardFrames;
-        simulation.rendersPerSecond = 60.0D;
+        simulation.watched = true;
         simulation.states.clear();
         simulation.run(1000);
         assertTrue(simulation.states.isEmpty(), simulation.states.toString());
@@ -1001,11 +1001,11 @@ class PlaybackEngineTest {
             assertTrue(simulation.media.paced);
         }
         // The video starts again while the sound already plays
-        simulation.rendersPerSecond = 0.0D;
+        simulation.watched = false;
         simulation.run(10_000);
         int submitted = simulation.media.submittedPackets;
         int shown = simulation.shown.size();
-        simulation.rendersPerSecond = 60.0D;
+        simulation.watched = true;
         while (simulation.shown.size() == shown) {
             if (simulation.media.submittedPackets > submitted) assertFalse(simulation.media.paced);
             simulation.run(1);
@@ -1170,23 +1170,84 @@ class PlaybackEngineTest {
             PlaybackSimulation simulation = this.create(3600, 60.0D, 60, audioSeconds);
             simulation.engine.play();
             simulation.run(2000);
-            simulation.rendersPerSecond = 0.0D;
+            simulation.watched = false;
             // Short breaks don't matter at all
             simulation.run(1500);
-            simulation.rendersPerSecond = 60.0D;
+            simulation.watched = true;
             simulation.run(20);
             assertTrue((simulation.engine.getTime() - simulation.getVisibleTime()) < 40_000L);
-            simulation.rendersPerSecond = 0.0D;
+            simulation.watched = false;
             simulation.run(2500);
             assertEquals(0, simulation.media.openDecoders);
             int submitted = simulation.media.submittedPackets;
             simulation.run(10_000);
             assertEquals(submitted, simulation.media.submittedPackets);
             assertSame(VideoPlayerState.PLAYING, simulation.engine.getState());
-            simulation.rendersPerSecond = 60.0D;
+            simulation.watched = true;
             assertTrue(simulation.runUntil(() -> (simulation.engine.getTime() - simulation.getVisibleTime()) < 40_000L, 1000) < 300.0D);
             if (audioSeconds > 0.0D) assertHeardWithoutGap(simulation, 0L, 0);
         }
+    }
+
+    /**
+     * Like while a world gets loaded. Decoding everything since the last key frame again would need more than a second here.
+     */
+    @ParameterizedTest(name = "frozen for {0} ms")
+    @ValueSource(ints = {500, 1900, 2100, 5000, 9500})
+    void videosAreInTimeRightAfterTheGameWasFrozen(int freeze) {
+        PlaybackSimulation simulation = this.create(3600, 60.0D, 3600, 60.0D);
+        simulation.media.decodeNanos = 2_000_000L;
+        simulation.engine.play();
+        simulation.run(3000);
+        simulation.rendersPerSecond = 0.0D;
+        simulation.run(freeze);
+        assertEquals(1, simulation.media.openDecoders);
+        simulation.rendersPerSecond = 60.0D;
+        simulation.run(20);
+        assertTrue((simulation.engine.getTime() - simulation.getVisibleTime()) < 40_000L, "The picture is from " + simulation.getVisibleTime() + ", not from " + simulation.engine.getTime());
+        assertHeardWithoutGap(simulation, 0L, 0);
+    }
+
+    @Test
+    void frozenGamesDoNotDecodeForever() {
+        PlaybackSimulation simulation = this.create(3600, 60.0D, 60, 60.0D);
+        simulation.engine.play();
+        simulation.run(2000);
+        simulation.rendersPerSecond = 0.0D;
+        simulation.run((PlaybackEngine.MAX_FREEZE_NANOS / 1.0E6D) + 100.0D);
+        assertEquals(0, simulation.media.openDecoders);
+        simulation.run(5000);
+        assertEquals(0, simulation.media.openDecoders);
+        simulation.rendersPerSecond = 60.0D;
+        assertTrue(simulation.runUntil(() -> (simulation.engine.getTime() - simulation.getVisibleTime()) < 40_000L, 1000) < 300.0D);
+        assertHeardWithoutGap(simulation, 0L, 0);
+    }
+
+    /**
+     * The time while the game is frozen doesn't tell if somebody still watches afterwards, only the frames do.
+     */
+    @Test
+    void onlyFramesWithoutTheVideoCountAsNotWatched() {
+        PlaybackSimulation simulation = this.create(3600, 60.0D, 60, 60.0D);
+        simulation.engine.play();
+        simulation.run(2000);
+        simulation.rendersPerSecond = 0.0D;
+        simulation.run(4000);
+        // The first frames afterwards show something else
+        simulation.rendersPerSecond = 60.0D;
+        simulation.watched = false;
+        simulation.run(1500);
+        assertEquals(1, simulation.media.openDecoders);
+        simulation.watched = true;
+        simulation.run(20);
+        assertTrue((simulation.engine.getTime() - simulation.getVisibleTime()) < 40_000L);
+        simulation.watched = false;
+        simulation.run(2500);
+        assertEquals(0, simulation.media.openDecoders);
+        // Nobody watched before, so a freeze is no reason to start again
+        simulation.rendersPerSecond = 0.0D;
+        simulation.run(1000);
+        assertEquals(0, simulation.media.openDecoders);
     }
 
     @Test
@@ -1194,7 +1255,7 @@ class PlaybackEngineTest {
         // The last sound is a bit shorter than the pictures, so some of these never get shown
         for (double audioSeconds : new double[]{3.0D, 0.0D, 2.95D}) {
             PlaybackSimulation simulation = this.create(180, 60.0D, 60, audioSeconds);
-            simulation.rendersPerSecond = 0.0D;
+            simulation.watched = false;
             simulation.engine.setLoop(true);
             simulation.engine.play();
             simulation.run(10_000);
@@ -1203,7 +1264,7 @@ class PlaybackEngineTest {
             simulation.run(3000);
             assertEquals(1, simulation.ends);
             // Shows the last picture as soon as somebody looks at it
-            simulation.rendersPerSecond = 60.0D;
+            simulation.watched = true;
             simulation.run(300);
             assertEquals(simulation.media.getFrameTime((audioSeconds == 2.95D) ? 176 : 179), simulation.getVisibleTime());
             assertSame(VideoPlayerState.ENDED, simulation.engine.getState());
@@ -1451,7 +1512,10 @@ class PlaybackEngineTest {
                     case 8 -> simulation.engine.setLoop(random.nextBoolean());
                     case 9 -> simulation.engine.setSpeed(0.25D + (random.nextDouble() * 1.75D));
                     case 10 -> simulation.audio.available = random.nextInt(3) > 0;
-                    case 11 -> simulation.rendersPerSecond = random.nextInt(3) * 40.0D;
+                    case 11 -> {
+                        simulation.rendersPerSecond = random.nextInt(3) * 40.0D;
+                        simulation.watched = random.nextInt(3) > 0;
+                    }
                     case 12 -> simulation.engine.setSuspended(random.nextBoolean());
                     case 13, 14 -> {
                         int track = random.nextInt(4);
@@ -1467,6 +1531,7 @@ class PlaybackEngineTest {
             // Whatever happened, it has to work normally afterwards
             simulation.media.decodeNanos = 1_000_000L;
             simulation.rendersPerSecond = 60.0D;
+            simulation.watched = true;
             simulation.audio.available = true;
             simulation.engine.setSpeed(1.0D);
             simulation.engine.setLoop(false);
