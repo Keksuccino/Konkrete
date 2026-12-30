@@ -4,7 +4,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Counts how often every symbol was read with every context (section 8.4.2 of the specification), for the adaptation of the probabilities after the frame. The contexts are the ones of
+ * Counts how often every symbol was read with every context (section 9.3.4 of the specification), for the adaptation of the probabilities after the frame. The contexts are the ones of
  * {@link Probabilities}, but a table has one entry per symbol instead of one per probability.
  */
 public final class SymbolCounts {

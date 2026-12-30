@@ -1,9 +1,8 @@
 package de.keksuccino.persephone.media.video.vp9.recon;
 
-import de.keksuccino.persephone.media.video.decoder.pixel.ConstantAdder;
-import de.keksuccino.persephone.media.video.decoder.pixel.InverseWalshHadamard;
 import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
+import de.keksuccino.persephone.media.video.vp9.parse.BlockCommands;
 
 /**
  * The inverse transforms (section 8.7 of the specification). They turn the coefficients of a transform block into the residual, which is the difference between the prediction and the real pixels, and
@@ -13,16 +12,23 @@ import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
  * <ul>
  *     <li>The DCT, for most blocks ({@link InverseDct}).</li>
  *     <li>The ADST, only for luma of intra blocks up to 16x16 ({@link InverseAdst}). The intra mode decides if the rows, the columns or both use it.</li>
- *     <li>The Walsh-Hadamard transform, only for lossless frames ({@link InverseWalshHadamard}).</li>
+ *     <li>The Walsh-Hadamard transform, only for lossless frames ({@link de.keksuccino.persephone.media.video.decoder.pixel.InverseWalshHadamard}).</li>
  * </ul>
  * {@link InverseTransform4x4} has its own versions of the first two for the smallest blocks.<br><br>
  *
  * Most blocks have few coefficients, all of them near the top left corner. So everything here depends on the last row and column with coefficients: rows without any coefficient get skipped, and the
  * 1D transforms have shorter versions for inputs that end with zeros.<br><br>
  *
- * Valid streams never leave the range of 16 bits inside of the transforms. The results for all others are undefined, so nothing checks that.
+ * The transforms are the same for all bit depths, only the values get larger. In valid streams, they need at most 8 bits more than a pixel. {@link Lanes#round14} has space for 18 bits, which is enough for
+ * pixels with 8 and 10 bits. Larger values give wrong pixels, but nothing worse, and nothing checks that. The subclasses know how to add the result to the pixels, and what to do with 12 bits.
  */
-final class InverseTransform {
+abstract class InverseTransform implements ResidualKernels {
+
+    /**
+     * Where a coefficient goes: the index in {@link #coefficients} times 64, plus the shift of the value in the long there. The indexes are the transform size and the position of the coefficient in
+     * the block (row by row).
+     */
+    private static final int[][] PLACES = {createPlaces(2), createPlaces(3), createPlaces(4), createPlaces(5)};
 
     /**
      * The coefficients as input of the row transforms, in the format of {@link Lanes}: groups of 8 rows after each other, long {@code n} of a column has the rows {@code 2n} and {@code 2n + 1}
@@ -31,55 +37,107 @@ final class InverseTransform {
     private final long[] coefficients = new long[4 * 4 * 32];
     /** Output of a 1D transform. */
     private final long[] transformed = new long[4 * 32];
-    /** Input of the column transforms: 8 columns after each other, long {@code n} of a row has the columns {@code n} and {@code n + 4}. */
+    /** Input of the column transforms: 8 columns after each other, with four longs per row in the format of {@link #addColumns}. */
     private final long[] intermediate = new long[4 * 4 * 32];
-    private final int[] lossless = new int[16];
-    private final int[] losslessCommands = new int[16];
+    /** 2 or 4: how many columns are between the two in one long, for the column transforms. */
+    private final int pairDistance;
 
     /**
-     * Reads the coefficients of a transform block from the command stream, transforms them and adds the result to the prediction.
-     *
-     * @param commands The command stream, with coefficients in the format of {@link de.keksuccino.persephone.media.video.vp9.parse.BlockCommands}.
-     * @param position Index of the first coefficient.
-     * @param count Number of coefficients, at least 1.
-     * @param lossless True to use the Walsh-Hadamard transform instead of {@code txType}.
+     * @param pairDistance Which two columns share a long in {@link #addColumns}: 4 for the columns {@code n} and {@code n + 4}, 2 for {@code n} and {@code n + 2}.
      */
-    void add(int[] commands, int position, int count, int txSize, int txType, boolean lossless, byte[] pixels, int offset, int stride) {
+    InverseTransform(int pairDistance) {
+        this.pairDistance = pairDistance;
+    }
+
+    private static int[] createPlaces(int sizeLog2) {
+        int[] places = new int[1 << (2 * sizeLog2)];
+        for (int i = 0; i < places.length; i++) {
+            int row = i >> sizeLog2;
+            int column = i & ((1 << sizeLog2) - 1);
+            int index = ((row >> 3) << (sizeLog2 + 2)) + Lanes.INPUT_POSITIONS[sizeLog2][column] + ((row >> 1) & 3);
+            places[i] = (index << 6) | ((row & 1) << 5);
+        }
+        return places;
+    }
+
+    /** The value of a coefficient in the command stream. */
+    abstract int value(int command);
+
+    /**
+     * Transforms a lossless block of 4x4 pixels with the Walsh-Hadamard transform and adds the result to the prediction. The parameters are the same as the ones of {@link #add}.
+     */
+    abstract void addLossless(int[] commands, int position, int count, byte[] pixels, int offset, int stride);
+
+    /** Adds the same value to all pixels of a square block and clips the results, like all of these methods. */
+    abstract void addToBlock(int value, byte[] pixels, int offset, int stride, int size);
+
+    /** Adds the same value to all pixels of a row. */
+    abstract void addToRow(int value, byte[] pixels, int offset, int width);
+
+    /**
+     * Adds the output of the column transforms to 8 columns of pixels.
+     *
+     * @param residual Four longs per row in the format of {@link Lanes}, starting with the first row. With a pair distance of 4, long {@code n} has the columns {@code n} and {@code n + 4}. With 2, the
+     *                 longs have the columns 0 and 2, 1 and 3, 4 and 6, 5 and 7.
+     * @param column Number of the first of these columns in the block.
+     * @param offset Index of the first byte of the block.
+     * @param shift How many bits the residual still has to get shifted to the right: 5 for blocks with 8x8 pixels, 6 for larger ones.
+     */
+    abstract void addColumns(long[] residual, int column, byte[] pixels, int offset, int stride, int height, int shift);
+
+    /**
+     * Adds the same residual to every row of 8 columns of pixels.
+     *
+     * @param residual The four longs of a row, see {@link #addColumns}.
+     */
+    abstract void addEqualRows(long[] residual, int column, byte[] pixels, int offset, int stride, int height, int shift);
+
+    /**
+     * Adds the output of the column transforms to a block with 4x4 pixels.
+     *
+     * @param residual Four longs per row, but only the first two of them get used, for the columns 0 and 2, and 1 and 3. The values still have to get shifted to the right by 4 bits.
+     */
+    abstract void addBlock4x4(long[] residual, byte[] pixels, int offset, int stride);
+
+    @Override
+    public void add(int[] commands, int position, int count, int txSize, int txType, boolean lossless, byte[] pixels, int offset, int stride) {
         if (lossless) {
-            // This transform expects the places of the coefficients in higher bits
-            for (int n = 0; n < count; n++) this.losslessCommands[n] = ((commands[position + n] >>> 16) << 22) | (commands[position + n] & 0xFFFF);
-            InverseWalshHadamard.add(this.lossless, this.losslessCommands, 0, count, pixels, offset, stride);
+            this.addLossless(commands, position, count, pixels, offset, stride);
             return;
         }
-        if ((count == 1) && (txType == Vp9Constants.DCT_DCT) && ((commands[position] >>> 16) == 0)) {
+        if ((count == 1) && (txType == Vp9Constants.DCT_DCT) && ((commands[position] >>> BlockCommands.COEFFICIENT_POSITION_SHIFT) == 0)) {
             // Only the DC coefficient, so all pixels get the same value
-            int value = round(round((short) commands[position] * 11585, 14) * 11585, 14);
-            ConstantAdder.addToBlock(round(value, shift(txSize)), pixels, offset, stride, 4 << txSize, 4 << txSize);
+            int value = round14(round14(this.value(commands[position])));
+            this.addToBlock(round(value, shift(txSize)), pixels, offset, stride, 4 << txSize);
             return;
         }
         int sizeLog2 = txSize + 2;
         long[] coefficients = this.coefficients;
-        int[] columnPositions = Lanes.INPUT_POSITIONS[sizeLog2];
-        int columnMask = (1 << sizeLog2) - 1;
-        int lastRow = 0;
-        int usedColumns = 0;
+        int[] places = PLACES[txSize];
+        // The highest position of a coefficient, and the bits of all positions together
+        int last = 0;
+        int used = 0;
         for (int n = position, end = position + count; n < end; n++) {
             int command = commands[n];
-            int row = command >>> (16 + sizeLog2);
-            int column = (command >>> 16) & columnMask;
-            coefficients[((row >> 3) << (sizeLog2 + 2)) + columnPositions[column] + ((row >> 1) & 3)] += (long) (short) command << ((row & 1) << 5);
-            lastRow = Math.max(lastRow, row);
-            usedColumns |= column;
+            int coefficient = command >>> BlockCommands.COEFFICIENT_POSITION_SHIFT;
+            int place = places[coefficient];
+            // Shifts of a long only use the lowest 6 bits
+            coefficients[place >> 6] += (long) this.value(command) << place;
+            last = Math.max(last, coefficient);
+            used |= coefficient;
         }
         boolean adstColumns = (txType & Vp9Constants.ADST_DCT) != 0;
         boolean adstRows = (txType & Vp9Constants.DCT_ADST) != 0;
         if (txSize == Vp9Constants.TX_4X4) {
-            InverseTransform4x4.add(coefficients, adstRows, adstColumns, pixels, offset, stride);
+            InverseTransform4x4.transform(coefficients, adstRows, adstColumns);
+            this.addBlock4x4(coefficients, pixels, offset, stride);
+            InverseTransform4x4.clear(coefficients);
             return;
         }
+        int lastRow = last >> sizeLog2;
         int rows = lastRow + 1;
         // Both are powers of two that are high enough for all coefficients
-        int horizontalInputs = powerAbove(usedColumns);
+        int horizontalInputs = powerAbove(used & ((1 << sizeLog2) - 1));
         int verticalInputs = powerAbove(lastRow);
         if ((horizontalInputs == 1) && !adstRows) {
             this.addEqualColumns(verticalInputs, sizeLog2, adstColumns, pixels, offset, stride);
@@ -90,12 +148,17 @@ final class InverseTransform {
     }
 
     /** Divides by a power of two and rounds to the nearest number (Round2). */
-    private static int round(int value, int bits) {
+    static int round(int value, int bits) {
         return (value + (1 << (bits - 1))) >> bits;
     }
 
+    /** What a DCT does with its first input if all others are 0. The product doesn't fit into 32 bits with 12 bits per pixel. */
+    private static int round14(int value) {
+        return (int) (((value * 11585L) + 8192L) >> 14);
+    }
+
     /** The shift after the column transforms: 4, 5, 6 and 6. */
-    private static int shift(int txSize) {
+    static int shift(int txSize) {
         return Math.min(4 + txSize, 6);
     }
 
@@ -133,7 +196,7 @@ final class InverseTransform {
         int size = 1 << sizeLog2;
         int shift = shift(sizeLog2 - 2);
         for (int y = 0; y < size; y++) {
-            ConstantAdder.addToRow(round((int) this.transformed[y * 4], shift), pixels, offset + (y * stride), size);
+            this.addToRow(round((int) this.transformed[y * 4], shift), pixels, offset + (y * stride), size);
         }
     }
 
@@ -185,10 +248,14 @@ final class InverseTransform {
         long[] transformed = this.transformed;
         long[] intermediate = this.intermediate;
         int targetStep = 4 << sizeLog2;
+        // The columns of a pair, and the ones that are on the left side of the pairs 2 and 3: the columns 2 and 3, or 4 and 5
+        int distance = this.pairDistance * 4;
+        int skipped = 16 - distance;
         for (int source = pair, end = pair + (4 << sizeLog2); source < end; source += 32, target0 += targetStep, target1 += targetStep) {
             for (int n = 0; n < 4; n++) {
-                long left = transformed[source + (4 * n)];
-                long right = transformed[source + (4 * n) + 16];
+                int column = source + (4 * n) + ((n >> 1) * skipped);
+                long left = transformed[column];
+                long right = transformed[column + distance];
                 long low = (int) left;
                 intermediate[target0 + n] = low + (right << 32);
                 // Subtracting the signed low value also gives back what it borrowed from the high one
@@ -206,9 +273,9 @@ final class InverseTransform {
         for (int column = 0; column < size; column += 8) {
             transform(adst, this.intermediate, column << (sizeLog2 - 1), transformed, 4, equalRows ? 0 : sizeLog2, inputs);
             if (equalRows) {
-                ResidualAdder.addEqualRows(transformed, pixels, offset + column, stride, size, shift);
+                this.addEqualRows(transformed, column, pixels, offset, stride, size, shift);
             } else {
-                ResidualAdder.add(transformed, pixels, offset + column, stride, size, shift);
+                this.addColumns(transformed, column, pixels, offset, stride, size, shift);
             }
         }
     }

@@ -27,8 +27,8 @@ package de.keksuccino.persephone.media.video.vp9.parse;
  * [count]            number of transform blocks
  * per transform block:
  *   [transform]      see the TX constants
- *   [coefficients]   for every coefficient that isn't 0: position &lt;&lt; 16 | (value &amp; 0xFFFF). The value is dequantized (including the division by 2 for 32x32), and only its lowest 16
- *                    bits count. The position is row * size + column. They are in the scan order.
+ *   [coefficients]   for every coefficient that isn't 0: position &lt;&lt; COEFFICIENT_POSITION_SHIFT | (value &amp; COEFFICIENT_VALUE_MASK). The value is dequantized (including the
+ *                    division by 2 for 32x32). The position is row * size + column. They are in the scan order.
  * </pre>
  * Intra blocks with HEADER_SKIP have no transform blocks in the stream, but still get predicted transform block by transform block.
  */
@@ -77,7 +77,26 @@ public final class BlockCommands {
     /** 2 bits: plane. */
     public static final int TX_PLANE_SHIFT = 23;
 
+    // Coefficients
+    /** 10 bits: position. These are the highest bits, so getting them needs {@code >>>} but no mask. */
+    public static final int COEFFICIENT_POSITION_SHIFT = 22;
+    /**
+     * 22 bits: value, with its sign. It normally fits into 8 bits more than the pixels have, so 16 to 20, but some videos with 12 bits have slightly larger ones. The transforms for 8-bit video only
+     * use the lowest 16 bits, no matter what's in the other ones, so a cast to short is enough there.
+     */
+    public static final int COEFFICIENT_VALUE_MASK = (1 << COEFFICIENT_POSITION_SHIFT) - 1;
+
     private BlockCommands() {
+    }
+
+    /**
+     * The value of a coefficient with all of its 22 bits.
+     *
+     * @param command The int of the coefficient.
+     */
+    public static int coefficient(int command) {
+        int positionBits = Integer.SIZE - COEFFICIENT_POSITION_SHIFT;
+        return (command << positionBits) >> positionBits;
     }
 
     /**

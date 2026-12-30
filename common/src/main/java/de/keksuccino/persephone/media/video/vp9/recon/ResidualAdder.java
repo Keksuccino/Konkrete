@@ -1,11 +1,14 @@
 package de.keksuccino.persephone.media.video.vp9.recon;
 
+import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
 import de.keksuccino.persephone.media.video.decoder.pixel.ResidualLanes;
+
 import static de.keksuccino.persephone.media.util.ByteAccess.LONGS;
 
 /**
- * Adds the output of the column transforms to the prediction (the last step of section 8.7.2 of the specification), 8 columns at once. {@link ResidualLanes} explains the math.<br><br>
+ * Adds the output of the column transforms to the prediction (the last step of section 8.7.2 of the specification) for 8-bit video, 8 columns at once. {@link ResidualLanes} explains the math.
+ * {@link ShortResidualKernels} does it for pixels with 10 and 12 bits.<br><br>
  *
  * The residual has four longs per row in the format of {@link Lanes}, starting with the first row. Long {@code n} has the columns {@code n} and {@code n + 4}.<br><br>
  *
@@ -38,6 +41,20 @@ final class ResidualAdder {
         long odd = residual[1] + (residual[3] << 16);
         long clampedRows = (shift == 5) ? addEqualRows(even, odd, pixels, offset, stride, height, 5) : addEqualRows(even, odd, pixels, offset, stride, height, 6);
         if (clampedRows != 0L) addClamped(residual, 0, pixels, offset, stride, clampedRows, shift);
+    }
+
+    /**
+     * Adds the residual to a block with 4x4 pixels, which has the columns 0 and 2 in long 0 of a row, and the columns 1 and 3 in long 1. It ends with Round2( , 4 ).
+     */
+    static void addBlock4x4(long[] residual, byte[] pixels, int offset, int stride) {
+        for (int row = 0; row < 16; row += 4, offset += stride) {
+            // The columns 0 to 3 in the lanes of one long
+            long lanes = residual[row] + (residual[row + 1] << 16);
+            long source = IntraLanes.spread(IntraLanes.getInt(pixels, offset));
+            long sum = ResidualLanes.addEven(lanes, source, 4);
+            long result = ResidualLanes.isOutside(sum, 4) ? ResidualLanes.addClamped(lanes, source, 4) : ((sum >>> 4) & IntraLanes.EVEN);
+            IntraLanes.setInt(pixels, offset, IntraLanes.pack(result));
+        }
     }
 
     private static long addRows(long[] residual, byte[] pixels, int offset, int stride, int height, int shift) {

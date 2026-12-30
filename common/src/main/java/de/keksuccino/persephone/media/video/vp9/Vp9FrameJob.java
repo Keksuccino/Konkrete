@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.decoder.job.DecoderWorker;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommandPool;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import de.keksuccino.persephone.media.video.decoder.job.TiledFrameJob;
+import de.keksuccino.persephone.media.video.vp9.filter.LoopFilter;
 import de.keksuccino.persephone.media.video.vp9.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.vp9.frame.TileData;
 import de.keksuccino.persephone.media.video.vp9.frame.Vp9Frame;
@@ -30,7 +31,7 @@ final class Vp9FrameJob extends TiledFrameJob<Vp9Tools> {
     private static final int LAG = 2;
     /**
      * How many luma rows at the end of a superblock row can still change when the loop filter gets to the row below, so other frames must not read them yet. The filter changes up to 7 rows of pixels
-     * in every plane, and a chroma row is as high as 2 luma rows.
+     * in every plane, and a chroma row can be as high as 2 luma rows.
      */
     private static final int UNFINISHED_ROWS = 16;
 
@@ -84,8 +85,7 @@ final class Vp9FrameJob extends TiledFrameJob<Vp9Tools> {
 
     @Override
     protected void clearTools(@NotNull Vp9Tools tools) {
-        tools.parser.clearFrame();
-        tools.reconstruction.clearFrame();
+        tools.clearFrame();
     }
 
     // Preparing
@@ -129,24 +129,23 @@ final class Vp9FrameJob extends TiledFrameJob<Vp9Tools> {
 
     @Override
     protected void startRow(@NotNull Vp9Tools tools, int row, int tileRow) {
-        ReconstructionContext context = tools.reconstruction;
-        context.frame = this.frame;
-        context.picture = this.frame.picture;
-        context.superblockMiRow = row * 8;
+        tools.getReconstruction(this.frame.header.format.bitDepth()).startRow(this.frame, row);
     }
 
     @Override
     protected void reconstruct(@NotNull Vp9Tools tools, int row, int column, int tileColumn, @NotNull RowCommands commands, int index) {
         if (this.frame.parseOnly) return;
-        ReconstructionContext context = tools.reconstruction;
+        int bitDepth = this.frame.header.format.bitDepth();
+        ReconstructionContext context = tools.getReconstruction(bitDepth);
         context.superblockMiCol = column * 8;
         context.tileMiColStart = this.frame.tiles.columnStarts[tileColumn] * 8;
         SuperblockReconstructor.reconstruct(context, commands, index);
         if (!this.frame.loopFilter.isEnabled()) return;
         // Intra prediction doesn't need the superblock before anymore, and its pixels are still in the caches of the CPU
-        if (column > 0) tools.loopFilter.filter(this.frame, row, column - 1);
+        LoopFilter loopFilter = tools.getLoopFilter(bitDepth);
+        if (column > 0) loopFilter.filter(this.frame, row, column - 1);
         // The row below may go on right after this, so the last superblock can't wait any longer
-        if ((column + 1) == this.frame.header.sb64Cols) tools.loopFilter.filter(this.frame, row, column);
+        if ((column + 1) == this.frame.header.sb64Cols) loopFilter.filter(this.frame, row, column);
     }
 
     @Override

@@ -140,12 +140,13 @@ public final class DecodingFrame {
 
     private void setQuantizers() {
         FrameHeader header = this.header;
+        int bitDepth = header.format.bitDepth();
         for (int segment = 0; segment < Vp9Constants.MAX_SEGMENTS; segment++) {
             int qIndex = header.getQIndex(segment);
-            this.quantizers[segment * 4] = Quantizers.dc(qIndex + header.deltaQYDc, 8);
-            this.quantizers[(segment * 4) + 1] = Quantizers.ac(qIndex, 8);
-            this.quantizers[(segment * 4) + 2] = Quantizers.dc(qIndex + header.deltaQUvDc, 8);
-            this.quantizers[(segment * 4) + 3] = Quantizers.ac(qIndex + header.deltaQUvAc, 8);
+            this.quantizers[segment * 4] = Quantizers.dc(qIndex + header.deltaQYDc, bitDepth);
+            this.quantizers[(segment * 4) + 1] = Quantizers.ac(qIndex, bitDepth);
+            this.quantizers[(segment * 4) + 2] = Quantizers.dc(qIndex + header.deltaQUvDc, bitDepth);
+            this.quantizers[(segment * 4) + 3] = Quantizers.ac(qIndex + header.deltaQUvAc, bitDepth);
         }
     }
 

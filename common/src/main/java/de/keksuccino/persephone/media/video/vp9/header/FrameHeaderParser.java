@@ -8,6 +8,7 @@ import de.keksuccino.persephone.media.video.decoder.BitReader;
 import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
 import de.keksuccino.persephone.media.video.decoder.VideoLimits;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
 import de.keksuccino.persephone.media.video.vp9.frame.Vp9Frame;
 import de.keksuccino.persephone.media.video.vpx.SubpelFilters;
@@ -46,7 +47,7 @@ public final class FrameHeaderParser {
      * @throws MissingReferenceException If a reference frame of the frame is missing. The caller has to empty the slots that the frame would have replaced. The rest of the header didn't get read, so
      * the parser misses settings for the frames after it, until one of them is independent ({@link FrameHeader#isIndependent()}). Nobody notices that in here, so the caller also has to call
      * {@link de.keksuccino.persephone.media.video.vp9.frame.FrameHistory#clear()}, which refuses these frames.
-     * @throws VideoFormatException If the header is broken, or if the decoder doesn't support the video.
+     * @throws VideoFormatException If the header is broken, or if the frame is too large.
      */
     @NotNull
     public FrameHeader parse(byte @NotNull [] data, int offset, int size, @Nullable Vp9Frame @NotNull [] slots) throws VideoFormatException {
@@ -83,6 +84,7 @@ public final class FrameHeaderParser {
         } else {
             readInterFrame(bits, header, profile, slots);
         }
+        VideoLimits.checkSize(header.frameWidth, header.frameHeight, header.keyFrame);
         // Set after the header got read, so only the other frames can make other choices
         header.frameParallelDecodingMode = true;
         if (!header.errorResilientMode) {
@@ -103,11 +105,11 @@ public final class FrameHeaderParser {
     private void readIntraFrame(BitReader bits, FrameHeader header, int profile) throws VideoFormatException {
         if (bits.readBits(24) != SYNC_CODE) throw broken("VP9 frame has no valid sync code");
         if (header.keyFrame) {
-            this.colors = readColorConfig(bits, profile);
+            this.colors = readColorConfig(bits, header, profile);
             header.refreshFrameFlags = ALL_SLOTS;
         } else {
             // Intra-only frames of profile 0 are always 8-bit 4:2:0. The specification gives them the colors of BT.601 too, but they belong to a video with the colors of its key frames
-            if (profile != 0) readColorConfig(bits, profile);
+            if (profile != 0) readColorConfig(bits, header, profile);
             header.refreshFrameFlags = bits.readBits(8);
         }
         setFrameSize(header, bits.readBits(16) + 1, bits.readBits(16) + 1);
@@ -115,26 +117,35 @@ public final class FrameHeaderParser {
     }
 
     /**
-     * Reads the colors and the pixel format (color_config, together with the bit depth). Only returns if the decoder supports the format.
+     * Reads the colors and the pixel format (color_config, together with the bit depth). The format gets stored in the header.
      */
-    private static VideoColors readColorConfig(BitReader bits, int profile) throws VideoFormatException {
-        if (profile >= 2) {
-            boolean twelveBits = bits.readFlag();
-            throw new VideoFormatException(Problem.BIT_DEPTH, twelveBits ? 12 : 10);
-        }
+    private static VideoColors readColorConfig(BitReader bits, FrameHeader header, int profile) throws VideoFormatException {
+        int bitDepth = 8;
+        if (profile >= 2) bitDepth = bits.readFlag() ? 12 : 10;
         int colorSpace = bits.readBits(3);
-        if (colorSpace == CS_RGB) {
-            if (profile == 0) throw broken("VP9 frame with RGB colors has the wrong profile");
-            throw new VideoFormatException(Problem.CHROMA_FORMAT, "4:4:4");
-        }
-        boolean fullRange = bits.readFlag();
-        if (profile == 1) {
-            boolean subsamplingX = bits.readFlag();
-            boolean subsamplingY = bits.readFlag();
+        boolean rgb = colorSpace == CS_RGB;
+        boolean fullRange = rgb || bits.readFlag();
+        // The profiles 0 and 2 only have 4:2:0, and the profiles 1 and 3 have everything else
+        boolean subsamplingX = true;
+        boolean subsamplingY = true;
+        if ((profile & 1) != 0) {
+            subsamplingX = !rgb && bits.readFlag();
+            subsamplingY = !rgb && bits.readFlag();
             if (subsamplingX && subsamplingY) throw broken("VP9 frame with 4:2:0 pixels has the wrong profile");
-            throw new VideoFormatException(Problem.CHROMA_FORMAT, subsamplingX ? "4:2:2" : (subsamplingY ? "4:4:0" : "4:4:4"));
+            if (bits.readFlag()) throw broken("VP9 frame uses a reserved bit");
+        } else if (rgb) {
+            throw broken("VP9 frame with RGB colors has the wrong profile");
         }
+        header.format = new PixelFormat(bitDepth, 3, subsamplingX ? 1 : 0, subsamplingY ? 1 : 0);
         return new VideoColors(VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED, MATRIX_COEFFICIENTS[colorSpace], fullRange, false, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
+    }
+
+    /**
+     * The only profile that a pixel format can have.
+     */
+    private static int getProfile(PixelFormat format) {
+        boolean subsampled = (format.chromaShiftX() + format.chromaShiftY()) == 2;
+        return ((format.bitDepth() > 8) ? 2 : 0) + (subsampled ? 0 : 1);
     }
 
     private static void readInterFrame(BitReader bits, FrameHeader header, int profile, Vp9Frame[] slots) throws VideoFormatException {
@@ -148,7 +159,11 @@ public final class FrameHeaderParser {
         for (int slot : header.refFrameIdx) {
             if (slots[slot] == null) throw new MissingReferenceException("VP9", header.refreshFrameFlags);
         }
-        if (profile != 0) throw broken("VP9 frame has another profile than its reference frames");
+        header.format = slots[header.refFrameIdx[0]].format;
+        for (int slot : header.refFrameIdx) {
+            if (!slots[slot].format.equals(header.format)) throw broken("VP9 reference frames have different pixel formats");
+        }
+        if (profile != getProfile(header.format)) throw broken("VP9 frame has another profile than its reference frames");
         readFrameSizeWithRefs(bits, header, slots);
         header.allowHighPrecisionMv = bits.readFlag();
         boolean switchable = bits.readFlag();
@@ -177,8 +192,7 @@ public final class FrameHeaderParser {
         throw broken("VP9 reference frames have invalid sizes");
     }
 
-    private static void setFrameSize(FrameHeader header, int width, int height) throws VideoFormatException {
-        VideoLimits.checkSize(width, height, header.keyFrame);
+    private static void setFrameSize(FrameHeader header, int width, int height) {
         header.frameWidth = width;
         header.frameHeight = height;
         header.miCols = (width + 7) >> 3;

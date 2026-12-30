@@ -10,8 +10,11 @@ import java.util.ArrayDeque;
 @ApiStatus.Internal
 public final class StatePool<T extends ParsedState> {
 
+    /** Far more than any video needs. With this limit, {@link #unused} never has to grow, so giving an object back works without any free memory. */
+    private static final int MAX_UNUSED = 64;
+
     private final ParsedState.Factory<T> factory;
-    private final ArrayDeque<T> unused = new ArrayDeque<>();
+    private final ArrayDeque<T> unused = new ArrayDeque<>(MAX_UNUSED);
 
     public StatePool(@NotNull ParsedState.Factory<T> factory) {
         this.factory = factory;
@@ -33,7 +36,7 @@ public final class StatePool<T extends ParsedState> {
      */
     @SuppressWarnings("unchecked")
     synchronized void recycle(@NotNull ParsedState state) {
-        this.unused.addFirst((T) state);
+        if (this.unused.size() < MAX_UNUSED) this.unused.addFirst((T) state);
     }
 
 }

@@ -3,7 +3,7 @@ package de.keksuccino.persephone.media.video.vpx;
 import java.util.Arrays;
 
 /**
- * The filters for motion vectors that point between pixels (section 8.5.2.3 of the VP9 specification, section 18.3 of RFC 6386 for VP8).
+ * The filters for motion vectors that point between pixels (section 8.5.2.4 of the VP9 specification, section 18.3 of RFC 6386 for VP8).
  */
 public final class SubpelFilters {
 

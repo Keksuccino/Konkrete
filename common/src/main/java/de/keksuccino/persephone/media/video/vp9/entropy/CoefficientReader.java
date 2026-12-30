@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.vp9.entropy;
 
 import de.keksuccino.persephone.media.util.ByteAccess;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
+import de.keksuccino.persephone.media.video.vp9.parse.BlockCommands;
 import de.keksuccino.persephone.media.video.vpx.BoolDecoder;
 import org.jetbrains.annotations.NotNull;
 
@@ -62,9 +63,13 @@ public final class CoefficientReader {
     private static final byte[] TOKEN_VALUES = {0, 1, 2, 3, 4, 5, 7, 11, 19, 35, 67};
     /** The energy of every token, multiplied by 4: a rough size of the coefficient, which the contexts of later tokens depend on. {@link ScanTables} explains the factor. */
     private static final byte[] TOKEN_ENERGIES = {0, 4, 8, 12, 12, 16, 16, 20, 20, 20, 20};
-    /** Tokens from 5 on (DCT_VAL_CATEGORY1 to 6) have extra bits. That's where their probabilities start in {@link #EXTRA_BITS}, a 0 is behind the last one. */
-    private static final byte[] TOKEN_EXTRA_BITS = {0, 0, 0, 0, 0, 1, 3, 6, 10, 15, 21};
-    private static final short[] EXTRA_BITS = {0, 159, 0, 165, 145, 0, 173, 148, 140, 0, 176, 155, 140, 135, 0, 180, 157, 141, 134, 130, 0, 254, 254, 254, 252, 249, 243, 230, 196, 177, 153, 140, 133, 130, 129, 0};
+    /**
+     * Tokens from 5 on (DCT_VAL_CATEGORY1 to 6) have extra bits. That's where their probabilities start in {@link #EXTRA_BITS}, with {@code (bit depth - 8) / 2} as first index. Only the last token
+     * depends on the bit depth: it has 14, 16 or 18 extra bits.
+     */
+    private static final byte[][] TOKEN_EXTRA_BITS = {{0, 0, 0, 0, 0, 1, 3, 6, 10, 15, 25}, {0, 0, 0, 0, 0, 1, 3, 6, 10, 15, 23}, {0, 0, 0, 0, 0, 1, 3, 6, 10, 15, 21}};
+    /** The probabilities of the extra bits (cat_probs, and high_bit in front of the last category). A 0 is behind the last one of every category. */
+    private static final short[] EXTRA_BITS = {0, 159, 0, 165, 145, 0, 173, 148, 140, 0, 176, 155, 140, 135, 0, 180, 157, 141, 134, 130, 0, 255, 255, 255, 255, 254, 254, 254, 252, 249, 243, 230, 196, 177, 153, 140, 133, 130, 129, 0};
     private static final int FIRST_CATEGORY = 5;
     private static final int ONE_ENERGY = 4;
 
@@ -72,16 +77,20 @@ public final class CoefficientReader {
     private final byte[] energies = new byte[1024];
     /** The probabilities and counts of all contexts, see {@link SymbolCounts#coefficients}. */
     private int[] contexts;
+    /** The part of {@link #TOKEN_EXTRA_BITS} for the bit depth of the frame. */
+    private byte[] tokenExtraBits;
     private int endOfBlock;
 
     /**
      * Sets the probabilities and counts for the next blocks. Has to get called before the first tile of a tile column.
      *
      * @param counts Counts the tokens. Several threads must not use the same one. Call {@link SymbolCounts#clear()} before this and never after it, because the probabilities get stored in there too.
+     * @param bitDepth 8, 10 or 12.
      */
-    public void startTile(@NotNull FrameProbabilities probabilities, @NotNull SymbolCounts counts) {
+    public void startTile(@NotNull FrameProbabilities probabilities, @NotNull SymbolCounts counts, int bitDepth) {
         byte[] values = probabilities.values;
         this.contexts = counts.coefficients;
+        this.tokenExtraBits = TOKEN_EXTRA_BITS[(bitDepth - 8) >> 1];
         for (int i = 0; i < Probabilities.COEFFICIENT_CONTEXTS; i++) {
             int index = Probabilities.COEFFICIENTS + (i * 3);
             this.contexts[(i << SymbolCounts.COEFFICIENT_SHIFT) + SymbolCounts.PROBABILITIES] = (values[index] & 0xFF) | ((values[index + 1] & 0xFF) << 8) | ((values[index + 2] & 0xFF) << 16);
@@ -96,7 +105,7 @@ public final class CoefficientReader {
     }
 
     /**
-     * Reads a transform block and writes its coefficients in the format of the command stream: position &lt;&lt; 16 | (value &amp; 0xFFFF).
+     * Reads a transform block and writes its coefficients in the format of the command stream, see {@link BlockCommands}.
      *
      * @param planeType 0 for luma, 1 for chroma.
      * @param refType 0 for intra blocks, 1 for inter blocks.
@@ -205,7 +214,7 @@ public final class CoefficientReader {
                 energy = TOKEN_ENERGIES[token];
                 if (token >= FIRST_CATEGORY) {
                     int extraBits = 0;
-                    int extraBit = TOKEN_EXTRA_BITS[token];
+                    int extraBit = this.tokenExtraBits[token];
                     int probability = EXTRA_BITS[extraBit];
                     do {
                         shift = Long.numberOfLeadingZeros(range) - 1;
@@ -251,7 +260,7 @@ public final class CoefficientReader {
             int coefficient = (int) entry & ScanTables.POSITION_MASK;
             energies[coefficient] = (byte) energy;
             value = (value * quantizer) >> denominatorShift;
-            output[index++] = (coefficient << 16) | (((value ^ sign) - sign) & 0xFFFF);
+            output[index++] = (coefficient << BlockCommands.COEFFICIENT_POSITION_SHIFT) | (((value ^ sign) - sign) & BlockCommands.COEFFICIENT_VALUE_MASK);
             quantizer = acQuantizer;
             if (++count >= scan.length) break;
             entry = scan[count];

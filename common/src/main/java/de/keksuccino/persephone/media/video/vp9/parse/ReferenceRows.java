@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
  */
 final class ReferenceRows {
 
-    /** Rows below a block that the 8-tap filters read. It's 4 rows in every plane, and a chroma row is as high as 2 luma rows. */
+    /** Rows below a block that the 8-tap filters read. It's 4 rows in every plane, and a chroma row can be as high as 2 luma rows. */
     private static final int FILTER_ROWS = 8;
 
     /** The limits for the number of rows, with the reference frame as index. */
@@ -24,7 +24,8 @@ final class ReferenceRows {
         for (int ref = Vp9Constants.LAST_FRAME; ref <= Vp9Constants.ALTREF_FRAME; ref++) {
             // Without a reconstruction, nothing has to be there
             this.maxRows[ref] = frame.parseOnly ? 0 : frame.references[ref].height;
-            // Rows above the frame are copies of the first one, which is part of the first two luma rows for chroma. Finding the position in a scaled frame isn't worth it, so it just has to be complete
+            // Rows above the frame are copies of the first one, which can be part of the first two luma rows for chroma. Finding the position in a scaled frame isn't worth it, so it just has to be
+            // complete
             this.minRows[ref] = frame.inter.isScaled(ref) ? this.maxRows[ref] : 2;
         }
     }
@@ -41,12 +42,12 @@ final class ReferenceRows {
      * Adds the rows for the prediction of all planes.
      *
      * @param endRow The luma row after the last predicted one.
-     * @param isPart If the motion vector is only for a part of a block. The chroma planes use the average of all parts then. The average never points further down than the part that points down the
-     * most, so adding every part is enough. But it can point between two pixels even if no part does, so this always adds the rows for the filter.
+     * @param isPart If the motion vector is only for a part of a block. The chroma planes can use the average of several parts then. The average never points further down than the part that points
+     * down the most, so adding every part is enough. But it can point between two pixels even if no part does, so this always adds the rows for the filter.
      */
     void add(int refFrame, int endRow, int mv, boolean isPart) {
         int mvRow = BlockCommands.mvRow(mv);
-        // Whole pixels in both luma and chroma don't need a filter
+        // Whole pixels in both luma and chroma don't need a filter. Without vertical subsampling, that's true for more motion vectors than this finds
         int rows = endRow + (mvRow >> 3) + ((isPart || ((mvRow & 15) != 0)) ? FILTER_ROWS : 0);
         rows = Math.min(Math.max(rows, this.minRows[refFrame]), this.maxRows[refFrame]);
         int index = this.offset + refFrame;

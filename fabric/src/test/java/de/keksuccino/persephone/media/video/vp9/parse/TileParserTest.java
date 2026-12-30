@@ -11,6 +11,7 @@ import de.keksuccino.persephone.media.video.vp9.header.FrameHeader;
 import de.keksuccino.persephone.media.video.vp9.header.FrameHeaderParser;
 import org.junit.jupiter.api.Test;
 import java.util.Arrays;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

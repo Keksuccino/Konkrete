@@ -45,6 +45,8 @@ public final class TileParser {
     private byte[] probabilities;
     private byte[] partitionProbabilities;
     private int partitionOffset;
+    /** See {@link Vp9Tables#getMaxChromaTxSizes}. */
+    private byte[] maxChromaTxSizes;
     private RowCommands output;
     private int tileColumn;
     private int miRows;
@@ -73,6 +75,7 @@ public final class TileParser {
         this.probabilities = frame.probabilities.values;
         this.partitionProbabilities = header.frameIsIntra ? IntraFrameProbabilities.PARTITION : this.probabilities;
         this.partitionOffset = header.frameIsIntra ? 0 : Probabilities.PARTITION;
+        this.maxChromaTxSizes = Vp9Tables.getMaxChromaTxSizes(header.format);
         this.symbolCounts.clear();
         this.contexts.startTileColumn(header.miCols, header.frameIsIntra);
         if (header.segmentationEnabled) this.segmentIds.startTile(frame);
@@ -273,7 +276,9 @@ public final class TileParser {
         } else {
             block.txSize = Math.min(maxTxSize, txMode);
         }
-        block.chromaTxSize = Math.min(block.txSize, Vp9Tables.MAX_CHROMA_TX_SIZE[block.size]);
+        int maxChromaTxSize = this.maxChromaTxSizes[block.size];
+        if (maxChromaTxSize < 0) throw new IllegalStateException("VP9 block has a size that its chroma format doesn't allow");
+        block.chromaTxSize = Math.min(block.txSize, maxChromaTxSize);
     }
 
     /**

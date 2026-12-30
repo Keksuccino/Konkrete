@@ -20,7 +20,11 @@
  * The parts of a picture:
  * <dl>
  *     <dt>Luma and chroma</dt>
- *     <dd>The brightness and the color of the pixels. There is one luma plane, and two chroma planes (U and V) with half of its width and height.</dd>
+ *     <dd>The brightness and the color of the pixels. There is one luma plane, and two chroma planes (U and V). In nearly all videos, they have half of its width and height (4:2:0). They can also
+ *     have only half of the width (4:2:2) or the height (4:4:0), or the same size (4:4:4). See {@link de.keksuccino.persephone.media.video.decoder.frame.PixelFormat}.</dd>
+ *     <dt>Kernel</dt>
+ *     <dd>A method that calculates pixels. All of them are behind interfaces like {@code recon.InterKernels}, with one implementation per size of a pixel in the memory. Everything else in the decoder
+ *     is the same for all bit depths, and only knows the positions of the pixels.</dd>
  *     <dt>Superblock</dt>
  *     <dd>A square of 64x64 luma pixels. The picture consists of rows of them, and each one gets split into blocks of 4x4 to 64x64 pixels.</dd>
  *     <dt>miRow and miCol</dt>

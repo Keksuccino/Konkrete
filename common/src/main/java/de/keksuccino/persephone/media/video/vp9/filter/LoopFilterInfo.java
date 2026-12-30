@@ -13,8 +13,9 @@ import java.util.Arrays;
  * All edges are on the left or the top side of units with 8 pixels of their plane, or in the middle of them. A "line" is a row of 8 neighbor units along the edges: a column of the superblock
  * for vertical edges, a row for horizontal ones. That way, both directions have the same format:
  * <ul>
- *     <li>Edges are masks with one bit per unit of a superblock, 8 bits per line. Chroma only uses the first 4 units of the first 4 lines. For both kinds of planes, there is one mask per
- *     transform size (4, 8, and 16 for all larger ones), and one for the edges in the middle of the units, which only blocks with 4x4 transforms have.</li>
+ *     <li>Edges are masks with one bit per unit of a superblock, 8 bits per line. Chroma planes with half of the width or height only use the first 4 units or lines in that direction. For both kinds
+ *     of planes, there is one mask per transform size (4, 8, and 16 for all larger ones), and one for the edges in the middle of the units, which only blocks with 4x4 transforms have. If the chroma
+ *     planes have the size of the luma plane (4:4:4), they also have the same edges, so the masks for chroma stay empty.</li>
  *     <li>The levels are one long per line with 8 bits per luma unit.</li>
  * </ul>
  * Every superblock has its own longs, so threads can work on different ones at the same time.
@@ -35,24 +36,30 @@ public final class LoopFilterInfo {
     private static final long[] TRANSFORM_LINES = {-1L, -1L, 0x00FF00FF00FF00FFL, 0x000000FF000000FFL};
     private static final int BLOCK_SIZES = Vp9Constants.BLOCK_64X64 + 1;
     /** The units of a block in the first corner of a superblock, at {@code vertical ? block size : BLOCK_SIZES + block size}. */
-    private static final long[] LUMA_UNITS = new long[2 * BLOCK_SIZES];
-    private static final long[] CHROMA_UNITS = new long[2 * BLOCK_SIZES];
-
-    static {
-        for (int blockSize = 0; blockSize < BLOCK_SIZES; blockSize++) {
-            int width = Vp9Tables.BLOCK_WIDTH_8[blockSize];
-            int height = Vp9Tables.BLOCK_HEIGHT_8[blockSize];
-            LUMA_UNITS[blockSize] = getUnits(width, height);
-            LUMA_UNITS[BLOCK_SIZES + blockSize] = getUnits(height, width);
-            CHROMA_UNITS[blockSize] = getUnits((width + 1) >> 1, (height + 1) >> 1);
-            CHROMA_UNITS[BLOCK_SIZES + blockSize] = getUnits((height + 1) >> 1, (width + 1) >> 1);
-        }
-    }
+    private static final long[] LUMA_UNITS = createUnits(0, 0);
+    /** The same for chroma planes, at {@code 2 * chroma shift x + chroma shift y}. */
+    private static final long[][] CHROMA_UNITS = {LUMA_UNITS, createUnits(0, 1), createUnits(1, 0), createUnits(1, 1)};
 
     /** The longs of all superblocks. */
     long @NotNull [] data = new long[0];
     private int superblockColumns;
     private boolean enabled;
+    /** How often the width and height of the luma plane get halved for the chroma planes, 0 or 1. */
+    private int chromaShiftX;
+    private int chromaShiftY;
+    /** The part of {@link #CHROMA_UNITS} for these shifts. */
+    private long[] chromaUnits = LUMA_UNITS;
+
+    private static long[] createUnits(int shiftX, int shiftY) {
+        long[] units = new long[2 * BLOCK_SIZES];
+        for (int blockSize = 0; blockSize < BLOCK_SIZES; blockSize++) {
+            int width = (Vp9Tables.BLOCK_WIDTH_8[blockSize] + shiftX) >> shiftX;
+            int height = (Vp9Tables.BLOCK_HEIGHT_8[blockSize] + shiftY) >> shiftY;
+            units[blockSize] = getUnits(width, height);
+            units[BLOCK_SIZES + blockSize] = getUnits(height, width);
+        }
+        return units;
+    }
 
     /** A mask with the first units of the first lines. Both numbers can be 0 to 8. */
     static long getUnits(int lines, int length) {
@@ -67,6 +74,9 @@ public final class LoopFilterInfo {
     public void prepare(@NotNull DecodingFrame frame) {
         this.enabled = (frame.header.loopFilterLevel != 0) && !frame.skipLoopFilter;
         if (!this.enabled) return;
+        this.chromaShiftX = frame.header.format.chromaShiftX();
+        this.chromaShiftY = frame.header.format.chromaShiftY();
+        this.chromaUnits = CHROMA_UNITS[(2 * this.chromaShiftX) + this.chromaShiftY];
         this.superblockColumns = frame.header.sb64Cols;
         int length = frame.header.sb64Rows * this.superblockColumns * SUPERBLOCK_LONGS;
         if (this.data.length < length) this.data = new long[length];
@@ -77,6 +87,13 @@ public final class LoopFilterInfo {
      */
     public boolean isEnabled() {
         return this.enabled;
+    }
+
+    /**
+     * If the chroma planes have their own edges. Otherwise, they are the ones of the luma plane.
+     */
+    boolean hasChromaEdges() {
+        return this.chromaUnits != LUMA_UNITS;
     }
 
     /**
@@ -103,23 +120,27 @@ public final class LoopFilterInfo {
         int row = miRow & 7;
         int column = miCol & 7;
         int start = this.getStart(miRow >> 3, miCol >> 3, true);
-        this.addEdges(start, blockSize, column, row, txSize, chromaTxSize, level, skippedInter);
-        this.addEdges(start + DIRECTION_LONGS, BLOCK_SIZES + blockSize, row, column, txSize, chromaTxSize, level, skippedInter);
+        this.addLumaEdges(start, blockSize, column, row, txSize, level, skippedInter);
+        this.addLumaEdges(start + DIRECTION_LONGS, BLOCK_SIZES + blockSize, row, column, txSize, level, skippedInter);
+        // A chroma unit can belong to 2 or 4 luma units, and the block with the first one of them decides about it
+        if (!this.hasChromaEdges() || (((column & this.chromaShiftX) | (row & this.chromaShiftY)) != 0)) return;
+        column >>= this.chromaShiftX;
+        row >>= this.chromaShiftY;
+        addEdges(this.data, start + CHROMA_EDGES, this.chromaUnits[blockSize], (8 * column) + row, chromaTxSize, skippedInter);
+        addEdges(this.data, start + DIRECTION_LONGS + CHROMA_EDGES, this.chromaUnits[BLOCK_SIZES + blockSize], (8 * row) + column, chromaTxSize, skippedInter);
     }
 
     /**
-     * Adds the edges of a block in one direction.
+     * Adds the levels and the luma edges of a block in one direction.
      *
      * @param units Index in the tables with the units of blocks.
      * @param line The first line of the block in the superblock.
      * @param unit The first unit of the block in the line.
      */
-    private void addEdges(int start, int units, int line, int unit, int txSize, int chromaTxSize, int level, boolean skippedInter) {
+    private void addLumaEdges(int start, int units, int line, int unit, int txSize, int level, boolean skippedInter) {
         long[] data = this.data;
         long luma = LUMA_UNITS[units];
         addEdges(data, start + LUMA_EDGES, luma, (8 * line) + unit, txSize, skippedInter);
-        // A chroma unit belongs to 4 luma units, and the block with the first one of them decides about it
-        if (((line | unit) & 1) == 0) addEdges(data, start + CHROMA_EDGES, CHROMA_UNITS[units], (4 * line) + (unit >> 1), chromaTxSize, skippedInter);
         // The mask of the first line, with 8 bits instead of 1 per unit
         long levels = (spreadBits((int) luma & 0xFF) & (level * ONES)) << (8 * unit);
         for (int i = start + LEVELS + line; luma != 0L; i++, luma >>>= 8) {

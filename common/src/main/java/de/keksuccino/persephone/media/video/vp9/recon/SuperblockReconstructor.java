@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.vp9.recon;
 
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommands;
 import de.keksuccino.persephone.media.video.vp9.frame.DecodingFrame;
 import de.keksuccino.persephone.media.video.vp9.frame.Vp9Frame;
@@ -23,7 +24,7 @@ public final class SuperblockReconstructor {
      *
      * Also saves the last row of pixels in {@link DecodingFrame#bottomLines}, before the loop filter changes it.
      *
-     * @param context All of its public fields have to be set for the superblock.
+     * @param context {@link ReconstructionContext#startRow} has to be called for the row, and the public fields have to be set for the superblock.
      * @param superblock Number of the superblock in the commands, so 0 is the first one of the tile column and not of the picture.
      */
     public static void reconstruct(@NotNull ReconstructionContext context, @NotNull RowCommands commands, int superblock) {
@@ -58,18 +59,18 @@ public final class SuperblockReconstructor {
     private static int addResidual(ReconstructionContext context, int[] data, int position, int miRow, int miCol) {
         Vp9Frame picture = context.picture;
         boolean lossless = context.frame.header.lossless;
+        int pixelShift = context.pixelShift;
         int count = data[position++];
         for (int i = 0; i < count; i++) {
             int command = data[position++];
             int coefficients = command & BlockCommands.TX_COUNT_MASK;
             int plane = (command >> BlockCommands.TX_PLANE_SHIFT) & 3;
             // 8 luma pixels are 2 or 1 units of 4 pixels
-            int shift = (plane == 0) ? 1 : 0;
-            int x4 = (miCol << shift) + ((command >> BlockCommands.TX_X_SHIFT) & 15);
-            int y4 = (miRow << shift) + ((command >> BlockCommands.TX_Y_SHIFT) & 15);
+            int x4 = (miCol << ((plane == 0) ? 1 : context.chromaUnitShiftX)) + ((command >> BlockCommands.TX_X_SHIFT) & 15);
+            int y4 = (miRow << ((plane == 0) ? 1 : context.chromaUnitShiftY)) + ((command >> BlockCommands.TX_Y_SHIFT) & 15);
             int stride = picture.strides[plane];
-            int offset = Vp9Frame.ORIGIN + (y4 * 4 * stride) + (x4 * 4);
-            context.transform.add(data, position, coefficients, (command >> BlockCommands.TX_SIZE_SHIFT) & 3, (command >> BlockCommands.TX_TYPE_SHIFT) & 3, lossless, picture.planes[plane], offset, stride);
+            int offset = Vp9Frame.ORIGIN + (y4 * 4 * stride) + ((x4 * 4) << pixelShift);
+            context.residual.add(data, position, coefficients, (command >> BlockCommands.TX_SIZE_SHIFT) & 3, (command >> BlockCommands.TX_TYPE_SHIFT) & 3, lossless, picture.planes[plane], offset, stride);
             position += coefficients;
         }
         return position;
@@ -82,11 +83,13 @@ public final class SuperblockReconstructor {
         int row = miRow / SUPERBLOCK_SIZE_8;
         if ((row + 1) >= frame.header.sb64Rows) return;
         Vp9Frame picture = frame.picture;
+        PixelFormat format = picture.format;
         for (int plane = 0; plane < picture.numPlanes; plane++) {
-            int size = (plane == 0) ? 64 : 32;
-            int x = (miCol / SUPERBLOCK_SIZE_8) * size;
-            int source = Vp9Frame.ORIGIN + ((((row + 1) * size) - 1) * picture.strides[plane]) + x;
-            System.arraycopy(picture.planes[plane], source, frame.bottomLines[plane], frame.bottomLineOffset(plane, row) + x, size);
+            int height = 64 >> format.shiftY(plane);
+            int bytes = (64 >> format.shiftX(plane)) << format.pixelShift();
+            int x = (miCol / SUPERBLOCK_SIZE_8) * bytes;
+            int source = Vp9Frame.ORIGIN + ((((row + 1) * height) - 1) * picture.strides[plane]) + x;
+            System.arraycopy(picture.planes[plane], source, frame.bottomLines[plane], frame.bottomLineOffset(plane, row) + x, bytes);
         }
     }
 

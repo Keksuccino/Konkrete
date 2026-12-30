@@ -5,7 +5,6 @@ import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.decoder.MissingReferenceException;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
-import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.job.OutputPicture;
 import de.keksuccino.persephone.media.video.decoder.job.RowCommandPool;
 import de.keksuccino.persephone.media.video.decoder.job.ThreadedDecoder;
@@ -18,7 +17,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Decodes VP9 video in pure Java. Only supports profile 0 (8-bit 4:2:0). All other videos throw a {@link VideoFormatException} at their first key frame.<br><br>
+ * Decodes VP9 video in pure Java. Supports all profiles, so 8, 10 and 12 bits per pixel with 4:2:0, 4:2:2, 4:4:0 and 4:4:4, also as RGB. The format can change with every key frame.<br><br>
  *
  * Normally, {@link de.keksuccino.persephone.media.video.VideoDecoders#prepare} is the right way to get a decoder for a video file. It also takes care of the colors that only the file knows.<br><br>
  *
@@ -135,7 +134,7 @@ public final class Vp9Decoder extends ThreadedDecoder<Vp9FrameJob> {
         }
         Vp9FrameJob job = this.takeJob();
         if (job == null) return;
-        Vp9Frame picture = this.framePool.acquire(header.frameWidth, header.frameHeight, PixelFormat.YUV_420_8);
+        Vp9Frame picture = this.framePool.acquire(header.frameWidth, header.frameHeight, header.format);
         picture.width = header.frameWidth;
         picture.height = header.frameHeight;
         picture.colors = header.colors.withMissingFrom(this.fileColors);

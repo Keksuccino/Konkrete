@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.vp9;
 
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.vpx.BitWriter;
 import de.keksuccino.persephone.media.video.vpx.RandomData;
 import org.jetbrains.annotations.NotNull;
@@ -19,8 +20,12 @@ public final class RandomVp9Stream {
 
     private static final int REFERENCE_SLOTS = 8;
     private static final int SYNC_CODE = 0x498342;
+    private static final int CS_RGB = 7;
 
     private final Random random;
+    private final PixelFormat format;
+    /** The profiles 1 and 3 have everything except for 4:2:0, and the profiles 2 and 3 have more than 8 bits. */
+    private final int profile;
     private final int[] slotWidths = new int[REFERENCE_SLOTS];
     private final int[] slotHeights = new int[REFERENCE_SLOTS];
     /** The average amount of random data, in 16ths of a byte per 8x8 block. */
@@ -31,8 +36,10 @@ public final class RandomVp9Stream {
     private int width;
     private int height;
 
-    private RandomVp9Stream(long seed) {
+    private RandomVp9Stream(long seed, PixelFormat format) {
         this.random = new Random(seed);
+        this.format = format;
+        this.profile = ((format.bitDepth() > 8) ? 2 : 0) | (((format.chromaShiftX() & format.chromaShiftY()) != 0) ? 0 : 1);
         this.density = 2 << this.random.nextInt(9);
         this.sizeChanges = this.chance(30) ? 40 : 0;
         this.maxQuantizer = this.chance(80) ? 60 : 255;
@@ -46,11 +53,20 @@ public final class RandomVp9Stream {
     }
 
     /**
-     * @return The data of the packets. Each of them has one picture, except for the first one sometimes.
+     * Creates a video with 8-bit 4:2:0 pixels, see {@link #create(long, PixelFormat)}.
      */
     @NotNull
     public static List<byte[]> create(long seed) {
-        RandomVp9Stream stream = new RandomVp9Stream(seed);
+        return create(seed, PixelFormat.YUV_420_8);
+    }
+
+    /**
+     * @return The data of the packets. Each of them has one picture, except for the first one sometimes. With 4:2:2 and 4:4:0, most of the videos are broken, because these formats don't allow all
+     * block sizes.
+     */
+    @NotNull
+    public static List<byte[]> create(long seed, @NotNull PixelFormat format) {
+        RandomVp9Stream stream = new RandomVp9Stream(seed, format);
         List<byte[]> packets = new ArrayList<>();
         packets.add(stream.toPacket(List.of(stream.createFrame(true, stream.chance(90)))));
         for (int i = stream.random.nextInt(8); i >= 0; i--) packets.add(stream.createPacket());
@@ -89,28 +105,46 @@ public final class RandomVp9Stream {
     }
 
     private byte[] showExistingFrame() {
-        return startHeader().write(true).write(this.random.nextInt(REFERENCE_SLOTS), 3).toBytes();
+        return this.startHeader().write(true).write(this.random.nextInt(REFERENCE_SLOTS), 3).toBytes();
     }
 
-    /** The frame marker and profile 0. */
-    private static BitWriter startHeader() {
-        return new BitWriter().write(2, 2).write(0, 2);
+    /** The frame marker and the profile. */
+    private BitWriter startHeader() {
+        BitWriter header = new BitWriter().write(2, 2).write(this.profile & 1, 1).write(this.profile >> 1, 1);
+        // reserved_zero
+        return (this.profile == 3) ? header.write(false) : header;
+    }
+
+    /** Any color space and any range (color_config). RGB is only allowed for 4:4:4. */
+    private void writeColors(BitWriter header) {
+        if (this.profile >= 2) header.write(this.format.bitDepth() == 12);
+        boolean full = (this.format.chromaShiftX() | this.format.chromaShiftY()) == 0;
+        int colorSpace = this.random.nextInt(full ? 8 : 7);
+        header.write(colorSpace, 3);
+        if (colorSpace != CS_RGB) header.write(this.random.nextBoolean());
+        if ((this.profile & 1) == 0) return;
+        if (colorSpace != CS_RGB) header.write(this.format.chromaShiftX(), 1).write(this.format.chromaShiftY(), 1);
+        // reserved_zero
+        header.write(false);
     }
 
     private byte[] createFrame(boolean key, boolean shown) {
         boolean errorResilient = this.chance(15);
-        BitWriter header = startHeader().write(false).write(!key).write(shown).write(errorResilient);
+        BitWriter header = this.startHeader().write(false).write(!key).write(shown).write(errorResilient);
         int refreshFrameFlags = key ? 0xFF : this.random.nextInt(256);
         boolean intraOnly = !key && !shown && this.chance(30);
         if (key) {
-            // Any color space except for RGB, and any range
-            header.write(SYNC_CODE, 24).write(this.random.nextInt(7), 3).write(this.random.nextBoolean());
+            header.write(SYNC_CODE, 24);
+            this.writeColors(header);
             this.writeNewSize(header);
         } else {
             if (!shown) header.write(intraOnly);
             // reset_frame_context
             if (!errorResilient) header.write(this.random.nextInt(4), 2);
-            if (intraOnly) header.write(SYNC_CODE, 24);
+            if (intraOnly) {
+                header.write(SYNC_CODE, 24);
+                if (this.profile > 0) this.writeColors(header);
+            }
             header.write(refreshFrameFlags, 8);
             if (intraOnly) {
                 this.writeNewSize(header);

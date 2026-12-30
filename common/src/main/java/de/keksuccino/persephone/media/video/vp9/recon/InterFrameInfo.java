@@ -38,8 +38,8 @@ public final class InterFrameInfo {
             if (!this.valid[i]) continue;
             this.lastX[i * 2] = reference.width - 1;
             this.lastY[i * 2] = reference.height - 1;
-            this.lastX[(i * 2) + 1] = ((reference.width + 1) >> 1) - 1;
-            this.lastY[(i * 2) + 1] = ((reference.height + 1) >> 1) - 1;
+            this.lastX[(i * 2) + 1] = reference.format.planeWidth(1, reference.width) - 1;
+            this.lastY[(i * 2) + 1] = reference.format.planeHeight(1, reference.height) - 1;
             this.scaleX[i] = (reference.width << 14) / header.frameWidth;
             this.scaleY[i] = (reference.height << 14) / header.frameHeight;
         }

@@ -1,16 +1,16 @@
 package de.keksuccino.persephone.media.video.vp9.recon;
 
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.decoder.pixel.ReferenceWindow;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
 import de.keksuccino.persephone.media.video.vp9.Vp9Tables;
 import de.keksuccino.persephone.media.video.vp9.frame.Vp9Frame;
 import de.keksuccino.persephone.media.video.vp9.header.FrameHeader;
 import de.keksuccino.persephone.media.video.vp9.parse.BlockCommands;
-import de.keksuccino.persephone.media.video.vpx.ScaledPredictor;
-import de.keksuccino.persephone.media.video.vpx.SubpelPredictor;
 
 /**
- * Predicts inter blocks (section 8.5.2 of the specification). One object per thread, because it has scratch memory.<br><br>
+ * Predicts inter blocks (section 8.5.2 of the specification). This class finds the pixels in the reference frames, {@link InterKernels} calculates the prediction. One object per thread, because it
+ * has scratch memory.<br><br>
  *
  * Blocks can reach over the right and the bottom edge of the frame. Only the part inside of the frame gets predicted, up to the last block of 8x8 luma pixels. Nothing reads the pixels after it.
  */
@@ -19,9 +19,9 @@ final class InterReconstructor {
     /** How far a clamped motion vector can point outside of the frame, in pixels, additional to the size of the block. */
     private static final int INTERP_EXTEND = 4;
 
-    private final SubpelPredictor subpel = new SubpelPredictor();
-    private final ScaledPredictor scaled = new ScaledPredictor();
-    private final ReferenceWindow window = new ReferenceWindow(0);
+    private final InterKernels kernels;
+    private final int pixelShift;
+    private final ReferenceWindow window;
 
     // The current block
     private InterFrameInfo info;
@@ -33,7 +33,10 @@ final class InterReconstructor {
 
     // The luma plane or both chroma planes of the block, everything in pixels of the plane
     /** 0 for luma and 1 for chroma. */
-    private int subsampling;
+    private int chroma;
+    /** How often the width and height of the luma plane get halved for the plane, 0 or 1. */
+    private int shiftX;
+    private int shiftY;
     /** Position and size of the whole block. */
     private int x;
     private int y;
@@ -42,6 +45,15 @@ final class InterReconstructor {
     /** Size of the frame, rounded up to a multiple of 8 luma pixels. */
     private int frameWidth;
     private int frameHeight;
+
+    /**
+     * @param pixelShift See {@link PixelFormat#pixelShift()}.
+     */
+    InterReconstructor(InterKernels kernels, int pixelShift) {
+        this.kernels = kernels;
+        this.pixelShift = pixelShift;
+        this.window = new ReferenceWindow(pixelShift);
+    }
 
     /**
      * See {@link ReconstructionContext#clearFrame()}.
@@ -70,8 +82,8 @@ final class InterReconstructor {
         if (blockSize < Vp9Constants.BLOCK_8X8) return this.predictParts(frameHeader, commands, position, blockSize, miRow, miCol);
         int mv0 = commands[position++];
         int mv1 = (this.reference1 != 0) ? commands[position++] : 0;
-        for (int subsampling = 0; subsampling < 2; subsampling++) {
-            this.startPlanes(frameHeader, subsampling, blockSize, miRow, miCol);
+        for (int chroma = 0; chroma < 2; chroma++) {
+            this.startPlanes(frameHeader, chroma, blockSize, miRow, miCol);
             this.predictPart(0, 0, Math.min(this.width, this.frameWidth - this.x), Math.min(this.height, this.frameHeight - this.y), mv0, mv1);
         }
         return position;
@@ -83,7 +95,23 @@ final class InterReconstructor {
     private int predictParts(FrameHeader frameHeader, int[] commands, int position, int blockSize, int miRow, int miCol) {
         int references = (this.reference1 != 0) ? 2 : 1;
         this.startPlanes(frameHeader, 0, blockSize, miRow, miCol);
-        // Luma always has 4 blocks of 4x4 pixels. The ones with the same motion vectors can get predicted together, but not with scaling, because the start position of every block gets rounded.
+        this.predictFullParts(commands, position, references, blockSize);
+        this.startPlanes(frameHeader, 1, blockSize, miRow, miCol);
+        if ((this.shiftX | this.shiftY) == 0) {
+            this.predictFullParts(commands, position, references, blockSize);
+        } else {
+            this.predictHalvedParts(commands, position, references);
+        }
+        return position + (4 * references);
+    }
+
+    /**
+     * Predicts the parts of a small block in planes with the size of the luma plane.
+     *
+     * @param references Number of reference frames, 1 or 2.
+     */
+    private void predictFullParts(int[] commands, int position, int references, int blockSize) {
+        // There are always 4 blocks of 4x4 pixels. The ones with the same motion vectors can get predicted together, but not with scaling, because the start position of every block gets rounded.
         boolean scaled = this.info.isScaled(this.reference0) || ((this.reference1 != 0) && this.info.isScaled(this.reference1));
         int partWidth = scaled ? 4 : (4 * Vp9Tables.BLOCK_WIDTH_4[blockSize]);
         int partHeight = scaled ? 4 : (4 * Vp9Tables.BLOCK_HEIGHT_4[blockSize]);
@@ -93,41 +121,58 @@ final class InterReconstructor {
                 this.predictPart(partX, partY, partWidth, partHeight, commands[mv], commands[mv + references - 1]);
             }
         }
-        // Chroma only has a single block of 4x4 pixels, it uses the average of all motion vectors (section 8.5.2.1 of the specification)
-        int mv0 = averageMv(commands, position, references);
-        int mv1 = averageMv(commands, position + references - 1, references);
-        this.startPlanes(frameHeader, 1, blockSize, miRow, miCol);
-        this.predictPart(0, 0, 4, 4, mv0, mv1);
-        return position + (4 * references);
-    }
-
-    private static int averageMv(int[] commands, int position, int step) {
-        int row = 0;
-        int column = 0;
-        for (int i = 0; i < 4; i++, position += step) {
-            row += BlockCommands.mvRow(commands[position]);
-            column += BlockCommands.mvColumn(commands[position]);
-        }
-        return BlockCommands.packMv(divideBy4(row), divideBy4(column));
-    }
-
-    /** Rounds to the nearest number, and away from zero if there are two of them. */
-    private static int divideBy4(int sum) {
-        return ((sum < 0) ? (sum - 2) : (sum + 2)) / 4;
     }
 
     /**
-     * @param subsampling 0 to prepare the luma plane, 1 for both chroma planes.
+     * Predicts the chroma planes of a small block if they have fewer pixels than the luma plane: one block of 4x4 pixels for 4:2:0, otherwise two of them. Each one uses the average of the motion
+     * vectors of several parts (section 8.5.2.1 of the specification).
      */
-    private void startPlanes(FrameHeader frameHeader, int subsampling, int blockSize, int miRow, int miCol) {
-        int shift = 3 - subsampling;
-        this.subsampling = subsampling;
-        this.x = miCol << shift;
-        this.y = miRow << shift;
-        this.width = Vp9Tables.BLOCK_WIDTH_8[blockSize] << shift;
-        this.height = Vp9Tables.BLOCK_HEIGHT_8[blockSize] << shift;
-        this.frameWidth = frameHeader.miCols << shift;
-        this.frameHeight = frameHeader.miRows << shift;
+    private void predictHalvedParts(int[] commands, int position, int references) {
+        int count = ((this.shiftX & this.shiftY) != 0) ? 4 : 2;
+        // The parts below each other are 2 apart
+        int step = ((this.shiftX != 0) ? 1 : 2) * references;
+        for (int partY = 0; partY < this.height; partY += 4) {
+            for (int partX = 0; partX < this.width; partX += 4) {
+                this.predictPart(partX, partY, 4, 4, averageMv(commands, position, step, count), averageMv(commands, position + references - 1, step, count));
+                // This looks wrong for the lower block of 4:2:2, because it gets the average of the parts at the top right and at the bottom left. But the format numbers the blocks of the chroma
+                // plane, and then uses the parts with the same number and the one after it.
+                position += references;
+            }
+        }
+    }
+
+    private static int averageMv(int[] commands, int position, int step, int count) {
+        int row = 0;
+        int column = 0;
+        for (int i = 0; i < count; i++, position += step) {
+            row += BlockCommands.mvRow(commands[position]);
+            column += BlockCommands.mvColumn(commands[position]);
+        }
+        return BlockCommands.packMv(divide(row, count), divide(column, count));
+    }
+
+    /** Rounds to the nearest number, and away from zero if there are two of them. */
+    private static int divide(int sum, int count) {
+        int half = count >> 1;
+        return ((sum < 0) ? (sum - half) : (sum + half)) / count;
+    }
+
+    /**
+     * @param chroma 0 to prepare the luma plane, 1 for both chroma planes.
+     */
+    private void startPlanes(FrameHeader frameHeader, int chroma, int blockSize, int miRow, int miCol) {
+        PixelFormat format = this.picture.format;
+        this.chroma = chroma;
+        this.shiftX = format.shiftX(chroma);
+        this.shiftY = format.shiftY(chroma);
+        int unitShiftX = 3 - this.shiftX;
+        int unitShiftY = 3 - this.shiftY;
+        this.x = miCol << unitShiftX;
+        this.y = miRow << unitShiftY;
+        this.width = Vp9Tables.BLOCK_WIDTH_8[blockSize] << unitShiftX;
+        this.height = Vp9Tables.BLOCK_HEIGHT_8[blockSize] << unitShiftY;
+        this.frameWidth = frameHeader.miCols << unitShiftX;
+        this.frameHeight = frameHeader.miRows << unitShiftY;
     }
 
     /**
@@ -142,10 +187,9 @@ final class InterReconstructor {
     }
 
     private void predict(int reference, int partX, int partY, int width, int height, int mv, boolean average) {
-        int subsampling = this.subsampling;
         // The motion vector clamping process (section 8.5.2.2 of the specification). Clamped motion vectors have units of 1/16 pixels of the plane.
-        int mvX = clampMv((2 * BlockCommands.mvColumn(mv)) >> subsampling, this.x, this.width, this.frameWidth);
-        int mvY = clampMv((2 * BlockCommands.mvRow(mv)) >> subsampling, this.y, this.height, this.frameHeight);
+        int mvX = clampMv((2 * BlockCommands.mvColumn(mv)) >> this.shiftX, this.x, this.width, this.frameWidth);
+        int mvY = clampMv((2 * BlockCommands.mvRow(mv)) >> this.shiftY, this.y, this.height, this.frameHeight);
         int x = this.x + partX;
         int y = this.y + partY;
         // Blocks at the edge of the frame can have a width of 12, 20 or 28 pixels in chroma planes. There is space for 4 more pixels, because the memory ends at the edge of a superblock.
@@ -155,7 +199,8 @@ final class InterReconstructor {
             return;
         }
         Vp9Frame source = this.info.pictures[reference];
-        int area = (reference * 2) + subsampling;
+        int chroma = this.chroma;
+        int area = (reference * 2) + chroma;
         int lastX = this.info.lastX[area];
         int lastY = this.info.lastY[area];
         int fractionX = mvX & 15;
@@ -168,10 +213,10 @@ final class InterReconstructor {
         int sourceHeight = height + ((fractionY == 0) ? 0 : 7);
         ReferenceWindow window = this.window;
         // Only plane 0, or the planes 1 and 2
-        for (int plane = subsampling; plane <= (2 * subsampling); plane++) {
+        for (int plane = chroma; plane <= (2 * chroma); plane++) {
             window.select(source.planes[plane], Vp9Frame.ORIGIN, source.strides[plane], lastX, lastY, sourceX, sourceY, sourceWidth, sourceHeight);
             int targetStride = this.picture.strides[plane];
-            this.subpel.predict(window.pixels, window.offset + (beforeY * window.stride) + beforeX, window.stride, this.filter, fractionX, fractionY, width, height, this.picture.planes[plane], Vp9Frame.ORIGIN + (y * targetStride) + x, targetStride, average);
+            this.kernels.subpel(window.pixels, window.offset + (beforeY * window.stride) + (beforeX << this.pixelShift), window.stride, this.filter, fractionX, fractionY, width, height, this.picture.planes[plane], Vp9Frame.ORIGIN + (y * targetStride) + (x << this.pixelShift), targetStride, average);
         }
     }
 
@@ -184,11 +229,11 @@ final class InterReconstructor {
      */
     private void predictScaled(int reference, int x, int y, int width, int height, int mvX, int mvY, boolean average) {
         Vp9Frame source = this.info.pictures[reference];
-        int area = (reference * 2) + this.subsampling;
+        int area = (reference * 2) + this.chroma;
         int scaleX = this.info.scaleX[reference];
         int scaleY = this.info.scaleY[reference];
-        int startX = this.scale(x, mvX, scaleX);
-        int startY = this.scale(y, mvY, scaleY);
+        int startX = scale(x, this.shiftX, mvX, scaleX);
+        int startY = scale(y, this.shiftY, mvY, scaleY);
         int stepX = scale(16, scaleX);
         int stepY = scale(16, scaleY);
         int fractionX = startX & 15;
@@ -196,12 +241,10 @@ final class InterReconstructor {
         int sourceWidth = ((fractionX + (stepX * (width - 1))) >> 4) + 8;
         int sourceHeight = ((fractionY + (stepY * (height - 1))) >> 4) + 8;
         ReferenceWindow window = this.window;
-        for (int plane = this.subsampling; plane <= (2 * this.subsampling); plane++) {
+        for (int plane = this.chroma; plane <= (2 * this.chroma); plane++) {
             window.select(source.planes[plane], Vp9Frame.ORIGIN, source.strides[plane], this.info.lastX[area], this.info.lastY[area], (startX >> 4) - 3, (startY >> 4) - 3, sourceWidth, sourceHeight);
-            this.scaled.predict(window.pixels, window.offset + (3 * window.stride) + 3, window.stride, this.filter, fractionX, stepX, fractionY, stepY, width, height);
-            // Whole-pixel prediction does the rest
             int targetStride = this.picture.strides[plane];
-            this.subpel.predict(this.scaled.pixels, 0, ScaledPredictor.STRIDE, this.filter, 0, 0, width, height, this.picture.planes[plane], Vp9Frame.ORIGIN + (y * targetStride) + x, targetStride, average);
+            this.kernels.scaled(window.pixels, window.offset + (3 * window.stride) + (3 << this.pixelShift), window.stride, this.filter, fractionX, stepX, fractionY, stepY, width, height, this.picture.planes[plane], Vp9Frame.ORIGIN + (y * targetStride) + (x << this.pixelShift), targetStride, average);
         }
     }
 
@@ -209,10 +252,11 @@ final class InterReconstructor {
      * startX and startY of the specification: the position in the reference frame, in units of 1/16 pixels.
      *
      * @param position Position in the plane in pixels.
+     * @param shift {@link #shiftX} or {@link #shiftY}.
      */
-    private int scale(int position, int mv, int scale) {
+    private static int scale(int position, int shift, int mv, int scale) {
         // The fraction of the position is the one of the luma position, also for chroma
-        int fraction = scale(16 * (position << this.subsampling), scale) & 15;
+        int fraction = scale(16 * (position << shift), scale) & 15;
         return (scale(position, scale) << 4) + scale(mv, scale) + fraction;
     }
 

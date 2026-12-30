@@ -7,7 +7,7 @@ package de.keksuccino.persephone.media.video.vp9.entropy;
  */
 public final class Probabilities {
 
-    /** default_intra_mode of inter frames and sub_intra_mode, the luma modes of intra blocks: 9 probabilities, contexts [size group 0 to 3]. */
+    /** intra_mode and sub_intra_mode, the luma modes of intra blocks in frames that aren't intra: 9 probabilities, contexts [size group 0 to 3]. */
     public static final int Y_MODE = 0;
     /** uv_mode, the chroma mode of intra blocks: 9 probabilities, contexts [y_mode]. */
     public static final int UV_MODE = 36;

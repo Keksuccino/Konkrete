@@ -1,8 +1,6 @@
 package de.keksuccino.persephone.media.video.vp9.recon;
 
-import de.keksuccino.persephone.media.video.decoder.pixel.IntraLanes;
 import de.keksuccino.persephone.media.video.decoder.pixel.Lanes;
-import de.keksuccino.persephone.media.video.decoder.pixel.ResidualLanes;
 
 /**
  * The inverse transforms of 4x4 blocks. They are so small that the calls and loops of the general code would take longer than the math, so this always transforms the whole block, no matter how
@@ -14,19 +12,22 @@ final class InverseTransform4x4 {
     }
 
     /**
-     * Transforms a block and adds it to the prediction.
+     * Transforms a block.
      *
-     * @param values The coefficients: long {@code 4 * n} has the rows 0 and 1 of column {@code n}, the long after it has the rows 2 and 3. All of them are zero afterwards.
+     * @param values The coefficients: long {@code 4 * n} has the rows 0 and 1 of column {@code n}, the long after it has the rows 2 and 3. Gets the result: long {@code 4 * n} has the columns 0 and 2 of row
+     *               {@code n}, the long after it has the columns 1 and 3.
      */
-    static void add(long[] values, boolean adstRows, boolean adstColumns, byte[] pixels, int offset, int stride) {
+    static void transform(long[] values, boolean adstRows, boolean adstColumns) {
         transform(adstRows, values, 0);
         transform(adstRows, values, 1);
         transpose(values);
         transform(adstColumns, values, 0);
         transform(adstColumns, values, 1);
-        for (int row = 0; row < 16; row += 4, offset += stride) {
-            // The columns 0 to 3 in the lanes of one long
-            addRow(values[row] + (values[row + 1] << 16), pixels, offset);
+    }
+
+    /** Sets all values of a block to 0. */
+    static void clear(long[] values) {
+        for (int row = 0; row < 16; row += 4) {
             values[row] = 0L;
             values[row + 1] = 0L;
         }
@@ -77,13 +78,6 @@ final class InverseTransform4x4 {
             values[first + 8] = difference - odd0;
             values[first + 12] = sum - odd1;
         }
-    }
-
-    private static void addRow(long residual, byte[] pixels, int offset) {
-        long source = IntraLanes.spread(IntraLanes.getInt(pixels, offset));
-        long sum = ResidualLanes.addEven(residual, source, 4);
-        long result = ResidualLanes.isOutside(sum, 4) ? ResidualLanes.addClamped(residual, source, 4) : ((sum >>> 4) & IntraLanes.EVEN);
-        IntraLanes.setInt(pixels, offset, IntraLanes.pack(result));
     }
 
 }

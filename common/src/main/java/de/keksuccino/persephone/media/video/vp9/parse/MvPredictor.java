@@ -4,7 +4,7 @@ import de.keksuccino.persephone.media.video.vp9.frame.DecodingFrame;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The motion vector prediction processes (section 6.4.22 and 6.4.23 of the specification): finds up to two different motion vectors for a block, from the blocks around it and from the last frame.
+ * The motion vector prediction (section 6.5 of the specification): finds up to two different motion vectors for a block, from the blocks around it and from the last frame.
  */
 final class MvPredictor {
 

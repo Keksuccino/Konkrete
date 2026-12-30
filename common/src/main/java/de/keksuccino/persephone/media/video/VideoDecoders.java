@@ -10,7 +10,6 @@ import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.decoder.YuvMatrix;
 import de.keksuccino.persephone.media.video.vp8.Vp8Decoder;
 import de.keksuccino.persephone.media.video.vp9.Vp9Decoder;
-import de.keksuccino.persephone.media.video.vp9.header.CodecPrivate;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -46,10 +45,7 @@ public final class VideoDecoders {
         ColorInfo colors = getColors(track);
         return switch (track.codec()) {
             case AV1 -> prepareAv1(track, colors);
-            case VP9 -> {
-                CodecPrivate.check(track.codecPrivate());
-                yield () -> new Vp9Decoder(colors);
-            }
+            case VP9 -> () -> new Vp9Decoder(colors);
             case VP8 -> () -> new Vp8Decoder(colors);
         };
     }

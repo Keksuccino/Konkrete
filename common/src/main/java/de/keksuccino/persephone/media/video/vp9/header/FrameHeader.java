@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.vp9.header;
 
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.vp9.Vp9Constants;
 import org.jetbrains.annotations.NotNull;
 
@@ -26,6 +27,9 @@ public final class FrameHeader {
     /** The colors of the last key frame, because other frames don't have their own ones. */
     @NotNull
     public VideoColors colors = VideoColors.UNKNOWN;
+    /** The bit depth and the size of the chroma planes. Frames that aren't intra have the one of their reference frames, which is the same for all of them. */
+    @NotNull
+    public PixelFormat format = PixelFormat.YUV_420_8;
 
     /**
      * The reference slots that the frame gets stored in after decoding, one bit per slot. All 8 bits are set for key frames. If it's 0, no other frame uses the pixels of this one, so the decoder can

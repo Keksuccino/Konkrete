@@ -5,10 +5,14 @@ import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoderTest;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.media.video.vpx.BitWriter;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +36,35 @@ class Vp9DecoderTest extends VideoDecoderTest {
             "242afbcdc23ce60bfa8e0517a8648b0c------------------------a2de76db824a3d7df2deae7f7351fa00d2870326------------------------d32dbd72----------------ba2b5ae53a8b48f9" +
             "--------067af695f086b635--------db470efed46b0ccd----------------21d77c68------------------------fcfcacaeab36c090f022dd6b--------335e5cb2--------697f602310f32420" +
             "----------------1c4b580d----------------61dd23e26a041c6f7d12bf27e9ee056fbca669c9682a08617e11d91c9741e2e81912d4da--------34335898--------------------------------";
+    // The other chroma formats: the seeds of some videos, and their hashes like above. Most of the videos with 4:2:2 and 4:4:0 are broken, because these formats don't allow all block sizes
+    private static final PixelFormat YUV_444 = new PixelFormat(8, 3, 0, 0);
+    private static final PixelFormat YUV_422 = new PixelFormat(8, 3, 1, 0);
+    private static final PixelFormat YUV_440 = new PixelFormat(8, 3, 0, 1);
+    private static final int[] SEEDS_444 = {10, 13, 14, 16, 19, 22, 27, 30, 31, 33, 35, 39, 40, 41, 46, 48, 53, 55, 57, 62, 65, 69, 71, 74, 79, 81, 82, 86, 88, 89, 90, 91, 93, 95, 97, 99, 101, 105, 110, 111};
+    private static final String VIDEOS_444 = "" +
+            "127572d2a70cac6bdf52ddaa763a35b56f7428b635ecdadb8d88a317e8f913929e8f43bcac9530032325cbe93717a3c656a87ee798d38296e3be99ce5aa3e39d706f746dd7f0fdceff280ca33d49be0d" +
+            "0d51b35f0907056da830e05f--------1c75ecee41ef739ff5b9550482e32dd2427ad6a7ae5d846c52f6d6b550481659c03b9fc1390dcb5b499754d90e681095dfb17eff0e850c32330aef5a180ce6d0";
+    private static final int[] SEEDS_422 = {14, 35, 62, 65, 88, 89, 95, 121, 149, 200, 230, 235, 267, 286, 299, 304, 385, 398, 409, 419, 469, 502, 514, 516, 518, 540, 551, 577, 599, 689, 707, 708, 711, 720, 798, 811, 823, 849, 958, 998};
+    private static final String VIDEOS_422 = "" +
+            "d9b94795b5350af0e8686257427e002bbe0476976c094184ac6b3063c3f28a0b0a96beed435330a9886932358fa1c03e343c085b3ce866ed8ae87bce0b67fa920e5248daa96a025ac2ac664346ce4ae8" +
+            "9e70d22ac78f50d7127b8c488da585757a9e53d8b59af9811084bc03abafd993518efd5e66f7e5f12ddc779efdd8a8bbd4637535cd5a3afa03387fbd1d5516b92c38cd78b7c7da4150c8dbef14efa75f";
+    private static final int[] SEEDS_440 = {10, 16, 79, 91, 95, 121, 127, 149, 235, 257, 278, 286, 299, 304, 309, 311, 356, 385, 419, 451, 460, 503, 540, 599, 632, 648, 694, 796, 797, 798, 811, 823, 894, 933, 934, 964, 1037, 1046, 1059, 1069};
+    private static final String VIDEOS_440 = "" +
+            "0d801e28c8ed813f06609f288cfab4adcba3f34b9017502f7e368d80188e0fa58fa1c03ebdece4e5bf68f1f3d4d8694cef10959a1544d7610b347c18b85cb17b8a82619c14f17bc9d7e3cb36a1adee77" +
+            "2586cd7c66e1696c3a00a775020ccd3f337f259f0741af8280d2b62a99ec08034c552edb4b4d3633934e468fe3987ce33a64e52502f128bf2e397b6098379adc577f6c696da99d35bd18ed4c47ab2d1f";
+    /** Videos with 10 and 12 bits in all chroma formats. */
+    private static final List<RandomVideos> MORE_BITS = List.of(
+            new RandomVideos(new PixelFormat(10, 3, 1, 1), "0ad487aca4519bab4c9cee23c1fa076dda68e505d14387b4e950b9d7e779dc2103db8f31f9072da6", 1003, 1004, 1005, 1007, 1009, 1011, 1015, 1019, 1020, 1021),
+            new RandomVideos(new PixelFormat(10, 3, 1, 0), "126b42417e7552cca6af521be8d4dc66894e5304", 3, 7, 8, 14, 28),
+            new RandomVideos(new PixelFormat(10, 3, 0, 1), "89f8940e42b43110270355f9ffdc60e3063e5512", 0, 2, 7, 8, 16),
+            new RandomVideos(new PixelFormat(10, 3, 0, 0), "872b45551cfd2569109e8ec19a49962d7022bcb7", 1003, 1005, 1007, 1011, 1012),
+            new RandomVideos(new PixelFormat(12, 3, 1, 1), "cad889fe9ee800d75c81a2852bbada231f076681a8d7795af5d5b8261991c474d1b32068e941d035", 1003, 1004, 1005, 1007, 1009, 1011, 1015, 1019, 1020, 1021),
+            new RandomVideos(new PixelFormat(12, 3, 1, 0), "a8afcfeeeaa4153b106edbeca47c336b5777b0cc", 3, 7, 8, 14, 28),
+            new RandomVideos(new PixelFormat(12, 3, 0, 1), "5798163bff36d234471acf8ef622960ef09e8da4", 0, 2, 7, 8, 16),
+            new RandomVideos(new PixelFormat(12, 3, 0, 0), "0e3e484ca59badbcd523dc99ff1e71d3b1b92ac4", 1003, 1005, 1007, 1011, 1012)
+    );
+    /** 4:2:2 with a block of 8x16 pixels, whose chroma blocks would have 4x16 pixels. */
+    private static final int BROKEN_SEED_422 = 1;
 
     Vp9DecoderTest() {
         super(Vp9Sample.ALL, Vp9Sample.KEY_FRAMES, 5, Vp9Sample.UNUSED_FRAMES, 5);
@@ -61,6 +94,56 @@ class Vp9DecoderTest extends VideoDecoderTest {
     }
 
     @Test
+    void randomVideosWithOtherChromaFormatsMatchReferenceDecoder() throws Exception {
+        this.assertRandomVideos(i -> RandomVp9Stream.create(SEEDS_444[(int) i], YUV_444), 0L, VIDEOS_444);
+        this.assertRandomVideos(i -> RandomVp9Stream.create(SEEDS_422[(int) i], YUV_422), 0L, VIDEOS_422);
+        this.assertRandomVideos(i -> RandomVp9Stream.create(SEEDS_440[(int) i], YUV_440), 0L, VIDEOS_440);
+    }
+
+    @Test
+    void randomVideosWithMoreBitsMatchReferenceDecoder() throws Exception {
+        for (RandomVideos videos : MORE_BITS) this.assertRandomVideos(i -> RandomVp9Stream.create(videos.seeds[(int) i], videos.format), 0L, videos.hashes);
+    }
+
+    @Test
+    void blocksThatTheChromaFormatDoesNotAllowAreBroken() throws Exception {
+        try (VideoDecoder decoder = this.createDecoder()) {
+            assertSame(Problem.BROKEN_DATA, assertThrows(VideoFormatException.class, () -> decode(decoder, RandomVp9Stream.create(BROKEN_SEED_422, YUV_422))).getProblem());
+        }
+    }
+
+    /**
+     * The videos follow each other without a reset, so the frames and probabilities of the last one are still there.
+     */
+    @Test
+    void everyKeyFrameCanHaveAnotherFormat() throws Exception {
+        try (VideoDecoder decoder = this.createDecoder()) {
+            for (int i = 0; i < 5; i++) {
+                assertHash(VIDEOS_444, i, decode(decoder, RandomVp9Stream.create(SEEDS_444[i], YUV_444)));
+                assertEquals(expected(Vp9Sample.INTER), decode(decoder, Vp9Sample.INTER.packets()));
+                assertHash(VIDEOS_422, i, decode(decoder, RandomVp9Stream.create(SEEDS_422[i], YUV_422)));
+                assertHash(VIDEOS_440, i, decode(decoder, RandomVp9Stream.create(SEEDS_440[i], YUV_440)));
+            }
+        }
+    }
+
+    private static void assertHash(String hashes, int index, Result result) {
+        assertEquals(hashes.substring(index * 8, (index + 1) * 8), result.md5().substring(0, 8));
+    }
+
+    /** That happens when the key frame between two videos gets lost. */
+    @Test
+    void framesCanNotUseReferencesWithAnotherFormat() throws Exception {
+        List<byte[]> packets = Vp9Sample.INTER.packets();
+        try (VideoDecoder decoder = this.createDecoder()) {
+            submit(decoder, RandomVp9Stream.create(SEEDS_444[0], YUV_444).subList(0, 1));
+            assertSame(Problem.BROKEN_DATA, assertThrows(VideoFormatException.class, () -> submit(decoder, packets.subList(1, 2))).getProblem());
+            decoder.reset();
+            assertEquals(expected(Vp9Sample.INTER), decode(decoder, packets));
+        }
+    }
+
+    @Test
     void aFewBytesCanNotShowAnEndlessNumberOfPictures() throws Exception {
         // Frame marker, profile 0 and show_existing_frame with the first slot
         byte[] packet = new BitWriter().write(2, 2).write(0, 2).write(true).write(0, 3).toBytes();
@@ -77,27 +160,11 @@ class Vp9DecoderTest extends VideoDecoderTest {
 
     @Test
     void unsupportedVideosSayWhy() {
-        this.assertProblem(Problem.CHROMA_FORMAT, "4:4:4", keyFrame(1, 0b00, 16));
-        this.assertProblem(Problem.CHROMA_FORMAT, "4:4:0", keyFrame(1, 0b01, 16));
-        this.assertProblem(Problem.CHROMA_FORMAT, "4:2:2", keyFrame(1, 0b10, 16));
-        this.assertProblem(Problem.BIT_DEPTH, 10, keyFrame(2, 0, 16));
-        this.assertProblem(Problem.RESOLUTION, 16384, keyFrame(0, 0, 16384));
+        this.assertProblem(Problem.RESOLUTION, 16384, new KeyFrameHeader().width(16384).toBytes());
     }
 
-    /**
-     * Writes the start of the header of a key frame (section 6.2 of the specification).
-     *
-     * @param subsampling subsampling_x and subsampling_y, only for profile 1.
-     */
-    private static byte[] keyFrame(int profile, int subsampling, int width) {
-        BitWriter header = new BitWriter().write(2, 2).write(profile & 1, 1).write(profile >> 1, 1);
-        // No show_existing_frame, key frame, shown, not error resilient, and the sync code
-        header.write(0b0010, 4).write(0x498342, 24);
-        if (profile == 2) header.write(false);
-        // BT.601 with limited range
-        header.write(1, 3).write(false);
-        if (profile == 1) header.write(subsampling, 2).write(false);
-        return header.write(width - 1, 16).write(15, 16).write(0, 32).write(0, 32).toBytes();
+    /** The seeds of some videos, and their hashes one after the other, see {@link #assertRandomVideos}. */
+    private record RandomVideos(@NotNull PixelFormat format, @NotNull String hashes, int @NotNull... seeds) {
     }
 
 }

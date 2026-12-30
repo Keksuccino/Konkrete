@@ -65,11 +65,11 @@ final class BlockContexts {
     byte[] aboveModes = new byte[0];
     final byte[] leftModes = new byte[16];
     /**
-     * AboveNonzeroContext and LeftNonzeroContext: which 4x4 blocks above and on the left have coefficients. {@link ResidualParser} explains the bits. The first one has an int for every superblock
+     * AboveNonzeroContext and LeftNonzeroContext: which 4x4 blocks above and on the left have coefficients. {@link ResidualParser} explains the bits. The first one has a long for every superblock
      * column of the frame, the second one only belongs to the current superblock.
      */
-    int[] aboveNonzero = new int[0];
-    int leftNonzero;
+    long[] aboveNonzero = new long[0];
+    long leftNonzero;
 
     private boolean isIntraFrame;
 
@@ -84,11 +84,11 @@ final class BlockContexts {
             this.aboveInfo = new int[length];
             this.aboveMvs = new long[length];
             this.aboveModes = new byte[length * 2];
-            this.aboveNonzero = new int[length >> 3];
+            this.aboveNonzero = new long[length >> 3];
         }
         Arrays.fill(this.aboveInfo, UNAVAILABLE);
         Arrays.fill(this.aboveModes, (byte) Vp9Constants.DC_PRED);
-        Arrays.fill(this.aboveNonzero, 0);
+        Arrays.fill(this.aboveNonzero, 0L);
     }
 
     /**
@@ -97,7 +97,7 @@ final class BlockContexts {
     void startSuperblockRow() {
         Arrays.fill(this.leftInfo, UNAVAILABLE);
         Arrays.fill(this.leftModes, (byte) Vp9Constants.DC_PRED);
-        this.leftNonzero = 0;
+        this.leftNonzero = 0L;
     }
 
     /**

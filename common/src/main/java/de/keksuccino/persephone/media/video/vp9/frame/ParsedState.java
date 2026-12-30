@@ -86,8 +86,8 @@ public abstract class ParsedState {
     /**
      * Puts another object into a variable, like {@code this.x = ParsedState.replace(this.x, next)}. Retains the new object and releases the old one. Both can be NULL, or the same object.<br><br>
      *
-     * The first variable for an object from {@link StatePool#acquire()} has to be set without this method, because the object already has the reference for it. With another one, it would never go back
-     * to the pool.
+     * The first variable for an object from {@link StatePool#acquire()} has to be set without this method, because the object already has the reference for it. With another one, it would never go
+     * back to the pool.
      *
      * @return The new object. It has to get stored in the variable.
      */
