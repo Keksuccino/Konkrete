@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.flac.FlacDecoder;
 import de.keksuccino.persephone.media.video.mp3.Mp3Decoder;
 import de.keksuccino.persephone.media.video.opus.OpusDecoder;
+import de.keksuccino.persephone.media.video.pcm.PcmDecoder;
 import de.keksuccino.persephone.media.video.vorbis.VorbisDecoder;
 import org.jetbrains.annotations.NotNull;
 
@@ -51,6 +52,7 @@ public final class AudioDecoders {
             case OPUS -> new OpusDecoder(track.codecPrivate());
             case MP3 -> new Mp3Decoder((int) Math.round(track.sampleRate()), track.channels());
             case FLAC -> new FlacDecoder(track.codecPrivate(), track.channels(), track.sampleRate());
+            case PCM -> new PcmDecoder(track.codecPrivate());
         };
     }
 

@@ -13,7 +13,9 @@ public enum AudioCodec {
     OPUS("Opus", 80),
     /** The data of a frame can start in frames before it (the bit reservoir). With the lowest bitrates, that can be almost 30 frames. */
     MP3("MP3", 750),
-    FLAC("FLAC", 0);
+    FLAC("FLAC", 0),
+    /** Sound that isn't compressed. Files store it in many different ways, and the demuxers and the decoder support all common ones. */
+    PCM("PCM", 0);
 
     @NotNull
     private final String displayName;
