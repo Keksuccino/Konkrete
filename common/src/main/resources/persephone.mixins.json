@@ -57,6 +57,7 @@
     "client.MixinSDLEventHandler",
     "client.MixinScreen",
     "client.MixinScreenRectangle",
+    "client.MixinTitleScreen",
     "client.MixinWindow"
   ],
   "server": [],
