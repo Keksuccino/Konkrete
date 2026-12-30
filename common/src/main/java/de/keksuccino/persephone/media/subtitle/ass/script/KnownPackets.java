@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * Remembers which packets of a video file were added already. After a seek, the same ones come again.
  */
-final class KnownPackets {
+public final class KnownPackets {
 
     /** Numbers above this one don't count, because they would need too much memory. */
     private static final int MAX_READ_ORDER = 10 * 1024 * 1024 * 8;
@@ -36,7 +36,7 @@ final class KnownPackets {
      *
      * @return False if it was there before.
      */
-    boolean add(long time, long duration, byte @NotNull [] data, int offset, int size) {
+    public boolean add(long time, long duration, byte @NotNull [] data, int offset, int size) {
         long hash = mix(mix(size, time), duration);
         for (int i = offset; i < (offset + size); i++) hash = mix(hash, data[i]);
         return this.hashes.add(hash);

@@ -4,12 +4,12 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * Finds the events that are visible at a time. Scripts can have hundreds of thousands of events that are only visible for one frame, together with a few that last for the whole video.<br><br>
+ * Finds the events that are visible at a time, also for other formats than scripts. Scripts can have hundreds of thousands of events that are only visible for one frame, together with a few that last for the whole video.<br><br>
  *
  * All events are sorted by their start. Above them is a tree where every node knows the last end of the events below it. So a search looks at the events that started already, and only goes into the parts of the tree where something
  * hasn't ended.
  */
-final class EventIndex {
+public final class EventIndex {
 
     /** Every node has 16 children. */
     private static final int NODE_BITS = 4;
@@ -33,18 +33,18 @@ final class EventIndex {
     private int foundCount;
     private long nextChange;
 
-    int size() {
+    public int size() {
         return this.count;
     }
 
-    int getStart(int event) {
+    public int getStart(int event) {
         return this.starts[event];
     }
 
     /**
      * Can change with the next search if the event is open.
      */
-    int getEnd(int event) {
+    public int getEnd(int event) {
         return this.ends[event];
     }
 
@@ -53,7 +53,7 @@ final class EventIndex {
      *
      * @param open If the event ends when the next one starts. Its end doesn't matter then.
      */
-    void add(int start, int end, boolean open) {
+    public void add(int start, int end, boolean open) {
         if (this.count == this.starts.length) {
             this.starts = Arrays.copyOf(this.starts, grow(this.count));
             this.ends = Arrays.copyOf(this.ends, this.starts.length);
@@ -67,14 +67,14 @@ final class EventIndex {
         this.count++;
     }
 
-    static int grow(int size) {
+    public static int grow(int size) {
         return Math.max(NODE_SIZE, size + (size >> 1));
     }
 
     /**
      * Gives back memory that is only useful for adding more events.
      */
-    void trim() {
+    public void trim() {
         this.starts = Arrays.copyOf(this.starts, Math.max(1, this.count));
         this.ends = Arrays.copyOf(this.ends, Math.max(1, this.count));
     }
@@ -82,7 +82,7 @@ final class EventIndex {
     /**
      * Searches for all events that are visible at a time. The result is in {@link #getFound(int)}, {@link #getFoundCount()} and {@link #getNextChange()}.
      */
-    void find(long time) {
+    public void find(long time) {
         this.update();
         this.foundCount = 0;
         int started = this.countStarted(time);
@@ -115,21 +115,21 @@ final class EventIndex {
         }
     }
 
-    int getFoundCount() {
+    public int getFoundCount() {
         return this.foundCount;
     }
 
     /**
      * @return Number of an event.
      */
-    int getFound(int index) {
+    public int getFound(int index) {
         return this.found[index];
     }
 
     /**
      * When the next event starts or ends after the time of the search. {@link Long#MAX_VALUE} if that never happens.
      */
-    long getNextChange() {
+    public long getNextChange() {
         return this.nextChange;
     }
 
