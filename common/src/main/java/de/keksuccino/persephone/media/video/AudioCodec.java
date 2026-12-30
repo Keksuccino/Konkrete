@@ -12,7 +12,8 @@ public enum AudioCodec {
     /** RFC 7845, section 4.6. */
     OPUS("Opus", 80),
     /** The data of a frame can start in frames before it (the bit reservoir). With the lowest bitrates, that can be almost 30 frames. */
-    MP3("MP3", 750);
+    MP3("MP3", 750),
+    FLAC("FLAC", 0);
 
     @NotNull
     private final String displayName;
