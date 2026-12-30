@@ -6,10 +6,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,6 +58,58 @@ class TextWrappingTest {
     void japaneseBreaksBetweenCharactersButNotInFrontOfPunctuation() {
         assertEquals(List.of("Hi 日本", "語です"), wrap("Hi 日本語です", "Hi 日本"));
         assertEquals(List.of("日本", "語。"), wrap("日本語。", "日本語"));
+    }
+
+    /**
+     * Texts often mix them with the punctuation of the keyboard, and no line should start with a closing bracket or end with an opening one.
+     *
+     * @param places The text with all places where a line can break.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "日|本|語|(ベー|タ)|で|す",
+            "你|好!|再|见?|好",
+            "中|文,|英|文",
+            "エ|ラー:|日|本",
+            "送|信|中...",
+            "时|间|12:30|分/|秒",
+            "成|功|设|置：|abc|（1.5）|中|文",
+            "日|本|[中|文]|語",
+            "「は|い」|と|言|う、|人。"
+    })
+    void chineseAndJapaneseOnlyBreakWherePunctuationAllowsIt(String places) {
+        String text = places.replace("|", "");
+        String[] parts = places.split("\\|");
+        Set<Integer> allowed = new HashSet<>();
+        int start = 0;
+        for (String part : parts) {
+            // A line that only has space for this part ends right behind it
+            assertEquals(part, wrap(text.substring(start), part).getFirst());
+            start += part.length();
+            allowed.add(start);
+        }
+        float longestPart = (float) Arrays.stream(parts).mapToDouble(TextWrappingTest::width).max().orElseThrow();
+        for (float maxWidth = longestPart + MARGIN; maxWidth < width(text); maxWidth += 1.0F) {
+            SmoothText wrapped = SmoothText.of(font, text, TextSettings.builder().size(SIZE).maxWidth(maxWidth).build());
+            for (int line = 1; line < wrapped.getLineCount(); line++) {
+                assertTrue(allowed.contains(wrapped.getLineStart(line)), text + " breaks at " + wrapped.getLineStart(line));
+            }
+        }
+    }
+
+    @Test
+    void everythingElseOnlyBreaksAtSpaces() {
+        String text = "at 12:30 in the U.S.A. it is 25°C, 100% well-known km/h $1,234.50 C++ https://a.com/b-c?d=e 한국어(베타)입니다! (test)";
+        float longestWord = (float) Arrays.stream(text.split(" ")).mapToDouble(TextWrappingTest::width).max().orElseThrow();
+        for (float maxWidth = longestWord + MARGIN; maxWidth < width(text); maxWidth += 7.0F) {
+            assertEquals(text, String.join(" ", SmoothTextRenderer.wrap(font, Component.literal(text), SIZE, maxWidth).stream().map(Component::getString).toList()));
+        }
+    }
+
+    @Test
+    void spacesBetweenJapaneseCharactersDontCountForTheLine() {
+        assertEquals(List.of("日本", "語"), wrap("日本 語", "日本"));
+        assertEquals(List.of("日本", "語"), wrap("日本\u3000語", "日本"));
     }
 
     /**

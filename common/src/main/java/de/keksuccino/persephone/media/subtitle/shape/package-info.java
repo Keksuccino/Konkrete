@@ -25,7 +25,9 @@
  *     buffer.</li>
  * </ul>
  *
- * Most scripts, like Latin, Cyrillic and Japanese, only need the general steps.
+ * Most scripts, like Latin, Cyrillic and Japanese, only need the general steps.<br><br>
+ *
+ * {@link LineBreaks} isn't part of this. It only looks at the characters of a text to find out where a line can end.
  */
 @ApiStatus.Internal
 package de.keksuccino.persephone.media.subtitle.shape;

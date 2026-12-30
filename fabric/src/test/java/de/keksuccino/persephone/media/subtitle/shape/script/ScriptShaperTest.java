@@ -116,6 +116,20 @@ class ScriptShaperTest {
         assertEquals("\u0915\u093F", shape(characters, "DFLT", "\u0915\u093F"));
     }
 
+    /** The expected orders are the ones of HarfBuzz. */
+    @Test
+    void usesRulesThatIndicFontsAreMadeFor() {
+        // Two vowel signs without a letter, the second one goes in front of its letter. Only the third version of the rules makes two syllables out of them, so both get a circle
+        String characters = "\u0915\u094D\u0937\u093F\u25CC\u0947";
+        assertEquals("\u093F\u25CC\u0947", shape(characters, "deva", "\u0947\u093F"));
+        assertEquals("\u093F\u25CC\u0947", shape(characters, "dev2", "\u0947\u093F"));
+        assertEquals("\u25CC\u0947\u093F\u25CC", shape(characters, "dev3", "\u0947\u093F"));
+        // Normal syllables are the same in all of them
+        for (String script : new String[] {"deva", "dev2", "dev3"}) {
+            assertEquals("\u0915\u094D\u093F\u0937", shape(characters, script, "\u0915\u094D\u0937\u093F"));
+        }
+    }
+
     @Test
     void movesReph() {
         // Ra and virama become the glyph 5, which goes behind everything else

@@ -32,6 +32,37 @@ class UnicodeDataTest {
     }
 
     @Test
+    void knowsWhatStandsUprightInVerticalText() {
+        // Chinese, a small vowel, brackets, an emoji, and characters that nobody has used yet
+        for (int codepoint : new int[] {0x6F22, 0x3041, 0x300C, 0x1F600, 0x2FFFD, 0xE000}) assertTrue(CharacterData.isUpright(codepoint), Integer.toHexString(codepoint));
+        for (int codepoint : new int[] {'A', '1', ' ', 0x5D0, 0x628, 0xFF61, 0x10FFFF}) assertFalse(CharacterData.isUpright(codepoint), Integer.toHexString(codepoint));
+    }
+
+    @Test
+    void knowsWhatCharactersDoAtTheEndOfALine() {
+        assertEquals(LineBreakData.AL, LineBreakData.getLineBreakClass('a'));
+        assertEquals(LineBreakData.SP, LineBreakData.getLineBreakClass(' '));
+        assertEquals(LineBreakData.HL, LineBreakData.getLineBreakClass(0x5D0));
+        // From the table, although Java has the type of another class for it
+        assertEquals(LineBreakData.CP, LineBreakData.getLineBreakClass(')'));
+        // Without the table
+        assertEquals(LineBreakData.ID, LineBreakData.getLineBreakClass(0x6F22));
+        assertEquals(LineBreakData.H2, LineBreakData.getLineBreakClass(0xAC00));
+        assertEquals(LineBreakData.H3, LineBreakData.getLineBreakClass(0xAC01));
+        // The marks of Thai are marks, and its letters are letters. Small kana can't start a line
+        assertEquals(LineBreakData.CM, LineBreakData.getLineBreakClass(0xE31));
+        assertEquals(LineBreakData.AL, LineBreakData.getLineBreakClass(0xE01));
+        assertEquals(LineBreakData.NS, LineBreakData.getLineBreakClass(0x3063));
+        // A mark that is newer than Java 17
+        assertEquals(LineBreakData.CM, LineBreakData.getLineBreakClass(0x1E4EC));
+        // Unassigned in the middle of emojis, and behind everything
+        assertEquals(LineBreakData.AL, LineBreakData.getLineBreakClass(0x1F8FF));
+        assertEquals(LineBreakData.AL, LineBreakData.getLineBreakClass(0x10FFFF));
+        for (int codepoint : new int[] {0x6F22, 0x300C, 0xFF61, 0xAC00, 0x1F600}) assertTrue(LineBreakData.isEastAsian(codepoint), Integer.toHexString(codepoint));
+        for (int codepoint : new int[] {'(', 'a', 0x201C, 0x5D0}) assertFalse(LineBreakData.isEastAsian(codepoint), Integer.toHexString(codepoint));
+    }
+
+    @Test
     void mirrorsInBothDirections() {
         for (int codepoint = 0; codepoint < 0x10000; codepoint++) {
             int mirrored = CharacterData.getMirrored(codepoint);

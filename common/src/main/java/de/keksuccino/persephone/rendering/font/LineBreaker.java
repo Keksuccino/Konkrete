@@ -2,14 +2,18 @@ package de.keksuccino.persephone.rendering.font;
 
 import com.ibm.icu.text.BreakIterator;
 import com.ibm.icu.util.ULocale;
+import de.keksuccino.persephone.media.subtitle.shape.LineBreaks;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.lang.Character.UnicodeScript;
+import java.util.Arrays;
 import java.util.BitSet;
 
 /**
- * Finds the places where text has to break to fit into a width. Lines break at spaces, between Chinese and Japanese characters, between the words of languages like Thai, or inside of a word if there is no other option.
+ * Finds the places where text has to break to fit into a width. Lines break at spaces, between Chinese and Japanese characters, between the words of languages like Thai, or inside of a word if there is no other option.<br>
+ * Next to Chinese and Japanese characters, {@link LineBreaks} knows if a line can really end there, because for example no line should start with a comma or a closing bracket. Everywhere else, only spaces count, so words with
+ * hyphens and Korean words stay together.
  */
 final class LineBreaker {
 
@@ -20,10 +24,6 @@ final class LineBreaker {
     private static final int LAST_KHMER_CHARACTER = 0x19FF;
     private static final int FIRST_EXTENDED_BURMESE_CHARACTER = 0xA9E0;
     private static final int LAST_EXTENDED_BURMESE_CHARACTER = 0xAA7F;
-    /** Characters that must not be the first one of a line in Chinese and Japanese. */
-    private static final String NOT_AT_START = "、。，．・：；？！゛゜ヽヾゝゞ々ー）］｝」』】〕〉》〗〙〟’”ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ…‥%％";
-    /** Characters that must not be the last one of a line in Chinese and Japanese. */
-    private static final String NOT_AT_END = "（［｛「『【〔〈《〖〘〝‘“";
 
     /** The first codepoint of every line. */
     private final IntArrayList starts = new IntArrayList();
@@ -32,6 +32,9 @@ final class LineBreaker {
     /** The first codepoints of all words in the current paragraph. NULL if nothing needed them yet. */
     @Nullable
     private BitSet wordStarts;
+    /** For every codepoint of the current paragraph, if a line can end behind it. The first one is the start of the paragraph. NULL if nothing needed them yet. */
+    @Nullable
+    private boolean[] lineEnds;
 
     int lineCount() {
         return this.starts.size();
@@ -56,6 +59,7 @@ final class LineBreaker {
         this.starts.clear();
         this.ends.clear();
         this.wordStarts = null;
+        this.lineEnds = null;
         int lineStart = start;
         do {
             lineStart = this.breakLine(codepoints, clusterEnds, carets, start, lineStart, end, maxWidth, letterSpacing);
@@ -66,7 +70,7 @@ final class LineBreaker {
      * @return where the next line starts
      */
     private int breakLine(@NotNull int[] codepoints, @NotNull int[] clusterEnds, @NotNull float[] carets, int start, int lineStart, int end, float maxWidth, float letterSpacing) {
-        // Most lines are short enough, so nobody has to look for words in them
+        // Most lines are short enough, so nobody has to look for places in them
         boolean fits = (maxWidth <= 0.0F) || ((carets[end] - carets[lineStart] - letterSpacing) <= maxWidth);
         int breakEnd = -1;
         int breakNext = -1;
@@ -81,7 +85,7 @@ final class LineBreaker {
                 if (breakEnd >= 0) breakNext = clusterEnd;
             } else {
                 boolean tooLong = (maxWidth > 0.0F) && ((carets[clusterEnd] - carets[lineStart] - letterSpacing) > maxWidth);
-                if ((previousCluster >= 0) && (canBreakBetween(codepoints[previousCluster], codepoints[cluster]) || (!fits && this.startsNextWord(codepoints, start, end, previousCluster, cluster)))) {
+                if (!fits && (previousCluster >= 0) && (this.canBreakBetween(codepoints, start, end, previousCluster, cluster) || this.startsNextWord(codepoints, start, end, previousCluster, cluster))) {
                     breakEnd = cluster;
                     breakNext = cluster;
                 }
@@ -137,10 +141,25 @@ final class LineBreaker {
         return this.wordStarts.get(cluster);
     }
 
-    private static boolean canBreakBetween(int first, int second) {
+    /**
+     * Returns if a line can break between two clusters that follow each other, without a space and without a dictionary.
+     *
+     * @param start the start of the paragraph
+     */
+    private boolean canBreakBetween(@NotNull int[] codepoints, int start, int end, int previousCluster, int cluster) {
+        int first = codepoints[previousCluster];
+        int second = codepoints[cluster];
         if (first == ZERO_WIDTH_SPACE) return true;
         if ((first < FIRST_CJK_CHARACTER) && (second < FIRST_CJK_CHARACTER)) return false;
-        return (isBreakableScript(first) || isBreakableScript(second)) && !Character.isWhitespace(first) && (NOT_AT_START.indexOf(second) < 0) && (NOT_AT_END.indexOf(first) < 0);
+        if (!isBreakableScript(first) && !isBreakableScript(second)) return false;
+        // The line has to end in front of the spaces then, and that's a possible end already
+        if (Character.isWhitespace(first)) return false;
+        if (this.lineEnds == null) {
+            this.lineEnds = new boolean[end - start];
+            new LineBreaks().find(Arrays.copyOfRange(codepoints, start, end), end - start, this.lineEnds);
+        }
+        // The last codepoint of the previous cluster
+        return this.lineEnds[cluster - 1 - start];
     }
 
     /**
@@ -150,8 +169,8 @@ final class LineBreaker {
         if (codepoint < FIRST_CJK_CHARACTER) return false;
         return switch (UnicodeScript.of(codepoint)) {
             case HAN, HIRAGANA, KATAKANA, BOPOMOFO -> true;
-            // Punctuation belongs to no script, but the ideographic one needs the same treatment as the characters around it
-            case COMMON -> (codepoint >= 0x3000) && (codepoint <= 0x30FF);
+            // Punctuation belongs to no script, but the ideographic and the wide one needs the same treatment as the characters around it
+            case COMMON -> ((codepoint >= 0x3000) && (codepoint <= 0x30FF)) || ((codepoint >= 0xFF00) && (codepoint <= 0xFFEF));
             default -> false;
         };
     }

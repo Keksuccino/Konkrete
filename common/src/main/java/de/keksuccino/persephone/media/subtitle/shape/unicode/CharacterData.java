@@ -147,8 +147,21 @@ public final class CharacterData {
         if (codepoint < 0x2000) {
             return codepoint == 0xA9 || codepoint == 0xAE;
         }
+        return isInRanges(UnicodeTables.PICTOGRAPHS, codepoint);
+    }
+
+    /**
+     * If a character stands upright in vertical text, like Chinese ones, and doesn't lie on its side like Latin letters.
+     */
+    public static boolean isUpright(int codepoint) {
+        return isInRanges(UnicodeTables.UPRIGHT, codepoint);
+    }
+
+    /**
+     * @param table The first and the last character of every range, sorted.
+     */
+    private static boolean isInRanges(int[] table, int codepoint) {
         // The first character of a range that starts behind the character has an even index
-        int[] table = UnicodeTables.PICTOGRAPHS;
         int low = 0;
         int high = table.length;
         while (low < high) {

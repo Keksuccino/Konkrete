@@ -1,10 +1,8 @@
 package de.keksuccino.persephone.media.subtitle.ass;
 
 import de.keksuccino.persephone.media.subtitle.ass.Glyph.LineBreak;
+import de.keksuccino.persephone.media.subtitle.shape.LineBreaks;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-import java.text.BreakIterator;
-import java.util.Locale;
 
 /**
  * Splits the text of an event into lines and finds the spaces at their ends that don't count. Needs the positions of the glyphs as if everything were one long line.<br><br>
@@ -18,8 +16,9 @@ final class LineBreaker {
     /** Only breaks lines where the script says it. */
     private static final int WRAP_NEVER = 2;
 
-    /** For every character, if a line can end after it. Null if that's only possible after spaces. */
-    private boolean @Nullable [] possibleEnds;
+    private final LineBreaks breaks = new LineBreaks();
+    /** For every character, if a line can end after it. */
+    private boolean[] possibleEnds = new boolean[64];
 
     /**
      * Sets {@link Glyph#lineBreak}, {@link Glyph#hidden} and {@link Glyph#trimmed}, and starts new segments at the starts of lines.
@@ -29,7 +28,7 @@ final class LineBreaker {
      * @param unicode If lines can also be broken in the middle of text without spaces, like Chinese and Japanese. Otherwise only after spaces.
      */
     void breakLines(@NotNull ShapedLine line, double maxWidth, int wrapStyle, boolean unicode) {
-        this.possibleEnds = unicode ? findPossibleEnds(line) : null;
+        this.findPossibleEnds(line, unicode);
         this.fillLines(line, maxWidth, wrapStyle);
         if (wrapStyle != WRAP_GREEDY) {
             while (this.balanceLines(line)) {
@@ -39,22 +38,13 @@ final class LineBreaker {
         trimSpaces(line);
     }
 
-    private static boolean @NotNull [] findPossibleEnds(@NotNull ShapedLine line) {
-        boolean[] ends = new boolean[line.length];
-        BreakIterator iterator = BreakIterator.getLineInstance(Locale.ROOT);
-        String text = new String(line.characters, 0, line.length);
-        iterator.setText(text);
-        int character = 0;
-        int position = 0;
-        for (int end = iterator.next(); end != BreakIterator.DONE; end = iterator.next()) {
-            while (position < end) position += Character.charCount(line.characters[character++]);
-            ends[character - 1] = true;
+    private void findPossibleEnds(@NotNull ShapedLine line, boolean unicode) {
+        if (this.possibleEnds.length < line.length) this.possibleEnds = new boolean[Math.max(line.length, this.possibleEnds.length * 2)];
+        if (unicode) {
+            this.breaks.find(line.characters, line.length, this.possibleEnds);
+        } else {
+            for (int i = 0; i < line.length; i++) this.possibleEnds[i] = line.characters[i] == ' ';
         }
-        return ends;
-    }
-
-    private boolean canEndAfter(@NotNull ShapedLine line, int index) {
-        return (this.possibleEnds != null) ? this.possibleEnds[index] : (line.characters[index] == ' ');
     }
 
     private void fillLines(@NotNull ShapedLine line, double maxWidth, int wrapStyle) {
@@ -71,7 +61,7 @@ final class LineBreaker {
                 type = LineBreak.SOFT;
                 end = possibleEnd;
             }
-            if (this.canEndAfter(line, i)) possibleEnd = i;
+            if (this.possibleEnds[i]) possibleEnd = i;
             if ((end >= 0) && ((end + 1) < line.length)) {
                 start = end + 1;
                 glyphs[start].lineBreak = type;
@@ -133,7 +123,7 @@ final class LineBreaker {
      */
     private int findLastWord(@NotNull ShapedLine line, int start, int nextStart) {
         int index = skipSpaces(line, start, nextStart - 1);
-        while ((index > start) && !this.canEndAfter(line, index - 1)) index--;
+        while ((index > start) && !this.possibleEnds[index - 1]) index--;
         return index;
     }
 

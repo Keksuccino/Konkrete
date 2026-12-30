@@ -80,7 +80,12 @@ public class ScriptShaper {
             case KHMER -> new KhmerShaper();
             // The tag "mymr" is for old fonts that work without a special shaper
             case MYANMAR -> (usesDefaultRules(gsubScript) || gsubScript == OpenTypeTags.of("mymr")) ? new ScriptShaper() : new MyanmarShaper();
-            case DEVANAGARI, BENGALI, GURMUKHI, GUJARATI, ORIYA, TAMIL, TELUGU, KANNADA, MALAYALAM -> usesDefaultRules(gsubScript) ? new ScriptShaper() : new IndicShaper(script, (gsubScript & 0xFF) != '2');
+            // The number at the end of the tag is the version of the rules that the font was made for: none for the first, 2 for the second, and 3 for the rules that all newer scripts have too
+            case DEVANAGARI, BENGALI, GURMUKHI, GUJARATI, ORIYA, TAMIL, TELUGU, KANNADA, MALAYALAM -> {
+                if (usesDefaultRules(gsubScript)) yield new ScriptShaper();
+                int version = gsubScript & 0xFF;
+                yield (version == '3') ? new UniversalShaper(false) : new IndicShaper(script, version != '2');
+            }
             default -> {
                 boolean joined = UNIVERSAL_JOINED.contains(OpenTypeTags.getCode(script));
                 yield ((joined || UNIVERSAL.contains(OpenTypeTags.getCode(script))) && !usesDefaultRules(gsubScript)) ? new UniversalShaper(joined) : new ScriptShaper();
