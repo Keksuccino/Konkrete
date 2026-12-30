@@ -4,7 +4,6 @@ import de.keksuccino.persephone.media.video.AudioCodec;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import org.jetbrains.annotations.NotNull;
@@ -17,6 +16,7 @@ import java.util.Arrays;
  */
 final class SampleDescription {
 
+    private static final int MAX_CHANNELS = 2;
     /** Every sample entry starts with 6 unused bytes and the number of the data reference. */
     private static final int COMMON_SIZE = 8;
     private static final int VIDEO_FIELDS_SIZE = COMMON_SIZE + 70;
@@ -175,7 +175,7 @@ final class SampleDescription {
             case VIDEO -> (this.videoCodec != null) ? null : new VideoFormatException(Problem.VIDEO_CODEC, this.codecName);
             case AUDIO -> {
                 if (this.audioCodec == null) yield new VideoFormatException(Problem.AUDIO_CODEC, this.codecName);
-                yield (this.channels <= AudioDecoder.MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
+                yield (this.channels <= MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
             }
             case SUBTITLES -> new VideoFormatException(Problem.SUBTITLE_FORMAT, this.codecName);
         };

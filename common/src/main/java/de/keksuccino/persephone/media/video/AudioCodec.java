@@ -7,14 +7,18 @@ import org.jetbrains.annotations.NotNull;
  */
 public enum AudioCodec {
 
-    VORBIS("Vorbis"),
-    OPUS("Opus");
+    /** Every packet needs the one before it, and with normal settings, none is longer than this. */
+    VORBIS("Vorbis", 100),
+    /** RFC 7845, section 4.6. */
+    OPUS("Opus", 80);
 
     @NotNull
     private final String displayName;
+    private final long preRollNanos;
 
-    AudioCodec(@NotNull String displayName) {
+    AudioCodec(@NotNull String displayName, int preRollMillis) {
         this.displayName = displayName;
+        this.preRollNanos = preRollMillis * 1_000_000L;
     }
 
     /**
@@ -23,6 +27,13 @@ public enum AudioCodec {
     @NotNull
     public String getDisplayName() {
         return this.displayName;
+    }
+
+    /**
+     * How much sound in front of a position has to get decoded too, until everything from that position on sounds right. 0 if every packet is independent of the others.
+     */
+    public long getPreRollNanos() {
+        return this.preRollNanos;
     }
 
 }

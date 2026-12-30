@@ -29,6 +29,7 @@ class FrameDecoderTest {
             + "SEI0AABFS9tGxUS5fUWT+ADEHwAARCCescT5t3JDa8J/xtz9y0XlcADFneAARv/8iUYFhW9FGDM4Ri0gY0LuAADGDBgAwfj0/kSLm9hDCwAARDyAAMUtUADFKexzRKlFWsHB5/xD0MeaRVy5a0PjEt1EL0AAQkwAAMUFjCE=";
 
     private final FrameDecoder decoder = new FrameDecoder(2);
+    private final float[][] output = new float[2][OpusPackets.MAX_SAMPLES];
 
     /**
      * Random packets use all values and modes. Most of them are small, so the limits for everything that is only there if there is enough space matter too.
@@ -51,8 +52,8 @@ class FrameDecoderTest {
             int samples = this.decode(packet);
             // They are much louder than real ones, and the rounding errors belong to the loudest parts
             float peak = 0.0F;
-            for (int i = 0; i < samples; i++) peak = Math.max(peak, Math.abs(this.decoder.output[0][i]));
-            assertEquals(reference.getFloat(), this.decoder.output[0][samples / 2], (peak * 1.0e-5F) + 1.0F, "Packet " + ranges.size());
+            for (int i = 0; i < samples; i++) peak = Math.max(peak, Math.abs(this.output[0][i]));
+            assertEquals(reference.getFloat(), this.output[0][samples / 2], (peak * 1.0e-5F) + 1.0F, "Packet " + ranges.size());
             ranges.add(this.decoder.getFinalRange());
         }
         assertEquals(HYBRID_RANGES_HASH, ranges.hashCode());
@@ -93,7 +94,7 @@ class FrameDecoderTest {
         this.decoder.reset();
         this.decode(before);
         int samples = this.decode(packet);
-        return Arrays.stream(this.decoder.output).map(channel -> Arrays.copyOf(channel, samples)).toArray(float[][]::new);
+        return Arrays.stream(this.output).map(channel -> Arrays.copyOf(channel, samples)).toArray(float[][]::new);
     }
 
     private static List<byte[]> randomPackets(long seed, int count, int firstConfiguration, int configurations, int maxSize) {
@@ -114,7 +115,7 @@ class FrameDecoderTest {
      */
     private int decode(byte[] packet) {
         Configuration configuration = Configuration.of(packet[0]);
-        this.decoder.decode(packet, 1, packet.length - 1, configuration, ((packet[0] & 4) != 0) ? 2 : 1);
+        this.decoder.decode(packet, 1, packet.length - 1, configuration, ((packet[0] & 4) != 0) ? 2 : 1, this.output, 0);
         return configuration.samples();
     }
 

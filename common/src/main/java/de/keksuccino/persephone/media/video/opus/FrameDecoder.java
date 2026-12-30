@@ -17,8 +17,6 @@ import java.util.Arrays;
  */
 final class FrameDecoder {
 
-    /** The longest frames have 60 ms. */
-    private static final int MAX_SAMPLES = 2880;
     /** 5 ms. */
     private static final int TRANSITION_SAMPLES = 240;
     /** 2.5 ms, the overlap of CELT frames. Two signals get mixed over this length, the rest of a transition is only one of them. */
@@ -32,8 +30,7 @@ final class FrameDecoder {
     /** A CELT frame that only has the flag for silence. */
     private static final byte[] SILENCE = { -1, -1 };
 
-    /** The samples of the last frame for every channel, with the range of 16-bit samples. */
-    final float[][] output;
+    private final int channels;
     private final RangeDecoder range = new RangeDecoder();
     /** For redundant frames and {@link #SILENCE}. */
     private final RangeDecoder extraRange = new RangeDecoder();
@@ -57,9 +54,9 @@ final class FrameDecoder {
     private int finalRange;
 
     FrameDecoder(int channels) {
+        this.channels = channels;
         this.silk = new SilkDecoder(channels);
         this.celt = new CeltDecoder(channels);
-        this.output = new float[channels][MAX_SAMPLES];
         this.celtOutput = new float[channels][MAX_CELT_SAMPLES];
         this.transition = new float[channels][TRANSITION_SAMPLES];
     }
@@ -78,28 +75,30 @@ final class FrameDecoder {
     }
 
     /**
-     * Decodes one frame to {@link #output}.
+     * Decodes one frame.
      *
      * @param codedChannels Channels in the packet, 1 or 2.
+     * @param output Gets the samples of every channel, with the range of 16-bit samples.
+     * @param start Index of the first sample in the output arrays.
      */
-    void decode(byte @NotNull [] data, int offset, int size, @NotNull Configuration configuration, int codedChannels) {
+    void decode(byte @NotNull [] data, int offset, int size, @NotNull Configuration configuration, int codedChannels, float @NotNull [] @NotNull [] output, int start) {
         this.finalRange = 0;
         if (size <= 1) {
             // Encoders also use a single byte for frames that they leave out. No frame with content is that small
-            this.concealFrame(configuration.samples());
+            this.concealFrame(configuration.samples(), output, start);
             return;
         }
         this.range.start(data, offset, size);
         if (configuration.mode() == Mode.CELT) {
-            this.decodeCelt(configuration, codedChannels);
+            this.decodeCelt(configuration, codedChannels, output, start);
         } else {
-            this.decodeSilk(data, offset, configuration, codedChannels);
+            this.decodeSilk(data, offset, configuration, codedChannels, output, start);
         }
         this.previousMode = configuration.mode();
         this.previousEndBand = configuration.endBand();
     }
 
-    private void decodeCelt(@NotNull Configuration configuration, int codedChannels) {
+    private void decodeCelt(@NotNull Configuration configuration, int codedChannels, float @NotNull [] @NotNull [] output, int start) {
         int samples = configuration.samples();
         int transitionSamples = 0;
         if ((this.previousMode != null) && (this.previousMode != Mode.CELT) && !this.endedWithCelt) {
@@ -107,8 +106,8 @@ final class FrameDecoder {
             this.conceal(transitionSamples, this.transition, 0);
             this.celt.reset();
         }
-        this.celt.decode(this.range, codedChannels, 0, configuration.endBand(), samples, this.output, 0);
-        if (transitionSamples > 0) this.startWithTransition(transitionSamples);
+        this.celt.decode(this.range, codedChannels, 0, configuration.endBand(), samples, output, start);
+        if (transitionSamples > 0) this.startWithTransition(transitionSamples, output, start);
         this.endedWithCelt = false;
         this.finalRange = this.range.getFinalRange();
     }
@@ -116,12 +115,12 @@ final class FrameDecoder {
     /**
      * Decodes SILK and hybrid frames.
      */
-    private void decodeSilk(byte @NotNull [] data, int offset, @NotNull Configuration configuration, int codedChannels) {
+    private void decodeSilk(byte @NotNull [] data, int offset, @NotNull Configuration configuration, int codedChannels, float @NotNull [] @NotNull [] output, int start) {
         RangeDecoder range = this.range;
         int samples = configuration.samples();
         boolean afterCelt = this.previousMode == Mode.CELT;
         if (afterCelt) this.silk.reset();
-        this.silk.decode(range, codedChannels, configuration.silkSampleRate(), samples, this.output, 0);
+        this.silk.decode(range, codedChannels, configuration.silkSampleRate(), samples, output, start);
 
         boolean hybrid = configuration.mode() == Mode.HYBRID;
         boolean intact = this.readRedundancy(hybrid);
@@ -142,22 +141,22 @@ final class FrameDecoder {
             } else {
                 this.celt.conceal(HYBRID_START_BAND, configuration.endBand(), samples, this.celtOutput, 0);
             }
-            add(this.celtOutput, this.output, 0, samples);
+            add(this.celtOutput, output, start, samples);
         } else if ((this.previousMode == Mode.HYBRID) && !(this.endedWithCelt && this.redundantStart)) {
             // The high frequencies of the last frame still have to fade out. A redundant frame that goes on from another one already has them
             this.extraRange.start(SILENCE, 0, SILENCE.length);
             this.celt.decode(this.extraRange, codedChannels, 0, configuration.endBand(), FADE_SAMPLES, this.celtOutput, 0);
-            add(this.celtOutput, this.output, 0, FADE_SAMPLES);
+            add(this.celtOutput, output, start, FADE_SAMPLES);
         }
-        if (transition) this.startWithTransition(TRANSITION_SAMPLES);
+        if (transition) this.startWithTransition(TRANSITION_SAMPLES, output, start);
 
         this.endedWithCelt = this.redundantEnd;
         if (this.redundantEnd) {
             this.celt.reset();
             this.decodeRedundantFrame(data, redundantOffset, configuration, codedChannels);
-            int fadeStart = samples - FADE_SAMPLES;
-            for (int channel = 0; channel < this.output.length; channel++) {
-                fade(this.output[channel], fadeStart, this.transition[channel], TRANSITION_SAMPLES - FADE_SAMPLES, this.output[channel], fadeStart);
+            int fadeStart = (start + samples) - FADE_SAMPLES;
+            for (int channel = 0; channel < this.channels; channel++) {
+                fade(output[channel], fadeStart, this.transition[channel], TRANSITION_SAMPLES - FADE_SAMPLES, output[channel], fadeStart);
             }
         }
         this.finalRange = intact ? (this.finalRange ^ range.getFinalRange()) : 0;
@@ -200,11 +199,11 @@ final class FrameDecoder {
     /**
      * Replaces the start of the frame with the transition, whose last part gets mixed with the frame.
      */
-    private void startWithTransition(int samples) {
+    private void startWithTransition(int samples, float @NotNull [] @NotNull [] output, int start) {
         int fadeStart = samples - FADE_SAMPLES;
-        for (int channel = 0; channel < this.output.length; channel++) {
-            System.arraycopy(this.transition[channel], 0, this.output[channel], 0, fadeStart);
-            fade(this.transition[channel], fadeStart, this.output[channel], fadeStart, this.output[channel], fadeStart);
+        for (int channel = 0; channel < this.channels; channel++) {
+            System.arraycopy(this.transition[channel], 0, output[channel], start, fadeStart);
+            fade(this.transition[channel], fadeStart, output[channel], start + fadeStart, output[channel], start + fadeStart);
         }
     }
 
@@ -228,11 +227,11 @@ final class FrameDecoder {
     /**
      * Fills in a frame that is empty. Its own mode doesn't matter, because what was active before goes on.
      */
-    private void concealFrame(int samples) {
+    private void concealFrame(int samples, float @NotNull [] @NotNull [] output, int start) {
         int position = 0;
         while (position < samples) {
             int length = Math.min(samples - position, MAX_CELT_SAMPLES);
-            this.conceal(length, this.output, position);
+            this.conceal(length, output, start + position);
             position += length;
         }
         if (this.endedWithCelt) this.previousMode = Mode.CELT;

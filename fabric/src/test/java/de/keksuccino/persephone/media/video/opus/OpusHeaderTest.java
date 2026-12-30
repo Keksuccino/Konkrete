@@ -2,10 +2,12 @@ package de.keksuccino.persephone.media.video.opus;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.audio.Speaker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.util.Arrays;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,7 +19,8 @@ class OpusHeaderTest {
     @ValueSource(ints = {1, 2})
     void normalHeaders(int channels) throws VideoFormatException {
         OpusHeader header = new OpusHeader(header(channels, 0));
-        assertEquals(channels, header.channels);
+        assertArrayEquals(Speaker.getDefaults(channels), header.speakers);
+        assertStreams(header, 1, channels - 1, IntStream.range(0, channels).toArray());
         assertEquals(1.0F, header.gain);
     }
 
@@ -36,11 +39,13 @@ class OpusHeaderTest {
         byte[] mono = header(1, 0);
         for (int size = 0; size < mono.length; size++) {
             OpusHeader header = new OpusHeader(Arrays.copyOf(mono, size));
-            assertEquals((size < 10) ? 2 : 1, header.channels);
+            assertEquals((size < 10) ? 2 : 1, header.speakers.length);
             assertEquals(1.0F, header.gain);
         }
-        assertEquals(2, new OpusHeader(header(0, 0)).channels);
-        assertEquals(2, new OpusHeader(new byte[40]).channels);
+        assertStreams(new OpusHeader(header(0, 0)), 1, 1, 0, 1);
+        assertStreams(new OpusHeader(new byte[40]), 1, 1, 0, 1);
+        // The mapping is missing
+        assertStreams(new OpusHeader(header(2, 1)), 1, 1, 0, 1);
     }
 
     @Test
@@ -49,40 +54,59 @@ class OpusHeaderTest {
         for (int version = 0; version < 256; version++) {
             data[8] = (byte) version;
             if (version < 16) {
-                assertEquals(2, new OpusHeader(data).channels);
+                assertEquals(2, new OpusHeader(data).speakers.length);
             } else {
                 assertProblem(Problem.BROKEN_DATA, data);
             }
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {3, 6, 255})
-    void moreThanTwoChannelsAreNotSupported(int channels) {
-        // Also if the rest of the header is missing
-        assertArrayEquals(new Object[] { channels }, assertProblem(Problem.AUDIO_CHANNELS, header(channels, 1, 2, 1)).getDetails());
-        assertArrayEquals(new Object[] { channels }, assertProblem(Problem.AUDIO_CHANNELS, Arrays.copyOf(header(channels, 1), 10)).getDetails());
+    @Test
+    void surroundSoundHasSeveralStreams() throws VideoFormatException {
+        OpusHeader header = new OpusHeader(header(6, 1, 4, 2, 0, 4, 1, 2, 3, 5));
+        assertStreams(header, 4, 2, 0, 4, 1, 2, 3, 5);
+        assertArrayEquals(Speaker.getVorbisDefaults(6), header.speakers);
+        // Channels without a meaning have the usual order of other formats
+        header = new OpusHeader(header(6, 255, 6, 0, 0, 1, 2, 3, 4, 5));
+        assertStreams(header, 6, 0, 0, 1, 2, 3, 4, 5);
+        assertArrayEquals(Speaker.getDefaults(6), header.speakers);
     }
 
     @Test
-    void mappingsWithOneStreamWork() throws VideoFormatException {
-        assertEquals(1, new OpusHeader(header(1, 1, 1, 0, 0)).channels);
-        assertEquals(2, new OpusHeader(header(2, 1, 1, 1, 0, 1)).channels);
-        assertEquals(2, new OpusHeader(header(2, 255, 1, 1, 0, 1)).channels);
-        // The same mono stream for both channels
-        assertEquals(1, new OpusHeader(header(2, 1, 1, 0, 0, 0)).channels);
-        // The mapping is missing
-        assertEquals(2, new OpusHeader(header(2, 1)).channels);
+    void unusualMappingsArePossible() throws VideoFormatException {
+        // One stream for several channels, swapped channels, silent ones, and streams that nobody hears
+        assertStreams(new OpusHeader(header(2, 1, 1, 0, 0, 0)), 1, 0, 0, 0);
+        assertStreams(new OpusHeader(header(2, 255, 1, 1, 1, 0)), 1, 1, 1, 0);
+        assertStreams(new OpusHeader(header(2, 1, 1, 0, 0, 255)), 1, 0, 0, OpusHeader.SILENT);
+        assertStreams(new OpusHeader(header(1, 1, 3, 1, 3)), 3, 1, 3);
+        int[] mapping = new int[257];
+        mapping[0] = 255;
+        assertEquals(255, new OpusHeader(header(255, 255, mapping)).streams);
     }
 
     @Test
-    void otherMappingsAreNotSupported() {
-        assertProblem(Problem.AUDIO_CODEC, header(2, 255, 2, 0, 0, 1));
-        assertProblem(Problem.AUDIO_CODEC, header(1, 1, 2, 0, 0));
-        // Swapped channels, a silent one, and only one of two
-        assertProblem(Problem.AUDIO_CODEC, header(2, 1, 1, 1, 1, 0));
-        assertProblem(Problem.AUDIO_CODEC, header(2, 1, 1, 0, 0, 255));
-        assertProblem(Problem.AUDIO_CODEC, header(1, 1, 1, 1, 0));
+    void impossibleMappingsAreBroken() {
+        // No stream, more stereo streams than streams, more than 255 decoded channels, and a decoded channel that doesn't exist
+        assertProblem(Problem.BROKEN_DATA, header(2, 1, 0, 0, 0, 0));
+        assertProblem(Problem.BROKEN_DATA, header(2, 1, 1, 2, 0, 1));
+        assertProblem(Problem.BROKEN_DATA, header(2, 1, 200, 56, 0, 1));
+        assertProblem(Problem.BROKEN_DATA, header(2, 1, 1, 1, 0, 2));
+        // Nobody knows how surround sound is stored without a mapping
+        for (int size = 19; size < 27; size++) assertProblem(Problem.BROKEN_DATA, Arrays.copyOf(header(6, 1, 4, 2, 0, 4, 1, 2, 3, 5), size));
+    }
+
+    @Test
+    void tooManyChannelsForTheMappingFamily() {
+        for (int family : new int[] { 0, 2, 3, 254 }) {
+            assertArrayEquals(new Object[] { 3 }, assertProblem(Problem.AUDIO_CHANNELS, header(3, family, 2, 1, 0, 1, 2)).getDetails());
+        }
+        assertArrayEquals(new Object[] { 9 }, assertProblem(Problem.AUDIO_CHANNELS, header(9, 1, 9, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8)).getDetails());
+    }
+
+    private static void assertStreams(OpusHeader header, int streams, int stereoStreams, int... mapping) {
+        assertEquals(streams, header.streams);
+        assertEquals(stereoStreams, header.stereoStreams);
+        assertArrayEquals(mapping, header.mapping);
     }
 
     /**

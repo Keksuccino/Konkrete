@@ -11,16 +11,13 @@ import org.jetbrains.annotations.NotNull;
  */
 public interface AudioDecoder {
 
-    /** Surround sound isn't supported. */
-    int MAX_CHANNELS = 2;
-
     /**
-     * 1 to {@link #MAX_CHANNELS}.
+     * 1 for mono or 2 for stereo. Tracks with more channels get mixed to stereo by the decoder. It never changes.
      */
     int getChannels();
 
     /**
-     * Samples per second and channel.
+     * Samples per second and channel. It never changes, also not if the track has another rate in the middle.
      */
     int getSampleRate();
 

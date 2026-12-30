@@ -5,7 +5,6 @@ import de.keksuccino.persephone.media.video.AudioCodec;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
-import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.LanguageTags;
 import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
@@ -28,6 +27,7 @@ import java.util.Set;
  */
 final class TrackEntry {
 
+    private static final int MAX_CHANNELS = 2;
     // TrackType
     private static final int TYPE_VIDEO = 1;
     private static final int TYPE_AUDIO = 2;
@@ -211,7 +211,7 @@ final class TrackEntry {
             case VIDEO -> (CodecIds.getVideoCodec(this.codecId) != null) ? null : new VideoFormatException(Problem.VIDEO_CODEC, this.getCodecName(type));
             case AUDIO -> {
                 if (CodecIds.getAudioCodec(this.codecId) == null) yield new VideoFormatException(Problem.AUDIO_CODEC, this.getCodecName(type));
-                yield (this.channels <= AudioDecoder.MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
+                yield (this.channels <= MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
             }
             case SUBTITLES -> (CodecIds.getSubtitleFormat(this.codecId) != null) ? null : new VideoFormatException(Problem.SUBTITLE_FORMAT, this.getCodecName(type));
         };

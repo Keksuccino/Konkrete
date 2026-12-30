@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.opus.OpusSample.Packet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -176,6 +177,110 @@ class OpusDecoderTest {
             }
         }
         assertTrue(jumps < (normalSteps * 1.5D), jumps + " at the switches, normal is " + normalSteps);
+    }
+
+    /**
+     * Every packet has a stereo and two mono streams. Together, they have to give the same as three decoders for one stream each.
+     */
+    @Test
+    void streamsAreIndependent() throws VideoFormatException {
+        // -12 dB, so the mix isn't too loud
+        OpusDecoder surround = new OpusDecoder(createHeader(-12, 5, 3, 1, 0, 2, 1, OpusHeader.SILENT, 3));
+        OpusDecoder stereo = new OpusDecoder(createHeader(-12, 2, 1, 1, 0, 1));
+        OpusDecoder[] mono = { new OpusDecoder(createHeader(-12, 1, 1, 0, 0)), new OpusDecoder(createHeader(-12, 1, 1, 0, 0)) };
+        assertEquals(2, surround.getChannels());
+        short[] output = createOutput(surround);
+        short[] front = createOutput(surround);
+        short[] center = createOutput(surround);
+        short[] back = createOutput(surround);
+        double root = Math.sqrt(0.5D);
+        for (int number = 0; number < this.packets.size(); number++) {
+            byte[] first = this.packets.get(number).data();
+            int samples = OpusPackets.getSamples(first, 0, first.length);
+            // The last stream is often missing. It has empty frames with 2.5 ms then, so also another number of frames
+            byte[] last = ((number % 8) < 4) ? first : new byte[] { (byte) 0xE3, (byte) (samples / 120) };
+            byte[] packet = join(toSelfDelimiting(first), toSelfDelimiting(first), last);
+            assertEquals(samples, OpusPackets.getSamples(packet, 0, packet.length));
+            assertEquals(samples, surround.decode(packet, 0, packet.length, output, 0));
+            stereo.decode(first, 0, first.length, front, 0);
+            mono[0].decode(first, 0, first.length, center, 0);
+            mono[1].decode(last, 0, last.length, back, 0);
+            for (int i = 0; i < samples; i++) {
+                assertEquals(front[2 * i] + (root * center[i]), output[2 * i], 2.0D);
+                assertEquals(front[(2 * i) + 1] + (root * (center[i] + back[i])), output[(2 * i) + 1], 2.0D);
+            }
+            assertEquals(stereo.getFinalRange() ^ mono[0].getFinalRange() ^ mono[1].getFinalRange(), surround.getFinalRange());
+        }
+    }
+
+    /**
+     * If only some streams of a packet got decoded, they would be ahead of the others.
+     */
+    @Test
+    void oneBrokenStreamBreaksThePacket() throws VideoFormatException {
+        OpusDecoder decoder = new OpusDecoder(createHeader(0, 3, 2, 1, 0, 2, 1));
+        short[] expected = createOutput(decoder);
+        short[] output = createOutput(decoder);
+        byte[] data = this.packets.getLast().data();
+        byte[] first = toSelfDelimiting(data);
+        byte[] intact = join(first, data);
+        int samples = decoder.decode(intact, 0, intact.length, expected, 0);
+        assertEquals(OpusPackets.getSamples(data, 0, data.length), samples);
+        decoder.reset();
+        // The second stream is missing, broken, or has another length (2.5 ms)
+        for (byte[] second : new byte[][] { {}, { 3 }, { (byte) 0xE0, 1, 2, 3 } }) {
+            byte[] broken = join(first, second);
+            assertEquals(0, decoder.decode(broken, 0, broken.length, output, 0));
+        }
+        assertEquals(samples, decoder.decode(intact, 0, intact.length, output, 0));
+        assertArrayEquals(expected, output);
+    }
+
+    @Test
+    void damagedSurroundPacketsDoNotBreakAnything() throws VideoFormatException {
+        OpusDecoder decoder = new OpusDecoder(createHeader(0, 4, 2, 2, 0, 1, 2, 3));
+        short[] output = createOutput(decoder);
+        Random random = new Random(1L);
+        for (int i = 0; i < 1000; i++) {
+            byte[] data = this.packets.get(random.nextInt(this.packets.size())).data();
+            byte[] packet = damage(join(toSelfDelimiting(data), data), random);
+            int samples = decoder.decode(packet, 0, packet.length, output, 0);
+            assertTrue((samples == 0) || (samples == OpusPackets.getSamples(packet, 0, packet.length)));
+        }
+    }
+
+    private static byte[] createHeader(int gain, int channels, int... mapping) {
+        byte[] header = Arrays.copyOf(OpusSample.codecPrivate(), 19 + mapping.length);
+        header[9] = (byte) channels;
+        header[17] = (byte) gain;
+        header[18] = 1;
+        for (int i = 0; i < mapping.length; i++) header[19 + i] = (byte) mapping[i];
+        return header;
+    }
+
+    /**
+     * Brings a packet into the format with a known end, with the sizes of all frames in front of them (RFC 6716, appendix B, figure 29).
+     */
+    private static byte[] toSelfDelimiting(byte[] packet) {
+        PacketFrames frames = new PacketFrames();
+        assertTrue(frames.read(packet, 0, packet.length, false));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        output.write(packet[0] | 3);
+        output.write(0x80 | frames.count);
+        for (int i = 0; i < frames.count; i++) {
+            int size = frames.sizes[i];
+            int first = (size < 252) ? size : (252 + (size & 3));
+            output.write(first);
+            if (size >= 252) output.write((size - first) / 4);
+        }
+        for (int i = 0; i < frames.count; i++) output.write(packet, frames.offsets[i], frames.sizes[i]);
+        return output.toByteArray();
+    }
+
+    private static byte[] join(byte[]... parts) {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        for (byte[] part : parts) output.writeBytes(part);
+        return output.toByteArray();
     }
 
     /**

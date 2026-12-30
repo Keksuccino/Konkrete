@@ -2,21 +2,23 @@ package de.keksuccino.persephone.media.video.vorbis;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
+import de.keksuccino.persephone.media.video.audio.ChannelMixer;
 import de.keksuccino.persephone.media.video.audio.InverseMdct;
+import de.keksuccino.persephone.media.video.audio.Speaker;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /**
- * Decodes Vorbis I audio, the packets of one audio track, to 16-bit samples (section 4.3 of the specification). Not thread-safe. The docs of the
- * {@link de.keksuccino.persephone.media.video.vorbis} package explain all steps and words.<br><br>
+ * Decodes Vorbis I audio, the packets of one audio track, to 16-bit samples (section 4.3 of the specification). Tracks with 3 to 255 channels get mixed to stereo, see
+ * {@link Speaker#getVorbisDefaults(int)}. Not thread-safe. The docs of the {@link de.keksuccino.persephone.media.video.vorbis} package explain all steps and words.<br><br>
  *
  * Every packet is a block of samples that overlaps with its neighbors. So the first packet after creating the decoder and after {@link #reset()} gives no samples, it's
  * only needed for the next one. After that, every packet gives a quarter of its own block size plus a quarter of the previous block size.
  */
 public final class VorbisDecoder implements AudioDecoder {
 
-    /** For 16-bit samples. */
+    /** The mixer needs the range of 16-bit samples. */
     private static final double SCALE = 32768.0D;
 
     private final VorbisHeaders headers;
@@ -24,12 +26,15 @@ public final class VorbisDecoder implements AudioDecoder {
     private final InverseMdct shortMdct;
     private final InverseMdct longMdct;
     private final OverlapAdd overlapAdd;
+    private final ChannelMixer mixer;
     /** The spectrum of every channel, which later gets replaced with its samples. */
     private float[][] spectrums;
     /** The samples of the previous block, for the overlap. */
     private float[][] previousSamples;
     /** Half of the previous block size, or 0 if there is none. */
     private int previousLength;
+    /** The finished samples of every channel. */
+    private final float[][] samples;
     private final float[][] floorCurves;
     /** If the floor of a channel is unused, which means that it's silent. */
     private final boolean[] silent;
@@ -49,9 +54,11 @@ public final class VorbisDecoder implements AudioDecoder {
         this.longMdct = (this.headers.longBlockSize == this.headers.shortBlockSize) ? this.shortMdct : new InverseMdct(this.headers.longBlockSize / 2, SCALE);
         this.overlapAdd = new OverlapAdd(this.headers.shortBlockSize, this.headers.longBlockSize);
         int channels = this.headers.channels;
+        this.mixer = new ChannelMixer(this.headers.sampleRate, Speaker.getVorbisDefaults(channels));
         int maxLength = this.headers.longBlockSize / 2;
         this.spectrums = new float[channels][maxLength];
         this.previousSamples = new float[channels][maxLength];
+        this.samples = new float[channels][maxLength];
         this.floorCurves = new float[channels][maxLength];
         this.silent = new boolean[channels];
         this.unusedResidues = new boolean[channels];
@@ -62,12 +69,12 @@ public final class VorbisDecoder implements AudioDecoder {
 
     @Override
     public int getChannels() {
-        return this.headers.channels;
+        return this.mixer.getOutputChannels();
     }
 
     @Override
     public int getSampleRate() {
-        return this.headers.sampleRate;
+        return this.mixer.getSampleRate();
     }
 
     @Override
@@ -78,6 +85,7 @@ public final class VorbisDecoder implements AudioDecoder {
     @Override
     public void reset() {
         this.previousLength = 0;
+        this.mixer.reset();
     }
 
     @Override
@@ -94,18 +102,19 @@ public final class VorbisDecoder implements AudioDecoder {
             if (!this.silent[channel]) mdct.transform(this.spectrums[channel], 0, 1, this.spectrums[channel], 0, this.work);
         }
 
-        int samples = 0;
+        int written = 0;
         if (this.previousLength != 0) {
-            samples = (this.previousLength + length) / 2;
+            int samples = (this.previousLength + length) / 2;
             for (int channel = 0; channel < channels; channel++) {
-                this.overlapAdd.write(this.previousSamples[channel], this.previousLength, this.spectrums[channel], length, output, outputOffset + channel, channels);
+                this.overlapAdd.write(this.previousSamples[channel], this.previousLength, this.spectrums[channel], length, this.samples[channel]);
             }
+            written = this.mixer.write(this.samples, 0, samples, output, outputOffset);
         }
         float[][] current = this.spectrums;
         this.spectrums = this.previousSamples;
         this.previousSamples = current;
         this.previousLength = length;
-        return samples;
+        return written;
     }
 
     /**
@@ -161,19 +170,22 @@ public final class VorbisDecoder implements AudioDecoder {
     }
 
     /**
-     * Section 4.3.5: calculates two channels from their magnitude and angle.
+     * Section 4.3.5: calculates two channels from their magnitude and angle. If the angle is positive, it belongs to the second channel, otherwise to the first one, and the other channel is the
+     * magnitude. If the magnitude isn't positive, the angle has the other sign.<br><br>
+     *
+     * All of these signs are random, so the CPU can't guess what comes next, and conditions would make it wait most of the time. That's why this calculates with the bits of the numbers instead. The
+     * highest bit of a float is its sign.
      */
     private static void decouple(float @NotNull [] magnitudes, float @NotNull [] angles, int length) {
         for (int i = 0; i < length; i++) {
             float magnitude = magnitudes[i];
-            float angle = angles[i];
-            float other = (magnitude > 0.0F) ? angle : -angle;
-            if (angle > 0.0F) {
-                angles[i] = magnitude - other;
-            } else {
-                magnitudes[i] = magnitude + other;
-                angles[i] = magnitude;
-            }
+            int angle = Float.floatToRawIntBits(angles[i]);
+            // The sign that the angle has to get flipped with. Subtracting 1 makes 0 negative, because 0 counts as not positive too
+            int flip = (Float.floatToRawIntBits(magnitude) - 1) & Integer.MIN_VALUE;
+            // All bits are 1 if the angle is negative
+            int negative = angle >> 31;
+            magnitudes[i] = magnitude + Float.intBitsToFloat((angle & negative) ^ flip);
+            angles[i] = magnitude - Float.intBitsToFloat((angle & ~negative) ^ flip);
         }
     }
 

@@ -80,6 +80,35 @@ class OpusPacketsTest {
         assertBroken("R7", packet(9, 0x03, 0xC3, 3, 1, 3));
     }
 
+    /**
+     * The examples are the figures 25 to 29 of RFC 6716. There is more data behind all packets.
+     */
+    @Test
+    void selfDelimitingPacketsTellTheirEnd() {
+        assertSelfDelimiting(6, packet(20, 0x00, 4), 2, 4);
+        assertSelfDelimiting(2, packet(20, 0x00, 0), 2, 0);
+        assertSelfDelimiting(303, packet(400, 0x00, 252, 12), 3, 300);
+        assertSelfDelimiting(8, packet(20, 0x01, 3), 2, 3, 3);
+        assertSelfDelimiting(10, packet(20, 0x02, 2, 5), 3, 2, 5);
+        assertSelfDelimiting(12, packet(20, 0x03, 0x03, 3), 3, 3, 3, 3);
+        assertSelfDelimiting(18, packet(20, 0x03, 0x43, 5, 3), 4, 3, 3, 3);
+        assertSelfDelimiting(14, packet(20, 0x03, 0x83, 1, 0, 8), 5, 1, 0, 8);
+        // The packet can also use all of the data
+        assertSelfDelimiting(20, packet(20, 0x03, 0xC2, 6, 1, 8), 5, 1, 8);
+        assertSelfDelimiting(20, packet(20, 0x01, 9), 2, 9, 9);
+    }
+
+    @Test
+    void brokenSelfDelimitingPacketsAreFound() {
+        for (byte[] packet : new byte[][] { packet(0), packet(1, 0x00), packet(2, 0x00, 252), packet(5, 0x00, 4), packet(5, 0x01, 2), packet(2, 0x02, 1), packet(6, 0x02, 2, 2), packet(9, 0x03, 0x43, 1, 2), packet(6, 0x03, 0x82, 1, 2), packet(9, 0x03, 0x42, 255, 1) }) {
+            assertFalse(new PacketFrames().read(packet, 0, packet.length, true));
+        }
+    }
+
+    private static void assertSelfDelimiting(int packetSize, byte[] data, int firstOffset, int... sizes) {
+        assertEquals(packetSize, readFrames(data, true, firstOffset, sizes).packetEnd);
+    }
+
     private static int getSamples(int... bytes) {
         return OpusPackets.getSamples(packet(bytes.length, bytes), 0, bytes.length);
     }
@@ -91,10 +120,17 @@ class OpusPacketsTest {
     }
 
     private static void assertFrames(byte[] packet, int firstOffset, int... sizes) {
+        assertEquals(packet.length, readFrames(packet, false, firstOffset, sizes).packetEnd);
+    }
+
+    /**
+     * Reads a packet and checks its frames. All offsets are relative to its start.
+     */
+    private static PacketFrames readFrames(byte[] packet, boolean selfDelimiting, int firstOffset, int... sizes) {
         PacketFrames frames = new PacketFrames();
         byte[] moved = new byte[packet.length + 5];
         System.arraycopy(packet, 0, moved, 5, packet.length);
-        assertTrue(frames.read(moved, 5, packet.length));
+        assertTrue(frames.read(moved, 5, packet.length, selfDelimiting));
         assertEquals(sizes.length, frames.count);
         int offset = 5 + firstOffset;
         for (int i = 0; i < sizes.length; i++) {
@@ -102,10 +138,12 @@ class OpusPacketsTest {
             assertEquals(offset, frames.offsets[i]);
             offset += sizes[i];
         }
+        frames.packetEnd -= 5;
+        return frames;
     }
 
     private static void assertBroken(String requirement, byte[] packet) {
-        assertFalse(new PacketFrames().read(packet, 0, packet.length), requirement);
+        assertFalse(new PacketFrames().read(packet, 0, packet.length, false), requirement);
     }
 
 }

@@ -40,7 +40,7 @@ public final class AudioDecoders {
      *     <li>{@link de.keksuccino.persephone.media.video.container.Packet#discardPaddingNanos()} at the end of a packet, or at its start if the value is negative.</li>
      * </ul>
      *
-     * @throws VideoFormatException If the headers of the track are broken or use something that isn't supported, like surround sound.
+     * @throws VideoFormatException If the headers of the track are broken or use something that isn't supported.
      */
     @NotNull
     public static AudioDecoder create(@NotNull AudioTrackInfo track) throws VideoFormatException {

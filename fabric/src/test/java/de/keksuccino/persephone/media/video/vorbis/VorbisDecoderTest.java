@@ -96,12 +96,28 @@ class VorbisDecoderTest {
     }
 
     @Test
-    void moreThanTwoChannelsAreNotSupported() {
-        // The number of channels comes after the 3 size bytes, the type and the name of the header and the version
-        this.codecPrivate[3 + 7 + 4] = 6;
-        VideoFormatException exception = assertThrows(VideoFormatException.class, () -> new VorbisDecoder(this.codecPrivate));
-        assertEquals(VideoFormatException.Problem.AUDIO_CHANNELS, exception.getProblem());
-        assertArrayEquals(new Object[] { 6 }, exception.getDetails());
+    void extremelyHighSampleRatesGetConverted() throws VideoFormatException {
+        int samples = decode(new VorbisDecoder(this.codecPrivate), this.packets).length;
+        ByteBuffer.wrap(this.codecPrivate).order(ByteOrder.LITTLE_ENDIAN).putInt(3 + 7 + 4 + 1, 384000);
+        VorbisDecoder decoder = new VorbisDecoder(this.codecPrivate);
+        assertEquals(192000, decoder.getSampleRate());
+        assertEquals(samples / 2, decode(decoder, this.packets).length);
+    }
+
+    /**
+     * Several couplings, submaps, floors and residues at once. A mistake in one of them, or in the order of the channels, changes the mix.
+     */
+    @Test
+    void surroundSoundGetsMixed() throws VideoFormatException {
+        VorbisDecoder decoder = new VorbisDecoder(VorbisSurroundSample.codecPrivate());
+        assertEquals(2, decoder.getChannels());
+        short[] samples = decode(decoder, VorbisSurroundSample.packets());
+        assertEquals(VorbisSurroundSample.SAMPLES * 2, samples.length);
+        short[] reference = VorbisSurroundSample.reference();
+        for (int i = 0; i < reference.length; i++) {
+            int sample = i * VorbisSurroundSample.REFERENCE_STEP;
+            assertEquals(reference[i], samples[sample], 1.0D, "Sample " + sample);
+        }
     }
 
     private static short[] createOutput(VorbisDecoder decoder) {

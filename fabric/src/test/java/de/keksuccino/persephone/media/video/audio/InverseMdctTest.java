@@ -50,6 +50,32 @@ class InverseMdctTest {
         }
     }
 
+    /**
+     * The spectrums of two blocks with the same window have to give back the samples that both blocks contain.
+     */
+    @Test
+    void overlappedBlocksGiveTheOriginal() {
+        int length = 64;
+        float[] slope = InverseMdct.createSlope(length);
+        float[] signal = createSpectrum(3 * length);
+        InverseMdct mdct = new InverseMdct(length, 2.0D / length);
+        float[][] blocks = new float[2][length];
+        for (int block = 0; block < 2; block++) {
+            for (int k = 0; k < length; k++) {
+                double sum = 0.0D;
+                for (int i = 0; i < (2 * length); i++) {
+                    float window = (i < length) ? slope[i] : slope[(2 * length) - 1 - i];
+                    sum += window * signal[(block * length) + i] * Math.cos((Math.PI / length) * (i + 0.5D + (length / 2.0D)) * (k + 0.5D));
+                }
+                blocks[block][k] = (float) sum;
+            }
+            mdct.transform(blocks[block], 0, 1, blocks[block], 0, new float[length]);
+        }
+        float[] output = new float[length + 3];
+        InverseMdct.overlap(blocks[0], length / 2, blocks[1], slope, output, 3);
+        for (int i = 0; i < length; i++) assertEquals(signal[length + i], output[3 + i], 1.0e-5F, "Sample " + i);
+    }
+
     private static float[] createSpectrum(int length) {
         Random random = new Random(1L);
         float[] spectrum = new float[length];

@@ -4,7 +4,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The inverse MDCT of Vorbis and of the CELT part of Opus, for one block size. It never changes after it was created, so several decoders can share it.<br><br>
+ * The inverse MDCT of Vorbis, AC-3 and the CELT part of Opus, for one block size. It never changes after it was created, so several decoders can share it.<br><br>
  *
  * For a spectrum X with N bins, the full result has 2 N samples: {@code y[i] = sum of X[k] * cos(pi / N * (i + 0.5 + N / 2) * (k + 0.5))}. Only N of them are different, the others are mirrored copies.
  * With the DCT-IV {@code u[i] = sum of X[k] * cos(pi / N * (i + 0.5) * (k + 0.5))}, the samples from N / 2 to 3 N / 2 are {@code -u[N - 1]} to {@code -u[0]}. So this class only calculates these ones,
@@ -36,7 +36,7 @@ public final class InverseMdct {
     }
 
     /**
-     * Calculates the rising half of the window that belongs to this transform in both codecs. The falling half is the same backwards.
+     * Calculates the rising half of the window that belongs to this transform in Vorbis and Opus. The falling half is the same backwards.
      *
      * @param length How many samples of two blocks overlap.
      */
@@ -69,6 +69,29 @@ public final class InverseMdct {
         }
         this.fft.transform(work);
         this.rotateOutput(work, output, outputStart);
+    }
+
+    /**
+     * Overlaps two blocks: applies the windows to the parts that both of them have, and adds them. The mirrored copies, which {@link #transform} leaves out, get made in here. The output can't be one of
+     * the inputs.
+     *
+     * @param previous The result of the transform for the block before.
+     * @param previousStart Index of the first of the samples in there that overlap, half as many as the slope has. They end where the block ends.
+     * @param current The result of the transform for the current block. The samples that overlap start at index 0 and are also half as many.
+     * @param slope The rising half of the window, for example from {@link #createSlope(int)}. Its length is how many samples come out.
+     */
+    public static void overlap(float @NotNull [] previous, int previousStart, float @NotNull [] current, float @NotNull [] slope, float @NotNull [] output, int outputStart) {
+        // From both ends to the middle, because two mirrored samples need the same values
+        int last = slope.length - 1;
+        int half = slope.length / 2;
+        for (int i = 0; i < half; i++) {
+            float falling = previous[previousStart + i];
+            float rising = current[half - 1 - i];
+            float low = slope[i];
+            float high = slope[last - i];
+            output[outputStart + i] = (falling * high) - (rising * low);
+            output[(outputStart + last) - i] = (falling * low) + (rising * high);
+        }
     }
 
     private void rotateInput(float @NotNull [] spectrum, int first, int step, float @NotNull [] work) {

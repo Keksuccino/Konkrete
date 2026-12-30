@@ -1,7 +1,6 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
-import de.keksuccino.persephone.media.video.audio.AudioDecoder;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -58,7 +57,6 @@ final class VorbisHeaders {
         if ((this.channels == 0) || (this.sampleRate < MIN_SAMPLE_RATE) || (this.sampleRate > MAX_SAMPLE_RATE) || (shortExponent < 6) || (longExponent > 13) || (shortExponent > longExponent) || !reader.requireFlag()) throw BitReader.broken("identification header has invalid values");
         this.shortBlockSize = 1 << shortExponent;
         this.longBlockSize = 1 << longExponent;
-        if (this.channels > AudioDecoder.MAX_CHANNELS) throw new VideoFormatException(VideoFormatException.Problem.AUDIO_CHANNELS, this.channels);
 
         startPacket(reader, codecPrivate, codecPrivate.length - setupSize, setupSize, SETUP_HEADER);
         this.modes = this.readSetup(reader);

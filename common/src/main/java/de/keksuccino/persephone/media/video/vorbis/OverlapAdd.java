@@ -1,11 +1,10 @@
 package de.keksuccino.persephone.media.video.vorbis;
 
 import de.keksuccino.persephone.media.video.audio.InverseMdct;
-import de.keksuccino.persephone.media.video.audio.PcmSamples;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Applies the windows, adds the overlapping halves of two blocks and converts the result to 16 bits (sections 4.3.1 and 4.3.8 of the specification).<br><br>
+ * Applies the windows and adds the overlapping halves of two blocks (sections 4.3.1 and 4.3.8 of the specification).<br><br>
  *
  * The shape of the overlap comes from the sizes of the two blocks and not from the window flags in the packets, which the specification allows ("Window shape decode" in
  * section 1.3.2). It's always the same in intact files, and it still gives a clean transition when packets are missing.
@@ -27,43 +26,17 @@ final class OverlapAdd {
      * @param previous The result of the {@link InverseMdct} for the previous block. Only the second half of it is needed.
      * @param previousLength Half of the previous block size.
      * @param current The result for the current block. Only the first half of it is needed.
-     * @param step Distance between two samples in the output.
+     * @param output Gets the samples from index 0 on.
      */
-    void write(float @NotNull [] previous, int previousLength, float @NotNull [] current, int currentLength, short @NotNull [] output, int outputOffset, int step) {
+    void write(float @NotNull [] previous, int previousLength, float @NotNull [] current, int currentLength, float @NotNull [] output) {
         float[] slope = (Math.min(previousLength, currentLength) == this.shortSlope.length) ? this.shortSlope : this.longSlope;
         int half = slope.length / 2;
         // A block that is longer than the overlap has a flat part with nothing to add
-        int position = outputOffset;
-        for (int i = previousLength / 2; i < (previousLength - half); i++) {
-            output[position] = PcmSamples.toSample(previous[i]);
-            position += step;
-        }
-        writeOverlap(previous, previousLength - half, current, slope, output, position, step);
-        position += slope.length * step;
-        for (int i = half; i < (currentLength / 2); i++) {
-            output[position] = PcmSamples.toSample(current[i]);
-            position += step;
-        }
-    }
-
-    /**
-     * Calculates the overlapping samples from both ends to the middle, because two mirrored samples need the same values.
-     */
-    private static void writeOverlap(float @NotNull [] previous, int previousStart, float @NotNull [] current, float @NotNull [] slope, short @NotNull [] output, int start, int step) {
-        int last = slope.length - 1;
-        int half = slope.length / 2;
-        int left = start;
-        int right = start + (last * step);
-        for (int i = 0; i < half; i++) {
-            float falling = previous[previousStart + i];
-            float rising = current[half - 1 - i];
-            float low = slope[i];
-            float high = slope[last - i];
-            output[left] = PcmSamples.toSample((falling * high) - (rising * low));
-            output[right] = PcmSamples.toSample((falling * low) + (rising * high));
-            left += step;
-            right -= step;
-        }
+        int previousStart = previousLength / 2;
+        int flat = previousStart - half;
+        System.arraycopy(previous, previousStart, output, 0, flat);
+        InverseMdct.overlap(previous, previousStart + flat, current, slope, output, flat);
+        System.arraycopy(current, half, output, flat + slope.length, (currentLength / 2) - half);
     }
 
 }

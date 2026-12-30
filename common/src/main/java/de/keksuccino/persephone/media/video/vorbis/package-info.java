@@ -21,6 +21,7 @@
  *     <li>It undoes the coupling, and multiplies the residue of every channel with its floor. That's the finished spectrum.</li>
  *     <li>The {@link de.keksuccino.persephone.media.video.audio.InverseMdct} turns the spectrum into a block of samples.</li>
  *     <li>{@link OverlapAdd} mixes the block with the one before.</li>
+ *     <li>The {@link de.keksuccino.persephone.media.video.audio.ChannelMixer} rounds the samples to 16 bits. Surround sound gets mixed to stereo before that.</li>
  * </ol>
  */
 package de.keksuccino.persephone.media.video.vorbis;
