@@ -10,7 +10,9 @@ public enum AudioCodec {
     /** Every packet needs the one before it, and with normal settings, none is longer than this. */
     VORBIS("Vorbis", 100),
     /** RFC 7845, section 4.6. */
-    OPUS("Opus", 80);
+    OPUS("Opus", 80),
+    /** The data of a frame can start in frames before it (the bit reservoir). With the lowest bitrates, that can be almost 30 frames. */
+    MP3("MP3", 750);
 
     @NotNull
     private final String displayName;
