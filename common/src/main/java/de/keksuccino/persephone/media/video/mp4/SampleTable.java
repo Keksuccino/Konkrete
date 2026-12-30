@@ -145,6 +145,20 @@ final class SampleTable {
     }
 
     /**
+     * Counts how many samples with the same size and duration are stored directly behind each other, starting with the current one.
+     *
+     * @param max Doesn't count more than that. At least 1.
+     */
+    int countEqualSamples(int max) throws IOException {
+        this.times.moveToSample(this.sample);
+        int end = (int) Math.min(Math.min(this.chunkEnd, this.times.getEndSample()), (long) this.sample + max);
+        if (this.sizes.isConstant()) return end - this.sample;
+        int next = this.sample + 1;
+        while (next < end && this.sizes.get(next) == this.size) next++;
+        return next - this.sample;
+    }
+
+    /**
      * Position of the data in the file.
      */
     long getPosition() {

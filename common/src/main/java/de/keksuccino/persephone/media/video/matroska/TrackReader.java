@@ -1,22 +1,29 @@
 package de.keksuccino.persephone.media.video.matroska;
 
 import de.keksuccino.persephone.media.subtitle.SubtitleFormat;
+import de.keksuccino.persephone.media.video.AudioCodec;
+import de.keksuccino.persephone.media.video.container.AudioPause;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackList;
 import de.keksuccino.persephone.media.video.container.TrackType;
+import de.keksuccino.persephone.media.video.flac.FlacPackets;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Reads the packets of the selected tracks. Starts at the beginning of the video.<br><br>
  *
  * After a seek, every kind of track needs another part of the file: the video starts with a key frame, audio a bit before it, and subtitles can be visible since a long time. So reading starts at the
- * cluster that is the earliest one of them, and everything that comes too early for its track gets skipped without reading its data.
+ * cluster that is the earliest one of them, and everything that comes too early for its track gets skipped without reading its data.<br><br>
+ *
+ * If only audio gets read, this also looks at the headers of the video blocks. They tell how far the file is when there is no audio for a while, see {@link AudioPause}.
  */
 final class TrackReader {
 
@@ -25,6 +32,11 @@ final class TrackReader {
      * need up to half a second for both.
      */
     private static final long AUDIO_LEAD_NANOS = 1_000_000_000L;
+    /** The same for tracks with long blocks. Blocks with PCM mostly have less than 0.1 seconds, but in files that were AVI files before, it can be more than one second. */
+    private static final long LONG_AUDIO_LEAD_NANOS = 3_000_000_000L;
+    /** Programs normally don't put more packets into one block. */
+    private static final int MAX_PACKETS_PER_BLOCK = 8;
+    private static final long NANOS_PER_SECOND = 1_000_000_000L;
     /** How far before a position the subtitles start at least if there are no cues that tell which ones are visible. That's enough for nearly all texts. */
     private static final long SUBTITLE_LEAD_NANOS = 15_000_000_000L;
     /**
@@ -40,9 +52,14 @@ final class TrackReader {
     private final BlockUnpacker unpacker;
     private final boolean videoSelected;
     private final boolean audioSelected;
+    private final boolean pcm;
+    /** See {@link #AUDIO_LEAD_NANOS}. In ticks of the segment. */
+    private final long audioLead;
     @Nullable
     private final TrackInfo subtitleTrack;
     private final boolean pgs;
+    /** Only for audio without video. */
+    private final AudioPause audioPause = new AudioPause();
     /** The rest of a block with several packets. */
     private final ArrayDeque<Packet> packets = new ArrayDeque<>();
     /** If the data of the current block still has to get read. */
@@ -75,27 +92,32 @@ final class TrackReader {
         this.clusters = clusters;
         this.segment = segment;
         this.search = search;
-        TrackEntry[] entries = new TrackEntry[tracks.length];
+        List<TrackEntry> entries = new ArrayList<>();
         boolean video = false;
         AudioTrackInfo audioTrack = null;
         TrackInfo subtitleTrack = null;
         boolean pgs = false;
-        for (int i = 0; i < tracks.length; i++) {
-            entries[i] = segment.getTracks().getEntry(tracks[i]);
-            switch (tracks[i].type()) {
+        for (TrackInfo track : tracks) {
+            TrackEntry entry = segment.getTracks().getEntry(track);
+            entries.add(entry);
+            switch (track.type()) {
                 case VIDEO -> video = true;
-                case AUDIO -> audioTrack = findAudioTrack(segment.getTracks().getList(), tracks[i]);
+                case AUDIO -> audioTrack = findAudioTrack(segment.getTracks().getList(), track);
                 case SUBTITLES -> {
-                    subtitleTrack = tracks[i];
-                    pgs = entries[i].getSubtitleFormat() == SubtitleFormat.PGS;
+                    subtitleTrack = track;
+                    pgs = entry.getSubtitleFormat() == SubtitleFormat.PGS;
                 }
             }
         }
+        // Only for the pauses of the audio
+        if (audioTrack != null && !video) entries.add(segment.getTracks().getEntry(segment.getTracks().getList().getDefaultVideo().track()));
         this.videoSelected = video;
         this.audioSelected = audioTrack != null;
+        this.pcm = this.audioSelected && audioTrack.codec() == AudioCodec.PCM;
+        this.audioLead = segment.toTicks((this.pcm || MAX_PACKETS_PER_BLOCK * getMaxFlacNanos(audioTrack) > AUDIO_LEAD_NANOS) ? LONG_AUDIO_LEAD_NANOS : AUDIO_LEAD_NANOS);
         this.subtitleTrack = subtitleTrack;
         this.pgs = pgs;
-        this.blocks = new BlockReader(reader, clusters, entries);
+        this.blocks = new BlockReader(reader, clusters, entries.toArray(TrackEntry[]::new));
         this.unpacker = new BlockUnpacker(segment, this.blocks, audioTrack);
         this.blocks.moveTo(segment.getFirstCluster());
     }
@@ -109,6 +131,14 @@ final class TrackReader {
     }
 
     /**
+     * FLAC packets normally have 0.1 seconds, but the codec allows more than a second. Returns 0 for all other codecs, because their packets are always short.
+     */
+    private static long getMaxFlacNanos(@Nullable AudioTrackInfo track) {
+        int sampleRate = (track != null && track.codec() == AudioCodec.FLAC) ? FlacPackets.getSampleRate(track.codecPrivate()) : 0;
+        return (sampleRate > 0) ? FlacPackets.getMaxSamples(track.codecPrivate()) * NANOS_PER_SECOND / sampleRate : 0;
+    }
+
+    /**
      * Returns NULL at the end of the video.
      */
     @Nullable
@@ -119,7 +149,10 @@ final class TrackReader {
         while (packet == null) {
             if (!this.blockReady && !this.nextBlock()) return null;
             this.blockReady = true;
-            if (this.isNeeded()) {
+            if (this.blocks.getTrackType() == TrackType.AUDIO) this.audioPause.addAudio(this.segment.toTime(this.blocks.getTime()));
+            if (this.blocks.isVideo() && !this.videoSelected) {
+                packet = this.audioPause.addVideo(this.segment.toTime(this.blocks.getTime()));
+            } else if (this.isNeeded()) {
                 byte[] data = this.blocks.readData();
                 if (data == null) return null;
                 packet = this.unpacker.unpack(data, this.packets);
@@ -165,7 +198,8 @@ final class TrackReader {
     private boolean isNeeded() {
         return switch (this.blocks.getTrackType()) {
             case VIDEO -> this.blocks.getBlockPosition() >= this.firstVideoBlock;
-            case AUDIO -> this.blocks.getTime() >= this.firstAudioTime;
+            // PCM doesn't depend on anything before it, so only the length of the block counts
+            case AUDIO -> this.blocks.getTime() + (this.pcm ? this.unpacker.getPcmTicks() : 0) >= this.firstAudioTime;
             // Without a duration, nobody knows if the subtitles are still visible
             case SUBTITLES -> this.blocks.getTime() >= this.firstSubtitleTime && (this.blocks.getDuration() == 0 || this.blocks.getTime() + this.blocks.getDuration() > this.firstSubtitleEnd);
         };
@@ -190,8 +224,8 @@ final class TrackReader {
         long end = cluster;
         long firstAudioTime = Long.MIN_VALUE;
         if (this.audioSelected && cluster != firstCluster) {
-            long audioTime = target - this.segment.toTicks(AUDIO_LEAD_NANOS);
-            if (audioTime > this.segment.getStartTimestamp()) firstAudioTime = audioTime;
+            long audioTime = target - this.audioLead;
+            if (audioTime > this.segment.getStartTimestamp()) firstAudioTime = this.pcm ? target : audioTime;
             cluster = this.search.findCluster(audioTime, end);
         }
         boolean indexUsed = false;
@@ -214,6 +248,7 @@ final class TrackReader {
         this.target = target;
         this.firstVideoBlock = firstVideoBlock;
         this.firstAudioTime = firstAudioTime;
+        this.audioPause.reset();
         this.firstSubtitleTime = Long.MIN_VALUE;
         this.firstSubtitleEnd = firstSubtitleEnd;
         this.indexUsed = indexUsed;

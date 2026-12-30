@@ -1,37 +1,37 @@
 package de.keksuccino.persephone.media.video.mp4;
 
-import de.keksuccino.persephone.media.video.AudioCodec;
+import de.keksuccino.persephone.media.subtitle.SubtitleFormat;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
-import java.util.Arrays;
 
 /**
  * One sample entry of the Sample Description Box (stsd, ISO/IEC 14496-12, section 8.5.2): the codec of a track and everything it needs. Tracks can have several ones and switch between them.
  */
 final class SampleDescription {
 
-    private static final int MAX_CHANNELS = 2;
     /** Every sample entry starts with 6 unused bytes and the number of the data reference. */
     private static final int COMMON_SIZE = 8;
     private static final int VIDEO_FIELDS_SIZE = COMMON_SIZE + 70;
-    private static final int AUDIO_FIELDS_SIZE = COMMON_SIZE + 20;
-    /** QuickTime files can have more fields for audio, depending on the version of the entry. */
-    private static final int AUDIO_VERSION_1_SIZE = 16;
-    private static final int AUDIO_VERSION_2_SIZE = 36;
     private static final int MAX_CODEC_PRIVATE_SIZE = 1024 * 1024;
 
     private final TrackType type;
     private final int entryType;
     @Nullable
     private VideoCodec videoCodec;
+    /** NULL for all other tracks. */
     @Nullable
-    private AudioCodec audioCodec;
+    private AudioSetup audio;
+    /** NULL for all other tracks, and if it isn't supported. */
+    @Nullable
+    private SubtitleFormat subtitleFormat;
     @NotNull
     private String codecName;
     private byte @NotNull [] codecPrivate = CodecSetup.NONE;
@@ -41,10 +41,10 @@ final class SampleDescription {
     private long pixelHeight = 1;
     @NotNull
     private ColorInfo colorInfo = ColorInfo.UNKNOWN;
+    @NotNull
+    private HdrMetadata hdrMetadata = HdrMetadata.UNKNOWN;
     /** If the colors come from a "colr" box, which counts more than what the setup data of the codec says. */
     private boolean colorsFound;
-    private int channels;
-    private double sampleRate;
 
     private SampleDescription(@NotNull TrackType type, int entryType) {
         this.type = type;
@@ -54,7 +54,6 @@ final class SampleDescription {
             case BoxTypes.AV01 -> this.videoCodec = VideoCodec.AV1;
             case BoxTypes.VP09 -> this.videoCodec = VideoCodec.VP9;
             case BoxTypes.VP08 -> this.videoCodec = VideoCodec.VP8;
-            case BoxTypes.OPUS -> this.audioCodec = AudioCodec.OPUS;
             default -> {
             }
         }
@@ -63,61 +62,60 @@ final class SampleDescription {
     /**
      * Reads the sample entry that the reader is at.
      *
-     * @param extendedAudio If the box around it has the version 1. An audio entry with version 1 is the one of the ISO standard then, and not the one of QuickTime, which has other fields.
+     * @param extendedAudio See {@link AudioSetup#read(BoxReader, boolean, long)}, like the next one.
      */
     @NotNull
-    static SampleDescription read(@NotNull BoxReader reader, @NotNull TrackType type, boolean extendedAudio) throws IOException {
+    static SampleDescription read(@NotNull BoxReader reader, @NotNull TrackType type, boolean extendedAudio, long timeScale) throws IOException {
         SampleDescription description = new SampleDescription(type, reader.getType());
         long position = reader.getDataPosition();
         long end = reader.getDataEnd();
         if (type == TrackType.VIDEO && reader.loadData(VIDEO_FIELDS_SIZE)) {
             description.width = reader.getShort(24);
             description.height = reader.getShort(26);
-            description.readBoxes(reader, position + VIDEO_FIELDS_SIZE, end, false);
-        } else if (type == TrackType.AUDIO && reader.loadData(AUDIO_FIELDS_SIZE)) {
-            int version = reader.getShort(8);
-            description.channels = reader.getShort(16);
-            description.sampleRate = reader.getUnsignedInt(24) / 65536.0;
-            int extension = switch (version) {
-                case 1 -> extendedAudio ? 0 : AUDIO_VERSION_1_SIZE;
-                case 2 -> AUDIO_VERSION_2_SIZE;
-                default -> 0;
-            };
-            description.readBoxes(reader, position + AUDIO_FIELDS_SIZE + extension, end, false);
+            description.readBoxes(reader, position + VIDEO_FIELDS_SIZE, end);
+        } else if (type == TrackType.AUDIO) {
+            description.audio = AudioSetup.read(reader, extendedAudio, timeScale);
+        } else if (type == TrackType.SUBTITLES) {
+            description.subtitleFormat = SubtitleSetup.getFormat(description.entryType);
+            if (description.subtitleFormat != null) description.codecPrivate = SubtitleSetup.read(reader);
         }
         return description;
     }
 
-    private void readBoxes(BoxReader reader, long position, long end, boolean nested) throws IOException {
+    private void readBoxes(BoxReader reader, long position, long end) throws IOException {
         long next;
         for (long child = position; reader.readChild(child, end); child = next) {
             next = reader.getDataEnd();
             switch (reader.getType()) {
-                case BoxTypes.AV1C -> this.readAv1Setup(readContent(reader));
-                case BoxTypes.VPCC -> this.readVpxSetup(readContent(reader));
-                case BoxTypes.DOPS -> this.readOpusSetup(readContent(reader));
-                case BoxTypes.ESDS -> this.readElementaryStream(readContent(reader));
+                case BoxTypes.AV1C -> this.readAv1Setup(reader.readContent(MAX_CODEC_PRIVATE_SIZE));
+                case BoxTypes.VPCC -> this.readVpxSetup(reader.readContent(MAX_CODEC_PRIVATE_SIZE));
+                case BoxTypes.ESDS -> this.readElementaryStream(reader.readContent(MAX_CODEC_PRIVATE_SIZE));
                 case BoxTypes.COLR -> this.readColors(reader);
+                // The position of red, green, blue and white in the color diagram, two shorts for each, and then the largest and the smallest brightness (ISO/IEC 14496-12, section 12.1.6)
+                case BoxTypes.MDCV -> {
+                    if (reader.loadData(20)) this.hdrMetadata = new HdrMetadata(reader.getUnsignedInt(16) / 10000.0F, this.hdrMetadata.contentPeak());
+                }
+                // MaxCLL and MaxFALL
+                case BoxTypes.CLLI -> {
+                    if (reader.loadData(4)) this.hdrMetadata = new HdrMetadata(this.hdrMetadata.displayPeak(), reader.getShort(0));
+                }
+                // Like the two above, but with a version in front and another unit (VP Codec ISO Media File Format Binding)
+                case BoxTypes.SMDM -> {
+                    if (reader.loadData(24)) this.hdrMetadata = new HdrMetadata(reader.getUnsignedInt(20) / 256.0F, this.hdrMetadata.contentPeak());
+                }
+                case BoxTypes.COLL -> {
+                    if (reader.loadData(8)) this.hdrMetadata = new HdrMetadata(this.hdrMetadata.displayPeak(), reader.getShort(4));
+                }
                 case BoxTypes.PASP -> {
                     if (reader.loadData(8) && reader.getInt(0) != 0 && reader.getInt(4) != 0) {
                         this.pixelWidth = reader.getUnsignedInt(0);
                         this.pixelHeight = reader.getUnsignedInt(4);
                     }
                 }
-                // QuickTime files put some of the boxes into this one
-                case BoxTypes.WAVE -> {
-                    if (!nested) this.readBoxes(reader, reader.getDataPosition(), next, true);
-                }
                 default -> {
                 }
             }
         }
-    }
-
-    private static byte[] readContent(BoxReader reader) throws IOException {
-        if (reader.getDataSize() > MAX_CODEC_PRIVATE_SIZE) return CodecSetup.NONE;
-        byte[] content = reader.readBytes(reader.getDataPosition(), (int) reader.getDataSize());
-        return (content == null) ? CodecSetup.NONE : content;
     }
 
     private void readAv1Setup(byte[] content) {
@@ -129,24 +127,12 @@ final class SampleDescription {
         if (!this.colorsFound) this.colorInfo = CodecSetup.toColorInfo(content);
     }
 
-    private void readOpusSetup(byte[] content) {
-        if (this.audioCodec != AudioCodec.OPUS) return;
-        this.codecPrivate = CodecSetup.toOpusHead(content);
-        if (this.codecPrivate.length > 0) this.channels = CodecSetup.getOpusChannels(this.codecPrivate);
-    }
-
+    /**
+     * None of the supported video codecs uses this, it only tells the name of the codec.
+     */
     private void readElementaryStream(byte[] content) {
-        ElementaryStream stream = ElementaryStream.parse(content);
-        if (stream == null || (this.entryType != BoxTypes.MP4A && this.entryType != BoxTypes.MP4V)) return;
-        if (stream.objectType() == CodecSetup.VORBIS_OBJECT_TYPE && this.type == TrackType.AUDIO) {
-            this.audioCodec = AudioCodec.VORBIS;
-            this.codecPrivate = CodecSetup.toXiphLacing(stream.setupData());
-            // The sample entry of "mp4a" can always claim to have 2 channels
-            int channels = CodecSetup.getVorbisChannels(this.codecPrivate);
-            if (channels > 0) this.channels = channels;
-        } else {
-            this.codecName = CodecNames.ofObjectType(stream.objectType());
-        }
+        ElementaryStream stream = (this.entryType == BoxTypes.MP4V) ? ElementaryStream.parse(content) : null;
+        if (stream != null) this.codecName = CodecNames.ofObjectType(stream.objectType());
     }
 
     /**
@@ -161,7 +147,7 @@ final class SampleDescription {
         int matrixCoefficients = reader.getShort(8);
         int range = 0;
         if (colorType == BoxTypes.NCLX && reader.loadData(11)) range = ((reader.getByte(10) & 0x80) != 0) ? 2 : 1;
-        this.colorInfo = new ColorInfo(primaries, transferCharacteristics, matrixCoefficients, range, this.colorInfo.bitsPerChannel());
+        this.colorInfo = new ColorInfo(primaries, transferCharacteristics, matrixCoefficients, range, this.colorInfo.bitsPerChannel(), ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
         this.colorsFound = true;
     }
 
@@ -170,23 +156,26 @@ final class SampleDescription {
      */
     @Nullable
     VideoFormatException getProblem() {
-        if (this.entryType == BoxTypes.ENCV || this.entryType == BoxTypes.ENCA) return new VideoFormatException(Problem.ENCRYPTED);
+        switch (this.entryType) {
+            case BoxTypes.ENCV, BoxTypes.ENCA, BoxTypes.ENCT, BoxTypes.ENCS -> {
+                return new VideoFormatException(Problem.ENCRYPTED);
+            }
+            default -> {
+            }
+        }
         return switch (this.type) {
             case VIDEO -> (this.videoCodec != null) ? null : new VideoFormatException(Problem.VIDEO_CODEC, this.codecName);
-            case AUDIO -> {
-                if (this.audioCodec == null) yield new VideoFormatException(Problem.AUDIO_CODEC, this.codecName);
-                yield (this.channels <= MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
-            }
-            case SUBTITLES -> new VideoFormatException(Problem.SUBTITLE_FORMAT, this.codecName);
+            case AUDIO -> this.audio.getProblem();
+            case SUBTITLES -> (this.subtitleFormat != null) ? null : new VideoFormatException(Problem.SUBTITLE_FORMAT, this.codecName);
         };
     }
 
     /**
-     * If the decoder of the other entry can go on with samples of this one. Video and Opus packets contain everything that matters, Vorbis needs the same headers.
+     * If the decoder of the other entry can go on with samples of this one. Video packets contain everything that matters, and the renderers for subtitles know all entries of the track.
      */
     boolean isCompatible(@NotNull SampleDescription other) {
-        if (this.getProblem() != null || this.videoCodec != other.videoCodec || this.audioCodec != other.audioCodec) return false;
-        return this.audioCodec != AudioCodec.VORBIS || Arrays.equals(this.codecPrivate, other.codecPrivate);
+        if (this.getProblem() != null || this.videoCodec != other.videoCodec || this.subtitleFormat != other.subtitleFormat) return false;
+        return this.audio == null || this.audio.isCompatible(other.audio);
     }
 
     /**
@@ -195,7 +184,8 @@ final class SampleDescription {
     @NotNull
     String getCodecName() {
         if (this.videoCodec != null) return this.videoCodec.getDisplayName();
-        return (this.audioCodec != null) ? this.audioCodec.getDisplayName() : this.codecName;
+        if (this.subtitleFormat != null) return this.subtitleFormat.getDisplayName();
+        return (this.audio != null) ? this.audio.getCodecName() : this.codecName;
     }
 
     @Nullable
@@ -203,13 +193,38 @@ final class SampleDescription {
         return this.videoCodec;
     }
 
+    /**
+     * Returns NULL for all other tracks.
+     */
     @Nullable
-    AudioCodec getAudioCodec() {
-        return this.audioCodec;
+    AudioSetup getAudio() {
+        return this.audio;
     }
 
     /**
-     * Setup data of the codec in the format of Matroska files.
+     * Returns NULL for all other tracks, and if it isn't supported.
+     */
+    @Nullable
+    SubtitleFormat getSubtitleFormat() {
+        return this.subtitleFormat;
+    }
+
+    /**
+     * If all subtitles with this entry should also get shown to people who understand the language of the video.
+     */
+    boolean isForced() {
+        return SubtitleSetup.isForced(this.entryType, this.codecPrivate);
+    }
+
+    /**
+     * Type of the box, see {@link BoxTypes}.
+     */
+    int getEntryType() {
+        return this.entryType;
+    }
+
+    /**
+     * Setup data of the codec in the format of Matroska files. Not for audio, see {@link AudioSetup#getCodecPrivate()}. For subtitles, it's what {@link SubtitleSetup#read(BoxReader)} has found.
      */
     byte @NotNull [] getCodecPrivate() {
         return this.codecPrivate;
@@ -236,15 +251,7 @@ final class SampleDescription {
 
     @NotNull
     ColorInfo getColorInfo() {
-        return this.colorInfo;
-    }
-
-    int getChannels() {
-        return this.channels;
-    }
-
-    double getSampleRate() {
-        return this.sampleRate;
+        return this.colorInfo.withHdrMetadata(this.hdrMetadata);
     }
 
 }

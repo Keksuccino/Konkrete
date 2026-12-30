@@ -13,14 +13,14 @@ import java.io.IOException;
  * <ul>
  *     <li>Video before the start gets negative times. If there is something else in front of it, like a delay, it gets the time of the picture that comes after it, so it's never visible.</li>
  *     <li>Audio before the start also gets negative times, or it gets cut off with the discard padding.</li>
+ *     <li>Audio in front of every later part gets cut off with the discard padding too. Its times overlap with the end of the part before, because both belong to different places of the media. Only as much
+ *     as the codec needs gets read.</li>
  * </ul>
  * This also repairs the times of audio in files with a movie fragment for every sample. Some programs already write the sample before they know its duration. Then the duration is 0, and the time of the
  * sample is the one where it should end.
  */
 final class PacketReader {
 
-    /** Audio starts to sound right after some packets. That's what Opus needs, and more than enough for other codecs. */
-    private static final long PRE_ROLL_NANOS = 80_000_000L;
     /** At the start of a cut track, more doesn't cost anything that matters, and it gives the same samples as decoding everything. */
     private static final long START_PRE_ROLL_NANOS = 1_000_000_000L;
     private static final long NO_TIME = Long.MAX_VALUE;
@@ -32,9 +32,14 @@ final class PacketReader {
     private final EditList edits;
     private final SampleReader samples;
     private final SampleSearch search;
-    /** NULL for video. */
+    /** NULL for everything else than audio. */
     @Nullable
     private final AudioPacketLengths audioLengths;
+    /** NULL for everything else than subtitles. */
+    @Nullable
+    private final SubtitlePackets subtitles;
+    /** How much earlier than the target of a seek the packets have to start, so everything from there on is right. */
+    private final long preRollNanos;
     /** The first bytes of the last audio packet. The length of the next one can depend on it. */
     private final byte[] previousStart = new byte[2];
     private int previousSize;
@@ -49,14 +54,17 @@ final class PacketReader {
      * Starts at the first packet that is needed to play the track from the start.
      *
      * @param audio NULL if the track isn't an audio track.
+     * @param pauses See {@link SampleReader}.
      */
-    PacketReader(@NotNull BoxReader reader, @NotNull Movie movie, @NotNull MediaTrack track, @Nullable FragmentFinder fragments, @Nullable AudioTrackInfo audio) {
+    PacketReader(@NotNull BoxReader reader, @NotNull Movie movie, @NotNull MediaTrack track, @Nullable FragmentFinder fragments, @Nullable AudioTrackInfo audio, @Nullable FragmentPauses pauses) {
         this.reader = reader;
         this.track = track;
         this.edits = track.getEdits();
-        this.samples = new SampleReader(reader, movie, track, fragments);
+        this.samples = new SampleReader(reader, movie, track, fragments, pauses);
         this.search = new SampleSearch(reader, track, (fragments != null) ? new FragmentSearch(reader, movie, track, fragments) : null);
         this.audioLengths = (audio != null) ? new AudioPacketLengths(audio) : null;
+        this.subtitles = track.isSubtitles() ? new SubtitlePackets(track) : null;
+        this.preRollNanos = (audio != null) ? audio.seekPreRollNanos() : 0;
     }
 
     /**
@@ -106,7 +114,7 @@ final class PacketReader {
     void prepare() throws IOException {
         if (!this.moving) return;
         long wanted = this.getStart(this.track.isVideo() ? 0 : START_PRE_ROLL_NANOS);
-        if (this.target > PRE_ROLL_NANOS) wanted = Math.max(wanted, this.track.toTicks(this.target - (this.track.isVideo() ? 0 : PRE_ROLL_NANOS)));
+        if (this.target > this.preRollNanos) wanted = Math.max(wanted, this.track.toTicks(this.target - this.preRollNanos));
         // Without a cut at the start, everything counts, even if decoding can't start there
         Result sample = (wanted <= 0) ? null : this.search.find(wanted);
         if (sample != null) {
@@ -118,6 +126,7 @@ final class PacketReader {
 
     private void moveTo(SamplePosition position) {
         this.samples.moveTo(position);
+        if (this.subtitles != null) this.subtitles.clear();
         this.previousSize = 0;
         this.previousEnd = NO_TIME;
         this.moving = false;
@@ -146,18 +155,23 @@ final class PacketReader {
 
     /**
      * See {@link SampleReader#step()}.
+     *
+     * @return An empty packet if the audio has a pause, otherwise NULL.
      */
-    void step() throws IOException {
+    @Nullable
+    Packet step() throws IOException {
         this.samples.step();
+        return this.samples.getPause();
     }
 
     /**
-     * Reads the current sample and leaves it. If a read fails, it stays the current one.
+     * Reads the current sample and leaves it. If a read fails, it stays the current one, and also if it still has more packets.
      *
      * @return NULL if nothing of the sample gets played.
      */
     @Nullable
     Packet read() throws IOException {
+        if (this.subtitles != null) return this.readSubtitles(this.subtitles);
         long mediaTime = this.track.toNanos(this.samples.getTime());
         int part = this.edits.findPart(mediaTime);
         if (mediaTime >= this.edits.getEnd(part)) {
@@ -166,15 +180,44 @@ final class PacketReader {
             return null;
         }
         long mediaEnd = mediaTime + this.track.toNanos(this.samples.getDuration());
-        // Audio between two parts isn't needed for decoding. Pictures are, because later ones can depend on them.
-        boolean needed = this.track.isVideo() || part == 0 || mediaEnd > this.edits.getStart(part);
-        byte[] data = needed ? this.reader.readBytes(this.samples.getPosition(), this.samples.getSize()) : null;
-        // The position was fine, so the source only found out now that the file is shorter
-        if (needed && data == null) this.reader.setLimit(this.samples.getPosition() + this.samples.getSize() - 1);
+        // Of the audio between two parts, only the end is needed for decoding. All pictures are, because later ones can depend on them.
+        boolean needed = this.track.isVideo() || part == 0 || mediaEnd > this.edits.getStart(part) - this.preRollNanos;
+        byte[] data = needed ? this.readData() : null;
         Packet packet = null;
         if (data == null) this.previousSize = 0;
         if (data != null) packet = this.track.isVideo() ? this.createVideoPacket(data, mediaTime, mediaEnd, part) : this.createAudioPacket(data, mediaTime, mediaEnd, part);
         this.samples.advance();
+        return packet;
+    }
+
+    /**
+     * Returns NULL if the end of the current sample isn't in the file.
+     */
+    private byte @Nullable [] readData() throws IOException {
+        byte[] data = this.reader.readBytes(this.samples.getPosition(), this.samples.getSize());
+        // The position was fine, so the source only found out now that the file is shorter
+        if (data == null) this.reader.setLimit(this.samples.getPosition() + this.samples.getSize() - 1);
+        return data;
+    }
+
+    @Nullable
+    private Packet readSubtitles(SubtitlePackets subtitles) throws IOException {
+        if (subtitles.isEmpty()) {
+            long start = this.track.toNanos(this.samples.getTime());
+            // Behind the last part
+            if (start >= this.edits.getEnd(this.edits.findPart(start))) {
+                this.samples.finish();
+                return null;
+            }
+            // Adding up the times in nanoseconds would leave tiny gaps between two samples
+            long end = this.track.toNanos(this.samples.getTime() + this.samples.getDuration());
+            // Without a duration, the last sample stays for an unknown time, but all others are never visible
+            boolean visible = subtitles.canBeVisible(this.samples.getSize()) && (end > start || this.samples.isLastInPart());
+            byte[] data = visible ? this.readData() : null;
+            if (data != null) subtitles.add(data, this.samples.getDescription(), start, end);
+        }
+        Packet packet = subtitles.poll();
+        if (subtitles.isEmpty()) this.samples.advance();
         return packet;
     }
 

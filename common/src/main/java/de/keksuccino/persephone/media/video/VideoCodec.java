@@ -46,8 +46,8 @@ public enum VideoCodec {
     public boolean isHidden(byte firstByte, byte lastByte) {
         return switch (this) {
             case AV1 -> false;
-            // The bits show_existing_frame and show_frame, which are at the same place for all profiles with 8 bits. A packet with several frames has an index at its end.
-            case VP9 -> ((firstByte & 0xD0) == 0x80) && ((firstByte & 0x0A) == 0) && ((lastByte & 0xE0) != 0xC0);
+            // The bits show_existing_frame and show_frame, which are one bit later in profile 3. A packet with several frames has an index at its end.
+            case VP9 -> ((firstByte & 0xC0) == 0x80) && ((firstByte & (((firstByte & 0x30) == 0x30) ? 0x05 : 0x0A)) == 0) && ((lastByte & 0xE0) != 0xC0);
             // The bit show_frame
             case VP8 -> (firstByte & 0x10) == 0;
         };

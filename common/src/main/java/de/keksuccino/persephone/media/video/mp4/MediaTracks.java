@@ -2,9 +2,12 @@ package de.keksuccino.persephone.media.video.mp4;
 
 import de.keksuccino.persephone.media.video.AudioCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.AudioFormat;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
+import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackList;
+import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.opus.OpusPackets;
 import org.jetbrains.annotations.NotNull;
@@ -18,9 +21,9 @@ import java.util.List;
  */
 final class MediaTracks {
 
-    /** RFC 7845, section 4.6. */
-    private static final long OPUS_PRE_ROLL_NANOS = 80_000_000L;
     private static final int MIN_START_FRAGMENTS = 2;
+    /** The first ones can be broken, for example in recordings. */
+    private static final int MAX_CHECKED_SAMPLES = 8;
     /** Enough to find out about the frame rate. The list with the durations of that many samples always fits into a single block of its {@link Table}. */
     private static final int MAX_MEASURED_SAMPLES = 2000;
     /** The first frames are often a bit longer or shorter than the others, so a few more are needed. */
@@ -47,18 +50,19 @@ final class MediaTracks {
         this.fragments = fragments;
         List<VideoTrackInfo> video = new ArrayList<>();
         List<AudioTrackInfo> audio = new ArrayList<>();
+        List<SubtitleTrackInfo> subtitles = new ArrayList<>();
         for (TrackBox box : movie.getTracks()) {
+            this.readAudioFormat(box);
             TrackInfo info = box.toTrackInfo();
             this.infos.add(info);
             if (!info.isPlayable()) continue;
             switch (info.type()) {
                 case VIDEO -> video.add(this.createVideoInfo(info, box));
                 case AUDIO -> audio.add(createAudioInfo(info, box));
-                default -> {
-                }
+                case SUBTITLES -> subtitles.add(this.createSubtitleInfo(info, box));
             }
         }
-        this.list = new TrackList(this.infos, video, audio, List.of());
+        this.list = new TrackList(this.infos, video, audio, subtitles);
         this.startOffset = this.findStartOffset();
     }
 
@@ -67,17 +71,73 @@ final class MediaTracks {
         return new VideoTrackInfo(info, description.getVideoCodec(), description.getCodecPrivate(), description.getWidth(), description.getHeight(), box.getDisplayWidth(), description.getHeight(), this.findFrameDuration(box), description.getColorInfo());
     }
 
+    /**
+     * For some codecs, the first samples of a track tell more about it than its sample entry, see {@link AudioFormat}. As long as they aren't downloaded, the entry has to be good enough.
+     */
+    private void readAudioFormat(TrackBox box) throws IOException {
+        AudioSetup audio = box.getDescriptions().isEmpty() ? null : box.getDescription().getAudio();
+        if (audio == null || !AudioFormat.isInPackets(audio.getCodec())) return;
+        SampleTable samples = box.createSampleTable(this.reader);
+        for (int i = 0; i < MAX_CHECKED_SAMPLES && samples.load(i); i++) {
+            if (this.readAudioFormat(audio, samples.getPosition(), samples.getSize())) return;
+        }
+        if (samples.getCount() > 0 || this.fragments == null) return;
+        FragmentReader fragment = new FragmentReader(this.reader, this.movie, box.getNumber());
+        long position = this.movie.getFirstFragment();
+        for (int i = Math.max(MIN_START_FRAGMENTS, this.movie.getTracks().size()); i > 0; i--) {
+            position = this.fragments.findNext(position, this.reader.getAvailableEnd(position));
+            if (position == FragmentFinder.NOT_FOUND) return;
+            fragment.open(position, 0);
+            for (int j = 0; j < MAX_CHECKED_SAMPLES && fragment.next(); j++) {
+                if (this.readAudioFormat(audio, fragment.getPosition(), fragment.getSize())) return;
+            }
+            position = fragment.getEnd();
+        }
+    }
+
+    /**
+     * @return If there is no need to look at another sample.
+     */
+    private boolean readAudioFormat(AudioSetup audio, long position, long size) throws IOException {
+        int length = (int) Math.min(AudioFormat.HEADER_SIZE, size);
+        if (position > this.reader.getAvailableEnd(position) - length) return true;
+        byte[] start = this.reader.readBytes(position, length);
+        if (start == null) return true;
+        int sampleSize = (int) Math.min(Integer.MAX_VALUE, size);
+        String otherCodec = AudioFormat.findOtherCodec(audio.getCodec(), start, 0, sampleSize);
+        if (otherCodec != null) {
+            audio.setUnsupported(otherCodec);
+            return true;
+        }
+        AudioFormat format = AudioFormat.read(audio.getCodec(), start, 0, sampleSize);
+        if (format != null) audio.setFormat(format);
+        return format != null;
+    }
+
     private static AudioTrackInfo createAudioInfo(TrackInfo info, TrackBox box) {
-        SampleDescription description = box.getDescription();
-        boolean opus = description.getAudioCodec() == AudioCodec.OPUS;
-        return new AudioTrackInfo(info, description.getAudioCodec(), description.getCodecPrivate(), description.getSampleRate(), description.getChannels(), getPreSkipNanos(description), opus ? OPUS_PRE_ROLL_NANOS : 0);
+        AudioSetup audio = box.getDescription().getAudio();
+        return new AudioTrackInfo(info, audio.getCodec(), audio.getCodecPrivate(), audio.getSampleRate(), audio.getChannels(), getPreSkipNanos(audio), audio.getCodec().getPreRollNanos());
+    }
+
+    /**
+     * Files with several video tracks are very rare, so it doesn't matter that the first one that can get played isn't always the one that gets played.
+     */
+    private SubtitleTrackInfo createSubtitleInfo(TrackInfo info, TrackBox box) {
+        TrackBox video = box;
+        for (TrackBox candidate : this.movie.getTracks()) {
+            if (candidate.getType() == TrackType.VIDEO && candidate.toTrackInfo().isPlayable()) {
+                video = candidate;
+                break;
+            }
+        }
+        return new SubtitleTrackInfo(info, box.getDescription().getSubtitleFormat(), SubtitleSetup.create(box, video));
     }
 
     /**
      * How much audio the encoder has added in front of the real one.
      */
-    private static long getPreSkipNanos(SampleDescription description) {
-        return (description.getAudioCodec() == AudioCodec.OPUS) ? MediaTime.toNanos(OpusPackets.getPreSkip(description.getCodecPrivate()), OpusPackets.SAMPLE_RATE) : 0;
+    private static long getPreSkipNanos(@Nullable AudioSetup audio) {
+        return (audio != null && audio.getCodec() == AudioCodec.OPUS) ? MediaTime.toNanos(OpusPackets.getPreSkip(audio.getCodecPrivate()), OpusPackets.SAMPLE_RATE) : 0;
     }
 
     /**
@@ -178,7 +238,7 @@ final class MediaTracks {
         if (this.fragments == null) end = MediaTime.toNanos((box.getDuration() > 0) ? box.getDuration() : samples.findEnd(), box.getTimeScale());
         EditList edits = box.readEditList(this.reader, this.movie.getTimeScale(), end);
         // Without an edit list, only the codec knows which part of the audio isn't real
-        if (edits == null) edits = EditList.startingAt(getPreSkipNanos(box.getDescription()));
+        if (edits == null) edits = EditList.startingAt(getPreSkipNanos(box.getDescription().getAudio()));
         return new MediaTrack(this.reader, box, info.type(), samples, edits.movedBy(this.startOffset));
     }
 

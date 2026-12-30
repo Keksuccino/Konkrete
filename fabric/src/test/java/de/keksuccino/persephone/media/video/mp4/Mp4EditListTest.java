@@ -73,7 +73,8 @@ class Mp4EditListTest {
     }
 
     /**
-     * The codecs need every frame, so the ones between two parts are still there, but nobody can see them.
+     * The codecs need every frame, so the ones between two parts are still there, but nobody can see them. Audio only needs the last 80 ms, also completely cut off, so the decoder doesn't go on with what is
+     * left of the part before.
      */
     @Test
     void skipsEverythingBetweenTwoParts() throws IOException {
@@ -90,11 +91,12 @@ class Mp4EditListTest {
             assertEquals(expected * NANOS_PER_MILLI, video.get(i).timestampNanos());
         }
         List<Packet> sound = packets.stream().filter(packet -> !packet.isVideo()).toList();
-        // The first 10 ms of the second part aren't audible
         assertPacket(sound.get(9), "AUDIO 180 20 0 key", opusPacket(30, 9));
-        assertPacket(sound.get(10), "AUDIO 190 20 -10000000 key", opusPacket(30, 50));
+        for (int i = 0; i < 4; i++) assertPacket(sound.get(10 + i), "AUDIO " + (110 + (i * 20)) + " 20 -20000000 key", opusPacket(30, 46 + i));
+        // The first 10 ms of the second part aren't audible
+        assertPacket(sound.get(14), "AUDIO 190 20 -10000000 key", opusPacket(30, 50));
         assertPacket(last(sound), "AUDIO 490 20 10000000 key", opusPacket(30, 65));
-        assertEquals(26, sound.size());
+        assertEquals(30, sound.size());
         assertEquals(390 * NANOS_PER_MILLI, demuxer.seek(450 * NANOS_PER_MILLI));
         // The frame at 200 ms depends on the last key frame before the second part
         assertEquals(200 * NANOS_PER_MILLI, demuxer.seek(200 * NANOS_PER_MILLI));

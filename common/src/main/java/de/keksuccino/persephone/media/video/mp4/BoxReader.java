@@ -20,6 +20,7 @@ final class BoxReader extends SourceReader {
     /** The size field has this value if the box goes on up to the end of the file. */
     private static final int OPEN_SIZE = 0;
     private static final int MAX_FIELDS_SIZE = 128;
+    private static final byte[] NO_CONTENT = new byte[0];
 
     private final byte[] header = new byte[2 * HEADER_SIZE];
     private final byte[] fields = new byte[MAX_FIELDS_SIZE];
@@ -97,6 +98,16 @@ final class BoxReader extends SourceReader {
      */
     boolean loadData(int size) throws IOException {
         return this.getDataSize() >= size && this.load(this.dataPosition, size);
+    }
+
+    /**
+     * Reads the whole content of the current box into a new array. The fields stay the same.
+     *
+     * @return Empty if the box is larger than the limit or if the video ends before.
+     */
+    byte @NotNull [] readContent(int maxSize) throws IOException {
+        byte[] content = (this.getDataSize() <= maxSize) ? this.readBytes(this.dataPosition, (int) this.getDataSize()) : null;
+        return (content == null) ? NO_CONTENT : content;
     }
 
     int getByte(int offset) {

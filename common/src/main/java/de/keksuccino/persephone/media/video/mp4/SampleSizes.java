@@ -87,6 +87,16 @@ final class SampleSizes {
             return new Header(reader.getDataPosition() + SIZE, reader.getDataEnd(), entryBits, constantSize, count);
         }
 
+        /**
+         * Old QuickTime files claim that every sample of PCM has a single byte. The real size only comes from the format then.
+         *
+         * @param frameSize The smallest size that a sample of the track can have.
+         */
+        @NotNull
+        Header withMinSize(int frameSize) {
+            return (this.entryBits != 0 || this.constantSize >= frameSize) ? this : new Header(this.position, this.end, 0, frameSize, this.count);
+        }
+
     }
 
 }

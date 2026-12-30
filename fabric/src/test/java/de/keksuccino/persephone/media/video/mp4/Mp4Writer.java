@@ -92,19 +92,26 @@ public final class Mp4Writer {
      * A file whose chunks take turns: first the first one of every track, then the second one of every track, and so on.
      */
     static byte[] file(Layout layout, Mp4Track... tracks) {
+        return file(layout, NOTHING, tracks);
+    }
+
+    /**
+     * @param movieBoxes Boxes to add to the movie itself, behind its tracks.
+     */
+    static byte[] file(Layout layout, byte[] movieBoxes, Mp4Track... tracks) {
         int chunks = Arrays.stream(tracks).mapToInt(Mp4Track::chunkCount).max().orElse(0);
         int headerChunks = !layout.isFragmented() ? chunks : (layout == Layout.HEADER_AND_FRAGMENTS) ? chunks / 2 : 0;
         byte[] media = media(headerChunks, tracks);
         int mediaStart = fileType().length;
         return switch (layout) {
-            case HEADER_LAST -> join(fileType(), box("mdat", media), movie(headerChunks, mediaStart + 8, false, NOTHING, tracks));
-            case LARGE -> join(fileType(), ints(1), text("mdat"), longs(media.length + 16), media, movie(headerChunks, mediaStart + 16, true, NOTHING, tracks));
+            case HEADER_LAST -> join(fileType(), box("mdat", media), movie(headerChunks, mediaStart + 8, false, movieBoxes, tracks));
+            case LARGE -> join(fileType(), ints(1), text("mdat"), longs(media.length + 16), media, movie(headerChunks, mediaStart + 16, true, movieBoxes, tracks));
             case UNKNOWN_SIZE -> {
-                mediaStart += movie(headerChunks, 0, false, NOTHING, tracks).length;
-                yield join(fileType(), movie(headerChunks, mediaStart + 8, false, NOTHING, tracks), ints(0), text("mdat"), media);
+                mediaStart += movie(headerChunks, 0, false, movieBoxes, tracks).length;
+                yield join(fileType(), movie(headerChunks, mediaStart + 8, false, movieBoxes, tracks), ints(0), text("mdat"), media);
             }
             default -> {
-                byte[] defaults = layout.isFragmented() ? fragmentDefaults(tracks) : NOTHING;
+                byte[] defaults = join(movieBoxes, layout.isFragmented() ? fragmentDefaults(tracks) : NOTHING);
                 mediaStart += movie(headerChunks, 0, false, defaults, tracks).length;
                 byte[] start = join(fileType(), movie(headerChunks, mediaStart + 8, false, defaults, tracks), (media.length > 0) ? box("mdat", media) : NOTHING);
                 yield layout.isFragmented() ? join(start, fragments(layout, start.length, headerChunks, chunks, tracks)) : start;

@@ -73,8 +73,7 @@ public interface Demuxer extends Closeable {
     List<AudioTrackInfo> getAudioTracks();
 
     /**
-     * All subtitle tracks that can get played, in the order of the file. Only MKV files can have some, for MP4 files the list is always empty. Tracks that aren't supported are still in
-     * {@link #getTracks()}, together with the reason.
+     * All subtitle tracks that can get played, in the order of the file. Tracks that aren't supported are still in {@link #getTracks()}, together with the reason.
      */
     @NotNull
     List<SubtitleTrackInfo> getSubtitleTracks();
@@ -111,7 +110,10 @@ public interface Demuxer extends Closeable {
     /**
      * Reads the next packet of the selected tracks. They come mixed, in the order of the file. So the times normally only go up within one track, and audio can come a bit earlier or later than the
      * video that belongs to it.<br>
-     * This waits as long as the source has to wait for a download, so never call it on the render thread. After an exception, the next call tries the same packet again.
+     * This waits as long as the source has to wait for a download, so never call it on the render thread. After an exception, the next call tries the same packet again.<br><br>
+     *
+     * If audio is selected without video, there can be empty audio packets, whose size is 0. The audio of some files has long pauses, or ends long before the video. Without the empty packets, this would go
+     * through the whole pause at once, and wait for its download. Their time tells how far it is already clear that there is no audio. Decoders ignore them, so there is no need to sort them out.
      *
      * @return NULL at the end of the video. {@link #seek(long)} can go back from there.
      */

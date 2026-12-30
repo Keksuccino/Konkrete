@@ -1,6 +1,8 @@
 package de.keksuccino.persephone.media.video.decoder;
 
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.decoder.frame.FramePool;
 import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
 import org.junit.jupiter.api.Test;
@@ -64,7 +66,7 @@ class DecodedPictureTest {
     }
 
     private static ColorInfo file(int matrix) {
-        return new ColorInfo(UNSPECIFIED, UNSPECIFIED, matrix, 0, 0);
+        return new ColorInfo(UNSPECIFIED, UNSPECIFIED, matrix, 0, 0, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
     }
 
     private static DecodedPicture create(VideoColors colors, int width, int height, int planes, int... values) {

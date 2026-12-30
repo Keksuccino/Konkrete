@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.video.container.TrackType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
+import java.util.Arrays;
 
 /**
  * Goes through the blocks of some tracks, one after the other in the order of the file, without reading their data. The hierarchy of the elements doesn't matter
@@ -14,10 +15,14 @@ import java.io.IOException;
  */
 final class BlockReader {
 
+    /** Enough for everything that normally is between the data of two blocks, like the start of a new cluster. */
+    static final int MAX_HEADERS_SIZE = 256;
     private static final int MAX_BLOCK_HEADER_SIZE = 11;
     private static final int LACING_MASK = 0x06;
     private static final int KEY_FRAME_FLAG = 0x80;
     private static final int MAX_UNKNOWN_ELEMENTS = 4;
+    /** The number of the additional data that the codec defines. All other ones are explained by the track. */
+    private static final int CODEC_ADDITION = 1;
 
     private final EbmlReader reader;
     private final ClusterFinder clusters;
@@ -42,6 +47,9 @@ final class BlockReader {
     private long duration;
     private long discardPaddingNanos;
     private boolean keyFrame;
+    /** The element with all additional data. Both are 0 if there is none. */
+    private long additionsPosition;
+    private long additionsEnd;
     private int lacing;
     private long dataPosition;
     private int dataSize;
@@ -162,6 +170,8 @@ final class BlockReader {
         this.keyFrame = (this.header[EbmlReader.vintLength(this.header[0]) + 2] & KEY_FRAME_FLAG) != 0;
         this.duration = 0;
         this.discardPaddingNanos = 0;
+        this.additionsPosition = 0;
+        this.additionsEnd = 0;
         return true;
     }
 
@@ -173,6 +183,8 @@ final class BlockReader {
         boolean keyFrame = true;
         long duration = 0;
         long discardPaddingNanos = 0;
+        long additionsPosition = 0;
+        long additionsEnd = 0;
         long child = position;
         while (this.reader.readChild(child, end)) {
             child = this.reader.getDataEnd();
@@ -184,12 +196,18 @@ final class BlockReader {
                 case ElementIds.BLOCK_DURATION -> duration = this.reader.readUnsigned(0, 0, Integer.MAX_VALUE);
                 case ElementIds.REFERENCE_BLOCK -> keyFrame = false;
                 case ElementIds.DISCARD_PADDING -> discardPaddingNanos = this.reader.readSigned();
+                case ElementIds.BLOCK_ADDITIONS -> {
+                    additionsPosition = this.reader.getDataPosition();
+                    additionsEnd = child;
+                }
                 default -> {}
             }
         }
         this.keyFrame = keyFrame;
         this.duration = duration;
         this.discardPaddingNanos = discardPaddingNanos;
+        this.additionsPosition = additionsPosition;
+        this.additionsEnd = additionsEnd;
         return found && child == end;
     }
 
@@ -230,6 +248,30 @@ final class BlockReader {
     }
 
     /**
+     * Reads the additional data of the current block that belongs to its codec (RFC 9559, section 5.1.3.5.2). Returns NULL if there is none.
+     */
+    byte @Nullable [] readAddition() throws IOException {
+        long position = this.additionsPosition;
+        while (this.reader.readChild(position, this.additionsEnd)) {
+            position = this.reader.getDataEnd();
+            if (this.reader.getId() != ElementIds.BLOCK_MORE) continue;
+            long id = CODEC_ADDITION;
+            long dataPosition = 0;
+            long dataSize = -1;
+            long child = this.reader.getDataPosition();
+            while (this.reader.readChild(child, position)) {
+                child = this.reader.getDataEnd();
+                if (this.reader.getId() == ElementIds.BLOCK_ADD_ID) id = this.reader.readUnsigned(CODEC_ADDITION, 0, Long.MAX_VALUE);
+                if (this.reader.getId() != ElementIds.BLOCK_ADDITIONAL) continue;
+                dataPosition = this.reader.getDataPosition();
+                dataSize = this.reader.getDataSize();
+            }
+            if (id == CODEC_ADDITION && dataSize >= 0 && dataSize <= ContentEncoding.MAX_FRAME_SIZE) return this.reader.readBytes(dataPosition, (int) dataSize);
+        }
+        return null;
+    }
+
+    /**
      * If the current block is a video packet that doesn't show a picture, see {@link VideoCodec#isHidden(byte, byte)}, or one whose end is missing.
      */
     boolean isHidden() throws IOException {
@@ -250,9 +292,19 @@ final class BlockReader {
      * Reads the frame of the current block like it was before the program that made the file compressed it. Returns NULL if it's broken or if the block has several frames.
      */
     byte @Nullable [] readOnlyFrame() throws IOException {
-        byte[] data = (this.lacing == FrameLacing.NONE) ? this.readData() : null;
+        return (this.lacing == FrameLacing.NONE) ? this.readFirstFrame() : null;
+    }
+
+    /**
+     * Like {@link #readOnlyFrame()}, but if the block has several frames, this returns the first one.
+     */
+    byte @Nullable [] readFirstFrame() throws IOException {
+        byte[] data = this.readData();
+        int[] offsets = (data != null) ? FrameLacing.split(data, this.lacing) : null;
+        if (offsets == null) return null;
         ContentEncoding encoding = this.track.getEncoding();
-        return (data != null && encoding.changesFrames()) ? encoding.decode(data, 0, data.length) : data;
+        if (encoding.changesFrames()) return encoding.decode(data, offsets[0], offsets[1] - offsets[0]);
+        return (this.lacing == FrameLacing.NONE) ? data : Arrays.copyOfRange(data, offsets[0], offsets[1]);
     }
 
     @NotNull
@@ -281,6 +333,20 @@ final class BlockReader {
      */
     long getClusterPosition() {
         return this.clusterPosition;
+    }
+
+    /**
+     * Size of the data of the current block in bytes.
+     */
+    int getDataSize() {
+        return this.dataSize;
+    }
+
+    /**
+     * Where the data of the current block ends in the file.
+     */
+    long getDataEnd() {
+        return this.dataPosition + this.dataSize;
     }
 
     /**

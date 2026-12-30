@@ -1,11 +1,16 @@
 package de.keksuccino.persephone.media.video.mp4;
 
+import de.keksuccino.persephone.media.video.container.AudioFormat;
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * Turns the setup data of codecs from the format of MP4 files into the one of Matroska files, which all decoders use.
@@ -23,6 +28,13 @@ final class CodecSetup {
     private static final int OPUS_CHANNELS = 9;
     /** Size of the "dOps" box without a channel mapping. */
     private static final int OPUS_BOX_SIZE = 11;
+    private static final byte[] FLAC_SIGNATURE = "fLaC".getBytes(StandardCharsets.US_ASCII);
+    /** Version and flags, which many boxes start with. */
+    private static final int BOX_FIELDS_SIZE = 4;
+    private static final int AC3_BOX_SIZE = 3;
+    private static final int[] AC3_SAMPLE_RATES = {48000, 44100, 32000};
+    /** For every value of acmod, without the one for the subwoofer. */
+    private static final int[] AC3_CHANNELS = {2, 1, 2, 3, 3, 4, 4, 5};
     private static final int VORBIS_HEADERS = 3;
     private static final int XIPH_LACING = VORBIS_HEADERS - 1;
     /** In the identification header, behind its type, "vorbis" and the version. */
@@ -48,7 +60,8 @@ final class CodecSetup {
     @NotNull
     static ColorInfo toColorInfo(byte @NotNull [] box) {
         if (!isVpxRecord(box)) return ColorInfo.UNKNOWN;
-        return new ColorInfo(box[7] & 0xFF, box[8] & 0xFF, box[9] & 0xFF, ((box[6] & 1) != 0) ? 2 : 1, (box[6] >> 4) & 0x0F);
+        // The box also has the position of the chroma pixels, but many files claim the wrong one, because the box has no value for an unknown position
+        return new ColorInfo(box[7] & 0xFF, box[8] & 0xFF, box[9] & 0xFF, ((box[6] & 1) != 0) ? 2 : 1, (box[6] >> 4) & 0x0F, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
     }
 
     /**
@@ -78,6 +91,42 @@ final class CodecSetup {
      */
     static int getOpusChannels(byte @NotNull [] opusHead) {
         return opusHead[OPUS_CHANNELS] & 0xFF;
+    }
+
+    /**
+     * If two identification headers of Opus have the same channels in the same places, so a decoder for one of them also works for the packets of the other one.
+     */
+    static boolean hasSameOpusChannels(byte @NotNull [] opusHead, byte @NotNull [] other) {
+        if (opusHead.length < OPUS_HEADER_SIZE || other.length < OPUS_HEADER_SIZE) return opusHead.length == other.length;
+        return opusHead[OPUS_CHANNELS] == other[OPUS_CHANNELS] && Arrays.equals(opusHead, OPUS_HEADER_SIZE - 1, opusHead.length, other, OPUS_HEADER_SIZE - 1, other.length);
+    }
+
+    /**
+     * Turns a "dfLa" box (Encapsulation of FLAC in ISO Base Media File Format, section 3.3.2) into the start of a FLAC file. The box has the same metadata blocks, only the signature is missing.
+     *
+     * @return Empty if the box is broken or has an unknown version.
+     */
+    static byte @NotNull [] toFlacHeaders(byte @NotNull [] box) {
+        if (box.length <= BOX_FIELDS_SIZE || box[0] != 0) return NONE;
+        // Both have the same size, version and flags of the box get replaced
+        byte[] headers = box.clone();
+        System.arraycopy(FLAC_SIGNATURE, 0, headers, 0, BOX_FIELDS_SIZE);
+        return headers;
+    }
+
+    /**
+     * Reads the sample rate and the number of channels from a "dac3" box (ETSI TS 102 366, section F.4). They have the same codes as in every frame of AC-3.
+     *
+     * @return NULL if the box is broken.
+     */
+    @Nullable
+    static AudioFormat toAc3Format(byte @NotNull [] box) {
+        if (box.length < AC3_BOX_SIZE) return null;
+        // fscod 2 bits, bsid 5, bsmod 3, acmod 3, lfeon 1 and more that isn't needed here
+        int fields = BoxReader.getShort(box, 0);
+        int rateCode = fields >> 14;
+        if (rateCode >= AC3_SAMPLE_RATES.length) return null;
+        return new AudioFormat(AC3_SAMPLE_RATES[rateCode], AC3_CHANNELS[(fields >> 3) & 7] + ((fields >> 2) & 1));
     }
 
     /**

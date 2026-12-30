@@ -7,7 +7,8 @@ import org.jetbrains.annotations.NotNull;
  * {@link de.keksuccino.persephone.media.video.decoder.VideoDecoder}, {@link de.keksuccino.persephone.media.video.audio.AudioDecoder} and
  * {@link de.keksuccino.persephone.media.subtitle.SubtitleRenderer} decode them.<br>
  * A few packets of VP8 and VP9 videos have no picture, because only later frames need them. They have to get decoded like all others, but the decoder gives no picture for them, and their timestamp
- * has no meaning.
+ * has no meaning.<br>
+ * Audio packets with a size of 0 have no sound either. They mean that the file has none between the audio packet before them and their time, see {@link Demuxer#readPacket()}.
  *
  * @param timestampNanos When the packet gets shown or played. Negative for everything in front of the start of the video, like the frames before the start of a cut video, or what the encoder added at
  * the start of the audio. These packets have to get decoded too, because later ones need them, but only what is still visible or audible from 0 on may get shown or played.

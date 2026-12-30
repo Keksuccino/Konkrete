@@ -52,6 +52,8 @@ final class FrameLacing {
                 if (position >= data.length) return -1;
                 value = data[position++] & 0xFF;
                 sizes[i] += value;
+                // Also keeps the sum from overflowing
+                if (sizes[i] > data.length) return -1;
             } while (value == 255);
         }
         return position;

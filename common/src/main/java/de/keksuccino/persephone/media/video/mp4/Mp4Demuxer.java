@@ -10,10 +10,12 @@ import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.mp4.SampleSearch.Result;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -55,11 +57,7 @@ public final class Mp4Demuxer implements Demuxer {
             this.selection = this.tracks.getList().getDefaultSelection();
             this.durationNanos = this.readDuration();
         } catch (Throwable ex) {
-            try {
-                source.close();
-            } catch (IOException closeEx) {
-                ex.addSuppressed(closeEx);
-            }
+            CloseableUtils.closeAfterProblem(source, ex);
             throw ex;
         }
     }
@@ -121,9 +119,6 @@ public final class Mp4Demuxer implements Demuxer {
         return this.tracks.getList().getAudio();
     }
 
-    /**
-     * MP4 has text formats of its own, and none of them is supported.
-     */
     @Override
     @NotNull
     public List<SubtitleTrackInfo> getSubtitleTracks() {
@@ -164,7 +159,10 @@ public final class Mp4Demuxer implements Demuxer {
         for (AudioTrackInfo candidate : this.getAudioTracks()) {
             if (candidate.track().equals(track)) audio = candidate;
         }
-        return new PacketReader(this.reader, this.movie, this.tracks.create(track), this.fragments, audio);
+        MediaTrack mediaTrack = this.tracks.create(track);
+        boolean alone = audio != null && Arrays.stream(this.selection).noneMatch(selected -> selected.type() == TrackType.VIDEO);
+        FragmentPauses pauses = (alone && this.fragments != null) ? new FragmentPauses(this.reader, this.movie, this.fragments, mediaTrack, this.tracks.create(this.getVideoTrack().track())) : null;
+        return new PacketReader(this.reader, this.movie, mediaTrack, this.fragments, audio, pauses);
     }
 
     private PacketReader getVideoReader() throws IOException {
@@ -196,11 +194,7 @@ public final class Mp4Demuxer implements Demuxer {
                 if (next == null || reader.isBefore(next)) next = reader;
             }
             if (next == null || next.isFinished()) return null;
-            if (!next.isReady()) {
-                next.step();
-                continue;
-            }
-            Packet packet = next.read();
+            Packet packet = next.isReady() ? next.read() : next.step();
             if (packet != null) return packet;
         }
     }

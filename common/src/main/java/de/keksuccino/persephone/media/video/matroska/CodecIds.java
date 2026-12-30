@@ -17,6 +17,13 @@ final class CodecIds {
      * For video that comes from AVI files. The real codec is in the codec private data then, see {@link #getVideoForWindowsId(byte[])}.
      */
     static final String VIDEO_FOR_WINDOWS = "V_MS/VFW/FOURCC";
+    /** PCM with whole numbers. The ones with 8 bits are unsigned, all others are signed. */
+    static final String PCM_LITTLE_ENDIAN = "A_PCM/INT/LIT";
+    static final String PCM_BIG_ENDIAN = "A_PCM/INT/BIG";
+    /** The lowest byte of the numbers comes first. */
+    static final String PCM_FLOAT = "A_PCM/FLOAT/IEEE";
+    /** The official ID of WebVTT. The older ones of WebM store their cues in another way, see {@link WebVttBlocks}. */
+    static final String WEBVTT = "S_TEXT/WEBVTT";
     /** Where the four characters for the codec are in the BITMAPINFOHEADER structure. */
     private static final int FOUR_CC_OFFSET = 16;
     private static final int FOUR_CC_SIZE = 4;
@@ -44,18 +51,13 @@ final class CodecIds {
             VIDEO_FOR_WINDOWS + "/MP4V", "MPEG-4",
             VIDEO_FOR_WINDOWS + "/MJPG", "Motion JPEG",
             "A_AAC", "AAC",
-            "A_MPEG/L3", "MP3",
             "A_MPEG/L2", "MP2",
             "A_MPEG/L1", "MP1",
-            "A_FLAC", "FLAC",
             "A_ALAC", "ALAC",
-            "A_PCM", "PCM",
-            "A_AC3", "AC-3",
             "A_EAC3", "E-AC-3",
             "A_TRUEHD", "TrueHD",
             "A_DTS", "DTS",
             "S_VOBSUB", "VobSub",
-            "S_TEXT/WEBVTT", "WebVTT",
             "D_WEBVTT", "WebVTT",
             "S_TEXT/USF", "USF",
             "S_HDMV/TEXTST", "Blu-ray text",
@@ -89,6 +91,11 @@ final class CodecIds {
             case "A_VORBIS" -> AudioCodec.VORBIS;
             // The second one is from the time when Opus in Matroska wasn't official yet
             case "A_OPUS", "A_OPUS/EXPERIMENTAL" -> AudioCodec.OPUS;
+            case "A_MPEG/L3" -> AudioCodec.MP3;
+            case "A_FLAC" -> AudioCodec.FLAC;
+            case PCM_LITTLE_ENDIAN, PCM_BIG_ENDIAN, PCM_FLOAT -> AudioCodec.PCM;
+            // The other two are for lower sample rates, but the packets tell that too
+            case "A_AC3", "A_AC3/BSID9", "A_AC3/BSID10" -> AudioCodec.AC3;
             default -> null;
         };
     }
@@ -102,6 +109,8 @@ final class CodecIds {
             case "S_TEXT/UTF8", "S_TEXT/ASCII" -> SubtitleFormat.SRT;
             case "S_TEXT/ASS", "S_TEXT/SSA", "S_ASS", "S_SSA" -> SubtitleFormat.ASS;
             case "S_HDMV/PGS" -> SubtitleFormat.PGS;
+            // The other kinds of the older WebM IDs are descriptions and metadata, which nobody should see
+            case WEBVTT, "D_WEBVTT/SUBTITLES", "D_WEBVTT/CAPTIONS" -> SubtitleFormat.WEBVTT;
             default -> null;
         };
     }

@@ -88,7 +88,15 @@ final class Movie {
         }
         Set<Long> chapters = new HashSet<>();
         for (TrackBox track : this.tracks) chapters.addAll(track.getChapterTracks());
+        // Tracks with chapters look like subtitles
         this.tracks.removeIf(track -> track.getType() == null || track.isAuxiliary() || chapters.contains(track.getNumber()));
+        Set<Long> forced = new HashSet<>();
+        Map<Integer, Integer> groupSizes = new HashMap<>();
+        for (TrackBox track : this.tracks) {
+            forced.addAll(track.getForcedTracks());
+            groupSizes.merge(track.getAlternateGroup(), 1, Integer::sum);
+        }
+        for (TrackBox track : this.tracks) track.setRelations(track.getAlternateGroup() != 0 && groupSizes.get(track.getAlternateGroup()) > 1, forced.contains(track.getNumber()));
     }
 
     /**

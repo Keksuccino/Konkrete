@@ -5,6 +5,8 @@ import de.keksuccino.persephone.media.video.AudioCodec;
 import de.keksuccino.persephone.media.video.VideoCodec;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
+import de.keksuccino.persephone.media.video.audio.Speaker;
+import de.keksuccino.persephone.media.video.container.AudioFormat;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.LanguageTags;
 import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
@@ -13,6 +15,8 @@ import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.opus.OpusPackets;
+import de.keksuccino.persephone.media.video.pcm.PcmFormat;
+import de.keksuccino.persephone.media.video.pcm.PcmFormat.Encoding;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -27,7 +31,6 @@ import java.util.Set;
  */
 final class TrackEntry {
 
-    private static final int MAX_CHANNELS = 2;
     // TrackType
     private static final int TYPE_VIDEO = 1;
     private static final int TYPE_AUDIO = 2;
@@ -42,8 +45,6 @@ final class TrackEntry {
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
     /** The language of tracks that don't have one. Programs leave out values that are the default. */
     private static final String DEFAULT_LANGUAGE = "eng";
-    /** RFC 7845, section 4.6. */
-    private static final long OPUS_SEEK_PRE_ROLL_NANOS = 80_000_000L;
     private static final byte[] EMPTY = new byte[0];
 
     private long number;
@@ -69,6 +70,8 @@ final class TrackEntry {
     private final VideoSettings video = new VideoSettings();
     private double sampleRate = 8000;
     private int channels = 1;
+    /** Bits per sample. Only important for PCM, 0 if the file doesn't tell it. */
+    private int bitDepth;
     private TrackInfo info;
 
     private TrackEntry() {
@@ -164,6 +167,7 @@ final class TrackEntry {
                     if (sampleRate >= 1 && sampleRate <= MAX_SAMPLE_RATE) this.sampleRate = sampleRate;
                 }
                 case ElementIds.CHANNELS -> this.channels = (int) reader.readUnsigned(1, 1, 255);
+                case ElementIds.BIT_DEPTH -> this.bitDepth = (int) reader.readUnsigned(0, 0, 255);
                 default -> {}
             }
         }
@@ -210,8 +214,9 @@ final class TrackEntry {
         return switch (type) {
             case VIDEO -> (CodecIds.getVideoCodec(this.codecId) != null) ? null : new VideoFormatException(Problem.VIDEO_CODEC, this.getCodecName(type));
             case AUDIO -> {
-                if (CodecIds.getAudioCodec(this.codecId) == null) yield new VideoFormatException(Problem.AUDIO_CODEC, this.getCodecName(type));
-                yield (this.channels <= MAX_CHANNELS) ? null : new VideoFormatException(Problem.AUDIO_CHANNELS, this.channels);
+                AudioCodec codec = CodecIds.getAudioCodec(this.codecId);
+                if (codec == null) yield new VideoFormatException(Problem.AUDIO_CODEC, this.getCodecName(type));
+                yield (codec == AudioCodec.PCM) ? this.createPcmFormat().getProblem() : null;
             }
             case SUBTITLES -> (CodecIds.getSubtitleFormat(this.codecId) != null) ? null : new VideoFormatException(Problem.SUBTITLE_FORMAT, this.getCodecName(type));
         };
@@ -237,6 +242,14 @@ final class TrackEntry {
         return CodecIds.getVideoCodec(this.codecId);
     }
 
+    /**
+     * Returns NULL for all other tracks, and for codecs that aren't supported.
+     */
+    @Nullable
+    AudioCodec getAudioCodec() {
+        return CodecIds.getAudioCodec(this.codecId);
+    }
+
     @NotNull
     ContentEncoding getEncoding() {
         return this.encoding;
@@ -258,6 +271,13 @@ final class TrackEntry {
     }
 
     /**
+     * If the track has WebVTT subtitles that are stored in the way of Matroska, and not in the older one of WebM.
+     */
+    boolean hasOfficialWebVtt() {
+        return this.codecId.equals(CodecIds.WEBVTT);
+    }
+
+    /**
      * Only for video tracks without a problem.
      */
     @NotNull
@@ -272,13 +292,39 @@ final class TrackEntry {
     AudioTrackInfo toAudioTrack() {
         AudioCodec codec = CodecIds.getAudioCodec(this.codecId);
         long codecDelayNanos = this.codecDelayNanos;
-        long seekPreRollNanos = this.seekPreRollNanos;
-        if (codec == AudioCodec.OPUS) {
-            // Both have to be in the file, but some programs leave them out. The header of the codec also knows the delay
-            if (codecDelayNanos == 0) codecDelayNanos = OpusPackets.getPreSkip(this.codecPrivate) * NANOS_PER_SECOND / OpusPackets.SAMPLE_RATE;
-            if (seekPreRollNanos == 0) seekPreRollNanos = OPUS_SEEK_PRE_ROLL_NANOS;
-        }
-        return new AudioTrackInfo(this.info, codec, this.codecPrivate, this.sampleRate, this.channels, codecDelayNanos, seekPreRollNanos);
+        // It has to be in the file, but some programs leave it out. The header of the codec also knows it
+        if ((codec == AudioCodec.OPUS) && (codecDelayNanos == 0)) codecDelayNanos = OpusPackets.getPreSkip(this.codecPrivate) * NANOS_PER_SECOND / OpusPackets.SAMPLE_RATE;
+        byte[] codecPrivate = (codec == AudioCodec.PCM) ? this.createPcmFormat().toCodecPrivate() : this.codecPrivate;
+        return new AudioTrackInfo(this.info, codec, codecPrivate, this.sampleRate, this.channels, codecDelayNanos, Math.max(codec.getPreRollNanos(), this.seekPreRollNanos));
+    }
+
+    /**
+     * Only for PCM tracks. Matroska has no way to tell the speakers of the channels, so they have the default order.
+     */
+    private PcmFormat createPcmFormat() {
+        int sampleRate = (int) Math.round(this.sampleRate);
+        Speaker[] speakers = Speaker.getDefaults(this.channels);
+        if (this.codecId.equals(CodecIds.PCM_FLOAT)) return PcmFormat.ofFloats(false, (this.bitDepth == 0) ? 4 : (this.bitDepth / 8), sampleRate, speakers);
+        // Samples always have whole bytes. The unused bits of odd sizes are the lowest ones
+        int bytes = (this.bitDepth == 0) ? 2 : ((this.bitDepth + 7) / 8);
+        return PcmFormat.ofIntegers((bytes == 1) ? Encoding.UNSIGNED : Encoding.SIGNED, this.codecId.equals(CodecIds.PCM_BIG_ENDIAN), bytes, sampleRate, speakers);
+    }
+
+    /**
+     * Replaces what the header of the track says about its sound with what its packets say.
+     */
+    void setAudioFormat(@NotNull AudioFormat format) {
+        this.sampleRate = format.sampleRate();
+        this.channels = format.channels();
+    }
+
+    /**
+     * For audio whose packets turn out to have another codec than what the header of the track says.
+     *
+     * @param codecName Name of the real codec, which isn't supported.
+     */
+    void setUnsupported(@NotNull String codecName) {
+        this.info = new TrackInfo(this.info.number(), this.info.type(), codecName, this.info.language(), this.info.name(), this.info.flags(), new VideoFormatException(Problem.AUDIO_CODEC, codecName));
     }
 
     /**

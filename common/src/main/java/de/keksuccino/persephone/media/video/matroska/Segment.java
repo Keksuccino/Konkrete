@@ -56,6 +56,7 @@ final class Segment {
         this.readHead();
         if (this.tracks == null) throw new VideoFormatException(Problem.BROKEN_DATA, "no tracks");
         if (this.firstCluster == NOT_FOUND) throw new VideoFormatException(Problem.BROKEN_DATA, "no clusters");
+        this.tracks.readAudioFormats(reader, clusters, this.firstCluster);
     }
 
     private void findSegment() throws IOException {

@@ -33,6 +33,9 @@ final class Mp4Track {
     private int flags = 1;
     private int shownWidth;
     private int shownHeight;
+    private int alternateGroup;
+    private int x;
+    private int y;
     private String language = "und";
     private String handlerName = "";
     private byte[] trackBoxes = new byte[0];
@@ -115,6 +118,23 @@ final class Mp4Track {
     }
 
     /**
+     * Sets where the track header wants the top left corner of the track.
+     */
+    Mp4Track shownAt(int x, int y) {
+        this.x = x;
+        this.y = y;
+        return this;
+    }
+
+    /**
+     * @param group Players only choose one of all tracks with the same number. 0 is no group.
+     */
+    Mp4Track alternateGroup(int group) {
+        this.alternateGroup = group;
+        return this;
+    }
+
+    /**
      * Adds boxes to the track itself, like an edit list.
      */
     Mp4Track trackBoxes(byte[]... boxes) {
@@ -179,7 +199,7 @@ final class Mp4Track {
         int duration = samples.stream().mapToInt(Sample::duration).sum();
         int languageCode = 0;
         for (char letter : this.language.toCharArray()) languageCode = (languageCode << 5) | (letter - 0x60);
-        byte[] header = fullBox("tkhd", large ? 1 : 0, this.flags, large ? longs(0, 0) : ints(0, 0), ints(this.number, 0), large ? longs(0) : ints(0), new byte[52], ints(this.shownWidth << 16, this.shownHeight << 16));
+        byte[] header = fullBox("tkhd", large ? 1 : 0, this.flags, large ? longs(0, 0) : ints(0, 0), ints(this.number, 0), large ? longs(0) : ints(0), new byte[8], shorts(0, this.alternateGroup, 0, 0), ints(0x10000, 0, 0, 0, 0x10000, 0, this.x << 16, this.y << 16, 0x40000000), ints(this.shownWidth << 16, this.shownHeight << 16));
         byte[] mediaHeader = fullBox("mdhd", large ? 1 : 0, 0, large ? longs(0, 0) : ints(0, 0), ints(this.timeScale), large ? longs(duration) : ints(duration), shorts(languageCode, 0));
         byte[] handler = fullBox("hdlr", 0, 0, ints(0), text(this.handler), new byte[12], text(this.handlerName), new byte[1]);
         byte[] descriptions = fullBox("stsd", 0, 0, ints(this.sampleEntries.length), join(this.sampleEntries));

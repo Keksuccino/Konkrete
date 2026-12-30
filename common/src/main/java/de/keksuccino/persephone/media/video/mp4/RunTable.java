@@ -72,6 +72,8 @@ abstract class RunTable {
      * Starts at the checkpoint, or at the current run if that's closer.
      */
     private void search(long target, boolean byTime, int checkpoint, boolean back) throws IOException {
+        // The single run of an empty table is always the current one, and there is no entry to read
+        if (this.isEmpty()) return;
         int known = Math.max(0, checkpoint);
         if (this.entry < 0 || back || this.checkpoints.getEntry(known) > this.entry) {
             this.scan(target, byTime, this.checkpoints.getEntry(known), this.checkpoints.getStart(known), this.checkpoints.getValue(known));

@@ -1,6 +1,8 @@
 package de.keksuccino.persephone.media.video.matroska;
 
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
@@ -54,23 +56,47 @@ final class VideoSettings {
         return (int) reader.readUnsigned(0, 0, MAX_SIZE);
     }
 
+    /**
+     * The element "Colour" (section 5.1.4.1.28.16). The mastering metadata inside of it gets read as if its elements belonged to "Colour" itself.
+     */
     private static ColorInfo readColorInfo(EbmlReader reader, long position, long end) throws IOException {
         int primaries = ColorInfo.UNSPECIFIED;
         int transferCharacteristics = ColorInfo.UNSPECIFIED;
         int matrixCoefficients = ColorInfo.UNSPECIFIED;
         int range = 0;
         int bitsPerChannel = 0;
-        for (long child = position; reader.readChild(child, end); child = reader.getDataEnd()) {
+        int chromaX = 0;
+        int chromaY = 0;
+        float displayPeak = 0.0F;
+        float contentPeak = 0.0F;
+        long next;
+        for (long child = position; reader.readChild(child, end); child = next) {
+            next = reader.getDataEnd();
             switch (reader.getId()) {
                 case ElementIds.PRIMARIES -> primaries = (int) reader.readUnsigned(ColorInfo.UNSPECIFIED, 0, 255);
                 case ElementIds.TRANSFER_CHARACTERISTICS -> transferCharacteristics = (int) reader.readUnsigned(ColorInfo.UNSPECIFIED, 0, 255);
                 case ElementIds.MATRIX_COEFFICIENTS -> matrixCoefficients = (int) reader.readUnsigned(ColorInfo.UNSPECIFIED, 0, 255);
                 case ElementIds.RANGE -> range = (int) reader.readUnsigned(0, 0, 3);
                 case ElementIds.BITS_PER_CHANNEL -> bitsPerChannel = (int) reader.readUnsigned(0, 0, 255);
+                case ElementIds.CHROMA_SITING_HORZ -> chromaX = (int) reader.readUnsigned(0, 0, 2);
+                case ElementIds.CHROMA_SITING_VERT -> chromaY = (int) reader.readUnsigned(0, 0, 2);
+                case ElementIds.MASTERING_METADATA -> next = reader.getDataPosition();
+                case ElementIds.LUMINANCE_MAX -> displayPeak = (float) reader.readFloat(0.0D);
+                case ElementIds.MAX_CLL -> contentPeak = reader.readUnsigned(0, 0, MAX_SIZE);
                 default -> {}
             }
         }
-        return new ColorInfo(primaries, transferCharacteristics, matrixCoefficients, range, bitsPerChannel);
+        return new ColorInfo(primaries, transferCharacteristics, matrixCoefficients, range, bitsPerChannel, getChromaPosition(chromaX, chromaY), new HdrMetadata(displayPeak, contentPeak));
+    }
+
+    /**
+     * @param x ChromaSitingHorz: 1 = at the left pixel, 2 = in the middle.
+     * @param y ChromaSitingVert: 1 = at the upper pixel, 2 = in the middle.
+     */
+    private static ChromaPosition getChromaPosition(int x, int y) {
+        if ((x == 0) || (y == 0)) return ChromaPosition.UNSPECIFIED;
+        if (x == 1) return (y == 1) ? ChromaPosition.TOP_LEFT : ChromaPosition.LEFT;
+        return (y == 1) ? ChromaPosition.TOP : ChromaPosition.CENTER;
     }
 
     /**

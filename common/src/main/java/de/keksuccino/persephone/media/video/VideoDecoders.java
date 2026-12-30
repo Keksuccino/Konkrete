@@ -63,7 +63,7 @@ public final class VideoDecoders {
         ColorInfo colors = track.colorInfo();
         boolean known = (colors.matrixCoefficients() != VideoColors.UNSPECIFIED) && (colors.matrixCoefficients() != VideoColors.IDENTITY);
         if (known || (track.height() <= 0)) return colors;
-        return new ColorInfo(colors.primaries(), colors.transferCharacteristics(), YuvMatrix.guess(track.height()), colors.range(), colors.bitsPerChannel());
+        return colors.withMatrix(YuvMatrix.guess(track.height()));
     }
 
     private static Factory prepareAv1(VideoTrackInfo track, ColorInfo colors) throws VideoFormatException {

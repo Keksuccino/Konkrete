@@ -29,6 +29,8 @@ final class TrackBox {
     private static final int MAX_REFERENCES = 256;
     private static final int MAX_TEXT_SIZE = 1024;
     private static final int MAX_VIDEO_SIZE = 65536;
+    /** Track headers have numbers with 16 fractional bits. */
+    private static final double FIXED_POINT_ONE = 65536.0;
     /** Track names that only are the names of the program that made the file, or of a part of it. */
     private static final Pattern GENERIC_NAME = Pattern.compile(".*(handle|hdlr|iso media|core media|bento4|gpac|l-smash).*", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     /**
@@ -40,9 +42,13 @@ final class TrackBox {
 
     private long number;
     private boolean enabled = true;
+    /** Tracks with the same number, except for 0, are alternatives to each other, like subtitles in several languages. */
+    private int alternateGroup;
     /** Size the video should get shown with, in pixels with 16 fractional bits. */
     private long shownWidth;
     private long shownHeight;
+    @NotNull
+    private Placement placement = Placement.NONE;
     private long timeScale;
     /** In ticks of the track, 0 if the file doesn't have it. */
     private long duration;
@@ -59,6 +65,8 @@ final class TrackBox {
     private int mainDescription = 1;
     /** Numbers of the tracks that contain the chapters of this one. */
     private final List<Long> chapterTracks = new ArrayList<>();
+    /** Numbers of the tracks that contain the forced subtitles for this one. */
+    private final List<Long> forcedTracks = new ArrayList<>();
     /** If the track only is an addition to another one, like small preview pictures or a mask for transparency. */
     private boolean auxiliary;
 
@@ -96,6 +104,7 @@ final class TrackBox {
             if (track.descriptions.get(i - 1).getProblem() == null) track.mainDescription = i;
         }
         track.flags.add(track.enabled ? TrackFlag.DEFAULT : TrackFlag.DISABLED);
+        if (!track.descriptions.isEmpty() && track.getDescription().isForced()) track.flags.add(TrackFlag.FORCED);
         return track;
     }
 
@@ -119,6 +128,7 @@ final class TrackBox {
                 case BoxTypes.ELNG -> this.language = LanguageTags.normalize(readText(reader, 4).trim());
                 case BoxTypes.NAME -> this.name = readText(reader, 0).trim();
                 case BoxTypes.KIND -> this.readKind(readText(reader, 4));
+                case BoxTypes.TAGC -> this.readCharacteristic(readText(reader, 0));
                 case BoxTypes.STSD -> this.sampleEntries = Place.of(reader);
                 case BoxTypes.ELST -> this.editList = Place.of(reader);
                 case BoxTypes.STTS -> this.decodingTimes = Place.of(reader);
@@ -146,8 +156,10 @@ final class TrackBox {
         this.number = reader.getUnsignedInt(large ? 20 : 12);
         int sizes = large ? 88 : 76;
         if (!reader.loadData(sizes + 8)) return;
+        this.alternateGroup = reader.getShort(large ? 46 : 34);
         this.shownWidth = reader.getUnsignedInt(sizes);
         this.shownHeight = reader.getUnsignedInt(sizes + 4);
+        this.placement = Placement.read(reader, large ? 52 : 40, this.shownWidth / FIXED_POINT_ONE, this.shownHeight / FIXED_POINT_ONE);
     }
 
     /**
@@ -161,9 +173,14 @@ final class TrackBox {
         long duration = large ? reader.getLong(24) : reader.getUnsignedInt(16);
         // All bits are set if the duration is unknown
         this.duration = (duration < 0 || (!large && duration == 0xFFFFFFFFL)) ? 0 : duration;
-        // Three letters with 5 bits each. Old QuickTime files have numbers of languages instead, which are smaller than all combinations of letters.
+        // The box with a complete language tag counts more
+        if (this.language != null) return;
         int code = reader.getShort(large ? 32 : 20);
-        if (this.language != null || code < 0x400) return;
+        if (code < MacintoshLanguages.END) {
+            this.language = MacintoshLanguages.toTag(code);
+            return;
+        }
+        // Three letters with 5 bits each
         StringBuilder letters = new StringBuilder(3);
         for (int shift = 10; shift >= 0; shift -= 5) letters.append((char) (0x60 + ((code >> shift) & 0x1F)));
         this.language = LanguageTags.normalize(letters.toString());
@@ -200,20 +217,35 @@ final class TrackBox {
     }
 
     /**
+     * Files for devices of Apple tell the same with tags (QuickTime File Format, media characteristic tags).
+     */
+    private void readCharacteristic(String characteristic) {
+        switch (characteristic) {
+            case "public.accessibility.transcribes-spoken-dialog", "public.accessibility.describes-music-and-sound", "public.easy-to-read" -> this.flags.add(TrackFlag.HEARING_IMPAIRED);
+            case "public.accessibility.describes-video" -> this.flags.add(TrackFlag.VISUAL_IMPAIRED);
+            default -> {
+            }
+        }
+    }
+
+    /**
      * Section 8.3.3.
      */
     private void readReferences(BoxReader reader, long position, long end) throws IOException {
         for (long child = position; reader.readChild(child, end); child = reader.getDataEnd()) {
             switch (reader.getType()) {
-                case BoxTypes.CHAP -> {
-                    Table numbers = new Table(reader, reader.getDataPosition(), reader.getDataEnd(), 4, MAX_REFERENCES);
-                    for (int i = 0; i < numbers.size(); i++) this.chapterTracks.add(numbers.getInt(i, 0) & 0xFFFFFFFFL);
-                }
+                case BoxTypes.CHAP -> readNumbers(reader, this.chapterTracks);
+                case BoxTypes.FORC -> readNumbers(reader, this.forcedTracks);
                 case BoxTypes.THMB, BoxTypes.AUXL -> this.auxiliary = true;
                 default -> {
                 }
             }
         }
+    }
+
+    private static void readNumbers(BoxReader reader, List<Long> target) throws IOException {
+        Table numbers = new Table(reader, reader.getDataPosition(), reader.getDataEnd(), 4, MAX_REFERENCES);
+        for (int i = 0; i < numbers.size(); i++) target.add(numbers.getInt(i, 0) & 0xFFFFFFFFL);
     }
 
     /**
@@ -225,7 +257,7 @@ final class TrackBox {
         long next;
         for (long child = this.sampleEntries.position(); this.descriptions.size() < MAX_DESCRIPTIONS && reader.readChild(child, this.sampleEntries.end()); child = next) {
             next = reader.getDataEnd();
-            this.descriptions.add(SampleDescription.read(reader, type, this.sampleEntries.large()));
+            this.descriptions.add(SampleDescription.read(reader, type, this.sampleEntries.large(), this.timeScale));
         }
     }
 
@@ -262,6 +294,33 @@ final class TrackBox {
     @NotNull
     List<Long> getChapterTracks() {
         return this.chapterTracks;
+    }
+
+    /**
+     * Numbers of the tracks that contain nothing but the forced subtitles for this one (QuickTime File Format, referencing a related forced subtitle track).
+     */
+    @NotNull
+    List<Long> getForcedTracks() {
+        return this.forcedTracks;
+    }
+
+    /**
+     * Tracks with the same number are alternatives to each other. 0 if there are none.
+     */
+    int getAlternateGroup() {
+        return this.alternateGroup;
+    }
+
+    /**
+     * Adds what only the other tracks of the file know.
+     *
+     * @param hasAlternatives If another track has the same {@link #getAlternateGroup()}. Only the one that gets played by default is enabled then, which doesn't mean that nobody should play the
+     * others.
+     * @param forced If it's one of the {@link #getForcedTracks()} of another one.
+     */
+    void setRelations(boolean hasAlternatives, boolean forced) {
+        if (hasAlternatives) this.flags.remove(TrackFlag.DISABLED);
+        if (forced) this.flags.add(TrackFlag.FORCED);
     }
 
     @Nullable
@@ -309,6 +368,30 @@ final class TrackBox {
     }
 
     /**
+     * All sample entries. The samples count them from 1 on.
+     */
+    @NotNull
+    List<SampleDescription> getDescriptions() {
+        return this.descriptions;
+    }
+
+    /**
+     * Where the picture or the text of the track is.
+     */
+    @NotNull
+    Placement getPlacement() {
+        return this.placement;
+    }
+
+    /**
+     * How many bytes of a PCM track belong to the same moment, or 0 for all other tracks.
+     */
+    int getPcmFrameSize() {
+        AudioSetup audio = this.descriptions.isEmpty() ? null : this.getDescription().getAudio();
+        return (audio != null) ? audio.getPcmFrameSize() : 0;
+    }
+
+    /**
      * If samples with this entry can get played.
      *
      * @param number Number of the sample entry, starting with 1.
@@ -344,7 +427,7 @@ final class TrackBox {
         // Audio decoders can start at every packet. An empty list would mean that a video has no key frames at all, which is never true, so it's the same as a missing one.
         boolean hasKeyFrames = this.getType() == TrackType.VIDEO && this.keyFrames != null && this.keyFrames.count() > 0;
         Table keyFrames = hasKeyFrames ? createTable(reader, this.keyFrames, 4) : null;
-        return new SampleTable(new SampleSizes(reader, this.sampleSizes), times, offsets, chunks, positions, this.largePositions, keyFrames);
+        return new SampleTable(new SampleSizes(reader, this.sampleSizes.withMinSize(this.getPcmFrameSize())), times, offsets, chunks, positions, this.largePositions, keyFrames);
     }
 
     private static Table createTable(BoxReader reader, @Nullable Place place, int entrySize) {
@@ -362,7 +445,8 @@ final class TrackBox {
     EditList readEditList(@NotNull BoxReader reader, long movieTimeScale, long mediaEnd) throws IOException {
         if (this.editList == null) return null;
         Table edits = createTable(reader, this.editList, this.editList.large() ? EditList.LARGE_ENTRY_SIZE : EditList.ENTRY_SIZE);
-        long endTolerance = (this.getDescription().getAudioCodec() == AudioCodec.VORBIS) ? VORBIS_END_TOLERANCE : 0;
+        AudioSetup audio = this.getDescription().getAudio();
+        long endTolerance = (audio != null && audio.getCodec() == AudioCodec.VORBIS) ? VORBIS_END_TOLERANCE : 0;
         EditList list = EditList.read(edits, movieTimeScale, this.timeScale, mediaEnd, endTolerance);
         return list.isEmpty() ? null : list;
     }
@@ -386,6 +470,29 @@ final class TrackBox {
         static Place of(BoxReader reader) throws IOException {
             if (!reader.loadData(HEADER_SIZE)) return null;
             return new Place(reader.getDataPosition() + HEADER_SIZE, reader.getDataEnd(), reader.getUnsignedInt(4), reader.getByte(0) == 1);
+        }
+
+    }
+
+    /**
+     * Where the track header puts the track on the imaginary canvas that all tracks share.
+     *
+     * @param scaleX How many units of the canvas one unit of the track is wide. Always greater than 0.
+     * @param width Width in units of the track. Often 0, because only video tracks need it.
+     */
+    record Placement(double x, double y, double scaleX, double scaleY, double width, double height) {
+
+        static final Placement NONE = new Placement(0, 0, 1, 1, 0, 0);
+
+        /**
+         * Reads the matrix, which has the order {a, b, u, c, d, v, x, y, w}. Rotated tracks can't get shown like that, so they stay where they are without the matrix.
+         *
+         * @param offset Where the matrix is in the loaded fields.
+         */
+        static Placement read(BoxReader reader, int offset, double width, double height) {
+            boolean rotated = reader.getInt(offset) <= 0 || reader.getInt(offset + 4) != 0 || reader.getInt(offset + 12) != 0 || reader.getInt(offset + 16) <= 0;
+            if (rotated) return new Placement(0, 0, 1, 1, width, height);
+            return new Placement(reader.getInt(offset + 24) / FIXED_POINT_ONE, reader.getInt(offset + 28) / FIXED_POINT_ONE, reader.getInt(offset) / FIXED_POINT_ONE, reader.getInt(offset + 16) / FIXED_POINT_ONE, width, height);
         }
 
     }

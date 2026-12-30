@@ -9,7 +9,8 @@
  *     <li>SeekHead: the positions of the other elements: {@link Segment}</li>
  *     <li>Info: the duration of the video and the length of a tick: {@link Segment}</li>
  *     <li>Tracks: the codec and the settings of every track: {@link SegmentTracks} with one {@link TrackEntry} per track, {@link VideoSettings}, {@link CodecIds} and {@link ContentEncoding}</li>
- *     <li>Cluster: a piece of the video, normally a few seconds, with its own timestamp. The data of all tracks is in here, split into blocks: {@link ClusterFinder} and {@link BlockReader}</li>
+ *     <li>Cluster: a piece of the video, normally a few seconds, with its own timestamp. The data of all tracks is in here, split into blocks: {@link ClusterFinder},
+ *     {@link BlockReader}, and {@link WebVttBlocks} for one kind of subtitles that needs more than the block itself</li>
  *     <li>Cues: the index of the file. Tells which time is in which cluster, and is often at the end: {@link CueReader}, {@link CueTable} for the video and {@link SubtitleIndex} for subtitles</li>
  *     <li>Attachments: files inside of the file, like fonts for the subtitles: {@link AttachmentReader}</li>
  * </ul>

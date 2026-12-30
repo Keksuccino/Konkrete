@@ -45,6 +45,13 @@ public final class MatroskaWriter {
     }
 
     /**
+     * A video with one large picture and one audio packet behind it, so a download has everything else long before the audio.
+     */
+    public static byte[] videoFileWithLateAudio(String audioCodecId, byte[] audioPacket) {
+        return file(element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(AUDIO, 2, audioCodecId)), cluster(0, simpleBlock(VIDEO, 0, true, data(5000, 1)), simpleBlock(AUDIO, 0, true, audioPacket)));
+    }
+
+    /**
      * A video with one picture for every event and two subtitle tracks with the numbers 17 and 18. Both have the same events, but the ones of the second track end with a 2.
      *
      * @param codecId The codec of the subtitles.

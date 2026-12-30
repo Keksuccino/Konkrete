@@ -6,7 +6,8 @@ import java.io.IOException;
 
 /**
  * Goes through the samples that one track has in a movie fragment (moof, ISO/IEC 14496-12, section 8.8.4), one after the other.<br>
- * When a read fails, {@link #next()} can get called again and tries the same sample again.
+ * When a read fails, {@link #next()} can get called again and tries the same sample again.<br>
+ * For PCM, a sample is one {@link PcmPiece} everywhere in this class.
  */
 final class FragmentReader {
 
@@ -20,6 +21,9 @@ final class FragmentReader {
     private final long track;
     private final TrackFragmentHeader header;
     private final TrackRun run;
+    /** The current sample, NULL for all other codecs. */
+    @Nullable
+    private final PcmPiece pcm;
 
     // Where to go on. All ends are exclusive.
     private long fragment;
@@ -28,6 +32,8 @@ final class FragmentReader {
     private long nextRun;
     private long runsEnd;
     private int nextSample;
+    /** Where the next piece starts in this sample. Only for PCM. */
+    private long nextPcmOffset;
     private int runSize;
     private long base;
     private long nextPosition;
@@ -55,6 +61,9 @@ final class FragmentReader {
         this.track = track;
         this.header = new TrackFragmentHeader(reader, movie);
         this.run = new TrackRun(reader);
+        TrackBox box = movie.findTrack(track);
+        int pcmFrameSize = (box != null) ? box.getPcmFrameSize() : 0;
+        this.pcm = (pcmFrameSize > 0) ? new PcmPiece(pcmFrameSize) : null;
     }
 
     /**
@@ -92,7 +101,16 @@ final class FragmentReader {
         long size = this.run.getSize(sample);
         int flags = this.run.getFlags(sample);
         int timeOffset = this.run.getTimeOffset(sample);
-        if ((sample + 1) % CHECK_DISTANCE == 0 && this.run.isSizeConstant()) this.checkEnd(this.nextPosition);
+        int count = 1;
+        long nextPcmOffset = 0;
+        if (this.pcm != null && this.canBeSplit(size)) {
+            this.pcm.choose(this.nextPcmOffset, size, duration, this.countEqualSamples(sample, size, duration, this.pcm.getMaxSamples(size)));
+            count = this.pcm.samples;
+            size = this.pcm.size;
+            duration = this.pcm.duration;
+            nextPcmOffset = this.pcm.nextOffset;
+        }
+        if ((sample + count) / CHECK_DISTANCE != sample / CHECK_DISTANCE && this.run.isSizeConstant()) this.checkEnd(this.nextPosition);
         // Only here, everything got read
         this.position = (this.nextPosition < 0) ? Long.MAX_VALUE : this.nextPosition;
         this.size = size;
@@ -100,11 +118,32 @@ final class FragmentReader {
         this.duration = duration;
         this.flags = flags;
         this.description = this.defaults.description();
-        this.nextSample++;
+        this.nextSample += count;
+        this.nextPcmOffset = nextPcmOffset;
         this.nextPosition += size;
         this.nextTime = Math.min(RunTable.MAX_SUM, this.nextTime + duration);
         this.index++;
         return true;
+    }
+
+    /**
+     * If a sample of PCM is small enough and completely in the file. All others can't get played, see {@link MediaTrack#isPlayable(long, long, int)}. They stay in one piece, so they can get left out at
+     * once. Broken files can have samples with gigabytes, and going through millions of pieces of them would take forever.
+     */
+    private boolean canBeSplit(long size) throws IOException {
+        return size > 0 && size <= MediaTrack.MAX_SAMPLE_SIZE && size - this.nextPcmOffset <= this.reader.getEnd() - this.nextPosition;
+    }
+
+    /**
+     * Counts how many samples of the run with the same size and duration are behind each other. If the file is cut off, only the ones in front of its end count.
+     */
+    private int countEqualSamples(int sample, long size, long duration, int max) throws IOException {
+        long stored = Math.max(1, (this.reader.getEnd() - this.nextPosition) / size);
+        int end = (int) Math.min(this.runSize, sample + Math.min(max, stored));
+        if (this.run.isSizeConstant() && this.run.isDurationConstant()) return end - sample;
+        int next = sample + 1;
+        while (next < end && this.run.getSize(next) == size && this.run.getDuration(next) == duration) next++;
+        return next - sample;
     }
 
     /**
@@ -122,6 +161,7 @@ final class FragmentReader {
             if (!valid) continue;
             if (this.run.hasDataOffset()) this.nextPosition = this.base + this.run.getDataOffset();
             this.nextSample = 0;
+            this.nextPcmOffset = 0;
             this.runSize = this.run.size();
             if (this.run.isSizeConstant() && this.defaults.size() == 0) this.skipConstantRun();
             return true;
@@ -260,12 +300,13 @@ final class FragmentReader {
     /**
      * Leaves out the rest of the current run if all of its samples are the same. Has to be called if one of them can't get played, because the others can't either
      * then, and there can be billions of them.<br>
-     * Never call it in any other case. It changes {@link #getIndex()} for all samples behind it, so the ones that got found by a search wouldn't be the same anymore.
+     * Never call it in any other case if somebody uses {@link #getIndex()}. It changes the index of all samples behind it, so the ones that got found by a search wouldn't be the same anymore.
      */
     void skipConstantRun() {
         if (!this.run.isSizeConstant() || !this.run.isDurationConstant()) return;
         this.nextTime = Math.min(RunTable.MAX_SUM, this.nextTime + (this.runSize - this.nextSample) * this.defaults.duration());
         this.nextSample = this.runSize;
+        this.nextPcmOffset = 0;
     }
 
 }

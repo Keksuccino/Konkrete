@@ -6,7 +6,10 @@ import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
+import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackFlag;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
@@ -53,16 +56,26 @@ class Mp4TracksTest {
         assertEquals(new TrackInfo(1, TrackType.VIDEO, "AV1", null, null, Set.of(TrackFlag.DEFAULT), null), tracks.get(0));
         assertEquals(new TrackInfo(2, TrackType.AUDIO, "Opus", "de", "Größe ♪", Set.of(TrackFlag.DEFAULT), null), tracks.get(1));
         assertEquals(new TrackInfo(3, TrackType.AUDIO, "Opus", "pt-BR", "Director's commentary", Set.of(TrackFlag.DISABLED, TrackFlag.COMMENTARY), null), tracks.get(2));
-        assertEquals(Problem.AUDIO_CHANNELS, tracks.get(3).problem().getProblem());
+        // Surround sound is fine
+        assertNull(tracks.get(3).problem());
         assertEquals(Set.of(TrackFlag.DEFAULT, TrackFlag.VISUAL_IMPAIRED), tracks.get(3).flags());
         // That's the name of the program
         assertNull(tracks.get(3).name());
-        assertEquals(Problem.SUBTITLE_FORMAT, tracks.get(4).problem().getProblem());
+        assertNull(tracks.get(4).problem());
         assertEquals("fr", tracks.get(4).language());
         assertEquals(Set.of(TrackFlag.DEFAULT, TrackFlag.FORCED, TrackFlag.HEARING_IMPAIRED), tracks.get(4).flags());
-        assertEquals(tracks.subList(1, 3), demuxer.getAudioTracks().stream().map(AudioTrackInfo::track).toList());
+        assertEquals(tracks.subList(1, 4), demuxer.getAudioTracks().stream().map(AudioTrackInfo::track).toList());
         assertEquals(tracks.get(1), demuxer.getAudioTrack().track());
-        assertTrue(demuxer.getSubtitleTracks().isEmpty());
+        assertEquals(tracks.subList(4, 5), demuxer.getSubtitleTracks().stream().map(SubtitleTrackInfo::track).toList());
+    }
+
+    /**
+     * In QuickTime files, the languages are numbers. Written as letters with 5 bits each, they start with zeros, which are the character in front of "a".
+     */
+    @ParameterizedTest
+    @CsvSource({"``b, de", "``s, zh-Hant", "`d`, cy", "`dj, jv", "``v, th", "```,", "`dk,", "`__,", "und,"})
+    void readsTheLanguagesOfQuickTimeFiles(String code, String language) throws IOException {
+        assertEquals(language, open(track(1, "vide", videoEntry("av01")).info(ENABLED, code, "")).getTracks().get(0).language());
     }
 
     private static byte[] role(String role) {
@@ -112,7 +125,7 @@ class Mp4TracksTest {
     void namesTheCodecInsideOfElementaryStreams() throws IOException {
         assertProblem(Problem.VIDEO_CODEC, "MPEG-4", track(1, "vide", videoEntry("mp4v", elementaryStream(0x20, data(5, 1)))));
         assertProblem(Problem.ENCRYPTED, null, track(1, "vide", videoEntry("encv")));
-        for (List<Object> codec : List.<List<Object>>of(List.of(0x40, "AAC"), List.of(0x6B, "MP3"), List.of(0xA5, "AC-3"))) {
+        for (List<Object> codec : List.<List<Object>>of(List.of(0x40, "AAC"), List.of(0xA6, "E-AC-3"))) {
             Mp4Demuxer demuxer = open(track(1, "vide", videoEntry("av01")), track(2, "soun", audioEntry("mp4a", 2, 44100, elementaryStream((int) codec.get(0), data(2, 1)))));
             assertNull(demuxer.getAudioTrack());
             assertEquals(Problem.AUDIO_CODEC, demuxer.getAudioProblem().getProblem());
@@ -136,14 +149,14 @@ class Mp4TracksTest {
         VideoTrackInfo av1 = open(track(1, "vide", videoEntry("av01", box("av1C", data(12, 1)), fullColors(9, 16, 9, 0x80)))).getVideoTrack();
         assertEquals(List.of(VideoCodec.AV1, WIDTH, HEIGHT, 20_000_000L), List.of(av1.codec(), av1.width(), av1.height(), av1.frameDurationNanos()));
         assertArrayEquals(data(12, 1), av1.codecPrivate());
-        assertEquals(new ColorInfo(9, 16, 9, 2, 0), av1.colorInfo());
+        assertEquals(new ColorInfo(9, 16, 9, 2, 0, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN), av1.colorInfo());
 
         // Profile 2, level 3.1, 10 bits, 4:2:0, full range
         byte[] vpxBox = fullBox("vpcC", 1, 0, new byte[]{2, 31, (byte) 0xA3, 9, 18, 9}, shorts(0));
         VideoTrackInfo vp9 = open(track(1, "vide", videoEntry("vp09", vpxBox))).getVideoTrack();
         assertEquals(VideoCodec.VP9, vp9.codec());
         assertArrayEquals(HexFormat.of().parseHex("01010202011f03010a040101"), vp9.codecPrivate());
-        assertEquals(new ColorInfo(9, 18, 9, 2, 10), vp9.colorInfo());
+        assertEquals(new ColorInfo(9, 18, 9, 2, 10, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN), vp9.colorInfo());
         // The colors of the container count more, no matter which box comes first
         for (byte[][] boxes : new byte[][][]{{vpxBox, fullColors(1, 1, 1, 0)}, {fullColors(1, 1, 1, 0), vpxBox}}) {
             ColorInfo colors = open(track(1, "vide", videoEntry("vp09", boxes))).getVideoTrack().colorInfo();
@@ -152,8 +165,22 @@ class Mp4TracksTest {
 
         VideoTrackInfo vp8 = open(track(1, "vide", videoEntry("vp08", box("colr", text("nclc"), shorts(6, 1, 6))))).getVideoTrack();
         assertEquals(VideoCodec.VP8, vp8.codec());
-        assertEquals(new ColorInfo(6, 1, 6, 0, 0), vp8.colorInfo());
+        assertEquals(new ColorInfo(6, 1, 6, 0, 0, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN), vp8.colorInfo());
         assertEquals(0, vp8.codecPrivate().length);
+    }
+
+    /**
+     * There are two kinds of boxes for the brightness of HDR videos, and they can come before or behind the colors.
+     */
+    @Test
+    void readsTheBrightnessOfHdrVideos() throws IOException {
+        byte[] colorPositions = data(16, 1);
+        byte[][] boxes = {box("mdcv", colorPositions, ints(10_000_000, 50)), fullColors(9, 16, 9, 0), box("clli", shorts(800, 200))};
+        byte[][] vpxBoxes = {fullBox("SmDm", 0, 0, colorPositions, ints(1000 * 256, 100)), fullColors(9, 16, 9, 0), fullBox("CoLL", 0, 0, shorts(800, 200))};
+        for (byte[][] content : new byte[][][]{boxes, vpxBoxes}) {
+            ColorInfo colors = open(track(1, "vide", videoEntry("av01", content))).getVideoTrack().colorInfo();
+            assertEquals(new ColorInfo(9, 16, 9, 1, 0, ChromaPosition.UNSPECIFIED, new HdrMetadata(1000.0F, 800.0F)), colors);
+        }
     }
 
     /**
@@ -227,9 +254,7 @@ class Mp4TracksTest {
         assertEquals(2, track.channels());
         // Behind the type, "vorbis" and the version
         headers[new String(headers, StandardCharsets.ISO_8859_1).indexOf("vorbis") + 10] = 6;
-        VideoFormatException problem = open(track(1, "vide", videoEntry("av01")), track(2, "soun", vorbisEntry(2, headers))).getAudioProblem();
-        assertEquals(Problem.AUDIO_CHANNELS, problem.getProblem());
-        assertArrayEquals(new Object[]{6}, problem.getDetails());
+        assertEquals(6, open(track(1, "vide", videoEntry("av01")), track(2, "soun", vorbisEntry(2, headers))).getAudioTrack().channels());
     }
 
     private static byte[] vorbisEntry(int channels, byte[] headers) {

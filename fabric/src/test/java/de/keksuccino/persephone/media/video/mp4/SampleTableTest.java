@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.mp4;
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import org.jetbrains.annotations.NotNull;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -64,6 +65,18 @@ class SampleTableTest {
         long end = this.positions[SAMPLES - 1] + this.sizes[SAMPLES - 1];
         assertFalse(this.retry(() -> table.isCutOff(end)));
         assertTrue(this.retry(() -> table.isCutOff(end - 1)));
+    }
+
+    /**
+     * Broken files can have a table that says when samples get shown, but none with their durations. All samples get decoded at 0 then.
+     */
+    @Test
+    void samplesCanHaveNoDurations() throws IOException {
+        BoxReader reader = new BoxReader(new ArrayByteSource(ints(10, 500)));
+        SampleSizes sizes = new SampleSizes(reader, new SampleSizes.Header(0, 0, 0, 5, 10));
+        SampleTable table = new SampleTable(sizes, new DecodingTimes(new Table(reader)), new TimeOffsets(table(reader, 0, 8, 8)), new SampleChunks(new Table(reader)), new Table(reader), false, null);
+        assertEquals(-1, table.findSample(499));
+        assertEquals(9, table.findSample(500));
     }
 
     private interface Call<T> {

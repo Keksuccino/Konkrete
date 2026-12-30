@@ -85,6 +85,18 @@ final class EbmlReader extends SourceReader {
     }
 
     /**
+     * If the element at the position can get read completely without waiting for a download. Also true if there is no intact element, as soon as the rest of the file is there. Replaces the current
+     * element.
+     */
+    boolean isElementAvailable(long position) throws IOException {
+        long end = this.getEnd();
+        long availableEnd = this.getAvailableEnd(position);
+        if (availableEnd >= end) return true;
+        if (availableEnd - position < MAX_HEADER_SIZE || !this.readElement(position, end)) return false;
+        return this.dataSize == UNKNOWN_SIZE || this.getDataEnd() <= availableEnd;
+    }
+
+    /**
      * Reads the value of the element as unsigned integer. Empty and broken values result in the default value. Values above 63 bits get negative.
      */
     long readUnsigned(long defaultValue) throws IOException {

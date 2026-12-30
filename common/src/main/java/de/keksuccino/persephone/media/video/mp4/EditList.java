@@ -151,6 +151,10 @@ final class EditList {
         return part;
     }
 
+    int getPartCount() {
+        return this.starts.length;
+    }
+
     /**
      * Where the part starts in the media.
      */

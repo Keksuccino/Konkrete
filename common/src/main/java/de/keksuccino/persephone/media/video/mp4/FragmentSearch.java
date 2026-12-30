@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.mp4;
 
+import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.mp4.SampleSearch.Result;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -21,6 +22,13 @@ final class FragmentSearch {
     private static final long MAX_TRACK_DISTANCE = 10 * MediaTime.NANOS_PER_SECOND;
     /** Files without any key frame would have to get read completely to find the first one. */
     private static final int MAX_FRAGMENTS_BEFORE_KEY_FRAME = 64;
+    /** How many fragments at the start of a file can have the subtitles for all of it. */
+    private static final int MAX_START_FRAGMENTS = 4;
+    /**
+     * How far before a time subtitles get searched that are still visible. Good files have samples without text between two subtitles, so the first fragment before the time already has one. Others
+     * only have a sample now and then.
+     */
+    private static final long MAX_SUBTITLE_DURATION = 120 * MediaTime.NANOS_PER_SECOND;
 
     private final BoxReader reader;
     private final Movie movie;
@@ -91,9 +99,18 @@ final class FragmentSearch {
                 if (first == null) first = sample;
             }
             time = this.fragment.getNextTime();
-            next = this.finder.findNext(this.fragment.getEnd());
+            next = this.findBehind(this.fragment.getEnd(), this.track.getType() == TrackType.AUDIO);
         }
         return first;
+    }
+
+    /**
+     * Returns the first movie fragment at the position or behind it, or {@link #NOT_FOUND}.
+     *
+     * @param withoutWaiting If only the part that is already downloaded gets searched.
+     */
+    private long findBehind(long position, boolean withoutWaiting) throws IOException {
+        return this.finder.findNext(position, withoutWaiting ? this.reader.getAvailableEnd(position) : Long.MAX_VALUE);
     }
 
     private boolean hasFragments() throws IOException {
@@ -130,7 +147,7 @@ final class FragmentSearch {
      * If decoding can start at the current sample. Audio without a duration can have a wrong time, and only the sample before it tells the right one, see {@link PacketReader}.
      */
     private boolean isKeyFrame() throws IOException {
-        if (!this.track.isVideo() && this.fragment.getDuration() == 0) return false;
+        if (this.track.getType() == TrackType.AUDIO && this.fragment.getDuration() == 0) return false;
         return this.track.isKeyFrame(this.fragment.isKeyFrame(), this.fragment.getPosition(), this.fragment.getSize());
     }
 
@@ -149,6 +166,10 @@ final class FragmentSearch {
             long start = this.timed ? this.findFragment(nanos, limit) : this.knownFragments.getStart(known);
             Result result = this.walk(start, known, limit, time, false);
             if (onlyEnd ? this.end != NOT_FOUND : result != null) return result;
+            if (!onlyEnd && this.track.isSubtitles()) {
+                if (start <= this.first) return new Result(SamplePosition.inFragment(this.first, this.getStartTime(), 0), time);
+                if (this.timed && nanos < this.track.toNanos(time) - MAX_SUBTITLE_DURATION) return this.findDistantSubtitles(start, time);
+            }
             if (start <= this.first) break;
             // Not every fragment has a key frame, so go back in steps that get larger and larger
             limit = start;
@@ -157,6 +178,29 @@ final class FragmentSearch {
         }
         // Some files store one track behind the other. The times next to each other in the file don't help then.
         return this.stoppedEarly ? this.walk(this.first, 0, Long.MAX_VALUE, time, true) : null;
+    }
+
+    /**
+     * Ends the search for subtitles that nobody has found close to the time. Normally that means that there are none, so it's enough to start reading at the time. But some files have all subtitles
+     * together in their first fragments.
+     *
+     * @param nearest The movie fragment where the search stopped.
+     */
+    private Result findDistantSubtitles(long nearest, long time) throws IOException {
+        long next = this.first;
+        for (int i = 0; i < MAX_START_FRAGMENTS && next != NOT_FOUND && next < nearest; i++) {
+            this.fragment.open(next, this.getStartTime());
+            Result last = null;
+            while (this.fragment.next()) {
+                if (!this.isPlayable()) continue;
+                // The samples in front of the last one are enough if the fragment goes on behind the time
+                boolean reached = this.fragment.getTime() + this.fragment.getDuration() > time;
+                if (last == null || this.fragment.getTime() <= time) last = new Result(SamplePosition.inFragment(next, this.getStartTime(), this.fragment.getIndex()), this.fragment.getTime());
+                if (reached) return last;
+            }
+            next = this.finder.findNext(this.fragment.getEnd());
+        }
+        return new Result(SamplePosition.inFragment(nearest, 0, 0), time);
     }
 
     /**
@@ -231,8 +275,10 @@ final class FragmentSearch {
 
     /**
      * Goes through the samples from a movie fragment on until the time or the limit is reached. All supported codecs store their samples in the order they get shown.<br>
-     * A key frame can be hidden. Its own time is right behind the picture before it, but nothing after that picture is visible until the next sample that isn't hidden. So that's the one that has to be at
-     * or before the time, and it can be behind the limit.
+     * A key frame can be hidden. Its own time is right behind the picture before it, but nothing after that picture is visible until the next sample that isn't hidden. So that's the one that has to
+     * be at or before the time, and it can be behind the limit.<br>
+     * Subtitles can start at any sample, and the next one can be far away. So for them, it stops where the download ends, and everything behind that gets read later. It's the same for audio that starts
+     * late.
      *
      * @param known Number of the checkpoint that the fragment belongs to. Only matters for files without times.
      * @param complete If other tracks that are much later are no reason to stop.
@@ -268,7 +314,7 @@ final class FragmentSearch {
                 return result;
             }
             fragmentTime = this.fragment.getNextTime();
-            position = this.finder.findNext(this.fragment.getEnd());
+            position = this.findBehind(this.fragment.getEnd(), this.track.isSubtitles() || (complete && this.track.getType() == TrackType.AUDIO));
         }
         return result;
     }

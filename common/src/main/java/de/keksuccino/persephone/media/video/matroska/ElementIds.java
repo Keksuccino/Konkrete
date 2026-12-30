@@ -65,12 +65,18 @@ final class ElementIds {
     static final int COLOUR = 0x55B0;
     static final int MATRIX_COEFFICIENTS = 0x55B1;
     static final int BITS_PER_CHANNEL = 0x55B2;
+    static final int CHROMA_SITING_HORZ = 0x55B7;
+    static final int CHROMA_SITING_VERT = 0x55B8;
     static final int RANGE = 0x55B9;
     static final int TRANSFER_CHARACTERISTICS = 0x55BA;
     static final int PRIMARIES = 0x55BB;
+    static final int MAX_CLL = 0x55BC;
+    static final int MASTERING_METADATA = 0x55D0;
+    static final int LUMINANCE_MAX = 0x55D9;
     static final int AUDIO = 0xE1;
     static final int SAMPLING_FREQUENCY = 0xB5;
     static final int CHANNELS = 0x9F;
+    static final int BIT_DEPTH = 0x6264;
     static final int CONTENT_ENCODINGS = 0x6D80;
     static final int CONTENT_ENCODING = 0x6240;
     static final int CONTENT_ENCODING_SCOPE = 0x5032;
@@ -106,6 +112,10 @@ final class ElementIds {
     static final int BLOCK_DURATION = 0x9B;
     static final int REFERENCE_BLOCK = 0xFB;
     static final int DISCARD_PADDING = 0x75A2;
+    static final int BLOCK_ADDITIONS = 0x75A1;
+    static final int BLOCK_MORE = 0xA6;
+    static final int BLOCK_ADDITIONAL = 0xA5;
+    static final int BLOCK_ADD_ID = 0xEE;
 
     private ElementIds() {
     }

@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.zip.Deflater;
+
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,13 +53,14 @@ class MatroskaTracksTest {
         assertEquals(new TrackInfo(1, TrackType.VIDEO, "AV1", null, null, Set.of(), null), tracks.get(0));
         assertEquals(new TrackInfo(2, TrackType.AUDIO, "Opus", "de", "Größe ♪", Set.of(TrackFlag.DEFAULT), null), tracks.get(1));
         assertEquals(new TrackInfo(3, TrackType.AUDIO, "Vorbis", "pt-BR", null, Set.of(TrackFlag.DEFAULT, TrackFlag.COMMENTARY, TrackFlag.ORIGINAL), null), tracks.get(2));
-        assertEquals(Problem.AUDIO_CHANNELS, tracks.get(3).problem().getProblem());
+        // Surround sound is fine
+        assertNull(tracks.get(3).problem());
         assertEquals(Set.of(TrackFlag.DEFAULT, TrackFlag.VISUAL_IMPAIRED, TrackFlag.DISABLED), tracks.get(3).flags());
         // Programs leave out the language if it's English
         assertEquals(new TrackInfo(5, TrackType.SUBTITLES, "ASS", "en", null, Set.of(TrackFlag.DEFAULT, TrackFlag.FORCED), null), tracks.get(4));
         assertEquals("VobSub", tracks.get(5).codecName());
         assertEquals(Problem.SUBTITLE_FORMAT, tracks.get(5).problem().getProblem());
-        assertEquals(tracks.subList(1, 3), demuxer.getAudioTracks().stream().map(track -> track.track()).toList());
+        assertEquals(tracks.subList(1, 4), demuxer.getAudioTracks().stream().map(track -> track.track()).toList());
         List<SubtitleTrackInfo> subtitles = demuxer.getSubtitleTracks();
         assertEquals(1, subtitles.size());
         assertEquals(tracks.get(4), subtitles.get(0).track());
@@ -94,7 +96,7 @@ class MatroskaTracksTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"A_FLAC, FLAC", "A_AAC/MPEG4/LC, AAC", "A_MPEG/L3, MP3"})
+    @CsvSource({"A_DTS, DTS", "A_AAC/MPEG4/LC, AAC", "A_MPEG/L2, MP2", "A_EAC3, E-AC-3"})
     void playsVideosWithoutTheirSoundIfItsCodecIsNotSupported(String codecId, String name) throws IOException {
         MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(file(element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(AUDIO, 2, codecId)), cluster(0, simpleBlock(AUDIO, 0, true, data(5, 1)), simpleBlock(VIDEO, 0, true, data(5, 2))))));
 

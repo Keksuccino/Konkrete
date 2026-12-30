@@ -14,6 +14,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -57,6 +58,21 @@ class MatroskaAudioTest {
         assertPacket(demuxer.readPacket(), "AUDIO 0 20 0 key", new byte[]{OPUS_20_MS, 1});
         assertPacket(demuxer.readPacket(), "AUDIO 20 20 13000000 key", new byte[]{OPUS_20_MS, 2});
         assertEquals(27 * NANOS_PER_MILLI, demuxer.findDurationNanos());
+    }
+
+    /**
+     * A negative padding is at the start of the block (RFC 9559, section 5.1.3.5.7).
+     */
+    @Test
+    void theDiscardedPartOfABlockWithSeveralPacketsIsAtItsStartOrEnd() throws IOException {
+        for (int padding : new int[]{13, -13}) {
+            byte[] frames = {2, 2, 2, OPUS_20_MS, 1, OPUS_20_MS, 2, OPUS_20_MS, 3};
+            byte[] block = element(ElementIds.BLOCK_GROUP, element(ElementIds.BLOCK, block(AUDIO, 0, 0x02, frames)), element(ElementIds.DISCARD_PADDING, ByteBuffer.allocate(8).putLong(padding * NANOS_PER_MILLI).array()));
+            MatroskaDemuxer demuxer = open(track(AUDIO, 2, "A_OPUS"), cluster(0, block));
+
+            List<Long> paddings = readAudio(demuxer).stream().map(packet -> packet.discardPaddingNanos() / NANOS_PER_MILLI).toList();
+            assertEquals((padding > 0) ? List.of(0L, 0L, 13L) : List.of(-13L, 0L, 0L), paddings);
+        }
     }
 
     /**
@@ -118,6 +134,31 @@ class MatroskaAudioTest {
         assertEquals(8, all.size());
         demuxer.seek(5000 * NANOS_PER_MILLI);
         assertEquals(all.subList(2, 8), readAll(demuxer));
+    }
+
+    /**
+     * The reader only gets the audio, which has a pause from 4 to 30 seconds and ends 8 seconds before the video. Nobody wants to wait for the download of the rest of the file just to find that out.
+     */
+    @Test
+    void pausesNeedNothingFromTheRestOfTheFile() throws IOException {
+        List<byte[]> segment = new ArrayList<>(List.of(element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(AUDIO, 2, "A_OPUS"))));
+        for (int second = 0; second < 40; second++) {
+            List<byte[]> blocks = new ArrayList<>();
+            boolean sound = (second < 4) || ((second >= 30) && (second < 32));
+            for (int time = 0; time < 1000; time += 20) {
+                if (time % 100 == 0) blocks.add(simpleBlock(VIDEO, time, time == 0, data(200, second)));
+                if (sound) blocks.add(simpleBlock(AUDIO, time, true, new byte[]{OPUS_20_MS, (byte) second}));
+            }
+            segment.add(cluster(second * 1000L, blocks.toArray(byte[][]::new)));
+        }
+        byte[] file = file(segment.toArray(byte[][]::new));
+        int[] ends = new int[40];
+        for (int second = 39, end = file.length; second >= 0; second--) {
+            ends[second] = end;
+            end -= segment.get(second + 1).length;
+        }
+
+        assertPausesAreFoundEarly(file, ends, MatroskaDemuxer::new);
     }
 
     @Test

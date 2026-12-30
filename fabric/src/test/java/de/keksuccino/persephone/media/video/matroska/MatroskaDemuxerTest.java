@@ -6,8 +6,10 @@ import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.AudioTrackInfo;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.container.DownloadSource;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.SparseSource;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+
 import static de.keksuccino.persephone.media.video.container.PacketAssertions.*;
 import static de.keksuccino.persephone.media.video.matroska.MatroskaWriter.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -81,19 +84,20 @@ class MatroskaDemuxerTest {
     @Test
     void readsTheSettingsOfTheTracks() throws IOException {
         byte[] video = element(ElementIds.VIDEO, number(ElementIds.PIXEL_WIDTH, 1440), number(ElementIds.PIXEL_HEIGHT, 1080), number(ElementIds.DISPLAY_WIDTH, 16), number(ElementIds.DISPLAY_HEIGHT, 9), number(ElementIds.DISPLAY_UNIT, 3),
-                element(ElementIds.COLOUR, number(ElementIds.MATRIX_COEFFICIENTS, 1), number(ElementIds.RANGE, 2), number(ElementIds.PRIMARIES, 9), number(ElementIds.TRANSFER_CHARACTERISTICS, 16)));
+                element(ElementIds.COLOUR, number(ElementIds.MATRIX_COEFFICIENTS, 1), number(ElementIds.RANGE, 2), number(ElementIds.PRIMARIES, 9), number(ElementIds.CHROMA_SITING_HORZ, 1), number(ElementIds.CHROMA_SITING_VERT, 1),
+                        element(ElementIds.MASTERING_METADATA, decimal(ElementIds.LUMINANCE_MAX, 4000)), number(ElementIds.TRANSFER_CHARACTERISTICS, 16), number(ElementIds.MAX_CLL, 1500)));
         byte[] audio = element(ElementIds.AUDIO, decimal(ElementIds.SAMPLING_FREQUENCY, 48000), number(ElementIds.CHANNELS, 2));
         byte[] tracks = element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1", video, number(ElementIds.DEFAULT_DURATION, 40)),
-                track(AUDIO, 2, "A_VORBIS", number(ElementIds.CODEC_DELAY, 5 * NANOS_PER_MILLI), number(ElementIds.SEEK_PRE_ROLL, 80), element(ElementIds.CODEC_PRIVATE, data(9, 1)), audio));
+                track(AUDIO, 2, "A_VORBIS", number(ElementIds.CODEC_DELAY, 5 * NANOS_PER_MILLI), number(ElementIds.SEEK_PRE_ROLL, 300 * NANOS_PER_MILLI), element(ElementIds.CODEC_PRIVATE, data(9, 1)), audio));
         MatroskaDemuxer demuxer = open(info(2500), tracks, cluster(0, simpleBlock(AUDIO, 0, true, data(5, 1))));
 
         VideoTrackInfo videoTrack = demuxer.getVideoTrack();
         assertEquals(List.of(1440, 1080, 1920, 1080, 40L), List.of(videoTrack.width(), videoTrack.height(), videoTrack.displayWidth(), videoTrack.displayHeight(), videoTrack.frameDurationNanos()));
         assertEquals(25_000_000.0, videoTrack.framesPerSecond());
-        assertEquals(new ColorInfo(9, 16, 1, 2, 0), videoTrack.colorInfo());
+        assertEquals(new ColorInfo(9, 16, 1, 2, 0, ChromaPosition.TOP_LEFT, new HdrMetadata(4000.0F, 1500.0F)), videoTrack.colorInfo());
         assertTrue(videoTrack.colorInfo().isHdr());
         AudioTrackInfo audioTrack = demuxer.getAudioTrack();
-        assertEquals(List.of(48000.0, 2, 5 * NANOS_PER_MILLI, 80L), List.of(audioTrack.sampleRate(), audioTrack.channels(), audioTrack.codecDelayNanos(), audioTrack.seekPreRollNanos()));
+        assertEquals(List.of(48000.0, 2, 5 * NANOS_PER_MILLI, 300 * NANOS_PER_MILLI), List.of(audioTrack.sampleRate(), audioTrack.channels(), audioTrack.codecDelayNanos(), audioTrack.seekPreRollNanos()));
         assertArrayEquals(data(9, 1), audioTrack.codecPrivate());
         assertEquals(2500 * NANOS_PER_MILLI, demuxer.getDurationNanos());
         assertPacket(demuxer.readPacket(), "AUDIO -5 0 0 key", data(5, 1));
@@ -338,6 +342,23 @@ class MatroskaDemuxerTest {
             demuxer.seek(random.nextInt(700) * NANOS_PER_MILLI);
             demuxer.readPacket();
         }
+    }
+
+    /**
+     * The sizes of Xiph lacing are sums, and this one is too large for an int. The block has to get left out, and the next one is fine.
+     */
+    @Test
+    void sizesOfFramesNeverOverflow() throws IOException {
+        byte[] sizes = new byte[8_500_000];
+        Arrays.fill(sizes, (byte) 0xFF);
+        sizes[0] = 1;
+        sizes[sizes.length - 1] = 0;
+        MatroskaDemuxer demuxer = open(tracks(), cluster(0, element(ElementIds.SIMPLE_BLOCK, block(AUDIO, 0, 0x82, sizes)), simpleBlock(VIDEO, 0, true, data(5, 1))));
+        Packet packet = demuxer.readPacket();
+        // Comes first, because the text for the other assertion would need gigabytes for a packet with a wrong size
+        assertEquals(5, packet.size());
+        assertPacket(packet, "VIDEO 0 0 0 key", data(5, 1));
+        assertNull(demuxer.readPacket());
     }
 
     @ParameterizedTest(name = "{0} bytes of garbage")

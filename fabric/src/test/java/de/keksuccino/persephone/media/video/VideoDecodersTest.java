@@ -3,7 +3,9 @@ package de.keksuccino.persephone.media.video;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.av1.Av1Sample;
 import de.keksuccino.persephone.media.video.av1.Av1WarmUpVideo;
+import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
+import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
@@ -97,7 +99,7 @@ class VideoDecodersTest {
     @ParameterizedTest
     @EnumSource
     void hdrGetsRefusedWithoutDecoding(VideoCodec codec) {
-        ColorInfo colors = new ColorInfo(9, PQ, 9, LIMITED_RANGE, 0);
+        ColorInfo colors = new ColorInfo(9, PQ, 9, LIMITED_RANGE, 0, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
         assertEquals(Problem.HDR, assertThrows(VideoFormatException.class, () -> VideoDecoders.prepare(track(codec, 720, NO_DATA, colors))).getProblem());
     }
 
@@ -112,7 +114,7 @@ class VideoDecodersTest {
     }
 
     private static ColorInfo colors(int matrixCoefficients, int range) {
-        return new ColorInfo(ColorInfo.UNSPECIFIED, ColorInfo.UNSPECIFIED, matrixCoefficients, range, 0);
+        return new ColorInfo(ColorInfo.UNSPECIFIED, ColorInfo.UNSPECIFIED, matrixCoefficients, range, 0, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
     }
 
     private static VideoTrackInfo track(VideoCodec codec, int height, byte[] codecPrivate, ColorInfo colors) {

@@ -6,6 +6,7 @@ import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.SourceReader;
 import de.keksuccino.persephone.media.video.matroska.MatroskaDemuxer;
 import de.keksuccino.persephone.media.video.mp4.Mp4Demuxer;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
@@ -30,9 +31,9 @@ public final class Demuxers {
      *
      * @param source A {@link de.keksuccino.persephone.media.video.container.FileByteSource} for files, an {@link de.keksuccino.persephone.media.video.container.ArrayByteSource} for videos in
      *               memory, or your own one. Gets closed together with the demuxer, and also if opening fails.
-     * @throws VideoFormatException If this is no MP4, WebM or MKV file, if it has no video track, or if its video is encrypted, broken or uses a codec that isn't supported. HDR, 10-bit and too
-     *                              large videos can still get opened, see {@link VideoDecoders#prepare(de.keksuccino.persephone.media.video.container.VideoTrackInfo) VideoDecoders.prepare} for
-     *                              them. Audio that can't get played is no reason for an exception either, see {@link Demuxer#getAudioProblem()}.
+     * @throws VideoFormatException If this is no MP4, WebM or MKV file, if it has no video track, or if its video is encrypted, broken or uses a codec that isn't supported. Videos that are
+     *                              too large can still get opened, see {@link VideoDecoders#prepare(de.keksuccino.persephone.media.video.container.VideoTrackInfo) VideoDecoders.prepare} for them.
+     *                              Audio that can't get played is no reason for an exception either, see {@link Demuxer#getAudioProblem()}.
      */
     @NotNull
     public static Demuxer open(@NotNull ByteSource source) throws IOException {
@@ -44,11 +45,7 @@ public final class Demuxers {
             throw new VideoFormatException(Problem.CONTAINER);
         } catch (Throwable ex) {
             // The demuxers did that already if they failed, but closing twice doesn't hurt
-            try {
-                source.close();
-            } catch (IOException closeEx) {
-                ex.addSuppressed(closeEx);
-            }
+            CloseableUtils.closeAfterProblem(source, ex);
             throw ex;
         }
     }

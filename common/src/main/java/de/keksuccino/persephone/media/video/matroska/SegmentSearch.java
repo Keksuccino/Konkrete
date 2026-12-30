@@ -137,12 +137,7 @@ final class SegmentSearch {
      */
     boolean areCuesAvailable() throws IOException {
         long position = this.segment.getCuesPosition();
-        if (position < 0) return false;
-        long end = this.reader.getEnd();
-        long availableEnd = this.reader.getAvailableEnd(position);
-        if (availableEnd >= end) return true;
-        if (availableEnd - position < EbmlReader.MAX_HEADER_SIZE || !this.reader.readElement(position, end)) return false;
-        return this.reader.getDataSize() == EbmlReader.UNKNOWN_SIZE || this.reader.getDataEnd() <= availableEnd;
+        return position >= 0 && this.reader.isElementAvailable(position);
     }
 
     /**

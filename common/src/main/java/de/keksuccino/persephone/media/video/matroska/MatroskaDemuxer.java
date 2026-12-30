@@ -10,6 +10,7 @@ import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackList;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
@@ -49,11 +50,7 @@ public final class MatroskaDemuxer implements Demuxer {
             this.durationNanos = this.segment.getDurationNanos();
             this.trackReader = this.createTrackReader(this.tracks.getDefaultSelection());
         } catch (Throwable ex) {
-            try {
-                source.close();
-            } catch (IOException closeEx) {
-                ex.addSuppressed(closeEx);
-            }
+            CloseableUtils.closeAfterProblem(source, ex);
             throw ex;
         }
     }

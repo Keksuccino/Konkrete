@@ -52,4 +52,38 @@ public final class LanguageTags {
         return (shortCode == null) ? tag : (shortCode + tag.substring(language.length()));
     }
 
+    /**
+     * Tells how well something in one language fits for somebody who wants to read another one. Of several texts, the one with the highest number is the best.
+     *
+     * @param tag From {@link #normalize(String)}. NULL if nobody knows the language.
+     * @return 0 if it's a different language or an unknown one. Everything else is the right language. It's higher if the script and the country are the right ones too, which matters for Chinese and
+     * Portuguese, for example.
+     */
+    public static int getMatch(@Nullable String tag, @NotNull Locale wanted) {
+        if (tag == null) return 0;
+        Locale locale = Locale.forLanguageTag(tag);
+        if (!locale.getLanguage().equals(wanted.getLanguage())) return 0;
+        return 1 + 3 * getMatch(getScript(locale), getScript(wanted)) + getMatch(locale.getCountry(), wanted.getCountry());
+    }
+
+    /**
+     * If one of them isn't known, that's better than a wrong one, but not as good as the right one.
+     */
+    private static int getMatch(String subtag, String wanted) {
+        if (subtag.isEmpty() || wanted.isEmpty()) return 1;
+        return subtag.equals(wanted) ? 2 : 0;
+    }
+
+    /**
+     * Chinese is the only common language whose tags often leave out the script although it isn't clear without the country.
+     */
+    private static String getScript(Locale locale) {
+        if (!locale.getScript().isEmpty() || !locale.getLanguage().equals("zh")) return locale.getScript();
+        return switch (locale.getCountry()) {
+            case "TW", "HK", "MO" -> "Hant";
+            case "CN", "SG" -> "Hans";
+            default -> "";
+        };
+    }
+
 }

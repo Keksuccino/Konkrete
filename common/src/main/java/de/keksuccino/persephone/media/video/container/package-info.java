@@ -11,7 +11,8 @@
  *     {@link SubtitleTrackInfo}, which their decoder needs.</li>
  *     <li>Then it gives one {@link Packet} after the other. The decoders turn them into pictures and sound.</li>
  * </ul>
- * The containers themselves are in packages of their own: {@code mp4}, and {@code matroska} for MKV and WebM. {@link SourceReader}, {@link TrackList}, {@link AudioPacketLengths} and
- * {@link LanguageTags} are internal helpers for these two.
+ *
+ * The containers themselves are in packages of their own: {@code mp4}, and {@code matroska} for MKV and WebM. {@link SourceReader}, {@link TrackList},
+ * {@link AudioPacketLengths}, {@link AudioFormat} and {@link LanguageTags} are internal helpers for these two.
  */
 package de.keksuccino.persephone.media.video.container;

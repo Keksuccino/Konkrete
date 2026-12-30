@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.mp4;
 
 import de.keksuccino.persephone.media.video.container.ArrayByteSource;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.media.video.container.DownloadSource;
 import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.mp4.Mp4Writer.Layout;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -99,6 +101,62 @@ class Mp4LayoutTest {
         assertEquals(FRAME_MILLIS * NANOS_PER_MILLI, demuxer.getVideoTrack().frameDurationNanos());
         assertPacket(demuxer.readPacket(), "AUDIO 100 20 0 key", opusPacket(25, 0));
         assertPacket(demuxer.readPacket(), "VIDEO 0 20 0 key", data(100, 0));
+    }
+
+    /**
+     * Only files with movie fragments have to search for the next audio. The fragments without audio are the only thing that tells about a pause there.
+     */
+    @Test
+    void pausesNeedNothingFromTheRestOfTheFile() throws IOException {
+        Mp4Track video = frames(videoTrack().samplesPerChunk(1000 / FRAME_MILLIS), 40 * 1000 / FRAME_MILLIS);
+        Mp4Track start = new Mp4Track(2, "soun", TIME_SCALE, opusEntry(2, 0)).samplesPerChunk(50);
+        for (int i = 0; i < 200; i++) start.add(opusPacket(25, i), 20);
+        Mp4Track end = new Mp4Track(2, "soun", TIME_SCALE, opusEntry(2, 0)).samplesPerChunk(50).startingAt(30_000);
+        for (int i = 0; i < 100; i++) end.add(opusPacket(25, i), 20);
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        file.writeBytes(fragmentedStart(video, start));
+        int[] ends = new int[40];
+        for (int second = 0; second < 40; second++) {
+            file.writeBytes((second < 4) ? fragment(second, false, video, start) : fragment(second, false, video));
+            if ((second == 30) || (second == 31)) file.writeBytes(fragment(second - 30, false, end));
+            ends[second] = file.size();
+        }
+
+        assertPausesAreFoundEarly(file.toByteArray(), ends, Mp4Demuxer::new);
+    }
+
+    /**
+     * In old files, the time of a fragment is the sum of everything in front of it. So audio behind a pause always seems to go on right behind the last one, and must not get replaced by silence only
+     * because the pause got found.
+     */
+    @Test
+    void findsPausesInFragmentsWithoutATime() throws IOException {
+        Mp4Track video = frames(videoTrack().samplesPerChunk(1000 / FRAME_MILLIS), 40 * 1000 / FRAME_MILLIS);
+        Mp4Track audio = new Mp4Track(2, "soun", TIME_SCALE, opusEntry(2, 0)).samplesPerChunk(50);
+        for (int i = 0; i < 300; i++) audio.add(opusPacket(25, i), 20);
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        content.writeBytes(fragmentedStart(video, audio));
+        int downloaded = 0;
+        for (int second = 0; second < 40; second++) {
+            if (second == 20) downloaded = content.size();
+            content.writeBytes((second < 4) ? fragment(second, false, video, audio) : fragment(second, false, video));
+            if ((second == 30) || (second == 31)) content.writeBytes(fragment(second - 26, false, audio));
+        }
+        byte[] file = content.toByteArray();
+        for (int i = indexOf(file, "tfdt", 0); i >= 0; i = indexOf(file, "tfdt", i)) System.arraycopy(text("free"), 0, file, i, 4);
+        DownloadSource source = new DownloadSource(file);
+        source.downloaded = file.length;
+        Mp4Demuxer demuxer = new Mp4Demuxer(source);
+        demuxer.selectTracks(demuxer.getAudioTrack().track());
+        for (int i = 0; i < 300; i++) assertPacket(demuxer.readPacket(), "AUDIO " + i * 20 + " 20 0 key", opusPacket(25, i));
+        assertNull(demuxer.readPacket());
+
+        demuxer.seek(0);
+        source.downloaded = downloaded;
+        for (int i = 0; i < 200; i++) assertPacket(demuxer.readPacket(), "AUDIO " + i * 20 + " 20 0 key", opusPacket(25, i));
+        // There are 16 seconds without audio, but the next audio could still belong to the last ones
+        assertPacket(demuxer.readPacket(), "AUDIO 11000 0 0 key", NOTHING);
+        assertThrows(IOException.class, demuxer::readPacket);
     }
 
     /**
@@ -200,6 +258,65 @@ class Mp4LayoutTest {
         for (int i = 750; i < 1000; i++) assertPacket(demuxer.readPacket(), "VIDEO " + i * SLOW_FRAME_MILLIS + " 100 0 " + ((i % 10 == 0) ? "key" : "-"), data(100, i));
         // The sound has to be right from the key frame on, so it starts earlier
         assertPacket(demuxer.readPacket(), "AUDIO 74900 100 0 key", opusPacket(25, 749));
+
+        // Without the video, that must not look like a long pause
+        demuxer.selectTracks(demuxer.getAudioTrack().track());
+        for (int i = 0; i < 1000; i++) assertPacket(demuxer.readPacket(), "AUDIO " + i * SLOW_FRAME_MILLIS + " 100 0 key", opusPacket(25, i));
+        assertNull(demuxer.readPacket());
+    }
+
+    /**
+     * The fragments of the audio can be much longer than the ones of the video. There is a lot of video without audio between them, but no pause.
+     */
+    @Test
+    void longFragmentsOfAudioHaveNoPausesBetweenThem() throws IOException {
+        Mp4Track video = frames(videoTrack().samplesPerChunk(1000 / FRAME_MILLIS), 40 * 1000 / FRAME_MILLIS);
+        Mp4Track audio = new Mp4Track(2, "soun", TIME_SCALE, opusEntry(2, 0)).samplesPerChunk(500);
+        for (int i = 0; i < 2000; i++) audio.add(opusPacket(25, i), 20);
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        file.writeBytes(fragmentedStart(video, audio));
+        for (int second = 0; second < 40; second++) {
+            if (second % 10 == 0) file.writeBytes(fragment(second / 10, false, audio));
+            file.writeBytes(fragment(second, false, video));
+        }
+        Mp4Demuxer demuxer = open(file.toByteArray());
+        demuxer.selectTracks(demuxer.getAudioTrack().track());
+
+        for (int i = 0; i < 2000; i++) assertPacket(demuxer.readPacket(), "AUDIO " + i * 20 + " 20 0 key", opusPacket(25, i));
+        assertNull(demuxer.readPacket());
+    }
+
+    /**
+     * The audio starts after 30 seconds, and only 20 of them are downloaded.
+     */
+    @Test
+    void lateAudioDoesNotWaitForItsStart() throws IOException {
+        Mp4Track video = frames(videoTrack().samplesPerChunk(1000 / FRAME_MILLIS), 40 * 1000 / FRAME_MILLIS);
+        Mp4Track audio = new Mp4Track(2, "soun", TIME_SCALE, opusEntry(2, 0)).samplesPerChunk(500).startingAt(30_000);
+        for (int i = 0; i < 500; i++) audio.add(opusPacket(25, i), 20);
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        file.writeBytes(fragmentedStart(video, audio));
+        int downloaded = 0;
+        for (int second = 0; second < 40; second++) {
+            if (second == 20) downloaded = file.size();
+            file.writeBytes(fragment(second, false, video));
+            if (second == 30) file.writeBytes(fragment(0, false, audio));
+        }
+        DownloadSource source = new DownloadSource(file.toByteArray());
+        source.downloaded = downloaded;
+        Mp4Demuxer demuxer = new Mp4Demuxer(source);
+        demuxer.selectTracks(demuxer.getAudioTrack().track());
+
+        for (int start : new int[]{0, 8}) {
+            source.downloaded = downloaded;
+            demuxer.seek(start * 1000L * NANOS_PER_MILLI);
+            Packet pause = demuxer.readPacket();
+            assertEquals(0, pause.size());
+            assertTrue(pause.timestampNanos() >= 15_000L * NANOS_PER_MILLI, "Only up to " + pause.timestampNanos());
+            assertThrows(IOException.class, demuxer::readPacket);
+            source.downloaded = file.size();
+            assertPacket(demuxer.readPacket(), "AUDIO 30000 20 0 key", opusPacket(25, 0));
+        }
     }
 
     @Test

@@ -11,7 +11,9 @@ import java.io.IOException;
 final class MediaTrack {
 
     /** Several times as much as an uncompressed 1440p picture. */
-    private static final int MAX_SAMPLE_SIZE = 32 * 1024 * 1024;
+    static final int MAX_SAMPLE_SIZE = 32 * 1024 * 1024;
+    /** Several times as much as the longest text that a sample can have. */
+    private static final int MAX_SUBTITLE_SIZE = 1024 * 1024;
 
     private final BoxReader reader;
     private final TrackBox box;
@@ -37,6 +39,10 @@ final class MediaTrack {
 
     boolean isVideo() {
         return this.type == TrackType.VIDEO;
+    }
+
+    boolean isSubtitles() {
+        return this.type == TrackType.SUBTITLES;
     }
 
     @NotNull
@@ -114,7 +120,7 @@ final class MediaTrack {
      * If a sample contains something that can get played. All others get left out.
      */
     boolean isPlayable(long position, long size, int description) throws IOException {
-        return size > 0 && size <= MAX_SAMPLE_SIZE && position < this.reader.getEnd() && size <= this.reader.getEnd() - position && this.box.isPlayable(description);
+        return size > 0 && size <= (this.isSubtitles() ? MAX_SUBTITLE_SIZE : MAX_SAMPLE_SIZE) && position < this.reader.getEnd() && size <= this.reader.getEnd() - position && this.box.isPlayable(description);
     }
 
     /**

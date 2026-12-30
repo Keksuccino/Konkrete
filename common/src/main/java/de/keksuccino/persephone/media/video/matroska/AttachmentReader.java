@@ -25,12 +25,10 @@ final class AttachmentReader {
      */
     @Nullable
     static List<Attachment> readAll(@NotNull EbmlReader reader, long position) throws IOException {
+        if (!reader.isElementAvailable(position)) return null;
         List<Attachment> attachments = new ArrayList<>();
         long end = reader.getEnd();
-        long availableEnd = reader.getAvailableEnd(position);
-        if (availableEnd < end && availableEnd - position < EbmlReader.MAX_HEADER_SIZE) return null;
         if (!reader.readElement(position, end) || reader.getId() != ElementIds.ATTACHMENTS || reader.getDataSize() == EbmlReader.UNKNOWN_SIZE) return attachments;
-        if (reader.getDataEnd() > availableEnd && availableEnd < end) return null;
         end = Math.min(end, reader.getDataEnd());
         long next;
         for (long child = reader.getDataPosition(); reader.readChild(child, end) && attachments.size() < MAX_ATTACHMENTS; child = next) {
