@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -390,6 +391,113 @@ class PlaybackEngineTest {
             assertEquals(4.0D * speed * SAMPLE_RATE, simulation.audio.heardFrames - heard, 2000.0D);
             assertHeardWithoutGap(simulation, 0L, 0);
         }
+    }
+
+    @ParameterizedTest(name = "speed: {0}")
+    @ValueSource(doubles = {0.25D, 0.6D, 1.3D, 2.0D})
+    void soundWithItsNormalPitchFitsToTheClock(double speed) {
+        PlaybackSimulation simulation = this.create(1200, 60.0D, 60, 20.0D);
+        simulation.engine.setPreservingPitch(true);
+        simulation.engine.play();
+        simulation.run(1000);
+        // Nothing has to change as long as the speed is normal
+        assertHeardWithoutGap(simulation, 0L, 0);
+        simulation.engine.setSpeed(speed);
+        long start = simulation.engine.getTime();
+        for (int i = 0; i < 40; i++) {
+            simulation.run(100);
+            assertEquals((i + 1) * 0.1D * speed * SECOND, simulation.engine.getTime() - start, 40_000.0D);
+            assertStretchedSoundFitsToClock(simulation, speed);
+            // Also right after the change, although the output had enough sound with the old speed
+            assertEquals(1.0D, simulation.audio.getSpeed(), "The output changes the pitch");
+        }
+        int heard = simulation.audio.heardFrames;
+        simulation.run(2000);
+        assertEquals(2.0D * SAMPLE_RATE, simulation.audio.heardFrames - heard, SAMPLE_RATE / 100.0D);
+        assertEquals(simulation.states.indexOf(VideoPlayerState.PLAYING), simulation.states.size() - 1);
+    }
+
+    /**
+     * Like somebody who drags a slider: there is no time for replacing the sound after every change.
+     */
+    @Test
+    void manySpeedChangesNeverStopTheSound() {
+        PlaybackSimulation simulation = this.create(1800, 60.0D, 60, 30.0D);
+        simulation.engine.setPreservingPitch(true);
+        simulation.engine.play();
+        simulation.run(1000);
+        double expected = simulation.engine.getTime();
+        for (int i = 0; i < 300; i++) {
+            double speed = 1.125D + (0.875D * Math.sin(i / 20.0D));
+            simulation.engine.setSpeed(speed);
+            simulation.run(16);
+            expected += speed * 16_000.0D;
+            assertTrue(simulation.audio.isPlaying());
+            assertEquals(expected, simulation.engine.getTime(), 60_000.0D);
+            assertStretchedSoundFitsToClock(simulation, speed);
+        }
+        simulation.run(300);
+        assertEquals(1.0D, simulation.audio.getSpeed());
+        assertEquals(simulation.states.indexOf(VideoPlayerState.PLAYING), simulation.states.size() - 1);
+    }
+
+    @Test
+    void theNormalPitchCanGetTurnedOnAndOffWhileTheVideoPlays() {
+        PlaybackSimulation simulation = this.create(1200, 60.0D, 60, 20.0D);
+        simulation.engine.setSpeed(1.5D);
+        simulation.engine.play();
+        simulation.run(1000);
+        assertEquals(1.5D, simulation.audio.getSpeed());
+        long start = simulation.engine.getTime();
+        for (int i = 1; i <= 6; i++) {
+            boolean preserving = (i % 2) == 1;
+            simulation.engine.setPreservingPitch(preserving);
+            simulation.run(1000);
+            assertEquals(preserving ? 1.0D : 1.5D, simulation.audio.getSpeed());
+            assertEquals(i * 1.5D * SECOND, simulation.engine.getTime() - start, 40_000.0D);
+            assertStretchedSoundFitsToClock(simulation, 1.5D);
+        }
+    }
+
+    @Test
+    void theSpeedCanChangeWhileThePauseKeepsTheSound() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.setPreservingPitch(true);
+        simulation.engine.play();
+        simulation.run(1000);
+        simulation.engine.pause();
+        simulation.run(100);
+        simulation.engine.setSpeed(0.5D);
+        simulation.run(500);
+        long start = simulation.engine.getTime();
+        simulation.engine.play();
+        simulation.run(1000);
+        assertEquals(0.5D * SECOND, simulation.engine.getTime() - start, 40_000.0D);
+        assertEquals(1.0D, simulation.audio.getSpeed());
+        assertStretchedSoundFitsToClock(simulation, 0.5D);
+    }
+
+    /**
+     * The sound of a loop and the one of the next loop are one stream, so the stretched sound must not have a gap between them either.
+     */
+    @Test
+    void loopsAndEndsWorkWithTheNormalPitch() {
+        PlaybackSimulation simulation = this.create(60, 30.0D, 30, 2.0D);
+        simulation.engine.setPreservingPitch(true);
+        simulation.engine.setSpeed(2.0D);
+        simulation.engine.setLoop(true);
+        simulation.engine.play();
+        simulation.run(4500);
+        assertEquals(4, simulation.loops);
+        for (int i = 0; i < simulation.audio.heardFrames; i++) assertTrue(simulation.audio.heard[i] != 0, "Silence at sample " + i);
+        simulation.engine.setLoop(false);
+        simulation.run(2500);
+        assertSame(VideoPlayerState.ENDED, simulation.engine.getState());
+        // All loops, without a rest that is missing. It takes a moment until the output stops
+        assertEquals((simulation.loops + 1) * SAMPLE_RATE, simulation.audio.heardFrames, SAMPLE_RATE / 50.0D);
+        simulation.engine.play();
+        simulation.run(500);
+        assertStretchedSoundFitsToClock(simulation, 2.0D);
     }
 
     // -------- Pictures in advance --------
@@ -1502,7 +1610,7 @@ class PlaybackEngineTest {
             simulation.media.chapters = List.of(Chapter.of(0.0D, "a"), Chapter.of(0.505D, "b"), Chapter.of(random.nextDouble(7.0D), "c"));
             int commands = random.nextInt(60);
             for (int i = 0; i < commands; i++) {
-                switch (random.nextInt(18)) {
+                switch (random.nextInt(19)) {
                     case 0, 1, 2 -> simulation.engine.play();
                     case 3 -> simulation.engine.pause();
                     case 4 -> simulation.engine.stop();
@@ -1523,6 +1631,7 @@ class PlaybackEngineTest {
                     }
                     case 15 -> simulation.engine.seekToNextChapter();
                     case 16 -> simulation.engine.seekToPreviousChapter();
+                    case 17 -> simulation.engine.setPreservingPitch(random.nextBoolean());
                     default -> simulation.freeze(random.nextInt(3000));
                 }
                 simulation.run(random.nextInt(5) * random.nextInt(100));
@@ -1562,6 +1671,22 @@ class PlaybackEngineTest {
             long frame = firstFrame + (i - startIndex);
             if (simulation.audio.heard[i] != FakeMedia.getSample(frame)) assertEquals(FakeMedia.getSample(frame), simulation.audio.heard[i], "Sample " + (i - startIndex));
         }
+    }
+
+    /**
+     * Like {@link #assertSoundFitsToClock(PlaybackSimulation)}, but for sound that keeps its pitch. It consists of pieces that fade into each other, and a mix of two numbers isn't a position. So this looks at
+     * several samples of the last 25 milliseconds.
+     */
+    private static void assertStretchedSoundFitsToClock(@NotNull PlaybackSimulation simulation, double speed) {
+        assertTrue(simulation.audio.isPlaying(), "There is no sound");
+        double expected = (simulation.engine.getTime() * (double) SAMPLE_RATE) / SECOND;
+        double number = expected % 30_011.0D;
+        // Where the numbers start again, the mixed ones are completely wrong
+        if ((number < 6000.0D) || (number > 27_000.0D)) return;
+        double[] differences = new double[9];
+        for (int i = 0; i < differences.length; i++) differences[i] = (simulation.audio.heard[simulation.audio.heardFrames - 1 - (i * 150)] - 1) - (number - (i * 150 * speed));
+        Arrays.sort(differences);
+        assertEquals(0.0D, differences[differences.length / 2], SAMPLE_RATE / 25.0D);
     }
 
     private static void assertSoundFitsToClock(@NotNull PlaybackSimulation simulation) {

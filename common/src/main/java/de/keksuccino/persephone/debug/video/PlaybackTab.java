@@ -49,6 +49,7 @@ final class PlaybackTab extends VideoDebugTab {
         }
         this.addToggle("playback.looping", this.session.looping, value -> this.change(() -> this.session.looping = value));
         this.addSlider("playback.speed", SPEED_RANGE, this.session.speed, value -> Component.literal(MathUtils.formatDecimal(value, 2) + "x"), value -> this.change(() -> this.session.speed = value));
+        this.addToggle("playback.preserving_pitch", this.session.preservingPitch, value -> this.change(() -> this.session.preservingPitch = value));
         this.addSlider("playback.volume", PERCENT_RANGE, this.session.volume * 100.0D, PlaybackTab::formatPercent, value -> this.change(() -> this.session.volume = (float) (value / 100.0D)));
         this.addToggle("playback.muted", this.session.muted, value -> this.change(() -> this.session.muted = value));
         this.addChoice("playback.sound_source", Arrays.asList(SoundSource.values()), this.session.soundSource, source -> Component.translatable("soundCategory." + source.getName()), value -> this.change(() -> this.session.soundSource = value));

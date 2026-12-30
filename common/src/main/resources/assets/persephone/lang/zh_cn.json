@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "不透明度",
   "persephone.debug.video.playback.pause_with_game": "随游戏暂停",
   "persephone.debug.video.playback.pause_with_game.desc": "单人世界暂停时，视频也会暂停，所以在标题界面没有效果。",
+  "persephone.debug.video.playback.preserving_pitch": "保持音调",
+  "persephone.debug.video.playback.preserving_pitch.desc": "视频变快或变慢时，人声和音乐的音调保持不变。",
   "persephone.debug.video.playback.reopen": "重新打开",
   "persephone.debug.video.playback.reopen.desc": "关闭视频再重新打开，用来测试它的启动过程。",
   "persephone.debug.video.playback.scaling": "缩放",

@@ -46,6 +46,8 @@ final class AudioTrack {
     /** Keeps one call of {@link #fill()} short. */
     private static final int MAX_PACKETS_PER_FILL = 8;
     private static final long BUFFER_LENGTH = 1_000_000L;
+    /** What the audio output has already, but didn't play yet, can get needed again, see {@link AudioFeeder}. At the highest speed, that's this long. */
+    private static final long BUFFER_HISTORY = 750_000L;
 
     private final Media media;
     private final TrackInfo info;
@@ -107,7 +109,7 @@ final class AudioTrack {
         this.lock = lock;
         this.createDecoder();
         int sampleRate = this.decoder.getSampleRate();
-        this.buffer = new PcmBuffer(sampleRate, this.decoder.getChannels(), (int) ((sampleRate * BUFFER_LENGTH) / 1_000_000L));
+        this.buffer = new PcmBuffer(sampleRate, this.decoder.getChannels(), (int) ((sampleRate * BUFFER_LENGTH) / 1_000_000L), (int) ((sampleRate * BUFFER_HISTORY) / 1_000_000L));
     }
 
     private void createDecoder() throws IOException {

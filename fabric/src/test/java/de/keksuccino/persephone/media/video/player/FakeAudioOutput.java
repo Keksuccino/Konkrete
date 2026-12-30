@@ -6,8 +6,8 @@ import java.util.Arrays;
 import java.util.function.LongSupplier;
 
 /**
- * A sound card on fake time. Like real ones, it reports its position in steps, needs a moment to start and stops when it runs out of samples. It remembers everything that
- * could be heard.
+ * A sound card on fake time. Like real ones, it reports its position in steps, needs a moment to start and stops when it runs out of samples. If it gets new samples at the same moment in which the old ones
+ * get removed, it goes on without a pause, which is also what OpenAL does. It remembers everything that could be heard.
  */
 final class FakeAudioOutput implements AudioOutput {
 
@@ -28,6 +28,8 @@ final class FakeAudioOutput implements AudioOutput {
     private long removedFrames;
     private boolean playing;
     private boolean silentStart;
+    /** When it played the last time, for finding out if it stopped only right now. */
+    private long lastPlayingNanos = Long.MIN_VALUE;
     private long lastNanos;
     private double speed = 1.0D;
     /** Every sample that got played, one after the other. */
@@ -66,6 +68,7 @@ final class FakeAudioOutput implements AudioOutput {
             if (this.silentStart) this.lastNanos = now - elapsed;
             return;
         }
+        this.lastPlayingNanos = now;
         long before = (long) this.playedFrames;
         this.playedFrames = Math.min(this.queuedFrames, this.playedFrames + ((elapsed * this.speed * FakeMedia.SAMPLE_RATE) / 1_000_000_000.0D));
         this.hear((int) ((long) this.playedFrames - before));
@@ -139,6 +142,7 @@ final class FakeAudioOutput implements AudioOutput {
         if (this.playing || ((long) this.playedFrames >= this.queuedFrames)) return;
         this.playing = true;
         this.lastNanos = this.nanoTime.getAsLong();
+        if (this.lastPlayingNanos == this.lastNanos) this.silentStart = false;
     }
 
     @Override
@@ -160,6 +164,12 @@ final class FakeAudioOutput implements AudioOutput {
     }
 
     @Override
+    public long getMixedFrames() {
+        this.update();
+        return (long) this.playedFrames;
+    }
+
+    @Override
     public boolean isDry() {
         this.update();
         return !this.playing && (this.queuedFrames > 0L) && ((long) this.playedFrames >= this.queuedFrames);
@@ -173,6 +183,10 @@ final class FakeAudioOutput implements AudioOutput {
     public void setSpeed(float speed) {
         this.update();
         this.speed = speed;
+    }
+
+    double getSpeed() {
+        return this.speed;
     }
 
     @Override

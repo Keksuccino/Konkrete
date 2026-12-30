@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "不透明度",
   "persephone.debug.video.playback.pause_with_game": "ゲームと一緒に一時停止",
   "persephone.debug.video.playback.pause_with_game.desc": "シングルプレイのワールドが一時停止している間、動画も止まります。タイトル画面では何も起きません。",
+  "persephone.debug.video.playback.preserving_pitch": "音の高さを保つ",
+  "persephone.debug.video.playback.preserving_pitch.desc": "動画の速度を変えても、声や音楽の高さが変わらないようにします。",
   "persephone.debug.video.playback.reopen": "開き直す",
   "persephone.debug.video.playback.reopen.desc": "動画を閉じて開き直します。始まり方を試したいときに便利です。",
   "persephone.debug.video.playback.scaling": "拡大方法",

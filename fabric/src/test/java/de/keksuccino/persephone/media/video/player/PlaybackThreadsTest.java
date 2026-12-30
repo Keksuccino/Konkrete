@@ -149,7 +149,7 @@ class PlaybackThreadsTest {
 
     private static void control(@NotNull Player player, @NotNull Random random) {
         PlaybackEngine engine = player.engine;
-        switch (random.nextInt(18)) {
+        switch (random.nextInt(19)) {
             case 0, 1, 2 -> engine.play();
             case 3 -> engine.pause();
             case 4 -> engine.stop();
@@ -172,6 +172,7 @@ class PlaybackThreadsTest {
             }
             case 15 -> engine.setChapters((random.nextInt(4) == 0) ? null : List.of(Chapter.of(random.nextDouble(3.0D), "a"), Chapter.of(random.nextDouble(3.0D), "b")));
             case 16 -> player.subtitleWorker.show((random.nextInt(4) == 0) ? null : (random.nextBoolean() ? player.subtitles.opener : player.subtitles::open), 0L, random.nextBoolean());
+            case 17 -> engine.setPreservingPitch(random.nextBoolean());
             default -> {
                 long time = engine.getTime();
                 if ((time < 0L) || (time > 3_100_000L)) throw new AssertionError("The time is " + time);

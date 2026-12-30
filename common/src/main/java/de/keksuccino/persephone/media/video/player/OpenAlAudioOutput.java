@@ -190,6 +190,15 @@ final class OpenAlAudioOutput implements AudioOutput {
     }
 
     @Override
+    public long getMixedFrames() {
+        if ((this.source == 0) || (this.queuedFrames == 0L)) return 0L;
+        if (this.getSourceState() == AL10.AL_STOPPED) return this.queuedFrames;
+        long offset = AL10.alGetSourcei(this.source, AL11.AL_SAMPLE_OFFSET);
+        this.checkLost();
+        return this.removedFrames + offset;
+    }
+
+    @Override
     public boolean isDry() {
         return (this.source != 0) && (this.queuedFrames > 0L) && (this.getSourceState() == AL10.AL_STOPPED);
     }

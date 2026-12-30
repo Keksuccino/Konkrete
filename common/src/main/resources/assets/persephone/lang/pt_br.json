@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Opacidade",
   "persephone.debug.video.playback.pause_with_game": "Pausar com o jogo",
   "persephone.debug.video.playback.pause_with_game.desc": "Pausa o vídeo enquanto um mundo de um jogador está pausado, então na tela inicial não faz nada.",
+  "persephone.debug.video.playback.preserving_pitch": "Manter o tom",
+  "persephone.debug.video.playback.preserving_pitch.desc": "As vozes e a música mantêm o tom normal mesmo com o vídeo mais rápido ou mais lento.",
   "persephone.debug.video.playback.reopen": "Abrir de novo",
   "persephone.debug.video.playback.reopen.desc": "Fecha o vídeo e abre de novo, para testar como ele começa.",
   "persephone.debug.video.playback.scaling": "Escala",

@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Krycie",
   "persephone.debug.video.playback.pause_with_game": "Pauza razem z grą",
   "persephone.debug.video.playback.pause_with_game.desc": "Wstrzymuje film, gdy świat jednoosobowy jest zapauzowany, więc na ekranie tytułowym nic nie robi.",
+  "persephone.debug.video.playback.preserving_pitch": "Zachowaj wysokość dźwięku",
+  "persephone.debug.video.playback.preserving_pitch.desc": "Głosy i muzyka brzmią normalnie, nawet gdy film jest szybszy lub wolniejszy.",
   "persephone.debug.video.playback.reopen": "Otwórz ponownie",
   "persephone.debug.video.playback.reopen.desc": "Zamyka film i otwiera go ponownie, żeby sprawdzić, jak startuje.",
   "persephone.debug.video.playback.scaling": "Skalowanie",

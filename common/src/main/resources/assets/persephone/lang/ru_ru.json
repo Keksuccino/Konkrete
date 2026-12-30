@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Непрозрачность",
   "persephone.debug.video.playback.pause_with_game": "Пауза вместе с игрой",
   "persephone.debug.video.playback.pause_with_game.desc": "Ставит видео на паузу вместе с одиночным миром, поэтому в главном меню ничего не меняет.",
+  "persephone.debug.video.playback.preserving_pitch": "Сохранять высоту звука",
+  "persephone.debug.video.playback.preserving_pitch.desc": "Голоса и музыка звучат с обычной высотой, даже если видео идёт быстрее или медленнее.",
   "persephone.debug.video.playback.reopen": "Открыть заново",
   "persephone.debug.video.playback.reopen.desc": "Закрывает видео и открывает снова, чтобы проверить, как оно запускается.",
   "persephone.debug.video.playback.scaling": "Масштаб",

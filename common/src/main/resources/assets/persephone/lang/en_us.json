@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Opacity",
   "persephone.debug.video.playback.pause_with_game": "Pause with Game",
   "persephone.debug.video.playback.pause_with_game.desc": "Pauses the video while a singleplayer world is paused, so it does nothing in the title screen.",
+  "persephone.debug.video.playback.preserving_pitch": "Keep Pitch",
+  "persephone.debug.video.playback.preserving_pitch.desc": "Voices and music keep their normal pitch when the video is faster or slower.",
   "persephone.debug.video.playback.reopen": "Open Again",
   "persephone.debug.video.playback.reopen.desc": "Closes the video and opens it again, to test how it starts.",
   "persephone.debug.video.playback.scaling": "Scaling",

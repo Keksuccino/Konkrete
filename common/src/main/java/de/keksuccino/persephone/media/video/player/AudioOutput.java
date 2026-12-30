@@ -50,6 +50,12 @@ interface AudioOutput {
     long getPlayedFrames();
 
     /**
+     * Like {@link #getPlayedFrames()}, but also counts samples that the audio device already has, so it's too late to change them. That can be a lot earlier than when they can be heard, for example with wireless
+     * headphones.
+     */
+    long getMixedFrames();
+
+    /**
      * If everything that got queued got played, so the output stopped.
      */
     boolean isDry();

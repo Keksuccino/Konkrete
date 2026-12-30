@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Opacité",
   "persephone.debug.video.playback.pause_with_game": "Pause avec le jeu",
   "persephone.debug.video.playback.pause_with_game.desc": "Met la vidéo en pause tant qu'un monde solo est en pause. Sur l'écran titre, ça ne fait donc rien.",
+  "persephone.debug.video.playback.preserving_pitch": "Garder la hauteur du son",
+  "persephone.debug.video.playback.preserving_pitch.desc": "Les voix et la musique gardent leur hauteur normale quand la vidéo va plus vite ou plus lentement.",
   "persephone.debug.video.playback.reopen": "Rouvrir",
   "persephone.debug.video.playback.reopen.desc": "Ferme la vidéo et la rouvre, pour tester son démarrage.",
   "persephone.debug.video.playback.scaling": "Mise à l'échelle",

@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Deckkraft",
   "persephone.debug.video.playback.pause_with_game": "Mit Spiel pausieren",
   "persephone.debug.video.playback.pause_with_game.desc": "Pausiert das Video, solange eine Einzelspielerwelt pausiert ist. Im Titelbildschirm macht es also nichts.",
+  "persephone.debug.video.playback.preserving_pitch": "Tonhöhe behalten",
+  "persephone.debug.video.playback.preserving_pitch.desc": "Stimmen und Musik behalten ihre normale Tonhöhe, wenn das Video schneller oder langsamer läuft.",
   "persephone.debug.video.playback.reopen": "Neu öffnen",
   "persephone.debug.video.playback.reopen.desc": "Schließt das Video und öffnet es neu, um den Start zu testen.",
   "persephone.debug.video.playback.scaling": "Skalierung",

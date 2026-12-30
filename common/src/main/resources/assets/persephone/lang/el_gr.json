@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Αδιαφάνεια",
   "persephone.debug.video.playback.pause_with_game": "Παύση μαζί με το παιχνίδι",
   "persephone.debug.video.playback.pause_with_game.desc": "Σταματά το βίντεο όσο ένας κόσμος για έναν παίκτη είναι σε παύση, οπότε στην οθόνη τίτλου δεν κάνει τίποτα.",
+  "persephone.debug.video.playback.preserving_pitch": "Διατήρηση τόνου",
+  "persephone.debug.video.playback.preserving_pitch.desc": "Οι φωνές και η μουσική κρατούν τον κανονικό τους τόνο όταν το βίντεο είναι πιο γρήγορο ή πιο αργό.",
   "persephone.debug.video.playback.reopen": "Άνοιγμα ξανά",
   "persephone.debug.video.playback.reopen.desc": "Κλείνει το βίντεο και το ανοίγει ξανά, για να δεις πώς ξεκινάει.",
   "persephone.debug.video.playback.scaling": "Κλιμάκωση",

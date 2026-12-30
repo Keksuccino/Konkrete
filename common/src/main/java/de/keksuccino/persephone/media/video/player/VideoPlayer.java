@@ -339,7 +339,7 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Changes how fast the video plays. Also changes the pitch of the sound.
+     * Changes how fast the video plays. Also changes the pitch of the sound, except if {@link #setPreservingPitch(boolean)} is enabled.
      *
      * @param speed {@link #MIN_SPEED} to {@link #MAX_SPEED}, 1 is normal. Other values get clamped.
      */
@@ -349,6 +349,20 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
 
     public double getSpeed() {
         return this.engine.getSpeed();
+    }
+
+    /**
+     * If voices and music keep their normal pitch while the video plays faster or slower, see {@link #setSpeed(double)}. Otherwise, fast videos sound higher and slow ones deeper, like a tape. Disabled by default,
+     * and can get changed at any time. It makes no difference at normal speed.
+     *
+     * <p>{@link de.keksuccino.persephone.media.audio.TimeStretcher} does the work, which also works for other sounds. Very slow music sounds a bit rough with it.</p>
+     */
+    public void setPreservingPitch(boolean preservingPitch) {
+        this.engine.setPreservingPitch(preservingPitch);
+    }
+
+    public boolean isPreservingPitch() {
+        return this.engine.isPreservingPitch();
     }
 
     public void setLooping(boolean looping) {

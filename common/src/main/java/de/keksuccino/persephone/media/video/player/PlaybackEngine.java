@@ -89,6 +89,8 @@ final class PlaybackEngine {
     private boolean playAfterSuspension;
     boolean loop;
     private double speed = 1.0D;
+    /** If the sound keeps its pitch at every speed. */
+    boolean preservingPitch;
     @Nullable
     volatile Seek pendingSeek;
     /** If the last requested seek wasn't an exact one. */
@@ -405,6 +407,19 @@ final class PlaybackEngine {
             this.clock.setSpeed(speed, this.nanoTime.getAsLong());
         }
         this.wakeAll();
+    }
+
+    void setPreservingPitch(boolean preservingPitch) {
+        synchronized (this.lock) {
+            this.preservingPitch = preservingPitch;
+        }
+        this.wakeAll();
+    }
+
+    boolean isPreservingPitch() {
+        synchronized (this.lock) {
+            return this.preservingPitch;
+        }
     }
 
     /**

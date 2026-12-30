@@ -121,6 +121,8 @@
   "persephone.debug.video.playback.opacity": "Opaklık",
   "persephone.debug.video.playback.pause_with_game": "Oyunla birlikte duraklat",
   "persephone.debug.video.playback.pause_with_game.desc": "Tek oyunculu bir dünya duraklatıldığında videoyu da duraklatır, yani ana menüde bir etkisi yoktur.",
+  "persephone.debug.video.playback.preserving_pitch": "Ses perdesini koru",
+  "persephone.debug.video.playback.preserving_pitch.desc": "Video hızlansa da yavaşlasa da sesler ve müzik normal perdesinde kalır.",
   "persephone.debug.video.playback.reopen": "Yeniden aç",
   "persephone.debug.video.playback.reopen.desc": "Nasıl başladığını test etmek için videoyu kapatıp yeniden açar.",
   "persephone.debug.video.playback.scaling": "Ölçekleme",

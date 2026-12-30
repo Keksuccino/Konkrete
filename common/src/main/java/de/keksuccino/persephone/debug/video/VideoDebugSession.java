@@ -36,6 +36,7 @@ final class VideoDebugSession {
     final VideoEventLog events = new VideoEventLog();
     boolean looping = true;
     double speed = 1.0D;
+    boolean preservingPitch;
     float volume = 1.0F;
     boolean muted;
     SoundSource soundSource = SoundSource.MASTER;
@@ -122,6 +123,7 @@ final class VideoDebugSession {
         if (player == null) return;
         player.setLooping(this.looping);
         player.setSpeed(this.speed);
+        player.setPreservingPitch(this.preservingPitch);
         player.setVolume(this.volume);
         player.setMuted(this.muted);
         player.setSoundSource(this.soundSource);
