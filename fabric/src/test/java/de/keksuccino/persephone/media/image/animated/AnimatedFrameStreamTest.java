@@ -8,14 +8,19 @@ import de.keksuccino.persephone.media.image.apng.ApngTestFiles;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -499,6 +504,30 @@ class AnimatedFrameStreamTest {
         stream.close();
 
         assertTrue(source.isClosed());
+    }
+
+    /**
+     * With a lower priority, animations nearly stand still on Windows while the game needs all processors.
+     */
+    @Test
+    void imagesGetDecodedWithNormalPriority() throws Exception {
+        ByteArrayOutputStream still = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB), "png", still);
+        for (byte[] file : List.of(ApngTestFiles.threeFrames(0), still.toByteArray())) {
+            Thread testThread = Thread.currentThread();
+            CompletableFuture<Integer> priority = new CompletableFuture<>();
+            ApngImage image = ApngReader.read(new AnimatedImageTestSupport.MemorySource(file) {
+                @Override
+                public int read(@NotNull ByteBuffer target, long position) throws IOException {
+                    if (Thread.currentThread() != testThread) priority.complete(Thread.currentThread().getPriority());
+                    return super.read(target, position);
+                }
+            }, "test.png");
+            try (AnimatedFrameStream stream = new AnimatedFrameStream(image, image.getNumPlays(), "test.png")) {
+                stream.start();
+                assertEquals(Thread.NORM_PRIORITY, priority.get(10L, TimeUnit.SECONDS));
+            }
+        }
     }
 
     private AnimatedFrameStream stream(byte[] file) throws IOException {

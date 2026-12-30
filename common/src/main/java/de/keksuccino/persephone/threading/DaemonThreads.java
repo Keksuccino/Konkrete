@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>Work that only waits for files or the web is better in a {@link BackgroundTask}, which also can return a result and get cancelled. That class has an overview of all classes for threads.</p>
  *
- * <p>All threads have a number at the end of their name, like {@code MyMod-ImageDecoder-3}, and log exceptions that nobody caught. When the game closes, nothing waits for them, they just end
+ * <p>All threads have a normal priority, no matter who starts them, and a number at the end of their name, like {@code MyMod-ImageDecoder-3}. They log exceptions that nobody caught. When the game closes, nothing waits for them, they just end
  * somewhere in the middle of their work. Only the ones of {@link #newPool} get interrupted before that.</p>
  */
 public final class DaemonThreads {
@@ -69,6 +69,8 @@ public final class DaemonThreads {
     private static Thread create(@NotNull String name, @NotNull AtomicInteger counter, @NotNull Runnable task) {
         Thread thread = new Thread(Objects.requireNonNull(task), Objects.requireNonNull(name) + "-" + counter.incrementAndGet());
         thread.setDaemon(true);
+        // Otherwise it would get the priority of the current thread. The render thread has the highest one, so everything that starts there would slow down the game on Windows
+        thread.setPriority(Thread.NORM_PRIORITY);
         thread.setUncaughtExceptionHandler((failedThread, throwable) -> LOGGER.error("[PERSEPHONE] The thread '{}' failed!", failedThread.getName(), throwable));
         return thread;
     }

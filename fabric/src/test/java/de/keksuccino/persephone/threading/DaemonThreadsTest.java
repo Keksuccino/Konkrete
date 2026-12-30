@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -24,6 +25,22 @@ class DaemonThreadsTest {
         assertTrue(first.isDaemon());
         assertTrue(first.getName().startsWith("Test-Thread-"));
         assertNotEquals(first.getName(), second.getName());
+    }
+
+    @Test
+    void threadsDoNotInheritTheHighPriorityOfTheRenderThread() throws Exception {
+        CompletableFuture<Integer> started = new CompletableFuture<>();
+        CompletableFuture<Integer> pooled = new CompletableFuture<>();
+        ScheduledExecutorService pool = DaemonThreads.newPool("Test-Pool", 1);
+        Thread renderThread = new Thread(() -> {
+            DaemonThreads.start("Test-Thread", () -> started.complete(Thread.currentThread().getPriority()));
+            pool.execute(() -> pooled.complete(Thread.currentThread().getPriority()));
+        });
+        renderThread.setPriority(Thread.MAX_PRIORITY);
+        renderThread.start();
+        assertEquals(Thread.NORM_PRIORITY, started.get());
+        assertEquals(Thread.NORM_PRIORITY, pooled.get());
+        pool.shutdownNow();
     }
 
     @Test

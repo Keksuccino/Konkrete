@@ -14,7 +14,6 @@ import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -673,7 +672,9 @@ public final class AnimatedFrameStream implements AutoCloseable {
     }
 
     /**
-     * The threads that decode the frames of all images. They have a slightly lower priority than the main thread, so they never slow it down, and end if there is nothing to decode for a while.
+     * The threads that decode the frames of all images. They end if there is nothing to decode for a while.<br>
+     * They have the normal priority of {@link DaemonThreads}, which is lower than the one of the render thread on computers with more than 4 processors. <b>Never use an even lower one:</b> Windows nearly stops such threads while others need all
+     * processors, for example while a world gets loaded, and all animations would stand still.
      */
     private static final class DecoderPools {
 
@@ -685,12 +686,7 @@ public final class AnimatedFrameStream implements AutoCloseable {
         @NotNull
         private static ScheduledExecutorService create(@NotNull String name) {
             int threads = Math.clamp(Runtime.getRuntime().availableProcessors() / 4, 1, 3);
-            ThreadFactory factory = DaemonThreads.factory(name);
-            ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(threads, task -> {
-                Thread thread = factory.newThread(task);
-                thread.setPriority(Thread.NORM_PRIORITY - 1);
-                return thread;
-            });
+            ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(threads, DaemonThreads.factory(name));
             executor.setKeepAliveTime(KEEP_ALIVE_SECONDS, TimeUnit.SECONDS);
             executor.allowCoreThreadTimeOut(true);
             return executor;
