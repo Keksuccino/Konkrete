@@ -1,86 +1,84 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.container.ChromaPosition;
+import de.keksuccino.persephone.media.video.container.ColorInfo;
 import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
+import de.keksuccino.persephone.media.video.decoder.YuvMatrix;
+import de.keksuccino.persephone.media.video.decoder.color.LightMapping;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class VideoColorConversionTest {
 
-    private static final double[] BT_601 = {0.299D, 0.114D};
-    private static final double[] BT_709 = {0.2126D, 0.0722D};
-    private static final double[][] COLORS = {{0, 0, 0}, {1, 1, 1}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.25D, 0.5D, 0.75D}};
+    private static final int BT_709 = 1;
+    private static final int BT_2020 = 9;
 
-    @Test
-    void convertsColorsBack() {
-        for (boolean fullRange : new boolean[]{false, true}) {
-            for (int matrix : new int[]{5, 6}) assertConverts(matrix, fullRange, 1080, BT_601);
-            assertConverts(1, fullRange, 480, BT_709);
+    /**
+     * The numbers in the textures depend on the bit depth, but the shader has to get the same colors out of them.
+     */
+    @ParameterizedTest
+    @CsvSource({"8, 200, 90, 160", "10, 800, 360, 640", "12, 3200, 1440, 2560"})
+    void readsTheSameColorsFromAllTextures(int bitDepth, int y, int u, int v) {
+        PixelFormat format = new PixelFormat(bitDepth, 3, 1, 1);
+        VideoColors colors = colors(BT_709, BT_709, BT_709, false, ChromaPosition.UNSPECIFIED);
+        float[] info = VideoColorConversion.create(colors, null, format, 640, 480);
+        float[] matrix = YuvMatrix.create(colors, 8, 640, 480);
+        for (int row = 0; row < 12; row += 4) {
+            double expected = ((matrix[row] * 200) + (matrix[row + 1] * 90) + (matrix[row + 2] * 160)) / 255.0D + matrix[row + 3];
+            assertEquals(expected, (info[row] * read(bitDepth, y)) + (info[row + 1] * read(bitDepth, u)) + (info[row + 2] * read(bitDepth, v)) + info[row + 3], 1.0E-5D);
         }
     }
 
-    @Test
-    void picksMatrixOfVideosWithoutColorInformationByHeight() {
-        assertConverts(2, false, 576, BT_601);
-        assertConverts(2, false, 577, BT_709);
-    }
-
-    @Test
-    void identityMatrixStoresGreenBlueRed() {
-        assertArrayEquals(new double[]{0.75D, 0.25D, 0.5D}, convert(VideoColorConversion.create(colors(0, true, false, false), 16, 16), 0.25D, 0.5D, 0.75D), 1.0E-6D);
-        assertArrayEquals(new double[]{1.0D, 0.0D, 0.0D}, convert(VideoColorConversion.create(colors(0, false, false, false), 16, 16), 16 / 255.0D, 16 / 255.0D, 235 / 255.0D), 1.0E-6D);
-    }
-
-    @Test
-    void monochromeIgnoresChroma() {
-        assertArrayEquals(new double[]{0.4D, 0.4D, 0.4D}, convert(VideoColorConversion.create(colors(1, true, true, false), 16, 16), 0.4D, 0.9D, 0.1D), 1.0E-6D);
-        assertArrayEquals(new double[]{1.0D, 1.0D, 1.0D}, convert(VideoColorConversion.create(colors(1, false, true, false), 16, 16), 235 / 255.0D, 0.9D, 0.1D), 1.0E-6D);
+    /**
+     * What the shader gets when it reads a pixel.
+     */
+    private static double read(int bitDepth, int pixel) {
+        return (bitDepth == 8) ? (pixel / 255.0D) : ((pixel / 1024.0D) + HalfFloatPixels.getZero(bitDepth));
     }
 
     /**
-     * The first chroma pixel belongs to the left column of its luma pixels, and vertically between both rows, or to the upper row when it's colocated.
+     * The first chroma pixel belongs to the left column of its luma pixels, and vertically between both rows, or to the upper row when it's at the top left. Smaller shifts have as many chroma pixels as luma pixels in
+     * that direction. The center of the first luma pixel is (0.5, 0.5).
      */
-    @Test
-    void samplesChromaAtItsPosition() {
-        assertFirstChromaPixel(false, 0.5D, 1.0D);
-        assertFirstChromaPixel(true, 0.5D, 0.5D);
-    }
-
-    /**
-     * Checks that the given position in the picture, where the center of the top left pixel is (0.5, 0.5), hits the center of the first chroma pixel.
-     */
-    private static void assertFirstChromaPixel(boolean colocated, double x, double y) {
+    @ParameterizedTest
+    @CsvSource({"LEFT, 1, 1, 0.5, 1.0", "TOP_LEFT, 1, 1, 0.5, 0.5", "CENTER, 1, 1, 1.0, 1.0", "TOP, 1, 1, 1.0, 0.5", "LEFT, 1, 0, 0.5, 0.5", "CENTER, 0, 1, 0.5, 1.0", "CENTER, 0, 0, 0.5, 0.5"})
+    void samplesChromaAtItsPosition(ChromaPosition position, int shiftX, int shiftY, double x, double y) {
         // Odd sizes have one more chroma pixel than the half: 4x3 chroma pixels for 7x5 luma pixels
-        float[] info = VideoColorConversion.create(colors(1, false, false, colocated), 7, 5);
-        assertArrayEquals(new double[]{0.5D / 4, 0.5D / 3}, new double[]{(x * info[12]) + info[14], (y * info[13]) + info[15]}, 1.0E-6D);
+        PixelFormat format = new PixelFormat(8, 3, shiftX, shiftY);
+        float[] info = VideoColorConversion.create(colors(BT_709, BT_709, BT_709, false, position), null, format, 7, 5);
+        double[] firstPixel = {0.5D / format.planeWidth(1, 7), 0.5D / format.planeHeight(1, 5)};
+        assertArrayEquals(firstPixel, new double[]{(x * info[12]) + info[14], (y * info[13]) + info[15]}, 1.0E-6D);
+        // The next one is one or two luma pixels away
+        assertEquals(3.0D * firstPixel[0], ((x + (1 << shiftX)) * info[12]) + info[14], 1.0E-6D);
+        assertEquals(3.0D * firstPixel[1], ((y + (1 << shiftY)) * info[13]) + info[15], 1.0E-6D);
     }
 
-    private static void assertConverts(int matrix, boolean fullRange, int height, double @NotNull [] weights) {
-        float[] info = VideoColorConversion.create(colors(matrix, fullRange, false, false), 640, height);
-        for (double[] color : COLORS) {
-            double luma = (weights[0] * color[0]) + ((1.0D - weights[0] - weights[1]) * color[1]) + (weights[1] * color[2]);
-            double u = (color[2] - luma) / (2.0D * (1.0D - weights[1]));
-            double v = (color[0] - luma) / (2.0D * (1.0D - weights[0]));
-            double lumaRange = fullRange ? 255.0D : 219.0D;
-            double chromaRange = fullRange ? 255.0D : 224.0D;
-            double lumaStart = fullRange ? 0.0D : 16.0D;
-            assertArrayEquals(color, convert(info, ((luma * lumaRange) + lumaStart) / 255.0D, ((u * chromaRange) + 128.0D) / 255.0D, ((v * chromaRange) + 128.0D) / 255.0D), 1.0E-5D, "matrix " + matrix);
-        }
+    @Test
+    void everyVideoGetsTheCheapestShaderThatIsRight() {
+        assertSame(VideoShader.PLAIN, choose(8, BT_709, BT_709, BT_709));
+        assertSame(VideoShader.PLAIN, choose(8, VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED));
+        assertSame(VideoShader.DITHERED, choose(10, BT_709, BT_709, BT_709));
+        assertSame(VideoShader.WIDE_GAMUT, choose(8, BT_2020, BT_709, BT_2020));
+        assertSame(VideoShader.CONSTANT_LUMINANCE, choose(10, BT_2020, BT_709, ColorInfo.MATRIX_BT_2020_CONSTANT));
+        assertSame(VideoShader.PQ, choose(10, BT_2020, ColorInfo.TRANSFER_PQ, BT_2020));
+        assertSame(VideoShader.HLG, choose(10, BT_2020, ColorInfo.TRANSFER_HLG, BT_2020));
     }
 
-    private static double @NotNull [] convert(float @NotNull [] info, double y, double u, double v) {
-        double[] rgb = new double[3];
-        for (int row = 0; row < 3; row++) {
-            rgb[row] = (info[row * 4] * y) + (info[(row * 4) + 1] * u) + (info[(row * 4) + 2] * v) + info[(row * 4) + 3];
-        }
-        return rgb;
+    private static VideoShader choose(int bitDepth, int primaries, int transferCharacteristics, int matrix) {
+        return VideoShader.choose(LightMapping.create(colors(primaries, transferCharacteristics, matrix, false, ChromaPosition.UNSPECIFIED)), new PixelFormat(bitDepth, 3, 1, 1));
     }
 
     @NotNull
-    private static VideoColors colors(int matrix, boolean fullRange, boolean monochrome, boolean chromaColocated) {
-        return new VideoColors(VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED, matrix, fullRange, monochrome, chromaColocated ? ChromaPosition.TOP_LEFT : ChromaPosition.LEFT, HdrMetadata.UNKNOWN);
+    private static VideoColors colors(int primaries, int transferCharacteristics, int matrix, boolean fullRange, ChromaPosition position) {
+        return new VideoColors(primaries, transferCharacteristics, matrix, fullRange, false, position, HdrMetadata.UNKNOWN);
     }
 
 }

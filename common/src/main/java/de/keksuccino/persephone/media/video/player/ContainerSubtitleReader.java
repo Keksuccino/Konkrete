@@ -1,6 +1,5 @@
 package de.keksuccino.persephone.media.video.player;
 
-import de.keksuccino.persephone.media.subtitle.SubtitleFormat;
 import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
 import de.keksuccino.persephone.media.subtitle.SubtitleRenderer;
 import de.keksuccino.persephone.media.subtitle.SubtitleRenderers;
@@ -11,6 +10,7 @@ import de.keksuccino.persephone.media.video.container.Demuxer;
 import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.SubtitleTrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.EOFException;
@@ -36,9 +36,9 @@ final class ContainerSubtitleReader implements SubtitleReader {
         try {
             SubtitleTrackInfo info = findTrack(demuxer, track);
             demuxer.selectTracks(track);
-            this.renderer = SubtitleRenderers.create(info, (info.format() == SubtitleFormat.ASS) ? findFonts(demuxer, bytes) : List.of(), options);
+            this.renderer = SubtitleRenderers.create(info, info.format().isText() ? findFonts(demuxer, bytes) : List.of(), options);
         } catch (Throwable ex) {
-            demuxer.close();
+            CloseableUtils.closeAfterProblem(demuxer, ex);
             throw ex;
         }
     }

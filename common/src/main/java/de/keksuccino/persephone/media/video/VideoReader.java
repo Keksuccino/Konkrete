@@ -8,6 +8,7 @@ import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.container.VideoTrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoDecoder;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.io.Closeable;
@@ -33,7 +34,10 @@ import java.nio.file.Path;
  * }</pre>
  * <b>Always close a reader.</b> Otherwise the threads of the decoder run until the game exits, and the file can stay open too.<br>
  * All methods wait for the file or the decoder, so don't use them on the render thread. A reader has to be used by one thread at a time. Only {@link #close()} can get called by
- * any thread, also to abort a waiting read.
+ * any thread, also to abort a waiting read.<br><br>
+ *
+ * <b>Never use a reader on a thread with a low priority</b>, not even for thumbnails that nobody waits for. All videos share a lock. Windows can stop such a thread for seconds while the computer is busy, and if it has the lock
+ * at that moment, all videos that play stand still too. The threads of {@link de.keksuccino.persephone.threading.DaemonThreads} have the right priority.
  */
 public final class VideoReader implements Closeable {
 
@@ -63,11 +67,7 @@ public final class VideoReader implements Closeable {
             this.decoder = VideoDecoders.prepare(this.demuxer.getVideoTrack()).create();
             this.demuxer.selectTracks(this.demuxer.getVideoTrack().track());
         } catch (Throwable ex) {
-            try {
-                this.demuxer.close();
-            } catch (IOException closeEx) {
-                ex.addSuppressed(closeEx);
-            }
+            CloseableUtils.closeAfterProblem(this.demuxer, ex);
             throw ex;
         }
     }
@@ -141,9 +141,6 @@ public final class VideoReader implements Closeable {
     /**
      * Returns the next picture, with its time in nanoseconds as timestamp. {@link DecodedPicture#release()} has to get called exactly once when nobody needs the picture anymore,
      * because its memory gets used again after that.<br><br>
-     *
-     * HDR videos normally get refused when they get opened. But some AV1 videos only tell it in their video data. Their pictures get returned like all others, with
-     * {@code picture.colors.hdr()} being true, and {@link DecodedPicture#toArgb()} gives wrong colors for them.
      *
      * @return NULL at the end of the video.
      * @throws VideoFormatException If a part of the video is broken or not supported. All pictures in front of it got returned before. If the problem is

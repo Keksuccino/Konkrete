@@ -54,16 +54,12 @@ public class VideoFormatException extends IOException {
         VIDEO_CODEC,
         /** The codec of the audio isn't supported. The video still works without sound. Detail: name of the codec, like "AAC". */
         AUDIO_CODEC,
-        /** The audio has more than two channels. The video still works without sound. Detail: number of channels. */
+        /**
+         * The audio has more channels than its codec allows, or nobody knows what they are for. Normal surround sound works. The video still works without sound. Detail: number of channels.
+         */
         AUDIO_CHANNELS,
         /** Detail: name of the format, like "VobSub". */
         SUBTITLE_FORMAT,
-        /** Detail: bits per color channel, 10 or 12. */
-        BIT_DEPTH,
-        /** Detail: name of the format, like "4:4:4". */
-        CHROMA_FORMAT,
-        /** HDR video (PQ or HLG). */
-        HDR,
         /** The video is too large. Details: width and height. */
         RESOLUTION
 

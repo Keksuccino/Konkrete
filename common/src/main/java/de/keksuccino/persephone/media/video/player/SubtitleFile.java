@@ -19,8 +19,8 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
 /**
- * Subtitles that come in a separate file next to the video, for {@link VideoPlayer#setSubtitleFile(SubtitleFile)}: SRT, ASS, SSA or SUP (PGS). The content of the file counts, not its name. Text can
- * have any common encoding.<br>
+ * Subtitles that come in a separate file next to the video, for {@link VideoPlayer#setSubtitleFile(SubtitleFile)}: SRT, ASS, SSA, VTT (WebVTT) or SUP (PGS). The content of the file counts, not its
+ * name. Text can have any common encoding.<br>
  * Nothing gets opened or downloaded before a player needs it. So nothing gets thrown here if the file is missing or broken, see {@link VideoPlayer#getSubtitleProblem()}.<br>
  * The same object can get used by several players and as often as needed. Everything that doesn't come from {@link #ofFile(Path)} gets loaded only once and then stays in the memory for as long as the
  * object exists. So don't keep objects that nobody needs anymore. They don't have to get closed.

@@ -197,7 +197,15 @@ final class SubtitleTexture implements SubtitleSink {
      */
     private void recycle(@NotNull Buffer buffer) {
         if (buffer.isClosed()) return;
-        buffer.map();
+        try {
+            buffer.map();
+        } catch (RuntimeException ex) {
+            // Nobody catches it here, so it would crash the game. The next subtitles get a new buffer
+            synchronized (this.lock) {
+                this.closeBuffer(buffer);
+            }
+            return;
+        }
         synchronized (this.lock) {
             this.freeBuffers.add(buffer);
         }

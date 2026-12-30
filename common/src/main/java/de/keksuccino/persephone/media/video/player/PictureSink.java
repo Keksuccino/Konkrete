@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.io.Closeable;
 
 /**
@@ -17,9 +18,11 @@ interface PictureSink extends Closeable {
     /**
      * Shows the staged picture. Only gets called by the render thread.
      *
-     * @return False if that isn't possible right now, for example because the GPU is too busy. The picture stays staged then, and it has to get tried again in the next frame.
+     * @param picture The staged picture itself at the first try, NULL for all later ones. The pixels are there already, but if the GPU can't show them, they have to get prepared again in another way. It gets released right after the call.
+     * @return Everything except for {@link UploadResult#LATEST} means that it has to get called again in the next frame, for example because the GPU is too busy.
      */
-    boolean uploadStaged();
+    @NotNull
+    UploadResult uploadStaged(@Nullable DecodedPicture picture);
 
     @Override
     void close();

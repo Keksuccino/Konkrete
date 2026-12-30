@@ -15,9 +15,11 @@
  *     <caption>Supported videos</caption>
  *     <tr><th></th><th>Supported</th><th>Not supported</th></tr>
  *     <tr><td>Container</td><td>MP4, also fragmented, WebM and MKV</td><td>Others, like AVI and OGV</td></tr>
- *     <tr><td>Video</td><td>AV1, VP9 and VP8 with 8-bit 4:2:0 colors, SDR</td><td>Other codecs like H.264 and H.265, 10-bit, 12-bit, 4:2:2, 4:4:4, HDR, transparency</td></tr>
- *     <tr><td>Audio</td><td>Opus and Vorbis, mono or stereo</td><td>Other codecs like AAC and MP3, surround sound</td></tr>
- *     <tr><td>Subtitles</td><td>ASS, SSA, SRT and PGS, as tracks in MKV files or in separate files</td><td>Tracks in MP4 files, other formats like VobSub and WebVTT</td></tr>
+ *     <tr><td>Video</td><td>AV1, VP9 and VP8</td><td>Other codecs like H.264 and H.265, transparency</td></tr>
+ *     <tr><td>Colors</td><td>8, 10 and 12 bits, 4:2:0, 4:2:2, 4:4:0, 4:4:4, RGB and black and white. HDR (PQ, HLG) gets converted to the colors of a normal screen</td><td>Showing HDR as HDR, because the game
+ *     only draws normal colors</td></tr>
+ *     <tr><td>Audio</td><td>Opus, Vorbis, MP3, FLAC, AC-3 and PCM. Surround sound gets mixed to stereo</td><td>Other codecs like AAC, E-AC-3 and DTS</td></tr>
+ *     <tr><td>Subtitles</td><td>ASS, SSA, SRT, WebVTT and PGS, as tracks in MKV files or in separate files. In MP4 files, WebVTT and Timed Text</td><td>Other formats like VobSub, closed captions and TTML</td></tr>
  *     <tr><td>Picture size</td><td>Up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side</td><td>Larger videos, like 8K</td></tr>
  * </table>
  *
@@ -25,7 +27,7 @@
  * Transparent videos get decoded without their transparency. Files can have several audio and subtitle tracks to choose from, but only one of their video tracks can get played.<br><br>
  *
  * The CPU does all of the decoding, so 4K can be too much for slow computers. 1080p is the safest choice, 1440p is the highest recommended size. Lower frame rates and bitrates help
- * too.<br><br>
+ * too. Videos with 10 bits need a bit more time per picture, and twice the memory.<br><br>
  *
  * Web videos start to play while the rest of them still gets downloaded. <b>Many MP4 files can't do that:</b> they have their index (the moov box) at the end, so they only start when everything
  * is downloaded. People who make videos for the web should know about this, because it looks like a very slow start to them. The index has to be at the start of the file, which is an option called

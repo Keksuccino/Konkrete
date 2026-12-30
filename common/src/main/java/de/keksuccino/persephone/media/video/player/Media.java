@@ -20,6 +20,7 @@ interface Media extends Closeable {
 
     /**
      * @param track An audio track that can get played.
+     * @throws de.keksuccino.persephone.media.video.VideoFormatException If it turns out now that the track can't get played.
      */
     @NotNull
     PacketReader openAudioReader(@NotNull TrackInfo track) throws IOException;
@@ -33,6 +34,13 @@ interface Media extends Closeable {
      */
     @NotNull
     AudioDecoder createAudioDecoder(@NotNull TrackInfo track) throws IOException;
+
+    /**
+     * Returns how much earlier than a position the audio decoder has to start, so everything from there on sounds right. In microseconds.
+     *
+     * @param track An audio track that can get played.
+     */
+    long getAudioPreRoll(@NotNull TrackInfo track);
 
     /**
      * Frees everything that doesn't belong to one of the readers.

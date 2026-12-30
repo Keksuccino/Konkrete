@@ -6,6 +6,7 @@ import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.Degradation;
 import de.keksuccino.persephone.media.video.player.PlaybackSimulation.Shown;
+import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,9 +18,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -57,6 +61,7 @@ class PlaybackEngineTest {
             assertEquals(0, simulation.media.openReaders);
             assertEquals(0, simulation.media.openDecoders);
             assertFalse(simulation.media.hasLeakedPictures());
+            assertEquals(0L, simulation.loopMemory.getUsed());
             assertSame(VideoPlayerState.CLOSED, simulation.engine.getState());
         }
     }
@@ -204,6 +209,32 @@ class PlaybackEngineTest {
         assertNull(simulation.engine.getAudioProblem());
     }
 
+    /**
+     * In web videos, the real codec of the sound can turn out late.
+     */
+    @Test
+    void audioThatTurnsOutToBeUnsupportedDoesNotStopTheVideo() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.media.audioProblem = new VideoFormatException(Problem.AUDIO_CODEC, "MP2");
+        simulation.engine.play();
+        simulation.run(1000);
+        assertEquals(VideoPlayerState.PLAYING, simulation.engine.getState());
+        assertEquals(60.0D, simulation.shown.size(), 5.0D);
+        assertNull(simulation.engine.getAudioSelection());
+        assertSame(simulation.media.audioProblem, simulation.engine.getAudioProblem());
+
+        // The one that plays goes on if only the next one has a problem
+        simulation.media.audioProblem = null;
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(0));
+        simulation.run(1000);
+        simulation.media.audioProblem = new VideoFormatException(Problem.AUDIO_CODEC, "MP2");
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(1));
+        simulation.run(1000);
+        assertEquals(FakeMedia.AUDIO_TRACKS.get(0), simulation.engine.getAudioSelection());
+        assertTrue(simulation.audio.getCurrentSample() > 0);
+        assertSame(simulation.media.audioProblem, simulation.engine.getAudioProblem());
+    }
+
     @Test
     void audioTracksChangeAtTheEndOfALoop() {
         PlaybackSimulation simulation = this.create(120, 60.0D, 60, 2.0D);
@@ -217,7 +248,36 @@ class PlaybackEngineTest {
             assertEquals(VideoPlayerState.PLAYING, simulation.engine.getState());
         }
         assertEquals(12, simulation.loops);
-        assertEquals(2, simulation.media.openReaders);
+        // The one of the current audio track. The pictures come from the recorded loop
+        assertEquals(1, simulation.media.openReaders);
+    }
+
+    /**
+     * The length doesn't change anymore once it's known. Here, it's the one of the pictures, because there was no sound at first. The sound that somebody turns on later is much longer, and the rest of it must not play
+     * over the start of the next loop.
+     */
+    @Test
+    void soundThatIsLongerThanTheLoopEndsWithIt() {
+        PlaybackSimulation simulation = this.create(180, 60.0D, 60, 8.0D);
+        simulation.engine.setLoop(true);
+        simulation.engine.selectAudio(null);
+        simulation.engine.play();
+        simulation.run(4000);
+        long length = simulation.engine.length;
+        assertEquals(3_000_000.0D, length, 1.0D);
+        simulation.engine.selectAudio(FakeMedia.AUDIO_TRACKS.get(0));
+        simulation.run(500);
+        for (int i = 0; i < 90; i++) {
+            simulation.run(100);
+            // Right at the border, the sound is still the one of the end
+            if (simulation.engine.getTime() > 60_000L) assertEquals(0.0D, getAudioDelay(simulation), 30.0D, "At " + simulation.engine.getTime());
+        }
+        assertEquals(4, simulation.loops);
+        // Without the loop, the video ends at its length too
+        simulation.engine.setLoop(false);
+        simulation.run(3000);
+        assertEquals(VideoPlayerState.ENDED, simulation.engine.getState());
+        assertEquals(length, simulation.engine.getTime());
     }
 
     // -------- Smoothness and sync --------
@@ -858,6 +918,115 @@ class PlaybackEngineTest {
     // -------- Slow computers and other problems --------
 
     @Test
+    void largePicturesNeedAShorterQueue() {
+        for (int expected : new int[]{PictureMemory.MIN_PICTURES, 9, PictureMemory.MAX_PICTURES}) {
+            PictureMemory memory = new PictureMemory((PictureMemory.DECODER_FRAMES + expected) * FakeMedia.FRAME_BYTES);
+            PlaybackSimulation simulation = new PlaybackSimulation(6000, 60.0D, 120, 100 * SAMPLE_RATE, new LoopMemory(0L), memory);
+            this.simulations.add(simulation);
+            simulation.engine.play();
+            simulation.run(1000);
+            assertEquals(expected, simulation.engine.pictures.size(), 1.0D);
+            // Closing the decoder gives the memory back
+            simulation.engine.close();
+            simulation.run(5);
+            assertEquals(expected, memory.reserve(FakeMedia.FRAME_BYTES));
+        }
+    }
+
+    @Test
+    void theQueueGetsLongerWhenAnotherVideoEnds() {
+        PictureMemory memory = new PictureMemory((PictureMemory.DECODER_FRAMES + PictureMemory.MAX_PICTURES) * FakeMedia.FRAME_BYTES);
+        List<PlaybackSimulation> videos = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            PlaybackSimulation simulation = new PlaybackSimulation(6000, 60.0D, 60, 0, new LoopMemory(0L), memory);
+            this.simulations.add(simulation);
+            videos.add(simulation);
+            simulation.engine.play();
+            simulation.run(500);
+        }
+        assertEquals(PictureMemory.MIN_PICTURES, videos.get(1).engine.pictures.size(), 1.0D);
+        videos.get(0).engine.close();
+        videos.get(0).run(5);
+        videos.get(1).run(2000);
+        assertEquals(PictureMemory.MAX_PICTURES, videos.get(1).engine.pictures.size(), 1.0D);
+    }
+
+    /** The first seconds of a game are much slower than the rest, so the first pictures can already be too late, and all others after them. */
+    @Test
+    void aSlowStartLowersTheQualityToo() {
+        PlaybackSimulation simulation = this.create(6000, 60.0D, 6000, 100.0D);
+        simulation.engine.play();
+        simulation.runUntil(() -> simulation.engine.getTime() > 0L, 5000);
+        simulation.media.decodeNanos = 400_000_000L;
+        simulation.run(1600);
+        assertNotSame(Degradation.NONE, simulation.media.degradation);
+        simulation.media.decodeNanos = 2_000_000L;
+        simulation.run(20_000);
+        assertSame(Degradation.NONE, simulation.media.degradation);
+        assertTrue((simulation.engine.getTime() - simulation.getVisibleTime()) < 100_000L);
+    }
+
+    /** The pictures that get decoded during a pause have no deadline, so they can't be too late. */
+    @Test
+    void pausedVideosGetAllPictures() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.play();
+        simulation.run(500);
+        for (int i = 0; i < 30; i++) {
+            simulation.engine.play();
+            simulation.run(103);
+            simulation.engine.pause();
+            simulation.run(100);
+            assertSame(Degradation.NONE, simulation.media.degradation);
+        }
+    }
+
+    @Test
+    void theDecoderOnlyTakesItsTimeWhileNobodyWaits() {
+        PlaybackSimulation simulation = this.create(6000, 60.0D, 120, 100.0D);
+        simulation.media.decodeNanos = 4_000_000L;
+        simulation.engine.play();
+        simulation.run(1000);
+        assertTrue(simulation.media.paced);
+        for (int i = 1; i <= 5; i++) {
+            int shown = simulation.shown.size();
+            simulation.engine.seek((i * 7L * SECOND) + 900_000L, true);
+            simulation.run(2);
+            while (simulation.shown.size() == shown) {
+                assertFalse(simulation.media.paced);
+                simulation.run(1);
+            }
+            simulation.run(500);
+            assertTrue(simulation.media.paced);
+        }
+        // The video starts again while the sound already plays
+        simulation.rendersPerSecond = 0.0D;
+        simulation.run(10_000);
+        int submitted = simulation.media.submittedPackets;
+        int shown = simulation.shown.size();
+        simulation.rendersPerSecond = 60.0D;
+        while (simulation.shown.size() == shown) {
+            if (simulation.media.submittedPackets > submitted) assertFalse(simulation.media.paced);
+            simulation.run(1);
+        }
+        assertTrue((simulation.media.submittedPackets - submitted) > 1);
+        simulation.run(500);
+        assertTrue(simulation.media.paced);
+        // Everything that gets decoded in a pause should be there before somebody goes on
+        simulation.engine.pause();
+        simulation.run(100);
+        assertFalse(simulation.media.paced);
+        simulation.engine.seek(50L * SECOND, true);
+        simulation.run(100);
+        assertFalse(simulation.media.paced);
+        // Nothing plays anymore after the end
+        simulation.engine.seek(99L * SECOND, true);
+        simulation.engine.play();
+        simulation.run(3000);
+        assertFalse(simulation.media.paced);
+    }
+
+    @Test
     void slowDecodingLowersTheQualityButNeverStopsTheSound() {
         PlaybackSimulation simulation = this.create(6000, 60.0D, 120, 100.0D);
         simulation.engine.play();
@@ -901,6 +1070,62 @@ class PlaybackEngineTest {
         assertEquals(5L * SECOND, simulation.getVisibleTime());
     }
 
+    /**
+     * If the CPU has to convert large pictures, the sink can always be behind. The player still has to know what is on the screen, for example for the subtitles.
+     */
+    @Test
+    void slowSinksStillShowPictures() {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.olderPictures = 2;
+        simulation.engine.play();
+        simulation.run(1000);
+        // Every picture gets replaced by the next one before the sink is done with it
+        int shown = simulation.shown.size();
+        simulation.run(2000);
+        assertEquals(shown, simulation.shown.size());
+        assertTrue(Math.abs(simulation.engine.getPictureTime() - simulation.engine.getTime()) < 50_000L);
+        // The latest one still follows, because there is no newer one anymore
+        simulation.engine.pause();
+        simulation.run(100);
+        assertEquals(shown + 1, simulation.shown.size());
+        assertEquals(simulation.getVisibleTime(), simulation.engine.getPictureTime());
+    }
+
+    /**
+     * Copying a large picture can take longer than a whole frame of the game, so the game has to go on without it. A frame that waits anyway would show pictures here as soon as the other thread gives up.
+     */
+    @Test
+    void framesDoNotWaitForAPictureThatGetsCopied() throws InterruptedException {
+        PlaybackSimulation simulation = this.create(600, 60.0D, 60, 10.0D);
+        simulation.engine.play();
+        simulation.run(1000);
+        int shown = simulation.shown.size();
+        CountDownLatch copying = new CountDownLatch(1);
+        CountDownLatch copied = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            simulation.engine.pictureLock.lock();
+            copying.countDown();
+            try {
+                copied.await(2L, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+            } finally {
+                simulation.engine.pictureLock.unlock();
+            }
+        });
+        worker.start();
+        copying.await();
+        simulation.setWorkerBlocked(true);
+        simulation.run(100);
+        assertEquals(shown, simulation.shown.size());
+        copied.countDown();
+        worker.join();
+        simulation.setWorkerBlocked(false);
+        simulation.run(1000);
+        assertTrue(simulation.shown.size() > (shown + 55), (simulation.shown.size() - shown) + " pictures");
+        Shown last = simulation.shown.get(simulation.shown.size() - 1);
+        assertTrue(Math.abs(last.position() - last.time()) < 30_000L, last.toString());
+    }
+
     @Test
     void soundGoesOnWhenTheWorkerIsBusy() {
         PlaybackSimulation simulation = this.create(1200, 60.0D, 60, 20.0D);
@@ -929,7 +1154,10 @@ class PlaybackEngineTest {
             simulation.run(3000);
             simulation.freeze(3000);
             assertTrue(simulation.runUntil(() -> Math.abs(simulation.engine.getTime() - simulation.getVisibleTime()) < 40_000L, 1000) < 300.0D);
+            int shown = simulation.shown.size();
             simulation.run(1000);
+            // The picture must not be far ahead of the sound, because it would stand still until the sound is there too
+            assertTrue((simulation.shown.size() - shown) > 45, (simulation.shown.size() - shown) + " pictures");
             assertSame(VideoPlayerState.PLAYING, simulation.engine.getState());
             if (audioSeconds > 0.0D) assertHeardWithoutGap(simulation, 0L, 0);
         }
@@ -962,7 +1190,8 @@ class PlaybackEngineTest {
 
     @Test
     void invisibleVideosLoopAndEndToo() {
-        for (double audioSeconds : new double[]{3.0D, 0.0D}) {
+        // The last sound is a bit shorter than the pictures, so some of these never get shown
+        for (double audioSeconds : new double[]{3.0D, 0.0D, 2.95D}) {
             PlaybackSimulation simulation = this.create(180, 60.0D, 60, audioSeconds);
             simulation.rendersPerSecond = 0.0D;
             simulation.engine.setLoop(true);
@@ -975,7 +1204,7 @@ class PlaybackEngineTest {
             // Shows the last picture as soon as somebody looks at it
             simulation.rendersPerSecond = 60.0D;
             simulation.run(300);
-            assertEquals(simulation.media.getFrameTime(179), simulation.getVisibleTime());
+            assertEquals(simulation.media.getFrameTime((audioSeconds == 2.95D) ? 176 : 179), simulation.getVisibleTime());
             assertSame(VideoPlayerState.ENDED, simulation.engine.getState());
         }
     }
@@ -1008,6 +1237,60 @@ class PlaybackEngineTest {
         simulation.engine.stepForward();
         simulation.run(500);
         assertEquals(before + 16_667L, simulation.getVisibleTime(), 1.0D);
+    }
+
+    /**
+     * Frames that no other frame needs get left out on a computer that is much too slow. Every second one here, but not the one that somebody wants to see.
+     */
+    @Test
+    void jumpsDuringAPauseShowTheRightPictureOnSlowComputersToo() {
+        PlaybackSimulation simulation = this.create(6000, 60.0D, 60, 100.0D);
+        simulation.media.decodeNanos = 60_000_000L;
+        simulation.engine.play();
+        simulation.runUntil(() -> simulation.media.degradation == Degradation.SKIP_FRAMES, 10_000);
+        simulation.engine.pause();
+        for (int frame : new int[]{601, 1202, 5999}) {
+            simulation.engine.seek(simulation.media.getFrameTime(frame), true);
+            simulation.run(5000);
+            assertEquals(simulation.media.getFrameTime(frame), simulation.getVisibleTime());
+        }
+    }
+
+    /**
+     * The sound ends 50 milliseconds before the pictures, so the last ones never get shown. The end gets found while the video goes there, or it's known already.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void jumpsToTheEndShowTheLastVisiblePicture(boolean knownEnd) {
+        PlaybackSimulation simulation = this.create(180, 60.0D, 60, 2.95D);
+        simulation.engine.play();
+        simulation.run(knownEnd ? 2500 : 300);
+        assertEquals(knownEnd, simulation.engine.length >= 0L);
+        simulation.engine.seek(1_000_000L, true);
+        simulation.run(300);
+        simulation.engine.seek(100L * SECOND, true);
+        simulation.run(500);
+        assertSame(VideoPlayerState.ENDED, simulation.engine.getState());
+        assertEquals(simulation.media.getFrameTime(176), simulation.getVisibleTime());
+    }
+
+    /**
+     * There is no picture for the current position, and there never will be one.
+     */
+    @Test
+    void waitingForABrokenPictureCostsNothing() throws InterruptedException {
+        PlaybackSimulation simulation = this.create(120, 60.0D, 30, 0.0D);
+        for (int i = 90; i < 120; i++) simulation.media.brokenFrames.add(i);
+        simulation.run(500);
+        simulation.engine.seek(1_700_000L, true);
+        simulation.run(500);
+        assertTrue(simulation.engine.getWorker().work() > SECOND);
+        simulation.run(31_000);
+        assertEquals(0, simulation.media.openDecoders);
+        assertEquals(PlaybackWorker.WAIT_FOR_CHANGE, simulation.engine.getWorker().work());
+        simulation.engine.seek(0L, true);
+        simulation.run(500);
+        assertEquals(0L, simulation.getVisibleTime());
     }
 
     @Test
@@ -1118,13 +1401,11 @@ class PlaybackEngineTest {
         PlaybackSimulation broken = this.create(60, 60.0D, 30, 1.0D);
         for (int i = 0; i < 60; i++) broken.media.brokenFrames.add(i);
         PlaybackSimulation unsupported = this.create(60, 60.0D, 30, 1.0D);
-        unsupported.media.decodeProblem = new VideoFormatException(Problem.BIT_DEPTH, 10);
+        unsupported.media.decodeProblem = new VideoFormatException(Problem.RESOLUTION, 9000, 9000);
         PlaybackSimulation missing = this.create(60, 60.0D, 30, 1.0D);
         missing.media.openProblem = new IOException("test");
         PlaybackSimulation empty = this.create(0, 60.0D, 30, 1.0D);
-        PlaybackSimulation hdr = this.create(60, 60.0D, 30, 1.0D);
-        hdr.media.hdr = true;
-        for (PlaybackSimulation simulation : List.of(broken, unsupported, missing, empty, hdr)) {
+        for (PlaybackSimulation simulation : List.of(broken, unsupported, missing, empty)) {
             assertNull(simulation.engine.getError());
             simulation.engine.play();
             simulation.run(500);
@@ -1143,8 +1424,6 @@ class PlaybackEngineTest {
         assertSame(unsupported.media.decodeProblem, unsupported.engine.getError());
         assertSame(Problem.BROKEN_DATA, ((VideoFormatException) broken.engine.getError()).getProblem());
         assertSame(Problem.BROKEN_DATA, ((VideoFormatException) empty.engine.getError()).getProblem());
-        assertSame(Problem.HDR, ((VideoFormatException) hdr.engine.getError()).getProblem());
-        assertTrue(hdr.shown.isEmpty());
     }
 
     /**
@@ -1155,6 +1434,7 @@ class PlaybackEngineTest {
         Random random = new Random(42L);
         for (int round = 0; round < 60; round++) {
             PlaybackSimulation simulation = this.create(1 + random.nextInt(400), 60.0D, 1 + random.nextInt(90), random.nextBoolean() ? 0.0D : (random.nextDouble() * 7.0D));
+            simulation.workerSleeps = true;
             simulation.media.decodeNanos = 1_000_000L + random.nextInt(40_000_000);
             if (random.nextInt(4) == 0) simulation.media.brokenFrames.add(1 + random.nextInt(100));
             int commands = random.nextInt(60);

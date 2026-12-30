@@ -97,6 +97,8 @@ final class PlaybackWorker {
 
     private long play() throws IOException, InterruptedException {
         if (this.media == null) this.open();
+        // Has to come first, because a video only gets recorded if it's known at its start that it loops
+        this.updateLooping();
         this.startPendingSeek();
         this.updateVideoTrack();
         this.updateAudioSelection();
@@ -119,7 +121,8 @@ final class PlaybackWorker {
     private void open() throws IOException {
         // A seek can't cancel opening the video, because it needs the opened video itself
         Media media = this.engine.source.open(() -> this.engine.closed || ((this.media != null) && (this.engine.pendingSeek != null)));
-        this.video = new VideoTrack(media, this.engine.pictures, this.engine.clock, this.lock, this.engine.nanoTime);
+        this.video = new VideoTrack(media, this.engine.pictures, this.engine.clock, this.lock, this.engine.nanoTime, this.engine.loopMemory, this.engine.pictureMemory);
+        // From here on, a seek can cancel everything that waits
         this.media = media;
         this.engine.onOpened(media.getInfo());
         // Has to be there before the clock runs for the first time, otherwise the video would start without sound
@@ -129,10 +132,22 @@ final class PlaybackWorker {
         }
     }
 
+    private void updateLooping() {
+        boolean loop;
+        synchronized (this.lock) {
+            loop = this.engine.loop;
+        }
+        this.video.setLooping(loop);
+    }
+
     private void startPendingSeek() throws IOException {
         Seek seek;
+        long pictureStart;
+        long lastVisibleTime;
         synchronized (this.lock) {
             seek = this.engine.pendingSeek;
+            pictureStart = this.engine.pictureStart;
+            lastVisibleTime = this.engine.getLastVisibleTime();
             if (seek == null) return;
             if (!seek.exact() && this.isFastSeekUnfinished()) return;
             this.engine.pendingSeek = null;
@@ -149,7 +164,7 @@ final class PlaybackWorker {
         long time = (duration > 0L) ? Math.min(seek.time(), duration) : seek.time();
         this.setVideoReleased(false);
         if (seek.exact()) {
-            this.video.start(0L, time);
+            this.video.start(0L, Math.min(time, lastVisibleTime), pictureStart);
         } else {
             time = this.video.startAtKeyFrame(0L, time);
         }
@@ -173,14 +188,20 @@ final class PlaybackWorker {
     private void updateVideoTrack() throws IOException {
         long time;
         long loopStart;
+        long pictureStart;
+        long lastVisibleTime;
         boolean needed;
         boolean tooFarBehind;
+        boolean forgotten;
         synchronized (this.lock) {
             long now = this.engine.nanoTime.getAsLong();
             boolean visible = this.engine.isVisible(now);
+            forgotten = this.engine.isForgotten(now);
             boolean playing = this.engine.playing;
             time = this.engine.clock.get(now);
             loopStart = this.engine.loopStart;
+            pictureStart = this.engine.pictureStart;
+            lastVisibleTime = this.engine.getLastVisibleTime();
             needed = this.engine.pictureNeeded || (this.engine.pendingSteps > 0) || (visible && (playing || this.engine.pictureMissing));
             if (!needed && !this.video.isReleased() && (playing || this.engine.isIdle(now))) {
                 if (playing || (this.engine.pictures.findDue(time, 0L) != null)) this.engine.pictureMissing = true;
@@ -194,9 +215,10 @@ final class PlaybackWorker {
         }
         if (!needed) {
             this.video.release();
+            if (forgotten) this.video.forgetLoop();
         } else if (this.video.isReleased() || tooFarBehind) {
             this.setVideoReleased(false);
-            this.video.start(loopStart, time);
+            this.video.start(loopStart, Math.min(time, lastVisibleTime), pictureStart);
         }
     }
 
@@ -244,8 +266,26 @@ final class PlaybackWorker {
         }
         if (!audible) {
             this.replaceAudio(this.nextAudio, false);
-        } else if (!this.nextAudio.wasStarted()) {
-            this.nextAudio.start(loopStart, time);
+        } else if (!this.nextAudio.wasStarted() && !this.startAudio(this.nextAudio, current, loopStart, time)) {
+            this.nextAudio.close();
+            this.nextAudio = null;
+        }
+    }
+
+    /**
+     * Starts an audio track at a position. A web video can have more data by now than when it got opened, so it can turn out here that nobody can play the track, because it has another codec than what
+     * its header says. That's no reason to stop the video.
+     *
+     * @param current The track that plays if this one can't, or NULL for none.
+     * @return FALSE if the track can't get played.
+     */
+    private boolean startAudio(@NotNull AudioTrack track, @Nullable TrackInfo current, long loopStart, long time) throws IOException {
+        try {
+            track.start(loopStart, time);
+            return true;
+        } catch (VideoFormatException ex) {
+            this.engine.onAudioProblem(track.getInfo(), current, ex);
+            return false;
         }
     }
 
@@ -309,7 +349,10 @@ final class PlaybackWorker {
             this.engine.wakeAudio();
         }
         if (!start) return;
-        this.audio.start(loopStart, time);
+        if (!this.startAudio(this.audio, null, loopStart, time)) {
+            this.replaceAudio(null, false);
+            return;
+        }
         synchronized (this.lock) {
             if (generation == this.engine.getAudioGeneration()) this.engine.audioOutdated = false;
         }
@@ -334,9 +377,12 @@ final class PlaybackWorker {
             this.engine.applySteps();
             // There is no next picture
             if (this.video.isDrained() && (!this.engine.loop || (this.engine.length < 0L))) this.engine.pendingSteps = 0;
+            // Everything from the current position up to the end is broken, so the picture will never come. Waiting for it would keep the decoder forever
+            if (!this.engine.pictureNeeded && !this.engine.loop && this.engine.pictures.isEmpty() && this.video.isDrained()) this.engine.pictureMissing = false;
+            // Has to come first. If the video is over, the clock goes back to its end here. Otherwise, the pictures of a next loop that doesn't get played anymore would replace the last picture
+            this.engine.advance(now);
             // Keeps the video in sync for a while when the game doesn't render. The render thread itself decides about the pictures that are just a bit late
             if (this.engine.clock.isRunning()) this.engine.pictures.dropLate(this.engine.clock.get(now) - this.engine.pictureInterval);
-            this.engine.advance(now);
         }
     }
 
@@ -344,7 +390,8 @@ final class PlaybackWorker {
      * Copies the pixels of the next picture before the render thread needs them.
      */
     private boolean stageNextPicture() {
-        synchronized (this.engine.pictureLock) {
+        this.engine.pictureLock.lock();
+        try {
             DecodedPicture picture;
             synchronized (this.lock) {
                 picture = this.engine.findPictureToStage(this.engine.nanoTime.getAsLong());
@@ -354,6 +401,8 @@ final class PlaybackWorker {
             synchronized (this.lock) {
                 this.engine.stagedPicture = picture;
             }
+        } finally {
+            this.engine.pictureLock.unlock();
         }
         return true;
     }
@@ -376,7 +425,7 @@ final class PlaybackWorker {
             }
         }
         boolean worked = this.prepareNextLoop(this.audio, length, loop) | this.prepareNextLoop(this.nextAudio, length, loop);
-        if (loop && !this.video.isReleased() && this.video.isFinished()) {
+        if (loop && !this.video.isReleased() && this.video.isReadyForNextLoop()) {
             this.video.startNextLoop(this.video.getOffset() + length);
             worked = true;
         }
@@ -386,12 +435,13 @@ final class PlaybackWorker {
     private boolean prepareNextLoop(@Nullable AudioTrack track, long length, boolean loop) throws IOException {
         if (track == null) return false;
         boolean worked = false;
-        if (track.isFinished() && !track.isEnded()) {
-            track.endLoop(track.getOffset() + length);
+        long end = track.getOffset() + length;
+        if (!track.isEnded() && track.hasEverythingUntil(end)) {
+            track.endLoop(end);
             worked = true;
         }
         if (loop && track.isDrained()) {
-            track.startNextLoop(track.getOffset() + length);
+            track.startNextLoop(end);
             worked = true;
         }
         return worked;
@@ -433,18 +483,25 @@ final class PlaybackWorker {
             // Nobody else notices the end of a video without audio that isn't visible
             this.engine.advance(now);
             if (this.engine.playing || (this.engine.pendingSeek != null)) return PLAYING_WAIT_NANOS;
-            boolean released = this.video.isReleased() && ((this.audio == null) || this.audio.isReleased());
-            return released ? WAIT_FOR_CHANGE : Math.max(1_000_000L, (this.engine.lastUseNanos + PlaybackEngine.IDLE_NANOS) - now);
+            // The recorded loop gets freed later than the decoder
+            boolean released = this.video.isReleased() && !this.video.hasRecording() && ((this.audio == null) || this.audio.isReleased());
+            long wait = released ? WAIT_FOR_CHANGE : ((this.engine.lastUseNanos + PlaybackEngine.IDLE_NANOS) - now);
+            // Somebody still watches and needs the decoder for a picture, although nothing happened for so long. Nobody tells when that's over
+            if (wait <= 0L) wait = PlaybackEngine.INVISIBLE_NANOS;
+            return wait;
         }
     }
 
     private void releaseEverything() {
-        synchronized (this.engine.pictureLock) {
+        this.engine.pictureLock.lock();
+        try {
             synchronized (this.lock) {
                 this.clearPictures();
             }
             // After an error, the last picture stays on screen until the engine gets closed
             if (this.engine.closed) this.engine.sink.close();
+        } finally {
+            this.engine.pictureLock.unlock();
         }
         if (this.video != null) this.video.close();
         if (this.audio != null) this.audio.close();

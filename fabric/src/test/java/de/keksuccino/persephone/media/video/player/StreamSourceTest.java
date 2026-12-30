@@ -19,12 +19,14 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -159,6 +161,40 @@ class StreamSourceTest {
         this.check(0, 3 * BLOCK);
     }
 
+    /**
+     * The reader waits for more than it needs because the download is slow, and then the download breaks before all of that is there.
+     */
+    @Test
+    void anErrorDoesNotTakeAwayWhatAReaderWaitsFor() throws IOException {
+        this.allowedBlocks.release(1);
+        CompletableFuture<Integer> read = CompletableFuture.supplyAsync(() -> this.read(BLOCK, 10));
+        awaitTrue(this.source::isStalled);
+        this.allowedBlocks.release(1);
+        awaitTrue(() -> this.available(0) == (2 * BLOCK));
+        this.broken = true;
+        this.allowedBlocks.release(1);
+        assertEquals(10, read.join());
+        this.check(BLOCK, BLOCK);
+        assertThrows(StreamSource.LoadingException.class, () -> this.reader.read(2 * BLOCK, new byte[10], 0, 10));
+    }
+
+    /**
+     * The render thread closes players. Deleting a large file or closing a connection can take longer than a frame.
+     */
+    @Test
+    void anotherThreadDeletesTheFileAndClosesTheStream() {
+        AtomicReference<Thread> closer = new AtomicReference<>();
+        StreamSource unused = new StreamSource(new StreamSource.OpenStream(new ByteArrayInputStream(new byte[0]) {
+            @Override
+            public void close() {
+                closer.set(Thread.currentThread());
+            }
+        }), this.directory, false, 0L);
+        unused.close();
+        awaitTrue(() -> closer.get() != null);
+        assertNotSame(Thread.currentThread(), closer.get());
+    }
+
     @Test
     void openStreamsGetClosedEvenIfNobodyReadsThem() throws IOException {
         AtomicInteger closed = new AtomicInteger();
@@ -171,6 +207,7 @@ class StreamSourceTest {
         StreamSource unused = new StreamSource(new StreamSource.OpenStream(stream), this.directory, false, 0L);
         unused.close();
         unused.close();
+        awaitTrue(() -> closed.get() > 0);
         assertEquals(1, closed.get());
         assertThrows(ClosedChannelException.class, () -> unused.openBytes(() -> false, false));
     }

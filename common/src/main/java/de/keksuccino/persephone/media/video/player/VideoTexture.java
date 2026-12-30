@@ -3,32 +3,48 @@ package de.keksuccino.persephone.media.video.player;
 import com.mojang.blaze3d.systems.RenderSystem;
 import de.keksuccino.persephone.Persephone;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.decoder.grain.FilmGrainSynthesizer;
 import de.keksuccino.persephone.rendering.texture.TextureReleaser;
+import de.keksuccino.persephone.threading.DaemonThreads;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.resources.Identifier;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Shows the pictures of a video as a normal texture, which everything in the game can draw through {@link #getLocation()}.<br><br>
  *
  * Normally, the thread of the video player hands over every picture early enough with {@link #stage(DecodedPicture)}, which copies the pixels straight into memory that the GPU can read.
- * The render thread calls {@link #uploadStaged()} right before the game renders a frame with the video. It tells the GPU to copy and convert the latest picture, and never waits for the GPU. It only has
- * to copy the pixels on its own if there was no free memory for them before, like for the first picture.
+ * The render thread calls {@link #uploadStaged(DecodedPicture)} right before the game renders a frame with the video. It tells the GPU to copy and convert the latest picture, and never waits for the GPU.<br><br>
+ *
+ * Sometimes there is no free memory for the pixels before that, like for the first picture. Then the render thread has to copy them on its own, which only takes a moment. But if there is more to do than copying,
+ * another thread does it, and the picture comes a frame later, see {@link #isExpensive}.<br><br>
+ *
+ * If something goes wrong with the GPU, the picture before stays on the screen, and {@link UploadRecovery} decides how to go on. The new picture never gets lost, so this also works for paused videos.
  */
 final class VideoTexture implements AutoCloseable {
 
+    private static final Logger LOGGER = LogManager.getLogger();
     /** One buffer to write the next picture into while the GPU still works on the last two frames. */
     private static final int MAX_BUFFERS = 3;
+    /** How long a video goes on with fewer buffers if there is no memory for another one. */
+    private static final long BUFFER_RETRY_NANOS = 5_000_000_000L;
+    /** No buffer has this size, see {@link #closeFreeBuffersOfOtherSizes}. */
+    private static final int NO_SIZE = 0;
     private static final AtomicInteger NEXT_ID = new AtomicInteger();
     /** All textures that aren't freed yet, also the ones whose player got closed or forgotten already. */
     private static final Set<VideoTexture> OPEN_TEXTURES = ConcurrentHashMap.newKeySet();
+    /** Writes expensive pictures that the render thread found without their pixels being ready. */
+    private static final Executor PICTURE_WRITER = DaemonThreads.newPool("Persephone-VideoPictureWriter", 1);
 
     @NotNull
     private final String label;
@@ -40,21 +56,24 @@ final class VideoTexture implements AutoCloseable {
     private final List<VideoStagingBuffer> buffers = new ArrayList<>(MAX_BUFFERS);
     /** Only used by the render thread. */
     private boolean freed;
+    /** Set after there was no memory for another buffer. Only used by the render thread. */
+    private boolean missingBuffers;
+    /** When the next try to create another buffer is allowed. Means nothing without {@link #missingBuffers}. */
+    private long nextBufferTry;
+    private final UploadRecovery recovery;
+    private final CpuPictureConverter cpuConverter = new CpuPictureConverter();
+    /** Only used while {@link #stageLock} is held. */
+    private final FilmGrainSynthesizer synthesizer = new FilmGrainSynthesizer();
 
     /** Held while a picture gets copied into a buffer. The render thread only takes it to close the texture. Always gets taken before {@link #lock}. */
     private final Object stageLock = new Object();
-    /** Guards the fields below. Never held for long, because the render thread needs it. */
+    /** Guards the next three fields. Never held for long, because the render thread needs it. */
     private final Object lock = new Object();
-    /** Mapped buffers without a picture that still matters. */
-    private final List<VideoStagingBuffer> freeBuffers = new ArrayList<>(MAX_BUFFERS);
+    /** All free buffers in it are mapped. Guarded by {@link #lock}. */
+    private final PictureStage<VideoStagingBuffer> stage = new PictureStage<>(VideoStagingBuffer::getSize);
+    /** What went wrong in the {@link #PICTURE_WRITER}, for the next call of {@link #uploadStaged(DecodedPicture)}. */
     @Nullable
-    private VideoStagingBuffer stagedBuffer;
-    /**
-     * The latest picture, if there was no buffer to copy it into. That's the case for the first picture of every size, or when the GPU is far behind.
-     * The render thread copies it then. Its frame is retained.
-     */
-    @Nullable
-    private DecodedPicture stagedPicture;
+    private Throwable writingProblem;
     private boolean closed;
     /** If the texture is in the texture manager. Only gets written by the render thread. */
     private volatile boolean registered;
@@ -67,34 +86,35 @@ final class VideoTexture implements AutoCloseable {
         this.location = Identifier.fromNamespaceAndPath(Persephone.MOD_ID, "dynamic/video_" + NEXT_ID.incrementAndGet());
         this.label = this.location.toString();
         this.gpuTexture = new VideoGpuTexture(this.label);
+        this.recovery = new UploadRecovery(this.label);
         OPEN_TEXTURES.add(this);
     }
 
     /**
-     * Makes a picture the next one to get uploaded, instead of an older one that didn't get uploaded yet. Works on any thread.
+     * Makes a picture the next one to get uploaded, instead of an older one that didn't get uploaded yet. Only if preparing it takes too long, an older one that is ready still comes first. Works on any thread.
      * The picture can get released right after the call.
      */
     void stage(@NotNull DecodedPicture picture) {
+        if (RenderSystem.isOnRenderThread() && this.isExpensive(picture)) {
+            synchronized (this.lock) {
+                if (!this.closed) this.stage.add(picture);
+            }
+            return;
+        }
         synchronized (this.stageLock) {
             VideoStagingBuffer buffer;
+            boolean converted = this.recovery.isConvertingOnCpu();
             synchronized (this.lock) {
                 if (this.closed) return;
-                int size = VideoStagingBuffer.getRequiredSize(picture);
-                buffer = this.takeFreeBuffer(size);
-                if ((buffer == null) && (this.stagedBuffer != null) && (this.stagedBuffer.getSize() == size)) {
-                    // Overwrites the staged picture
-                    buffer = this.stagedBuffer;
-                    this.stagedBuffer = null;
-                }
+                buffer = this.stage.takeBufferForNewerPicture(VideoStagingBuffer.getRequiredSize(picture, converted));
                 if (buffer == null) {
-                    picture.frame.retain();
-                    this.replaceStaged(null, picture);
+                    this.stage.add(picture);
                     return;
                 }
             }
-            buffer.write(picture);
+            this.write(picture, buffer, converted);
             synchronized (this.lock) {
-                if (!this.closed) this.replaceStaged(buffer, null);
+                if (!this.closed) this.stage.add(buffer);
             }
         }
     }
@@ -104,45 +124,135 @@ final class VideoTexture implements AutoCloseable {
      * after the GUI got collected, but before the level and the GUI get rendered. This opens a render pass, so no other one may be open, and Iris changes how render passes work while the level gets
      * rendered.
      *
-     * @return False if there is no new picture, or if the GPU still needs all buffers. The picture stays staged then, so it can get tried again in the next frame.
+     * @param source The staged picture. Only the first call after {@link #stage(DecodedPicture)} needs it, all others can pass NULL.
+     * @return {@link UploadResult#NOTHING} if there is no new picture, if its pixels aren't ready yet, or if the GPU can't show it right now.
+     * @throws RuntimeException If the GPU can't show pictures anymore, or if preparing them failed.
      */
-    boolean uploadStaged() {
+    @NotNull
+    UploadResult uploadStaged(@Nullable DecodedPicture source) {
         RenderSystem.assertOnRenderThread();
+        long now = System.nanoTime();
         VideoStagingBuffer buffer;
         DecodedPicture picture;
+        boolean converted = this.recovery.isConvertingOnCpu();
+        boolean written;
         int size;
         synchronized (this.lock) {
-            buffer = this.stagedBuffer;
-            picture = this.stagedPicture;
-            if ((buffer == null) && (picture == null)) return false;
-            size = (buffer != null) ? buffer.getSize() : VideoStagingBuffer.getRequiredSize(picture);
+            if (this.writingProblem != null) throw new IllegalStateException("Preparing a video picture failed", this.writingProblem);
+            if (source != null) this.stage.identify(source);
+            picture = this.stage.getPicture();
+            if ((picture == null) || this.recovery.isWaiting(now)) return UploadResult.NOTHING;
+            buffer = this.stage.getBuffer();
+            if ((buffer != null) && (buffer.isConverted() != converted)) {
+                // The CPU took over after somebody started to copy the picture
+                this.stage.dropBuffer();
+                buffer = null;
+            }
+            written = buffer != null;
+            size = written ? buffer.getSize() : VideoStagingBuffer.getRequiredSize(picture, converted);
             this.closeFreeBuffersOfOtherSizes(size);
-            if (buffer == null) {
-                buffer = this.takeFreeBuffer(size);
+            if (!written) {
+                buffer = this.stage.takeFreeBuffer(size);
                 // The GPU still reads all buffers, so the picture has to wait for the next frame
-                if ((buffer == null) && (this.buffers.size() >= MAX_BUFFERS)) return false;
+                if ((buffer == null) && !this.canCreateBuffer(now)) return UploadResult.NOTHING;
             }
-            this.stagedBuffer = null;
-            this.stagedPicture = null;
+            this.stage.take();
         }
-        if (picture != null) {
-            try {
-                if (buffer == null) buffer = this.createBuffer(size);
-                buffer.write(picture);
-            } finally {
-                picture.frame.release();
+        try {
+            if (buffer == null) buffer = this.createBuffer(size);
+            if (!written && this.isExpensive(picture)) {
+                this.writeLater(picture, buffer, converted);
+                return UploadResult.NOTHING;
             }
+            if (!written) this.write(picture, buffer, converted);
+            this.gpuTexture.update(buffer);
+        } catch (RuntimeException ex) {
+            this.handleFailure(ex, picture, buffer, converted, now);
+            return UploadResult.NOTHING;
+        } finally {
+            picture.frame.release();
         }
-        this.gpuTexture.update(buffer);
+        this.recovery.onSuccess();
         this.register();
         VideoStagingBuffer uploadedBuffer = buffer;
         RenderSystem.queueFencedTask(() -> this.recycleBuffer(uploadedBuffer));
-        this.createSpareBuffer(size);
-        return true;
+        this.createSpareBuffer(size, now);
+        synchronized (this.lock) {
+            return this.stage.finish() ? UploadResult.OLDER : UploadResult.LATEST;
+        }
     }
 
     /**
-     * Draws subtitles into the picture. Has to get called after every {@link #uploadStaged()}, because a new picture doesn't have the subtitles yet. This also opens a render pass, so the same rules
+     * Stages the picture again after the GPU couldn't show it, so the next call of {@link #uploadStaged} can try it in another way.
+     *
+     * @param buffer NULL if creating it was the problem.
+     * @param converted If the CPU converted the picture, or would have done it.
+     */
+    private void handleFailure(@NotNull RuntimeException problem, @NotNull DecodedPicture picture, @Nullable VideoStagingBuffer buffer, boolean converted, long now) {
+        if (buffer != null) this.closeBuffer(buffer);
+        if ((buffer == null) && !this.buffers.isEmpty()) {
+            // The GPU still reads the other ones, and the video can go on with them
+            this.delayNextBuffer(problem, now);
+        } else {
+            this.recovery.onFailure(problem, converted, now);
+        }
+        synchronized (this.lock) {
+            // If there is no memory, everything that nobody needs right now can help
+            this.closeFreeBuffersOfOtherSizes(NO_SIZE);
+            if (!this.closed) this.stage.retry(picture);
+        }
+    }
+
+    /**
+     * If writing the picture into a buffer takes several milliseconds, because there is more to do than copying its pixels. The render thread must never do that.
+     */
+    private boolean isExpensive(@NotNull DecodedPicture picture) {
+        return this.recovery.isConvertingOnCpu() || (picture.grain != null);
+    }
+
+    /**
+     * Writes a picture in the background, and makes it the staged one afterwards. If a newer one is ready before that, this one never gets shown.
+     *
+     * @param buffer Has to be mapped, and nobody else may use it.
+     */
+    private void writeLater(@NotNull DecodedPicture picture, @NotNull VideoStagingBuffer buffer, boolean converted) {
+        synchronized (this.lock) {
+            this.stage.startWriting(picture);
+        }
+        picture.frame.retain();
+        PICTURE_WRITER.execute(() -> {
+            try {
+                synchronized (this.stageLock) {
+                    synchronized (this.lock) {
+                        // The memory of the buffer doesn't exist anymore after closing the texture
+                        if (this.closed) return;
+                    }
+                    this.write(picture, buffer, converted);
+                }
+                synchronized (this.lock) {
+                    if (!this.closed) this.stage.finishWriting(picture, buffer);
+                }
+            } catch (Throwable ex) {
+                synchronized (this.lock) {
+                    this.writingProblem = ex;
+                }
+            } finally {
+                picture.frame.release();
+            }
+        });
+    }
+
+    /** Needs {@link #stageLock}, except for pictures that aren't {@link #isExpensive expensive}. */
+    private void write(@NotNull DecodedPicture picture, @NotNull VideoStagingBuffer buffer, boolean converted) {
+        if (converted) {
+            this.cpuConverter.write(picture, buffer);
+        } else {
+            buffer.write(picture, this.synthesizer);
+        }
+    }
+
+    /**
+     * Draws subtitles into the picture. Has to get called after every {@link #uploadStaged(DecodedPicture)}, because a new picture doesn't have the subtitles yet. This also opens a render pass, so the same rules
      * count. Does nothing if there is no picture yet or if nothing changed.
      *
      * @param subtitles NULL for none.
@@ -204,7 +314,7 @@ final class VideoTexture implements AutoCloseable {
         synchronized (this.lock) {
             if (this.closed) return false;
             this.closed = true;
-            this.replaceStaged(null, null);
+            this.stage.clear();
             return true;
         }
     }
@@ -216,36 +326,16 @@ final class VideoTexture implements AutoCloseable {
         if (this.registered) Minecraft.getInstance().getTextureManager().release(this.location);
         this.gpuTexture.close();
         synchronized (this.stageLock) {
+            // The stage still has some of them, but nobody asks it anymore
             this.buffers.forEach(VideoStagingBuffer::close);
             this.buffers.clear();
-            synchronized (this.lock) {
-                this.freeBuffers.clear();
-            }
         }
-    }
-
-    /** Needs {@link #lock}. */
-    private void replaceStaged(@Nullable VideoStagingBuffer buffer, @Nullable DecodedPicture picture) {
-        if (this.stagedBuffer != null) this.freeBuffers.add(this.stagedBuffer);
-        if (this.stagedPicture != null) this.stagedPicture.frame.release();
-        this.stagedBuffer = buffer;
-        this.stagedPicture = picture;
-    }
-
-    /** Needs {@link #lock}. */
-    @Nullable
-    private VideoStagingBuffer takeFreeBuffer(int size) {
-        for (int i = this.freeBuffers.size() - 1; i >= 0; i--) {
-            if (this.freeBuffers.get(i).getSize() == size) return this.freeBuffers.remove(i);
-        }
-        return null;
     }
 
     /** Needs {@link #lock}, render thread only. */
     private void closeFreeBuffersOfOtherSizes(int size) {
-        for (int i = this.freeBuffers.size() - 1; i >= 0; i--) {
-            if (this.freeBuffers.get(i).getSize() != size) this.closeBuffer(this.freeBuffers.remove(i));
-        }
+        VideoStagingBuffer buffer;
+        while ((buffer = this.stage.takeUselessBuffer(size)) != null) this.closeBuffer(buffer);
     }
 
     @NotNull
@@ -261,16 +351,41 @@ final class VideoTexture implements AutoCloseable {
     }
 
     /**
+     * If another buffer is allowed. The first one always is, because the video can't go on without it.
+     */
+    private boolean canCreateBuffer(long now) {
+        if (this.buffers.isEmpty()) return true;
+        if (this.missingBuffers && ((now - this.nextBufferTry) < 0L)) return false;
+        return this.buffers.size() < MAX_BUFFERS;
+    }
+
+    /**
+     * Has to get called if there was no memory for another buffer. With fewer of them, the video only has to wait for the GPU more often.
+     */
+    private void delayNextBuffer(@NotNull RuntimeException problem, long now) {
+        if (!this.missingBuffers) LOGGER.warn("[PERSEPHONE] The GPU has no memory for another buffer of {}, so the video may stutter.", this.label, problem);
+        this.missingBuffers = true;
+        this.nextBufferTry = now + BUFFER_RETRY_NANOS;
+    }
+
+    /**
      * Makes sure that the next picture has a buffer to get copied into, so the render thread doesn't have to do that.
      */
-    private void createSpareBuffer(int size) {
-        if (this.buffers.size() >= MAX_BUFFERS) return;
+    private void createSpareBuffer(int size, long now) {
+        if (!this.canCreateBuffer(now)) return;
         synchronized (this.lock) {
-            if (this.closed || !this.freeBuffers.isEmpty() || (this.stagedBuffer != null)) return;
+            if (this.closed || this.stage.hasFreeBuffer()) return;
         }
-        VideoStagingBuffer buffer = this.createBuffer(size);
+        VideoStagingBuffer buffer;
+        try {
+            buffer = this.createBuffer(size);
+        } catch (RuntimeException ex) {
+            // The picture is on the screen already, so that's no reason to stop the video
+            this.delayNextBuffer(ex, now);
+            return;
+        }
         synchronized (this.lock) {
-            this.freeBuffers.add(buffer);
+            this.stage.addFreeBuffer(buffer);
         }
     }
 
@@ -279,9 +394,15 @@ final class VideoTexture implements AutoCloseable {
      */
     private void recycleBuffer(@NotNull VideoStagingBuffer buffer) {
         if (buffer.isClosed()) return;
-        buffer.map();
+        try {
+            buffer.map();
+        } catch (RuntimeException ex) {
+            // Nobody catches it here, so it would crash the game. The next picture gets a new buffer, or finds out that there is a bigger problem
+            this.closeBuffer(buffer);
+            return;
+        }
         synchronized (this.lock) {
-            this.freeBuffers.add(buffer);
+            this.stage.addFreeBuffer(buffer);
         }
     }
 

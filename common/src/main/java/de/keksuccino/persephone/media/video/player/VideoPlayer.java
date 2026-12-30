@@ -11,6 +11,7 @@ import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import de.keksuccino.persephone.platform.Services;
 import de.keksuccino.persephone.rendering.GuiTextures;
 import de.keksuccino.persephone.rendering.texture.RenderableTexture;
@@ -41,7 +42,7 @@ import java.util.function.BiConsumer;
 import java.util.function.DoubleSupplier;
 
 /**
- * Plays MP4, WebM and MKV videos with AV1, VP9 or VP8 pictures and Opus or Vorbis audio, completely in Java and without any other mod or native library:
+ * Plays MP4, WebM and MKV videos with AV1, VP9 or VP8 pictures and sound like Opus, MP3 or FLAC, completely in Java and without any other mod or native library:
  *
  * <pre>{@code
  * // Store it in a field
@@ -91,15 +92,21 @@ import java.util.function.DoubleSupplier;
  * <h2>Supported Videos</h2>
  * <ul>
  *     <li><b>File:</b> MP4, WebM and MKV. The content of the file counts, not its name. The codecs inside matter just as much: most MP4 files use H.264 and AAC, which are not supported.</li>
- *     <li><b>Video:</b> AV1, VP9 and VP8 with 8-bit 4:2:0 colors and SDR. Not supported are other codecs like H.264 and H.265, 10-bit, 12-bit, 4:2:2, 4:4:4 and HDR. Transparent videos play without their transparency.</li>
- *     <li><b>Audio:</b> Opus and Vorbis with mono or stereo, but not other codecs like AAC and MP3, and no surround sound. The video plays without sound then, see {@link #getAudioProblem()}.</li>
- *     <li><b>Subtitles:</b> ASS, SSA, SRT and PGS (the images of Blu-ray discs), as tracks in MKV files or in separate files. Not supported are subtitle tracks in MP4 files and other formats like
- *     VobSub and WebVTT.</li>
+ *     <li><b>Video:</b> AV1, VP9 and VP8 with 8, 10 or 12 bits and all color formats, like 4:2:0 and 4:4:4. HDR gets converted to the colors of a normal screen. Not supported are other codecs like H.264 and
+ *     H.265. Transparent videos play without their transparency.</li>
+ *     <li><b>Audio:</b> Opus, Vorbis, MP3, FLAC, AC-3 and PCM, which is sound without compression. Surround sound gets mixed to stereo. With other codecs, like AAC, the video plays without sound, see
+ *     {@link #getAudioProblem()}.</li>
+ *     <li><b>Subtitles:</b> ASS, SSA, SRT, WebVTT and PGS (the images of Blu-ray discs), as tracks in MKV files or in separate files. In MP4 files, WebVTT and Timed Text. Not supported are other formats
+ *     like VobSub, closed captions and TTML.</li>
  *     <li><b>Size:</b> up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side.</li>
  * </ul>
  *
  * <p><b>Stay below 4K if you can.</b> The CPU does all of the decoding, so 4K can be too much for slow computers. 1080p is the safest choice, 1440p is the highest recommended size. Lower
- * frame rates and bitrates help too.</p>
+ * frame rates and bitrates help too. Videos with 10 bits need a bit more time per picture, and twice the memory.</p>
+ *
+ * <p><b>Short, calm loops need very little CPU time.</b> If a {@linkplain #setLooping(boolean) looping} video is short enough, it only gets decoded once, and plays from memory from the second round on. If the game can
+ * use 2 GB of memory, that works for about 40 seconds in 720p if the camera stands still, 15 seconds if it moves slowly, and 5 seconds if everything moves. In 1080p, it's about half of that, and with 4 GB twice as much.
+ * Longer videos get decoded in every round. A still camera, a smaller size and a shorter loop help the most, a lower bitrate hardly does.</p>
  */
 public final class VideoPlayer implements Playable, RenderableTexture, Closeable {
 
@@ -165,8 +172,8 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
      * optimized" (<code>-movflags +faststart</code> in FFmpeg).</p>
      *
      * <p>The video is in a temporary file on the drive while the player is open. It stops loading before less than 2 GB are free there. If that happens, or if the download fails or reaches one of the
-     * limits, the part that is there already still plays. The player fails as soon as it gets to the missing part. Nothing gets thrown here, see {@link #getErrorMessage()} and
-     * {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}.</p>
+     * limits, the part that is there already still plays. The player fails as soon as it has to read the missing part, which is normally one or two seconds before the picture gets there. Nothing gets thrown here, see
+     * {@link #getErrorMessage()} and {@link VideoPlayerListener#onFailed(VideoPlayer, Exception)}.</p>
      *
      * @param limits How big the video can be and how long the server can take, normally {@link WebLimits#VIDEO}. The overall timeout is for the whole download, so it has to be long enough for slow
      *               connections.
@@ -226,10 +233,9 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * Makes the first video start faster and smoother, especially on slow computers. It needs a few seconds of CPU time in the background for every codec, so it should only get called when
-     * a video will most likely get played soon, for example while the game still loads.<br>
-     * Real videos are more important. This does nothing while one of them uses a decoder, and stops as soon as one starts. Another call can try it again for the codecs that didn't get finished
-     * because of that. For all others, calling it again does nothing.
+     * Makes the first video with 8 bits per color start faster and smoother, especially on slow computers. Call it while the game starts if videos are a fixed part of the mod, like the background of a menu.
+     * Without it, the first video can need one or two seconds until its first picture if it starts while a world gets loaded. It's useless right before a video starts, and it needs several seconds of CPU time in the background, so don't call it if there may never be a video. {@link VideoDecoders#warmUp(VideoCodec...)} explains the details.<br>
+     * Players do the same on their own for videos that get opened some seconds before they start.
      *
      * @param codecs The codecs of the videos, the most important one first. None for all of them.
      */
@@ -237,12 +243,21 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         VideoDecoders.warmUp(codecs);
     }
 
+    /**
+     * Like {@link #warmUp(VideoCodec...)}, but for videos with a certain number of bits per color. Videos with 10 bits need other code than the ones with 8 bits. All HDR videos have at least 10, and many normal AV1 videos too.
+     *
+     * @param bitDepth 8, 10 or 12. VP8 only has 8.
+     */
+    public static void warmUp(@NotNull VideoCodec codec, int bitDepth) {
+        VideoDecoders.warmUp(codec, bitDepth);
+    }
+
     private VideoPlayer(@NotNull MediaSource source, @NotNull String name) {
         Objects.requireNonNull(name);
         this.texture = new VideoTexture();
         this.soundVolume = new SoundVolume();
         // The threads only know the engine and not the player, otherwise forgotten players would never get garbage collected
-        PlaybackEngine engine = new PlaybackEngine(source, new TextureSink(this.texture), new OpenAlAudioOutput(this.soundVolume), new ListenerCaller(new WeakReference<>(this), name), ClientExecutor.INSTANCE, AudioThread.INSTANCE::wake, System::nanoTime);
+        PlaybackEngine engine = new PlaybackEngine(source, new TextureSink(this.texture), new OpenAlAudioOutput(this.soundVolume), new ListenerCaller(new WeakReference<>(this), name), ClientExecutor.INSTANCE, AudioThread.INSTANCE::wake, System::nanoTime, LoopMemory.SHARED, PictureMemory.SHARED);
         this.engine = engine;
         this.subtitles = new VideoSubtitles(source, engine, name, this.texture.getLabel() + " subtitles");
         this.cleanable = CLEANER.register(this, new ForgottenPlayer(engine, this.subtitles, name, Services.PLATFORM.isDevelopmentEnvironment() ? new Throwable("The player got created here") : null));
@@ -484,7 +499,7 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
     }
 
     /**
-     * The audio track that plays, or NULL if the video plays without sound or isn't loaded yet.
+     * The audio track that plays, or NULL if the video plays without sound. As long as the video isn't loaded, it's the one that somebody chose already, or NULL.
      */
     @Nullable
     public TrackInfo getAudioTrack() {
@@ -767,8 +782,9 @@ public final class VideoPlayer implements Playable, RenderableTexture, Closeable
         }
 
         @Override
-        public boolean uploadStaged() {
-            return this.texture.uploadStaged();
+        @NotNull
+        public UploadResult uploadStaged(@Nullable DecodedPicture picture) {
+            return this.texture.uploadStaged(picture);
         }
 
         @Override

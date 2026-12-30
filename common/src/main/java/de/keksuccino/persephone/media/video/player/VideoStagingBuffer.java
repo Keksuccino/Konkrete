@@ -5,66 +5,64 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
-import de.keksuccino.persephone.media.video.decoder.frame.VideoFrame;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
+import de.keksuccino.persephone.media.video.decoder.grain.FilmGrainSynthesizer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import java.nio.ByteBuffer;
 
 /**
- * Memory for one picture. The planes come one after the other, and every one starts at a multiple of 256 bytes. Inside of a plane, there are no gaps between the rows. Monochrome pictures have one
- * plane, all others have three. Normally, the thread of the video player copies the pixels with {@link #write(DecodedPicture)}, and only sometimes the render thread, see
- * {@link VideoTexture#uploadStaged()}.
+ * Memory for one picture. Normally, it has the YUV planes of the picture, see {@link StagingLayout}. Only if the GPU can't convert them, it has one plane with RGBA pixels instead, see {@link #writeConverted}.<br>
+ * The thread of the video player writes most pictures, and only sometimes the render thread does, see {@link VideoTexture#uploadStaged(DecodedPicture)}.
  */
 final class VideoStagingBuffer extends StagingBuffer {
 
-    /** Where planes start. GPUs copy fastest from aligned offsets. */
-    private static final int PLANE_ALIGNMENT = 256;
+    private static final int RGBA_BYTES = 4;
 
-    private int width;
-    private int height;
+    @Nullable
+    private StagingLayout layout;
     @Nullable
     private VideoColors colors;
+    /** If the picture is there as RGBA pixels. */
+    private boolean converted;
 
     /**
-     * Creates a mapped buffer with the given number of bytes, see {@link #getRequiredSize(DecodedPicture)}.
+     * Creates a mapped buffer with the given number of bytes, see {@link #getRequiredSize(DecodedPicture, boolean)}.
      */
     VideoStagingBuffer(@NotNull String label, int size) {
         super(label, size);
     }
 
-    static int getRequiredSize(@NotNull DecodedPicture picture) {
-        int size = align(picture.width * picture.height);
-        if (!picture.colors.monochrome()) size += 2 * align(chromaSize(picture.width) * chromaSize(picture.height));
-        return size;
-    }
-
-    private static int align(int offset) {
-        return (offset + PLANE_ALIGNMENT - 1) & -PLANE_ALIGNMENT;
-    }
-
-    static int chromaSize(int lumaSize) {
-        return (lumaSize + 1) >> 1;
+    /**
+     * @param converted True for {@link #writeConverted}, false for {@link #write}.
+     */
+    static int getRequiredSize(@NotNull DecodedPicture picture, boolean converted) {
+        return converted ? (picture.width * picture.height * RGBA_BYTES) : StagingLayout.of(picture).getSize();
     }
 
     /**
-     * Copies the pixels of a picture into the buffer, on any thread. The buffer has to be mapped, and must have exactly the size the picture needs.
+     * Copies the pixels of a picture into the buffer and adds its film grain, on any thread. The buffer has to be mapped, and must have exactly the size the picture needs.
+     *
+     * @param synthesizer See {@link StagingLayout#write}.
      */
-    void write(@NotNull DecodedPicture picture) {
-        ByteBuffer memory = this.getMemory();
-        this.width = picture.width;
-        this.height = picture.height;
+    void write(@NotNull DecodedPicture picture, @NotNull FilmGrainSynthesizer synthesizer) {
+        this.start(picture, false);
+        this.layout.write(picture, this.getMemory(), synthesizer);
+    }
+
+    /**
+     * Copies RGBA pixels into the buffer instead of the planes. Everything else is the same as in {@link #write}.
+     *
+     * @param pixels {@code 0xAABBGGRR}, row by row from the top. The array can be larger than the picture.
+     */
+    void writeConverted(@NotNull DecodedPicture picture, int @NotNull [] pixels) {
+        this.start(picture, true);
+        this.getMemory().asIntBuffer().put(0, pixels, 0, picture.width * picture.height);
+    }
+
+    private void start(DecodedPicture picture, boolean converted) {
+        this.layout = StagingLayout.of(picture);
         this.colors = picture.colors;
-        int planes = picture.colors.monochrome() ? 1 : 3;
-        for (int plane = 0; plane < planes; plane++) {
-            byte[] pixels = picture.frame.planes[plane];
-            int stride = picture.frame.strides[plane];
-            int planeWidth = this.getPlaneWidth(plane);
-            int planeHeight = this.getPlaneHeight(plane);
-            int target = this.getPlaneOffset(plane);
-            for (int y = 0; y < planeHeight; y++) {
-                memory.put(target + (y * planeWidth), pixels, VideoFrame.ORIGIN + (y * stride), planeWidth);
-            }
-        }
+        this.converted = converted;
     }
 
     /**
@@ -73,34 +71,42 @@ final class VideoStagingBuffer extends StagingBuffer {
     void copyPlane(@NotNull CommandEncoder encoder, int plane, @NotNull GpuTexture texture) {
         int planeWidth = this.getPlaneWidth(plane);
         int planeHeight = this.getPlaneHeight(plane);
-        GpuBufferSlice slice = this.slice(this.getPlaneOffset(plane), (long) planeWidth * planeHeight);
-        encoder.copyBufferToTexture(slice, 0, 0, planeWidth, planeHeight, texture, 0, 0, planeWidth, planeHeight, 0, 0);
-    }
-
-    private int getPlaneOffset(int plane) {
-        if (plane == 0) return 0;
-        return align(this.width * this.height) + ((plane - 1) * align(chromaSize(this.width) * chromaSize(this.height)));
+        int rowBytes = this.converted ? (planeWidth * RGBA_BYTES) : this.layout.getRowBytes(plane);
+        GpuBufferSlice slice = this.slice(this.converted ? 0 : this.layout.getOffset(plane), (long) rowBytes * planeHeight);
+        encoder.copyBufferToTexture(slice, 0, 0, rowBytes / texture.getFormat().blockSize(), planeHeight, texture, 0, 0, planeWidth, planeHeight, 0, 0);
     }
 
     int getPlaneWidth(int plane) {
-        return (plane == 0) ? this.width : chromaSize(this.width);
+        return this.layout.getWidth(plane);
     }
 
     int getPlaneHeight(int plane) {
-        return (plane == 0) ? this.height : chromaSize(this.height);
+        return this.layout.getHeight(plane);
     }
 
     int getWidth() {
-        return this.width;
+        return this.layout.width();
     }
 
     int getHeight() {
-        return this.height;
+        return this.layout.height();
     }
 
     @NotNull
     VideoColors getColors() {
         return this.colors;
+    }
+
+    /**
+     * The format of the pixels in the video, also if they are converted already.
+     */
+    @NotNull
+    PixelFormat getFormat() {
+        return this.layout.format();
+    }
+
+    boolean isConverted() {
+        return this.converted;
     }
 
 }

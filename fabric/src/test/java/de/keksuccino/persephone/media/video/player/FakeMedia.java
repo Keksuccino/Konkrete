@@ -4,9 +4,6 @@ import de.keksuccino.persephone.media.subtitle.SubtitleOptions;
 import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.VideoFormatException.Problem;
 import de.keksuccino.persephone.media.video.audio.AudioDecoder;
-import de.keksuccino.persephone.media.video.container.ChromaPosition;
-import de.keksuccino.persephone.media.video.container.ColorInfo;
-import de.keksuccino.persephone.media.video.container.HdrMetadata;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
@@ -39,6 +36,9 @@ final class FakeMedia implements MediaSource, Media {
     /** The first one gets played by default. The samples of the second one are negative, so tests can tell which one they hear. The header of the third one is broken. */
     static final List<TrackInfo> AUDIO_TRACKS = List.of(createAudioTrack(1L, "de"), createAudioTrack(2L, "ja"), createAudioTrack(3L, "en"));
 
+    /** What one of its pictures needs. */
+    static final long FRAME_BYTES = new VideoFrame(new FramePool<>(VideoFrame::new, 128), 128, 128, PixelFormat.MONOCHROME_8).getBytes();
+
     final int frames;
     final double framesPerSecond;
     final int keyFrameInterval;
@@ -46,6 +46,8 @@ final class FakeMedia implements MediaSource, Media {
     private final LongSupplier nanoTime;
     /** Negative for videos with pictures before their start. Has to get set before anything else happens. */
     long firstFrameTime;
+    /** Higher than 0 for videos that got cut in the middle. Decoders leave out all frames in front of this one. Has to get set before anything else happens. */
+    int firstKeyFrame;
 
     /** How long the decoder works on one picture. */
     volatile long decodeNanos = 2_000_000L;
@@ -53,20 +55,28 @@ final class FakeMedia implements MediaSource, Media {
     final Set<Integer> brokenFrames = Collections.synchronizedSet(new HashSet<>());
     /** Frames that are fine, but whose submit tells that an older one was broken, because real decoders work on several frames at once. They get decoded anyway. */
     final Set<Integer> framesWithOlderProblem = Collections.synchronizedSet(new HashSet<>());
+    /** If the decoder only finds out after the last packet that one of its frames was broken. */
+    volatile boolean problemAtEnd;
     /** How many frames are there already, for web videos that still get loaded. */
     volatile int loadedFrames = Integer.MAX_VALUE;
     @Nullable
     volatile IOException openProblem;
     @Nullable
     volatile VideoFormatException decodeProblem;
-    volatile boolean hdr;
+    /** What turns out to be wrong with every audio track that somebody starts to read. */
+    @Nullable
+    volatile VideoFormatException audioProblem;
     /** What the header of the file says about its length, or -1 for the truth. */
     volatile long headerDuration = -1L;
+    /** See {@link MediaSource#open(BooleanSupplier)}. */
+    private BooleanSupplier cancelled = () -> false;
     volatile boolean waiting;
     volatile boolean closed;
     volatile int openReaders;
     volatile int openDecoders;
     volatile Degradation degradation = Degradation.NONE;
+    /** If the decoder knows when the pictures are needed, so it doesn't use all threads. */
+    volatile boolean paced;
     volatile int submittedPackets;
     private final FramePool<VideoFrame> pool = new FramePool<>(VideoFrame::new, 128);
     private final Set<VideoFrame> knownFrames = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -89,6 +99,16 @@ final class FakeMedia implements MediaSource, Media {
         return frame;
     }
 
+    private boolean isKeyFrame(int frame) {
+        return (frame >= this.firstKeyFrame) && (((frame - this.firstKeyFrame) % this.keyFrameInterval) == 0);
+    }
+
+    /** The key frame at or before a frame, or the first frame if there is none. */
+    private int findKeyFrame(int frame) {
+        while ((frame > 0) && !this.isKeyFrame(frame)) frame--;
+        return frame;
+    }
+
     static short getSample(long audioFrame) {
         // Never 0, so silence can be told apart
         return (short) (1 + (audioFrame % 30_011L));
@@ -100,6 +120,7 @@ final class FakeMedia implements MediaSource, Media {
         this.awaitFrame(0);
         IOException problem = this.openProblem;
         if (problem != null) throw problem;
+        this.cancelled = cancelled;
         return this;
     }
 
@@ -168,7 +189,9 @@ final class FakeMedia implements MediaSource, Media {
 
     @Override
     @NotNull
-    public PacketReader openAudioReader(@NotNull TrackInfo track) {
+    public PacketReader openAudioReader(@NotNull TrackInfo track) throws VideoFormatException {
+        VideoFormatException problem = this.audioProblem;
+        if (problem != null) throw problem;
         return new Reader(false);
     }
 
@@ -183,6 +206,11 @@ final class FakeMedia implements MediaSource, Media {
     public AudioDecoder createAudioDecoder(@NotNull TrackInfo track) throws VideoFormatException {
         if (track.equals(AUDIO_TRACKS.get(2))) throw new VideoFormatException(Problem.BROKEN_DATA, "test");
         return new SampleDecoder(track.equals(AUDIO_TRACKS.get(1)));
+    }
+
+    @Override
+    public long getAudioPreRoll(@NotNull TrackInfo track) {
+        return 0L;
     }
 
     private final class Reader implements PacketReader {
@@ -211,19 +239,18 @@ final class FakeMedia implements MediaSource, Media {
             FakeMedia.this.awaitFrame(FakeMedia.this.getFrameAt(time));
             int packet = this.next++;
             byte[] data = {(byte) (packet >> 24), (byte) (packet >> 16), (byte) (packet >> 8), (byte) packet};
-            return new MediaPacket(data, 0, 4, time, 0L, 0L, !this.video || ((packet % FakeMedia.this.keyFrameInterval) == 0));
+            return new MediaPacket(data, 0, 4, time, 0L, 0L, !this.video || FakeMedia.this.isKeyFrame(packet));
         }
 
         @Override
         public void seek(long time) {
             int frame = FakeMedia.this.getFrameAt(time);
-            this.next = this.video ? (frame - (frame % FakeMedia.this.keyFrameInterval)) : (int) Math.max(0L, Math.min(this.getPackets(), (time * SAMPLE_RATE) / 1_000_000L / PACKET_FRAMES) - 3L);
+            this.next = this.video ? FakeMedia.this.findKeyFrame(frame) : (int) Math.max(0L, Math.min(this.getPackets(), (time * SAMPLE_RATE) / 1_000_000L / PACKET_FRAMES) - 3L);
         }
 
         @Override
         public long findKeyFrame(long time) {
-            int frame = FakeMedia.this.getFrameAt(time);
-            return FakeMedia.this.getFrameTime(frame - (frame % FakeMedia.this.keyFrameInterval));
+            return FakeMedia.this.getFrameTime(FakeMedia.this.findKeyFrame(FakeMedia.this.getFrameAt(time)));
         }
 
         @Override
@@ -246,6 +273,7 @@ final class FakeMedia implements MediaSource, Media {
         /** Real decoders leave out the frames between a broken one and the next key frame. */
         private boolean skipping;
         private Degradation degradation = Degradation.NONE;
+        private double nanosPerUnit = 1000.0D;
 
         private Decoder() {
             FakeMedia.this.openDecoders++;
@@ -253,13 +281,17 @@ final class FakeMedia implements MediaSource, Media {
 
         @Override
         public void submit(byte @NotNull [] data, int offset, int size, long timestamp) throws VideoFormatException {
+            if (size == 0) {
+                if (FakeMedia.this.problemAtEnd) throw new VideoFormatException(Problem.BROKEN_DATA, "test");
+                return;
+            }
             FakeMedia.this.submittedPackets++;
             int frame = ((data[0] & 0xFF) << 24) | ((data[1] & 0xFF) << 16) | ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
             VideoFormatException problem = FakeMedia.this.decodeProblem;
             if (problem != null) throw problem;
             boolean broken = FakeMedia.this.brokenFrames.contains(frame);
             if (broken) this.skipping = true;
-            if (((frame % FakeMedia.this.keyFrameInterval) == 0) && !broken) {
+            if (FakeMedia.this.isKeyFrame(frame) && !broken) {
                 this.started = true;
                 this.skipping = false;
             }
@@ -268,8 +300,12 @@ final class FakeMedia implements MediaSource, Media {
         }
 
         private void decode(int frame, long timestamp) {
+            if (frame < FakeMedia.this.firstKeyFrame) {
+                if (this.started) throw new AssertionError("Frame " + frame + " would use frames of the loop before");
+                return;
+            }
             if (!this.started) throw new AssertionError("Frame " + frame + " can't get decoded, because the decoder didn't see the key frame before it");
-            if ((this.degradation == Degradation.SKIP_FRAMES) && ((frame % 2) == 1)) return;
+            if (this.degradation.isSkippingFrames() && ((frame % 2) == 1)) return;
             VideoFrame picture;
             synchronized (FakeMedia.this.knownFrames) {
                 picture = FakeMedia.this.pool.acquire(16, 16, PixelFormat.MONOCHROME_8);
@@ -277,11 +313,9 @@ final class FakeMedia implements MediaSource, Media {
             }
             long time = FakeMedia.this.getFrameTime(frame);
             for (int i = 0; i < 8; i++) picture.planes[0][VideoFrame.ORIGIN + i] = (byte) (time >> (56 - (8 * i)));
-            VideoColors colors = new VideoColors(VideoColors.UNSPECIFIED, FakeMedia.this.hdr ? ColorInfo.TRANSFER_PQ : VideoColors.UNSPECIFIED, VideoColors.UNSPECIFIED, false, true, ChromaPosition.UNSPECIFIED, HdrMetadata.UNKNOWN);
-            this.pictures.add(new DecodedPicture(picture, 16, 16, timestamp, colors, null));
+            this.pictures.add(new DecodedPicture(picture, 16, 16, timestamp, VideoColors.UNKNOWN, null));
             long now = FakeMedia.this.nanoTime.getAsLong();
-            long cost = FakeMedia.this.decodeNanos;
-            if (this.degradation == Degradation.SKIP_FILTERS) cost = (cost * 3L) / 4L;
+            long cost = this.getCost();
             // The clock can have negative times, so an idle decoder has no useful time to compare with
             long start = this.finishedAt.isEmpty() ? now : this.finishedAt.peekLast();
             this.finishedAt.add(Math.max(start, now) + cost);
@@ -308,39 +342,50 @@ final class FakeMedia implements MediaSource, Media {
 
         @Override
         public void restart() {
+            this.started = false;
+            this.skipping = false;
         }
 
         @Override
         public void reset() {
-            this.started = false;
-            this.skipping = false;
+            this.restart();
             this.finishedAt.clear();
             for (DecodedPicture picture : this.pictures) picture.release();
             this.pictures.clear();
         }
 
-        @Override
-        public void setPace(long timestamp, double nanosPerUnit, long reserveNanos) {
-        }
-
-        @Override
-        public void clearPace() {
-        }
-
-        @Override
-        public long estimateNanos(int size, long timestamp) {
-            return FakeMedia.this.decodeNanos;
-        }
-
-        @Override
-        public double getLoad() {
-            return (FakeMedia.this.decodeNanos * FakeMedia.this.framesPerSecond) / 1.0E9D;
+        private long getCost() {
+            return this.degradation.isSkippingFilters() ? ((FakeMedia.this.decodeNanos * 3L) / 4L) : FakeMedia.this.decodeNanos;
         }
 
         @Override
         public void setDegradation(@NotNull Degradation degradation) {
             this.degradation = degradation;
-            FakeMedia.this.degradation = degradation;
+            // Doesn't change what gets shown
+            if (degradation != Degradation.NOT_SHOWN) FakeMedia.this.degradation = degradation;
+        }
+
+        @Override
+        public void setPace(long timestamp, double nanosPerUnit, long reserveNanos) {
+            this.nanosPerUnit = nanosPerUnit;
+            FakeMedia.this.paced = true;
+        }
+
+        @Override
+        public void clearPace() {
+            FakeMedia.this.paced = false;
+        }
+
+        @Override
+        public long estimateNanos(int size, long timestamp) {
+            long backlog = this.finishedAt.isEmpty() ? 0L : Math.max(0L, this.finishedAt.peekLast() - FakeMedia.this.nanoTime.getAsLong());
+            return backlog + this.getCost();
+        }
+
+        @Override
+        public double getLoad() {
+            double pictures = this.degradation.isSkippingFrames() ? 0.5D : 1.0D;
+            return (this.getCost() * pictures * FakeMedia.this.framesPerSecond) / (1_000_000.0D * this.nanosPerUnit);
         }
 
         @Override

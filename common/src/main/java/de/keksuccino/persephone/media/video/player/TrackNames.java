@@ -27,7 +27,15 @@ public final class TrackNames {
      */
     @NotNull
     public static Component get(@NotNull TrackInfo track) {
-        return get(track, Locale.forLanguageTag(Minecraft.getInstance().getLanguageManager().getSelected().replace('_', '-')));
+        return get(track, getGameLocale());
+    }
+
+    /**
+     * The language that is selected in the game.
+     */
+    @NotNull
+    static Locale getGameLocale() {
+        return Locale.forLanguageTag(Minecraft.getInstance().getLanguageManager().getSelected().replace('_', '-'));
     }
 
     @NotNull

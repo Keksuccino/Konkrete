@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.media.video.player;
 
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
@@ -21,6 +22,7 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     final FakeMedia media;
     final FakeAudioOutput audio;
     final PlaybackEngine engine;
+    final LoopMemory loopMemory;
     private final ArrayDeque<Runnable> events = new ArrayDeque<>();
     private final Random random = new Random(1234L);
 
@@ -32,6 +34,12 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     private long renderTime;
     private boolean workerBlocked;
     int workPerStep = 4;
+    /**
+     * If the worker thread only works when its real thread would be awake. Then it gets noticed if nobody wakes it up. Otherwise, it works in every step, so nothing depends on how long it sleeps, and two simulations show exactly the
+     * same.
+     */
+    boolean workerSleeps;
+    private long workerDue;
     private long audioDue;
     private boolean finished;
 
@@ -47,6 +55,12 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     private long stagedTime = -1L;
     /** Only every nth frame can upload something. */
     int uploadInterval = 1;
+    /** For how many tries the sink still shows older pictures, because preparing them takes too long. */
+    int olderPictures;
+    @Nullable
+    private DecodedPicture stagedPicture;
+    /** How many times the engine tried to show the staged picture. */
+    private int tries;
 
     /** NULL for videos without subtitles, see {@link #showSubtitles(SubtitleSimulation)}. */
     @Nullable
@@ -64,10 +78,23 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     boolean subtitlesFinished;
     private long subtitlesDue;
 
+    /**
+     * There is enough memory for playing every loop without a decoder.
+     */
     PlaybackSimulation(int frames, double framesPerSecond, int keyFrameInterval, int audioFrames) {
+        this(frames, framesPerSecond, keyFrameInterval, audioFrames, new LoopMemory(1L << 30));
+    }
+
+    PlaybackSimulation(int frames, double framesPerSecond, int keyFrameInterval, int audioFrames, @NotNull LoopMemory loopMemory) {
+        this(frames, framesPerSecond, keyFrameInterval, audioFrames, loopMemory, new PictureMemory(1L << 30));
+    }
+
+    PlaybackSimulation(int frames, double framesPerSecond, int keyFrameInterval, int audioFrames, @NotNull LoopMemory loopMemory, @NotNull PictureMemory pictureMemory) {
+        this.loopMemory = loopMemory;
         this.media = new FakeMedia(frames, framesPerSecond, keyFrameInterval, audioFrames, () -> this.now);
         this.audio = new FakeAudioOutput(() -> this.now);
-        this.engine = new PlaybackEngine(this.media, this, this.audio, this, this.events::add, feeder -> this.audioDue = this.now, () -> this.now);
+        this.engine = new PlaybackEngine(this.media, this, this.audio, this, this.events::add, feeder -> this.audioDue = this.now, () -> this.now, this.loopMemory, pictureMemory);
+        this.workerDue = this.now;
         this.audioDue = this.now;
         this.nextRender = this.now;
         this.subtitlesDue = this.now;
@@ -96,11 +123,11 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     }
 
     private void step() {
-        if (!this.workerBlocked && !this.finished) {
+        if (!this.workerBlocked && !this.finished && (!this.workerSleeps || this.engine.workRequested || ((this.workerDue - this.now) <= 0L))) {
             try {
-                // Real threads would get woken up, here the engine just gets asked more often than needed
                 for (int i = 0; i < this.workPerStep; i++) {
                     long wait = this.engine.getWorker().work();
+                    this.workerDue = this.now + Math.min(wait, 3_600_000_000_000L);
                     if (wait == PlaybackWorker.FINISHED) this.finished = true;
                     if (wait != 0L) break;
                     this.work++;
@@ -200,15 +227,20 @@ final class PlaybackSimulation implements PlaybackEngine.Listener, PictureSink {
     @Override
     public void stage(@NotNull DecodedPicture picture) {
         this.stagedTime = FakeMedia.readTime(picture);
+        this.stagedPicture = picture;
+        this.tries = 0;
     }
 
     @Override
-    public boolean uploadStaged() {
+    public UploadResult uploadStaged(@Nullable DecodedPicture picture) {
         if (this.stagedTime < 0L) throw new AssertionError("There is no staged picture");
-        if ((this.renderedFrames % this.uploadInterval) != 0) return false;
+        if (picture != ((this.tries == 0) ? this.stagedPicture : null)) throw new AssertionError("The sink got the wrong picture");
+        this.tries++;
+        if ((this.renderedFrames % this.uploadInterval) != 0) return UploadResult.NOTHING;
+        if (this.tries <= this.olderPictures) return UploadResult.OLDER;
         this.shown.add(new Shown(this.now, this.renderedFrames, this.stagedTime, this.engine.getTime(), this.audio.getCurrentSample()));
         this.stagedTime = -1L;
-        return true;
+        return UploadResult.LATEST;
     }
 
     @Override

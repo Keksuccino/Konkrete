@@ -4,6 +4,7 @@ import de.keksuccino.persephone.media.video.VideoFormatException;
 import de.keksuccino.persephone.media.video.container.TrackInfo;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
+import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -12,6 +13,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -21,7 +23,8 @@ import java.util.function.LongSupplier;
  * <b>Threads:</b> The worker thread ({@link PlaybackWorker}) reads the file and feeds the decoders. The audio thread ({@link AudioFeeder}) moves the decoded audio to the
  * sound card and keeps the clock in sync with it. The render thread only picks the picture that fits to the clock ({@link #renderFrame()}). Everything else can get called by
  * any thread and only writes down what should happen. All fields that aren't final are guarded by {@link #lock}, which never gets held while something slow happens.
- * {@link #pictureLock} makes sure that no picture gets released while another thread copies it, and it always gets locked before {@link #lock}.<br><br>
+ * {@link #pictureLock} makes sure that no picture gets released while another thread copies it, and it always gets locked before {@link #lock}. Copying can take several milliseconds, so the render thread
+ * never waits for that lock.<br><br>
  *
  * <b>Timeline:</b> The clock and the timestamps of the decoded pictures and audio don't jump back when the video loops, every loop just starts later on the timeline
  * ({@link #loopStart}). So the start of the next loop gets prepared like any other part of the video, and there is no gap.<br><br>
@@ -30,7 +33,9 @@ import java.util.function.LongSupplier;
  * the first video, because Java still has to compile it. Without waiting, the first pictures after the start would come too late.<br><br>
  *
  * <b>Nobody watches:</b> When no frame got rendered for {@link #INVISIBLE_NANOS}, only the audio goes on. When a video doesn't play for {@link #IDLE_NANOS}, all decoders get
- * freed. They start again on their own at the right position as soon as they are needed.
+ * freed. They start again on their own at the right position as soon as they are needed.<br><br>
+ *
+ * <b>Loops:</b> Quiet videos only get decoded once. The {@link VideoTrack} records a loop and plays it from its memory afterwards.
  */
 final class PlaybackEngine {
 
@@ -53,6 +58,8 @@ final class PlaybackEngine {
     final MediaSource source;
     final PictureSink sink;
     final LongSupplier nanoTime;
+    final LoopMemory loopMemory;
+    final PictureMemory pictureMemory;
     private final Listener listener;
     private final Executor listenerExecutor;
     private final Consumer<AudioFeeder> audioWaker;
@@ -60,7 +67,7 @@ final class PlaybackEngine {
     private final PlaybackWorker worker;
 
     final Object lock = new Object();
-    final Object pictureLock = new Object();
+    final ReentrantLock pictureLock = new ReentrantLock();
     final MediaClock clock = new MediaClock();
     final PictureQueue pictures = new PictureQueue();
     private final FrameTimeFilter frameTimes = new FrameTimeFilter();
@@ -80,7 +87,8 @@ final class PlaybackEngine {
     private boolean fastSeeking;
     int pendingSteps;
     volatile boolean closed;
-    private boolean workRequested;
+    /** If the worker thread has to look for work, although the time it wanted to wait isn't over yet. */
+    boolean workRequested;
 
     // Where playback is
     private VideoPlayerState state = VideoPlayerState.LOADING;
@@ -98,6 +106,10 @@ final class PlaybackEngine {
     long loopStart;
     /** How long one loop is, or -1 if it isn't known yet. */
     long length = -1L;
+    /**
+     * Pictures that appear before this time on the timeline must not get shown, even if they are still visible for a moment at the current position. Stays the same until the next seek, because the decoder can start again at the same position.
+     */
+    long pictureStart = Long.MIN_VALUE;
     /** When the video stopped playing or got controlled the last time. */
     long lastUseNanos;
 
@@ -124,7 +136,7 @@ final class PlaybackEngine {
      * early. Only the render thread can replace it, with a newer picture whose time has come.
      */
     private boolean uploadPending;
-    /** The last picture that the render thread took out of the queue. It becomes the {@link #shownPicture} as soon as the sink uploaded it, see {@link #uploadPending}. */
+    /** The last picture that the render thread took out of the queue. It becomes the {@link #shownPicture} as soon as the sink shows it, or the one before it if the sink is too slow, see {@link #uploadPending}. */
     @Nullable
     private ShownPicture uploadedPicture;
     /** The picture that is on screen, NULL if there is none yet. */
@@ -167,14 +179,18 @@ final class PlaybackEngine {
      *                         listener could block the render thread then, or lead to a deadlock.
      * @param audioWaker Has to make the audio thread call {@link AudioFeeder#service()} soon. Must not call it directly, because the engine can hold its lock here too, and the feeder belongs to the
      *                   audio thread.
+     * @param loopMemory The memory for playing loops without a decoder, normally {@link LoopMemory#SHARED}.
+     * @param pictureMemory The memory for the waiting pictures, normally {@link PictureMemory#SHARED}.
      */
-    PlaybackEngine(@NotNull MediaSource source, @NotNull PictureSink sink, @NotNull AudioOutput audioOutput, @NotNull Listener listener, @NotNull Executor listenerExecutor, @NotNull Consumer<AudioFeeder> audioWaker, @NotNull LongSupplier nanoTime) {
+    PlaybackEngine(@NotNull MediaSource source, @NotNull PictureSink sink, @NotNull AudioOutput audioOutput, @NotNull Listener listener, @NotNull Executor listenerExecutor, @NotNull Consumer<AudioFeeder> audioWaker, @NotNull LongSupplier nanoTime, @NotNull LoopMemory loopMemory, @NotNull PictureMemory pictureMemory) {
         this.source = source;
         this.sink = sink;
         this.listener = listener;
         this.listenerExecutor = listenerExecutor;
         this.audioWaker = audioWaker;
         this.nanoTime = nanoTime;
+        this.loopMemory = loopMemory;
+        this.pictureMemory = pictureMemory;
         this.lastFrameNanos = nanoTime.getAsLong();
         this.lastFrameTime = this.lastFrameNanos;
         this.lastUseNanos = this.lastFrameNanos;
@@ -359,6 +375,7 @@ final class PlaybackEngine {
         // The key frames of the seek before can still get shown while dragging a seek bar
         if (exact || !this.fastSeeking) this.picturesOutdated = true;
         this.fastSeeking = !exact;
+        this.pictureStart = Long.MIN_VALUE;
         this.pendingSeek = new Seek(time, exact);
         this.seeks++;
         this.pendingSteps = 0;
@@ -647,12 +664,8 @@ final class PlaybackEngine {
      */
     void setLength(long length) {
         this.length = length;
-        long now = this.nanoTime.getAsLong();
-        long end = this.loopStart + length;
-        if (this.clock.get(now) <= end) return;
-        // Somebody went to a position behind the end while nobody knew where it is
-        this.clock.set(end, now);
-        this.markAudioOutdated();
+        // Somebody went to a position behind the end while nobody knew where it is. The last picture isn't there then, because the pictures behind the end replaced it. So this has to go to the end again
+        if (this.clock.get(this.nanoTime.getAsLong()) > (this.loopStart + length)) this.requestSeek(length, true);
     }
 
     private void updateClockWithoutAudio(long now) {
@@ -742,9 +755,10 @@ final class PlaybackEngine {
     }
 
     /**
-     * Pictures after this time belong to a next loop that doesn't get played. It can be there anyway, because it gets prepared before the current one ends.
+     * Pictures after this time never get shown. Most of them belong to a next loop that doesn't get played. It can be there anyway, because it gets prepared before the current one ends. The others are at the end of a video whose
+     * sound is a bit shorter.
      */
-    private long getLastVisibleTime() {
+    long getLastVisibleTime() {
         return ((this.length < 0L) || (this.loop && !this.ended)) ? Long.MAX_VALUE : (this.loopStart + this.length - 1L);
     }
 
@@ -761,7 +775,7 @@ final class PlaybackEngine {
     }
 
     /**
-     * The headers of an audio track are broken, so the video goes on with the one that played before.
+     * An audio track can't get played, so the video goes on with the one that played before.
      *
      * @param current NULL if there was no sound before.
      */
@@ -843,7 +857,9 @@ final class PlaybackEngine {
             if (this.videoReleased && this.pictureMissing) this.wakeWorker();
             if (!this.uploadPending && (this.findPictureToShow(this.lastFrameTime) == null)) return;
         }
-        synchronized (this.pictureLock) {
+        // The worker thread copies a picture at the moment, most likely the one that is due. It's ready for the next frame then
+        if (!this.pictureLock.tryLock()) return;
+        try {
             DecodedPicture picture;
             boolean staged;
             synchronized (this.lock) {
@@ -859,19 +875,21 @@ final class PlaybackEngine {
                 }
                 if (!this.uploadPending) return;
             }
-            if (picture != null) {
-                try {
-                    if (!staged) this.sink.stage(picture);
-                } finally {
-                    picture.release();
-                }
+            UploadResult result;
+            try {
+                if ((picture != null) && !staged) this.sink.stage(picture);
+                result = this.sink.uploadStaged(picture);
+            } finally {
+                if (picture != null) picture.release();
             }
-            boolean uploaded = this.sink.uploadStaged();
             synchronized (this.lock) {
-                this.uploadPending = !uploaded;
-                if (uploaded) this.shownPicture = this.uploadedPicture;
+                this.uploadPending = result != UploadResult.LATEST;
+                // An older one also counts. The latest one follows in a moment, and without this, nothing would ever get shown on a computer that is always too slow
+                if (result != UploadResult.NOTHING) this.shownPicture = this.uploadedPicture;
                 this.wakeWorker();
             }
+        } finally {
+            this.pictureLock.unlock();
         }
     }
 
@@ -917,6 +935,13 @@ final class PlaybackEngine {
         DecodedPicture picture = this.findPictureToShow(this.lastFrameTime + this.frameTimes.getInterval());
         if ((picture == null) && !this.picturesOutdated) picture = this.pictures.getFirst();
         return (picture == this.stagedPicture) ? null : picture;
+    }
+
+    /**
+     * If nobody looked at the video for so long, or it didn't play for so long, that not even its recorded loop is worth its memory anymore. Needs the lock.
+     */
+    boolean isForgotten(long now) {
+        return this.isIdle(now) || ((now - this.lastFrameNanos) >= IDLE_NANOS);
     }
 
     /**

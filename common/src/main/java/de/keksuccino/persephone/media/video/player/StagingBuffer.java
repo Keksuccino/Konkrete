@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.player;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import de.keksuccino.persephone.util.CloseableUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.nio.ByteBuffer;
@@ -28,7 +29,12 @@ abstract class StagingBuffer {
     protected StagingBuffer(@NotNull String label, int size) {
         this.size = size;
         this.buffer = RenderSystem.getDevice().createBuffer(() -> label + " staging", USAGE, size);
-        this.map();
+        try {
+            this.map();
+        } catch (RuntimeException ex) {
+            CloseableUtils.closeAfterProblem(this.buffer, ex);
+            throw ex;
+        }
     }
 
     /**

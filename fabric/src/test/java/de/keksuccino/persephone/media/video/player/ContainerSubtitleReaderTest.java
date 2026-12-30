@@ -10,7 +10,10 @@ import de.keksuccino.persephone.media.video.container.TrackType;
 import de.keksuccino.persephone.media.video.matroska.MatroskaDemuxer;
 import de.keksuccino.persephone.media.video.matroska.MatroskaWriter;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -19,13 +22,14 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Reads the ASS tracks of small MKV files. Their style wants a font with the name "Squares", whose letter A is a filled square.
+ * Reads the subtitle tracks of small MKV files. The style of the ASS tracks wants a font with the name "Squares", whose letter A is a filled square.
  */
 class ContainerSubtitleReaderTest {
 
@@ -118,6 +122,24 @@ class ContainerSubtitleReaderTest {
     }
 
     /**
+     * All formats with text can name a font of the video. Otherwise, nobody even looks at it.
+     */
+    @ParameterizedTest
+    @CsvSource({"S_TEXT/WEBVTT, <b>A</b>, <i>A</i>", "S_TEXT/UTF8, <font face=Squares size=150>A</font>, <font size=150>A</font>"})
+    void otherFormatsCanUseFontsOfTheVideoToo(String codecId, String text, String normalText) throws IOException {
+        byte[] header = "WEBVTT\n\nSTYLE\n::cue { background: none; font-size: 400px }\n::cue(b) { font-family: Squares }".getBytes(StandardCharsets.US_ASCII);
+        for (String event : new String[] {text, normalText}) {
+            RecordingBytes bytes = new RecordingBytes(MatroskaWriter.subtitledVideoFile(codecId, header, List.of(event.getBytes(StandardCharsets.US_ASCII)), EVENT_MILLIS, false, MatroskaWriter.attachment("squares.ttf", "font/ttf", FONT)));
+            try (ContainerSubtitleReader subtitles = open(bytes, 0)) {
+                double coverage = getCoverage(subtitles);
+                boolean named = event.equals(text);
+                assertEquals(named, coverage > 0.9D);
+                assertEquals(named, bytes.countReadBytes(FONT) == FONT.length);
+            }
+        }
+    }
+
+    /**
      * Real fonts have several megabytes, so only the needed tables get read.
      */
     @Test
@@ -165,8 +187,10 @@ class ContainerSubtitleReaderTest {
         assertTrue(bytes.closed);
         RecordingBytes otherBytes = new RecordingBytes(createFile(false));
         TrackInfo unknown = new TrackInfo(99L, TrackType.SUBTITLES, "ASS", null, null, Set.of(), null);
-        assertThrows(IllegalArgumentException.class, () -> new ContainerSubtitleReader(new MatroskaDemuxer(otherBytes), otherBytes, unknown, SubtitleOptions.DEFAULT));
+        otherBytes.closeProblem = new IOException();
+        IllegalArgumentException problem = assertThrows(IllegalArgumentException.class, () -> new ContainerSubtitleReader(new MatroskaDemuxer(otherBytes), otherBytes, unknown, SubtitleOptions.DEFAULT));
         assertTrue(otherBytes.closed);
+        assertArrayEquals(new Throwable[]{otherBytes.closeProblem}, problem.getSuppressed());
     }
 
     /**
@@ -178,6 +202,8 @@ class ContainerSubtitleReaderTest {
         private final boolean[] read;
         private int downloaded;
         private boolean closed;
+        @Nullable
+        private IOException closeProblem;
 
         private RecordingBytes(byte @NotNull [] data) {
             this.data = data;
@@ -217,8 +243,9 @@ class ContainerSubtitleReaderTest {
         }
 
         @Override
-        public void close() {
+        public void close() throws IOException {
             this.closed = true;
+            if (this.closeProblem != null) throw this.closeProblem;
         }
 
     }

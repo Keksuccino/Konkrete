@@ -165,7 +165,7 @@ final class AudioFeeder {
     private void startClockWithoutAudio(@NotNull PcmBuffer buffer) {
         if (!this.engine.mayPlay()) return;
         long now = this.engine.nanoTime.getAsLong();
-        this.engine.clock.setLimit(this.getClockLimit(buffer), now);
+        this.engine.clock.setLimit(this.getClockLimit(buffer.getEndTime()), now);
         this.engine.audioStarted = true;
         this.engine.startClock(now);
     }
@@ -177,7 +177,9 @@ final class AudioFeeder {
             if ((this.generation != this.engine.getAudioGeneration()) || !this.engine.mayPlay()) return;
             long now = this.engine.nanoTime.getAsLong();
             MediaClock clock = this.engine.clock;
-            clock.setLimit(this.getClockLimit(buffer), now);
+            // Only what the output has, and not what still waits in the buffer. If the whole game stops for a second, the sound stops too as soon as the output is empty. A clock that went on until the end of the buffer
+            // would have to go back afterwards, and the picture would stand still until the sound is there too
+            clock.setLimit(this.getClockLimit(buffer.getTime(buffer.getReadFrame() - this.silence)), now);
             if (dry) {
                 if (this.engine.audioDrained) {
                     // Only the rest of the time until the end of the video is left
@@ -206,9 +208,11 @@ final class AudioFeeder {
 
     /**
      * The clock can't be further than the audio. At the end of the video there is no limit, because rounding could make it a tiny bit too low to ever reach the end.
+     *
+     * @param audioEnd The end of the audio that is there.
      */
-    private long getClockLimit(@NotNull PcmBuffer buffer) {
-        return this.engine.audioDrained ? Long.MAX_VALUE : buffer.getEndTime();
+    private long getClockLimit(long audioEnd) {
+        return this.engine.audioDrained ? Long.MAX_VALUE : audioEnd;
     }
 
     private long playWithoutOutput(@NotNull PcmBuffer buffer) {

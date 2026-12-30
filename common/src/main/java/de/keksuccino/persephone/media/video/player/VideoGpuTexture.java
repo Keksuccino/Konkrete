@@ -19,7 +19,10 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import de.keksuccino.persephone.Persephone;
 import de.keksuccino.persephone.media.video.decoder.VideoColors;
+import de.keksuccino.persephone.media.video.decoder.color.LightMapping;
+import de.keksuccino.persephone.media.video.decoder.frame.PixelFormat;
 import de.keksuccino.persephone.rendering.texture.TextureReleaser;
+import de.keksuccino.persephone.util.CloseableUtils;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
@@ -35,6 +38,9 @@ import java.util.function.Supplier;
  * every new picture once, because everything in the game that draws a texture expects RGBA pixels. Subtitles can get drawn above the picture, see {@link #drawSubtitles(SubtitleTexture, boolean)}. Must only
  * be used on the render thread.<br><br>
  *
+ * If the GPU can't do the conversion, the pictures come as RGBA pixels already. Then there is only one plane, and it gets copied instead of converted. That only needs what the game itself needs for its own textures. All
+ * other texture formats in here are ones that OpenGL 3.3 and Vulkan guarantee, with everything they get used for.<br><br>
+ *
  * The RGBA texture has no mipmaps on purpose. They would take another render pass per level for every picture, and a render pass can't read from the texture it writes
  * to, not even from another mip level, so every level would have to get calculated from the full YUV planes again. Five levels take 3.5 times the GPU time and twice the
  * time on the render thread. They also make videos blurry that are only a bit larger than the screen, like most fullscreen backgrounds. Without mipmaps, only very fine lines
@@ -44,22 +50,18 @@ final class VideoGpuTexture implements TextureHandle {
 
     private static final int PLANE_USAGE = GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING;
     private static final int TEXTURE_USAGE = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING;
+    /** For {@link #convert}. */
+    private static final int CONVERTED_PLANE_USAGE = GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC;
+    /** For {@link #convert}. */
+    private static final int CONVERTED_TEXTURE_USAGE = TEXTURE_USAGE | GpuTexture.USAGE_COPY_DST;
     private static final String[] PLANE_SAMPLERS = {"YSampler", "USampler", "VSampler"};
     private static final String VIDEO_INFO_UNIFORM = "VideoInfo";
-    private static final BindGroupLayout BIND_GROUP_LAYOUT = BindGroupLayout.builder()
+    /** What {@link VideoShader} needs. */
+    static final BindGroupLayout CONVERSION_LAYOUT = BindGroupLayout.builder()
             .withUniform(PLANE_SAMPLERS[0], UniformType.COMBINED_IMAGE_SAMPLER)
             .withUniform(PLANE_SAMPLERS[1], UniformType.COMBINED_IMAGE_SAMPLER)
             .withUniform(PLANE_SAMPLERS[2], UniformType.COMBINED_IMAGE_SAMPLER)
             .withUniform(VIDEO_INFO_UNIFORM, UniformType.UNIFORM_BUFFER)
-            .build();
-    // Draws one triangle that covers the whole texture and replaces its pixels
-    private static final RenderPipeline PIPELINE = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(Persephone.MOD_ID, "pipeline/video"))
-            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-            .withVertexShader("core/screentriangle")
-            .withFragmentShader(Identifier.fromNamespaceAndPath(Persephone.MOD_ID, "core/video"))
-            .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL))
-            .withBindGroupLayout(BIND_GROUP_LAYOUT)
             .build();
 
     private static final String SUBTITLE_SAMPLER = "SubtitleSampler";
@@ -85,11 +87,24 @@ final class VideoGpuTexture implements TextureHandle {
     private GpuTextureView textureView;
     @Nullable
     private GpuBuffer videoInfo;
-    /** The colors that {@link #videoInfo} got calculated from. */
+    /** If {@link #videoInfo} doesn't fit to the current picture. */
+    private boolean videoInfoOutdated = true;
+    /** The colors that the next three fields belong to. */
     @Nullable
-    private VideoColors videoInfoColors;
+    private VideoColors colors;
+    @Nullable
+    private PixelFormat format;
+    /** NULL if the colors don't need one. */
+    @Nullable
+    private LightMapping mapping;
+    @Nullable
+    private VideoShader shader;
     /** How many planes the current picture has. */
     private int planeCount;
+    /** If the plane has RGBA pixels, so nothing has to get converted. */
+    private boolean converted;
+    /** If the shader for subtitles doesn't work. */
+    private boolean subtitlesBroken;
     /** If the picture is there without subtitles, because nobody called {@link #drawSubtitles(SubtitleTexture, boolean)} for it yet. */
     private boolean clean;
     private boolean hasSubtitles;
@@ -100,25 +115,88 @@ final class VideoGpuTexture implements TextureHandle {
     }
 
     /**
+     * Chooses the conversion for a picture. Nearly always, it's the same as for the one before.
+     */
+    private void setColors(@NotNull VideoColors colors, @NotNull PixelFormat format) {
+        if (colors.equals(this.colors) && format.equals(this.format)) return;
+        this.colors = colors;
+        this.format = format;
+        this.mapping = LightMapping.create(colors);
+        this.shader = VideoShader.choose(this.mapping, format);
+        this.videoInfoOutdated = true;
+    }
+
+    /**
      * Shows a new picture. The GPU reads the buffer later, so it has to stay untouched until everything that got recorded so far is finished.
+     *
+     * @throws RuntimeException If the GPU can't do it, for example because the graphics driver can't compile the shader, or because there is no memory left. Then the texture still has the picture before. If the new one wasn't
+     *                          {@link VideoStagingBuffer#isConverted() converted} already, that can still work. Never try the same thing again in every frame, because the game would compile the shader every time.
      */
     void update(@NotNull VideoStagingBuffer picture) {
-        // Comes first, because it fails if the shader is broken. The first call after every resource reload compiles it
-        CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipeline(PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0));
-        this.planeCount = picture.getColors().monochrome() ? 1 : 3;
-        this.prepareTextures(picture, this.planeCount);
-        this.updateVideoInfo(picture);
+        try {
+            this.show(picture);
+        } catch (RuntimeException ex) {
+            // They can have a part of the new picture already
+            CloseableUtils.closeAfterProblem(this::closePlanes, ex);
+            throw ex;
+        }
+    }
+
+    private void show(@NotNull VideoStagingBuffer picture) {
+        this.converted = picture.isConverted();
+        this.planeCount = this.converted ? 1 : picture.getFormat().numPlanes();
+        if (!this.converted) this.setColors(picture.getColors(), picture.getFormat());
+        this.preparePlanes(picture);
+        if (!this.converted) this.updateVideoInfo(picture);
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         picture.unmap();
         for (int plane = 0; plane < this.planeCount; plane++) {
             picture.copyPlane(encoder, plane, this.planes[plane]);
         }
-        this.convert(encoder, pipeline);
+        int usage = this.converted ? CONVERTED_TEXTURE_USAGE : TEXTURE_USAGE;
+        if (isUsable(this.texture, GpuFormat.RGBA8_UNORM, picture.getWidth(), picture.getHeight()) && (this.texture.usage() == usage)) {
+            this.convert(encoder, this.texture, this.textureView);
+        } else {
+            this.replaceTexture(encoder, usage, picture.getWidth(), picture.getHeight());
+        }
+        this.clean = true;
+        this.hasSubtitles = false;
     }
 
-    private void convert(@NotNull CommandEncoder encoder, @NotNull CompiledRenderPipeline pipeline) {
+    /**
+     * Creates a new RGBA texture and converts the picture into it. The old one has to stay until all of that worked. Otherwise, the game would draw a closed texture, which would crash it, or one with random pixels.
+     */
+    private void replaceTexture(@NotNull CommandEncoder encoder, int usage, int width, int height) {
+        GpuTexture newTexture = RenderSystem.getDevice().createTexture(this.label, usage, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
+        GpuTextureView newView = null;
+        try {
+            newView = RenderSystem.getDevice().createTextureView(newTexture);
+            this.convert(encoder, newTexture, newView);
+        } catch (RuntimeException ex) {
+            CloseableUtils.closeAfterProblem(newView, ex);
+            CloseableUtils.closeAfterProblem(newTexture, ex);
+            throw ex;
+        }
+        GpuTexture oldTexture = this.texture;
+        GpuTextureView oldView = this.textureView;
+        this.texture = newTexture;
+        this.textureView = newView;
+        // The GUI of the current frame may have picked up the old texture already and draws it later
+        if (oldTexture != null) TextureReleaser.run(() -> closeTexture(oldTexture, oldView));
+    }
+
+    /**
+     * Turns the planes into the RGBA texture. There are no subtitles in it afterwards.
+     */
+    private void convert(@NotNull CommandEncoder encoder, @NotNull GpuTexture target, @NotNull GpuTextureView targetView) {
+        if (this.converted) {
+            encoder.copyTextureToTexture(this.planes[0], target, 0, 0, 0, 0, 0, target.getWidth(0), target.getHeight(0));
+            return;
+        }
+        CompiledRenderPipeline pipeline = this.shader.compile();
+        if (pipeline == null) throw new IllegalStateException("The shader for videos doesn't work");
         GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-        try (RenderPass renderPass = encoder.createRenderPass(this.passLabel, RenderPassLayouts.COLOR_ONLY, this.textureView, Optional.empty())) {
+        try (RenderPass renderPass = encoder.createRenderPass(this.passLabel, RenderPassLayouts.COLOR_ONLY, targetView, Optional.empty())) {
             renderPass.setPipeline(pipeline);
             renderPass.setUniform(VIDEO_INFO_UNIFORM, this.videoInfo);
             for (int plane = 0; plane < 3; plane++) {
@@ -127,8 +205,6 @@ final class VideoGpuTexture implements TextureHandle {
             }
             renderPass.draw(3, 1, 0, 0);
         }
-        this.clean = true;
-        this.hasSubtitles = false;
     }
 
     /**
@@ -143,10 +219,14 @@ final class VideoGpuTexture implements TextureHandle {
         this.clean = false;
         if ((view == null) && !this.hasSubtitles) return;
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        if (this.hasSubtitles) this.convert(encoder, RenderSystem.getCompiledPipeline(PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0)));
-        this.clean = false;
-        if (view == null) return;
-        CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipeline(SUBTITLE_PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0));
+        if (this.hasSubtitles && !this.removeSubtitles(encoder)) return;
+        if ((view == null) || this.subtitlesBroken) return;
+        CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipelineNullable(SUBTITLE_PIPELINE, RenderPassLayouts.COLOR_ONLY.subpass(0));
+        if (pipeline == null) {
+            // The video still works without them
+            this.subtitlesBroken = true;
+            return;
+        }
         float scaleX = this.textureView.getWidth(0) / (float) view.getWidth(0);
         float scaleY = this.textureView.getHeight(0) / (float) view.getHeight(0);
         try (RenderPass renderPass = encoder.createRenderPass(this.passLabel, RenderPassLayouts.COLOR_ONLY, this.textureView, Optional.empty())) {
@@ -164,41 +244,51 @@ final class VideoGpuTexture implements TextureHandle {
         this.hasSubtitles = true;
     }
 
-    private void prepareTextures(@NotNull VideoStagingBuffer picture, int planeCount) {
+    /**
+     * Converts the current picture again, which is the only way to get rid of its subtitles.
+     *
+     * @return False if the GPU can't do that anymore. Then the old subtitles have to stay until the next picture, which tells the player about the problem.
+     */
+    private boolean removeSubtitles(@NotNull CommandEncoder encoder) {
+        // There are none after a problem with a picture
+        if (this.planes[0] == null) return false;
+        try {
+            this.convert(encoder, this.texture, this.textureView);
+        } catch (RuntimeException ex) {
+            // So it doesn't get tried again in every frame
+            this.closePlanes();
+            return false;
+        }
+        this.hasSubtitles = false;
+        return true;
+    }
+
+    private void preparePlanes(@NotNull VideoStagingBuffer picture) {
+        GpuFormat planeFormat = this.converted ? GpuFormat.RGBA8_UNORM : ((picture.getFormat().bitDepth() == 8) ? GpuFormat.R8_UNORM : GpuFormat.R16_FLOAT);
         for (int plane = 0; plane < 3; plane++) {
             int width = picture.getPlaneWidth(plane);
             int height = picture.getPlaneHeight(plane);
-            boolean needed = plane < planeCount;
-            if (needed && hasSize(this.planes[plane], width, height)) continue;
+            boolean needed = plane < this.planeCount;
+            if (needed && isUsable(this.planes[plane], planeFormat, width, height)) continue;
             this.closePlane(plane);
             if (!needed) continue;
-            this.planes[plane] = RenderSystem.getDevice().createTexture(this.label + " " + PLANE_SAMPLERS[plane], PLANE_USAGE, GpuFormat.R8_UNORM, width, height, 1, 1);
-            this.planeViews[plane] = RenderSystem.getDevice().createTextureView(this.planes[plane]);
-        }
-        if (!hasSize(this.texture, picture.getWidth(), picture.getHeight())) {
-            GpuTexture oldTexture = this.texture;
-            GpuTextureView oldView = this.textureView;
-            // The old texture has to stay until the new one exists. If that fails, the game still draws the old one, and drawing a closed texture would crash it
-            GpuTexture newTexture = RenderSystem.getDevice().createTexture(this.label, TEXTURE_USAGE, GpuFormat.RGBA8_UNORM, picture.getWidth(), picture.getHeight(), 1, 1);
-            this.textureView = RenderSystem.getDevice().createTextureView(newTexture);
-            this.texture = newTexture;
-            this.videoInfoColors = null;
-            // The GUI of the current frame may have picked up the old texture already and draws it later
-            if (oldTexture != null) TextureReleaser.run(() -> closeTexture(oldTexture, oldView));
+            // The positions of the chroma pixels depend on the size
+            this.videoInfoOutdated = true;
+            this.planes[plane] = RenderSystem.getDevice().createTexture(this.label + " " + PLANE_SAMPLERS[plane], this.converted ? CONVERTED_PLANE_USAGE : PLANE_USAGE, planeFormat, width, height, 1, 1);
+            if (!this.converted) this.planeViews[plane] = RenderSystem.getDevice().createTextureView(this.planes[plane]);
         }
     }
 
-    private static boolean hasSize(@Nullable GpuTexture texture, int width, int height) {
-        return (texture != null) && (texture.getWidth(0) == width) && (texture.getHeight(0) == height);
+    private static boolean isUsable(@Nullable GpuTexture texture, @NotNull GpuFormat format, int width, int height) {
+        return (texture != null) && (texture.getFormat() == format) && (texture.getWidth(0) == width) && (texture.getHeight(0) == height);
     }
 
     /**
      * The numbers of the conversion only change together with the colors or the size of the picture.
      */
     private void updateVideoInfo(@NotNull VideoStagingBuffer picture) {
-        if (picture.getColors().equals(this.videoInfoColors)) return;
-        this.videoInfoColors = picture.getColors();
-        float[] info = VideoColorConversion.create(picture.getColors(), picture.getWidth(), picture.getHeight());
+        if (!this.videoInfoOutdated) return;
+        float[] info = VideoColorConversion.create(this.colors, this.mapping, this.format, picture.getWidth(), picture.getHeight());
         try (MemoryStack stack = MemoryStack.stackPush()) {
             Std140Builder builder = Std140Builder.onStack(stack, VideoColorConversion.FLOATS * Float.BYTES);
             for (int i = 0; i < info.length; i += 4) {
@@ -211,6 +301,7 @@ final class VideoGpuTexture implements TextureHandle {
                 RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.videoInfo.slice(), data);
             }
         }
+        this.videoInfoOutdated = false;
     }
 
     /**
@@ -233,15 +324,17 @@ final class VideoGpuTexture implements TextureHandle {
      * Frees everything. Nothing of the current frame may still draw the texture. Closing it again does nothing.
      */
     void close() {
-        for (int plane = 0; plane < 3; plane++) {
-            this.closePlane(plane);
-        }
+        this.closePlanes();
         closeTexture(this.texture, this.textureView);
         this.texture = null;
         this.textureView = null;
         if (this.videoInfo != null) this.videoInfo.close();
         this.videoInfo = null;
-        this.videoInfoColors = null;
+        this.videoInfoOutdated = true;
+    }
+
+    private void closePlanes() {
+        for (int plane = 0; plane < 3; plane++) this.closePlane(plane);
     }
 
     private void closePlane(int plane) {

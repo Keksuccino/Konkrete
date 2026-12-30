@@ -3,6 +3,7 @@ package de.keksuccino.persephone.media.video.player;
 import de.keksuccino.persephone.file.FileUtils;
 import de.keksuccino.persephone.file.TempPath;
 import de.keksuccino.persephone.media.video.container.ByteSource;
+import de.keksuccino.persephone.threading.BackgroundTask;
 import de.keksuccino.persephone.threading.DaemonThreads;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -24,7 +25,10 @@ final class StreamSource extends ContainerSource {
 
     private static final int COPY_BUFFER_SIZE = 64 * 1024;
     private static final int READ_BUFFER_SIZE = 32 * 1024;
-    /** When a download is too slow, playback waits until there is a bit more, so it doesn't stop again right away. */
+    /**
+     * When a download is too slow, playback waits until there is a bit more, so it doesn't stop again right away. This counts for the start too, except for the very first bytes: the reader is only one or two seconds ahead of
+     * the picture, so it would get to the end of the loaded part right after the start, and the video would stop there.
+     */
     private static final int REBUFFER_SIZE = 1024 * 1024;
     /**
      * How much always has to stay free on the drive when a video can have any size, so the game and the system keep working. Web videos can be huge, and a stream doesn't even need to have an end.
@@ -148,6 +152,9 @@ final class StreamSource extends ContainerSource {
         this.notifyAll();
     }
 
+    /**
+     * The render thread calls this, so it only wakes up the readers. Deleting the file of a video that is completely loaded can take longer than a whole frame, and closing a connection can wait too, so that happens in the background.
+     */
     @Override
     public void close() {
         FileChannel file;
@@ -162,13 +169,14 @@ final class StreamSource extends ContainerSource {
             this.notifyAll();
         }
         super.close();
-        try {
-            if (file != null) file.close();
-            if (stream != null) stream.close();
-            if (!opened) this.opener.discard();
-        } catch (IOException ignored) {
-            // Nobody needs the file or the rest of the stream anymore
-        }
+        BackgroundTask.start("Persephone-VideoStreamCloser", () -> {
+            try (file; stream) {
+                if (!opened) this.opener.discard();
+            } catch (IOException ignored) {
+                // Nobody needs the file or the rest of the stream anymore
+            }
+            return null;
+        });
     }
 
     /**
@@ -182,7 +190,11 @@ final class StreamSource extends ContainerSource {
             if (this.closed) throw new ClosedChannelException();
             if (this.copied >= required) return this.copied - position;
             if (this.complete) return Math.max(0L, this.copied - position);
-            if (this.problem != null) throw this.problem;
+            if (this.problem != null) {
+                // The part that is there still plays, also if it's less than what this waited for
+                if (this.copied > position) return this.copied - position;
+                throw this.problem;
+            }
             if (cancelled.getAsBoolean()) throw new PacketReader.CancelledException("Waiting for more of the video got cancelled");
             // There is nothing to keep playing while the first bytes get loaded, so there is no reason to wait for more than needed then
             if ((position > 0L) && !background) required = position + REBUFFER_SIZE;

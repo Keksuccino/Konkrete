@@ -5,6 +5,7 @@ import de.keksuccino.persephone.media.subtitle.SubtitleRenderer;
 import de.keksuccino.persephone.media.video.container.ByteSource;
 import de.keksuccino.persephone.media.video.container.Packet;
 import de.keksuccino.persephone.media.video.decoder.DecodedPicture;
+import de.keksuccino.persephone.media.video.player.loop.LoopMemory;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -257,7 +258,7 @@ class PlaybackThreadsTest {
             this.problem = problem;
             this.media = new FakeMedia(180, 60.0D, 10 + (number * 10), ((number % 2) == 0) ? 144_000 : 0, System::nanoTime);
             this.media.decodeNanos = 200_000L * (number + 1);
-            this.engine = new PlaybackEngine(this.media, this, new FakeAudioOutput(System::nanoTime), this, this.events::add, AudioThread.INSTANCE::wake, System::nanoTime);
+            this.engine = new PlaybackEngine(this.media, this, new FakeAudioOutput(System::nanoTime), this, this.events::add, AudioThread.INSTANCE::wake, System::nanoTime, LoopMemory.SHARED, PictureMemory.SHARED);
             this.subtitleWorker = new SubtitleWorker(new SynchronizedSink(this.subtitles), (opener, ex) -> problem.compareAndSet(null, ex), () -> {}, System::nanoTime);
             this.subtitleWorker.show(this.subtitles.opener, 0L, false);
         }
@@ -319,16 +320,16 @@ class PlaybackThreadsTest {
         }
 
         @Override
-        public boolean uploadStaged() {
+        public UploadResult uploadStaged(@Nullable DecodedPicture picture) {
             if (this.stagedTime < 0L) this.problem.compareAndSet(null, new AssertionError("There is no staged picture"));
             // Now and then the GPU is busy
             if ((this.shown % 7) == 3) {
                 this.shown++;
-                return false;
+                return UploadResult.NOTHING;
             }
             this.stagedTime = -1L;
             this.shown++;
-            return true;
+            return UploadResult.LATEST;
         }
 
         @Override
