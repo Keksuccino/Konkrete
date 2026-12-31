@@ -79,7 +79,7 @@ public final class AudioPacketLengths {
                     yield format.sampleRate();
                 }
                 // The demuxers took it from the first packet
-                case MP3, AC3 -> (int) Math.round(this.track.sampleRate());
+                case MP3, AC3, EAC3 -> (int) Math.round(this.track.sampleRate());
             };
         } catch (VideoFormatException ex) {
             // The decoder needs the same headers, so nobody can play this track anyway
@@ -100,7 +100,7 @@ public final class AudioPacketLengths {
             case VORBIS -> this.nextVorbisPacket(data, offset, size);
             case FLAC -> FlacPackets.getSamples(data, offset, size);
             case PCM -> size / this.pcmFrameSize;
-            case AC3 -> Ac3Packets.getSamples(data, offset, size);
+            case AC3, EAC3 -> Ac3Packets.getSamples(data, offset, size);
             case MP3 -> Mp3Packets.getSamples(data, offset, size);
         };
     }

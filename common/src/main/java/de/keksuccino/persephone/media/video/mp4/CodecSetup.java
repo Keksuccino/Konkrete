@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.media.video.mp4;
 
+import de.keksuccino.persephone.media.video.ac3.Ac3Packets;
 import de.keksuccino.persephone.media.video.container.AudioFormat;
 import de.keksuccino.persephone.media.video.container.ChromaPosition;
 import de.keksuccino.persephone.media.video.container.ColorInfo;
@@ -32,9 +33,12 @@ final class CodecSetup {
     /** Version and flags, which many boxes start with. */
     private static final int BOX_FIELDS_SIZE = 4;
     private static final int AC3_BOX_SIZE = 3;
+    private static final int EAC3_BOX_SIZE = 5;
     private static final int[] AC3_SAMPLE_RATES = {48000, 44100, 32000};
     /** For every value of acmod, without the one for the subwoofer. */
     private static final int[] AC3_CHANNELS = {2, 1, 2, 3, 3, 4, 4, 5};
+    /** The bits of chan_loc in a "dec3" box that stand for two channels, like the left and the right one in the back. */
+    private static final int EAC3_CHANNEL_PAIRS = 0b0_0111_0011;
     private static final int VORBIS_HEADERS = 3;
     private static final int XIPH_LACING = VORBIS_HEADERS - 1;
     /** In the identification header, behind its type, "vorbis" and the version. */
@@ -124,9 +128,35 @@ final class CodecSetup {
         if (box.length < AC3_BOX_SIZE) return null;
         // fscod 2 bits, bsid 5, bsmod 3, acmod 3, lfeon 1 and more that isn't needed here
         int fields = BoxReader.getShort(box, 0);
-        int rateCode = fields >> 14;
+        return toAc3Format(fields >> 14, (fields >> 2) & 15);
+    }
+
+    /**
+     * Reads the same from a "dec3" box for E-AC-3 (section F.6). It lists all programs of the track. Only the first one gets played.
+     *
+     * @return NULL if the box is broken.
+     */
+    @Nullable
+    static AudioFormat toExtendedAc3Format(byte @NotNull [] box) {
+        if (box.length < EAC3_BOX_SIZE) return null;
+        // data_rate 13 bits and num_ind_sub 3. Then for every program: fscod 2, bsid 5, reserved 1, asvc 1, bsmod 3, acmod 3, lfeon 1, reserved 3, num_dep_sub 4, and chan_loc 9 if that isn't 0
+        int fields = BoxReader.getShort(box, 2);
+        AudioFormat format = toAc3Format(fields >> 14, fields & 15);
+        boolean moreChannels = (box[4] & 0b0001_1110) != 0;
+        if (format == null || !moreChannels || box.length == EAC3_BOX_SIZE) return format;
+        int locations = BoxReader.getShort(box, 4) & 0x1FF;
+        int channels = format.channels() + Integer.bitCount(locations) + Integer.bitCount(locations & EAC3_CHANNEL_PAIRS);
+        return new AudioFormat(format.sampleRate(), Math.min(Ac3Packets.MAX_PROGRAM_CHANNELS, channels));
+    }
+
+    /**
+     * @param mode acmod, and lfeon as the lowest bit.
+     * @return NULL if there is no such sample rate.
+     */
+    @Nullable
+    private static AudioFormat toAc3Format(int rateCode, int mode) {
         if (rateCode >= AC3_SAMPLE_RATES.length) return null;
-        return new AudioFormat(AC3_SAMPLE_RATES[rateCode], AC3_CHANNELS[(fields >> 3) & 7] + ((fields >> 2) & 1));
+        return new AudioFormat(AC3_SAMPLE_RATES[rateCode], AC3_CHANNELS[mode >> 1] + (mode & 1));
     }
 
     /**

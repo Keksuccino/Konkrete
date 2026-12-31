@@ -13,7 +13,8 @@ import java.util.Arrays;
  *     <li>The left and the right speaker stay like they are.</li>
  *     <li>The center has 0.707 in both sides, so it's as loud as from a single speaker.</li>
  *     <li>The speakers at the side and in the back have 0.707 in their own side. If there is only one in the back, it has 0.5 in both sides, which is as loud as 0.707 in one of them.</li>
- *     <li>The low frequency channel gets left out. It's made for subwoofers, normal speakers couldn't play it well, and the standard demands that nothing important is only in there.</li>
+ *     <li>The low frequency channel gets left out. It's made for subwoofers, normal speakers couldn't play it well, and the standard demands that nothing important is only in there. Only E-AC-3 can
+ *     tell that it should be audible, and how loud.</li>
  * </ul>
  * All of that together can be louder than 16-bit samples allow. Making everything quieter because of that would also make speech too quiet, so a {@link PeakLimiter} only does it for the short moments
  * that need it. It never touches sound that only gets rounded.<br><br>
@@ -39,6 +40,7 @@ public final class ChannelMixer {
     private Speaker[] speakers;
     private float centerLevel = HALF_POWER;
     private float surroundLevel = HALF_POWER;
+    private float lowFrequencyLevel;
     /** The factor of every input channel for every output channel. */
     private float[][] factors;
     /** If every output channel is just the input channel with the same number. */
@@ -134,17 +136,19 @@ public final class ChannelMixer {
     }
 
     /**
-     * Changes the factors of the center and of the speakers at the side and in the back, for codecs that send their own ones. They count for everything that gets written afterwards.<br><br>
+     * Changes the factors of some speakers, for codecs that send their own ones. They count for everything that gets written afterwards.<br><br>
      *
      * <b>This has to stay that simple for legal reasons</b>: never compare the new factors with the old ones, and never fade between them. Fading that depends on whether the factors of an AC-3 track
      * changed is patented.
      *
      * @param center 0.707 if this never gets called.
-     * @param surround 0.707 if this never gets called. A single speaker in the back has 0.707 times this in both sides.
+     * @param surround The one for the speakers at the side and in the back, 0.707 if this never gets called. A single speaker in the back has 0.707 times this in both sides.
+     * @param lowFrequency 0 if this never gets called.
      */
-    public void setLevels(float center, float surround) {
+    public void setLevels(float center, float surround, float lowFrequency) {
         this.centerLevel = center;
         this.surroundLevel = surround;
+        this.lowFrequencyLevel = lowFrequency;
         this.updateFactors();
     }
 
@@ -165,6 +169,7 @@ public final class ChannelMixer {
         return switch (speaker) {
             case FRONT_LEFT, FRONT_LEFT_OF_CENTER, TOP_FRONT_LEFT -> 1.0F;
             case FRONT_CENTER, TOP_FRONT_CENTER -> this.centerLevel;
+            case LOW_FREQUENCY -> this.lowFrequencyLevel;
             case SIDE_LEFT, BACK_LEFT, TOP_BACK_LEFT -> this.surroundLevel;
             case BACK_CENTER, TOP_CENTER, TOP_BACK_CENTER -> this.surroundLevel * HALF_POWER;
             default -> 0.0F;

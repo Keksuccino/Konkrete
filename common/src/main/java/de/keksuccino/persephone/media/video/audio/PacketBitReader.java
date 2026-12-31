@@ -5,8 +5,8 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Reads the bits of audio packets, for all codecs that store the highest bit of every byte first (FLAC, MP3 and AC-3). It's made for reading millions of small numbers. The same object can read any
- * number of packets, one after another. Not thread-safe.<br><br>
+ * Reads the bits of audio packets, for all codecs that store the highest bit of every byte first (FLAC, MP3, AC-3 and E-AC-3). It's made for reading millions of small numbers. The same object can
+ * read any number of packets, one after another. Not thread-safe.<br><br>
  *
  * The end of a packet never causes an exception. Reads over the end return zeros, and {@link #isExhausted()} is true from then on. So it's enough to check that once after reading a larger part, but
  * every loop whose length comes from the packet needs a limit.<br><br>

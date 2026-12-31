@@ -120,6 +120,8 @@ class MatroskaAudioFormatTest {
         checkFormat("A_MPEG/L3", AudioCodec.MP3, AudioFrames.mpeg(AudioFrames.MP3_MONO, 1), stripped, 1, 48000);
         checkFormat("A_AC3", AudioCodec.AC3, AudioFrames.ac3(8, true), stripped, 6, 48000);
         checkFormat("A_AC3/BSID9", AudioCodec.AC3, AudioFrames.ac3(8, false), stripped, 2, 48000);
+        checkFormat("A_EAC3", AudioCodec.EAC3, AudioFrames.surround71(), stripped, 8, 48000);
+        checkFormat("A_EAC3", AudioCodec.EAC3, AudioFrames.ac3(8, true), stripped, 6, 48000);
     }
 
     private static void checkFormat(String codecId, AudioCodec codec, byte[] frame, boolean stripped, int channels, int sampleRate) throws IOException {
@@ -141,12 +143,15 @@ class MatroskaAudioFormatTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"A_MPEG/L3, MP2", "A_AC3, E-AC-3"})
-    void otherCodecsWithTheSameNameGetRefused(String codecId, String name) throws IOException {
-        byte[] frame = codecId.equals("A_AC3") ? AudioFrames.ac3(16, true) : AudioFrames.mpeg(AudioFrames.MP2, 1);
+    @ValueSource(strings = {"A_MPEG/L3", "A_AC3", "A_EAC3"})
+    void otherCodecsWithTheSameNameGetRefused(String codecId) throws IOException {
+        // Nobody knows how version 9 works
+        boolean mpeg = codecId.equals("A_MPEG/L3");
+        byte[] frame = mpeg ? AudioFrames.mpeg(AudioFrames.MP2, 1) : AudioFrames.ac3(9, true);
         MatroskaDemuxer demuxer = open(track(AUDIO, 2, codecId), simpleBlock(AUDIO, 0, true, frame));
         assertNull(demuxer.getAudioTrack());
-        assertArrayEquals(new Object[]{name}, demuxer.getAudioProblem().getDetails());
+        assertEquals(Problem.AUDIO_CODEC, demuxer.getAudioProblem().getProblem());
+        if (mpeg) assertArrayEquals(new Object[]{"MP2"}, demuxer.getAudioProblem().getDetails());
     }
 
     /**

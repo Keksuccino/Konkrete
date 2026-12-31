@@ -106,8 +106,8 @@ import java.util.function.DoubleSupplier;
  *     <li><b>File:</b> MP4, WebM and MKV. The content of the file counts, not its name. The codecs inside matter just as much: most MP4 files use H.264 and AAC, which are not supported.</li>
  *     <li><b>Video:</b> AV1, VP9 and VP8 with 8, 10 or 12 bits and all color formats, like 4:2:0 and 4:4:4. HDR gets converted to the colors of a normal screen. Not supported are other codecs like H.264 and
  *     H.265. Transparent videos play without their transparency.</li>
- *     <li><b>Audio:</b> Opus, Vorbis, MP3, FLAC, AC-3 and PCM, which is sound without compression. Surround sound gets mixed to stereo. With other codecs, like AAC, the video plays without sound, see
- *     {@link #getAudioProblem()}.</li>
+ *     <li><b>Audio:</b> Opus, Vorbis, MP3, FLAC, AC-3, E-AC-3 and PCM, which is sound without compression. Surround sound gets mixed to stereo. With other codecs, like AAC, the video plays without
+ *     sound, see {@link #getAudioProblem()}.</li>
  *     <li><b>Subtitles:</b> ASS, SSA, SRT, WebVTT and PGS (the images of Blu-ray discs), as tracks in MKV files or in separate files. In MP4 files, WebVTT and Timed Text. Not supported are other formats
  *     like VobSub, closed captions and TTML.</li>
  *     <li><b>Size:</b> up to 8.9 million pixels, like 4096x2176, and up to 8192 pixels per side.</li>

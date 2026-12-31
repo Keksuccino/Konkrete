@@ -20,6 +20,8 @@ final class CodedChannel {
     /** Strategies for exponents (table 6.4): the ones from the block before, or new ones where every one counts for 1, 2 or 4 bins. */
     static final int REUSE = 0;
     static final int D15 = 1;
+    static final int D25 = 2;
+    static final int D45 = 3;
 
     /** How many values a group of three differences can have, with 5 possible values for each of them. */
     private static final int GROUP_VALUES = 5 * 5 * 5;
@@ -40,7 +42,7 @@ final class CodedChannel {
     int end;
     /** By how many bits every bin is smaller than its mantissa. */
     final byte[] exponents = new byte[MAX_BINS];
-    /** The "bit allocation pointers" (bap) of all bins. They tell which quantizer a mantissa has, and so its number of bits, see {@link MantissaReader}. */
+    /** The "bit allocation pointers" (bap) of all bins. They tell which quantizer a mantissa has, and so its number of bits, see {@link MantissaReader} and {@link HybridTransform}. */
     final byte[] quantizers = new byte[MAX_BINS];
     /** If something changed that the {@link #quantizers} depend on. */
     boolean quantizersOutdated;
@@ -67,6 +69,19 @@ final class CodedChannel {
         this.fastLeak = 0;
         this.slowLeak = 0;
         this.clearDeltas();
+    }
+
+    /**
+     * Changes which bins the channel has.
+     *
+     * @param strategy The one for the exponents of the block.
+     * @return False if the bins are different from the block before, but the exponents are the same. The first block of a frame has no block before, so it always needs exponents.
+     */
+    boolean setRange(int start, int end, int strategy) {
+        if ((strategy == REUSE) && ((this.start != start) || (this.end != end) || (end == 0))) return false;
+        this.start = start;
+        this.end = end;
+        return true;
     }
 
     /**

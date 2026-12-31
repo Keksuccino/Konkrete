@@ -1,9 +1,11 @@
 package de.keksuccino.persephone.media.video.ac3;
 
 import de.keksuccino.persephone.media.video.VideoFormatException;
+import de.keksuccino.persephone.media.video.container.AudioFrames;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -61,9 +64,9 @@ class Ac3DecoderTest {
         double[] power = new double[2];
         int rounds = 300;
         for (int i = 0; i < rounds; i++) {
-            // The first checksum decides about the random numbers. The other one is wrong then, but that doesn't matter as long as there was no correct one
-            frame[2] = (byte) (i >> 8);
-            frame[3] = (byte) i;
+            // The checksum decides about the random numbers. It's wrong then, but that doesn't matter as long as there was no correct one
+            frame[frame.length - 2] = (byte) (i >> 8);
+            frame[frame.length - 1] = (byte) i;
             decoder.reset();
             short[] samples = decode(decoder, List.of(frame, frame));
             short[] again = decode(decoder, List.of(frame));
@@ -130,11 +133,41 @@ class Ac3DecoderTest {
         assertArrayEquals(new short[frameLength], Arrays.copyOfRange(samples, frameLength, 2 * frameLength));
         assertArrayEquals(Arrays.copyOf(single, frameLength), Arrays.copyOfRange(samples, 2 * frameLength, 3 * frameLength));
 
-        // The output has no space for more
-        byte[] many = first;
-        for (int i = 0; i < 4; i++) many = join(many, many);
-        Ac3Decoder decoder = createDecoder(this.stereo);
-        assertTrue(decoder.decode(many, 0, many.length, createOutput(decoder), 0) < (16 * FRAME_SAMPLES));
+    }
+
+    /** The frames have 32 kHz, so with 48 kHz, there are 1.5 times as many samples. */
+    @ParameterizedTest
+    @ValueSource(ints = { 32000, 48000 })
+    void longPacketsNeverNeedMoreSpaceThanTheOutputHas(int sampleRate) throws VideoFormatException {
+        byte[] packet = Ac3Sample.LOW_RATE.packets().get(0);
+        for (int i = 0; i < 4; i++) packet = join(packet, packet);
+        int samples = Ac3Packets.getSamples(packet, 0, packet.length);
+        assertEquals(8 * FRAME_SAMPLES, samples);
+        Ac3Decoder decoder = new Ac3Decoder(sampleRate, 2);
+        assertEquals((samples * (sampleRate / 100.0D)) / 320.0D, decoder.decode(packet, 0, packet.length, createOutput(decoder), 0), 1.0D);
+    }
+
+    /** More channels and other programs can also come in their own packets. They must not cut off the sound of the main program. */
+    @Test
+    void packetsWithoutTheMainProgramGetIgnored() throws VideoFormatException {
+        byte[] first = this.stereo.packets().get(0);
+        byte[] second = this.stereo.packets().get(1);
+        short[] expected = decode(createDecoder(this.stereo), List.of(first, second));
+        assertArrayEquals(expected, decode(createDecoder(this.stereo), List.of(first, AudioFrames.eac3(1, 0, 3, 2, false), AudioFrames.eac3(0, 1, 3, 2, false), second)));
+        // But without anything useful, the sound has a hole there
+        short[] interrupted = decode(createDecoder(this.stereo), List.of(first, new byte[20], second));
+        assertEquals(expected.length, interrupted.length);
+        assertFalse(Arrays.equals(expected, interrupted));
+    }
+
+    @Test
+    void silenceOfBrokenFramesIsAsLongAsTheFrame() throws VideoFormatException {
+        Ac3Decoder decoder = createDecoder(Ac3Sample.SURROUND);
+        decode(decoder, Ac3Sample.LOW_RATE.packets());
+        // The one before had another sample rate
+        byte[] broken = Ac3Sample.SURROUND.packets().get(0).clone();
+        Arrays.fill(broken, 20, 60, (byte) 0);
+        assertEquals(2 * FRAME_SAMPLES * 2, decode(decoder, List.of(join(broken, Ac3Sample.SURROUND.packets().get(1)))).length);
     }
 
     @Test
@@ -169,9 +202,11 @@ class Ac3DecoderTest {
      * The specification says that decoders have to be silent for them, also if a frame has no other errors.
      */
     @Test
-    void newerVersionsAreSilent() throws VideoFormatException {
+    void versionsThatAreNotInTheSpecificationAreSilent() throws VideoFormatException {
         Ac3Decoder decoder = createDecoder(this.stereo);
         for (int version = 0; version < 32; version++) {
+            // These are E-AC-3, which has another header
+            if ((version >= 11) && (version <= 16)) continue;
             // The checksum is wrong then, but that doesn't matter as long as there was no correct one
             byte[] frame = this.stereo.packets().get(0).clone();
             frame[5] = (byte) ((version << 3) | (frame[5] & 7));
@@ -185,7 +220,7 @@ class Ac3DecoderTest {
         assertEquals(VideoFormatException.Problem.BROKEN_DATA, assertThrows(VideoFormatException.class, () -> new Ac3Decoder(96000, 2)).getProblem());
         assertEquals(VideoFormatException.Problem.BROKEN_DATA, assertThrows(VideoFormatException.class, () -> new Ac3Decoder(24000, 2)).getProblem());
         assertEquals(VideoFormatException.Problem.AUDIO_CHANNELS, assertThrows(VideoFormatException.class, () -> new Ac3Decoder(48000, 0)).getProblem());
-        assertEquals(VideoFormatException.Problem.AUDIO_CHANNELS, assertThrows(VideoFormatException.class, () -> new Ac3Decoder(48000, 7)).getProblem());
+        assertEquals(VideoFormatException.Problem.AUDIO_CHANNELS, assertThrows(VideoFormatException.class, () -> new Ac3Decoder(48000, 17)).getProblem());
     }
 
     private static Ac3Decoder createDecoder(Ac3Sample sample) throws VideoFormatException {
@@ -197,10 +232,14 @@ class Ac3DecoderTest {
     }
 
     private static short[] decode(Ac3Decoder decoder, List<byte[]> packets) {
-        short[] output = new short[createOutput(decoder).length * packets.size()];
-        int length = 0;
-        for (byte[] packet : packets) length += decoder.decode(packet, 0, packet.length, output, length) * decoder.getChannels();
-        return Arrays.copyOf(output, length);
+        short[] all = new short[0];
+        for (byte[] packet : packets) {
+            short[] output = createOutput(decoder);
+            int length = decoder.decode(packet, 0, packet.length, output, 0) * decoder.getChannels();
+            all = Arrays.copyOf(all, all.length + length);
+            System.arraycopy(output, 0, all, all.length - length, length);
+        }
+        return all;
     }
 
     private static byte[] join(byte[]... parts) {

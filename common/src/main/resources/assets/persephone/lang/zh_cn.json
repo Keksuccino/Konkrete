@@ -744,7 +744,7 @@
   "persephone.units.ticks": "%s 刻",
   "persephone.video_player.chapter": "第 %s 章",
   "persephone.video_player.error.audio_channels": "这个视频的声音有 %s 个声道，目前还不支持",
-  "persephone.video_player.error.audio_codec": "这个视频的声音使用 %s 编码，但目前只支持 Opus、Vorbis、MP3、FLAC、AC-3 和 PCM",
+  "persephone.video_player.error.audio_codec": "这个视频的声音使用 %s 编码，但目前只支持 Opus、Vorbis、MP3、FLAC、AC-3、E-AC-3 和 PCM",
   "persephone.video_player.error.broken_data": "这个视频已损坏",
   "persephone.video_player.error.container": "这不是 WebM、MKV 或 MP4 视频",
   "persephone.video_player.error.drive_full": "硬盘空间不足，无法加载这个视频",

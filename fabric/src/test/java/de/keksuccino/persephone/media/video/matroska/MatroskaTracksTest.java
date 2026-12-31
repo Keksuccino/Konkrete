@@ -96,7 +96,7 @@ class MatroskaTracksTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"A_DTS, DTS", "A_AAC/MPEG4/LC, AAC", "A_MPEG/L2, MP2", "A_EAC3, E-AC-3"})
+    @CsvSource({"A_DTS, DTS", "A_AAC/MPEG4/LC, AAC", "A_MPEG/L2, MP2", "A_TRUEHD, TrueHD"})
     void playsVideosWithoutTheirSoundIfItsCodecIsNotSupported(String codecId, String name) throws IOException {
         MatroskaDemuxer demuxer = new MatroskaDemuxer(new ArrayByteSource(file(element(ElementIds.TRACKS, track(VIDEO, 1, "V_AV1"), track(AUDIO, 2, codecId)), cluster(0, simpleBlock(AUDIO, 0, true, data(5, 1)), simpleBlock(VIDEO, 0, true, data(5, 2))))));
 

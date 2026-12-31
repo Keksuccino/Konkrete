@@ -16,8 +16,10 @@ public enum AudioCodec {
     FLAC("FLAC", 0),
     /** Sound that isn't compressed. Files store it in many different ways, and the demuxers and the decoder support all common ones. */
     PCM("PCM", 0),
-    /** A packet has up to 48 ms and overlaps with the one before it. The extended version (E-AC-3) is another codec and isn't supported. */
-    AC3("AC-3", 50);
+    /** A packet has up to 48 ms and overlaps with the one before it. */
+    AC3("AC-3", 50),
+    /** The extended version of AC-3, which sounds better with low bitrates. Its packets are as long as the ones of AC-3, but they can use samples of the last two. */
+    EAC3("E-AC-3", 110);
 
     @NotNull
     private final String displayName;

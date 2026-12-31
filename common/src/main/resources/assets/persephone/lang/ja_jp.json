@@ -744,7 +744,7 @@
   "persephone.units.ticks": "%sティック",
   "persephone.video_player.chapter": "チャプター %s",
   "persephone.video_player.error.audio_channels": "この動画の音声は%sチャンネルですが、今のところ対応していません",
-  "persephone.video_player.error.audio_codec": "この動画の音声は%sコーデックを使っていますが、今のところOpus、Vorbis、MP3、FLAC、AC-3、PCMにしか対応していません",
+  "persephone.video_player.error.audio_codec": "この動画の音声は%sコーデックを使っていますが、今のところOpus、Vorbis、MP3、FLAC、AC-3、E-AC-3、PCMにしか対応していません",
   "persephone.video_player.error.broken_data": "この動画は壊れています",
   "persephone.video_player.error.container": "これはWebM、MKV、MP4のいずれの動画でもありません",
   "persephone.video_player.error.drive_full": "ドライブの空き容量が足りないため、この動画を読み込めません",

@@ -54,7 +54,7 @@ public final class AudioDecoders {
             case MP3 -> new Mp3Decoder((int) Math.round(track.sampleRate()), track.channels());
             case FLAC -> new FlacDecoder(track.codecPrivate(), track.channels(), track.sampleRate());
             case PCM -> new PcmDecoder(track.codecPrivate());
-            case AC3 -> new Ac3Decoder((int) Math.round(track.sampleRate()), track.channels());
+            case AC3, EAC3 -> new Ac3Decoder((int) Math.round(track.sampleRate()), track.channels());
         };
     }
 

@@ -99,7 +99,7 @@ final class MediaTracks {
      * @return If there is no need to look at another sample.
      */
     private boolean readAudioFormat(AudioSetup audio, long position, long size) throws IOException {
-        int length = (int) Math.min(AudioFormat.HEADER_SIZE, size);
+        int length = AudioFormat.getNeededSize(audio.getCodec(), size);
         if (position > this.reader.getAvailableEnd(position) - length) return true;
         byte[] start = this.reader.readBytes(position, length);
         if (start == null) return true;

@@ -2,6 +2,7 @@ package de.keksuccino.persephone.media.video.ac3;
 
 import de.keksuccino.persephone.media.video.audio.PacketBitReader;
 import org.jetbrains.annotations.NotNull;
+import java.util.Arrays;
 
 /**
  * Finds out how many bits every mantissa has (section 6.2 of the specification).<br><br>
@@ -51,13 +52,29 @@ final class BitAllocation {
     };
     /** baptab (table 6.16): the quantizer for every distance to the masking curve, in steps of 1.5 dB. */
     private static final byte[] QUANTIZERS = { 0, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11, 12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15, 15, 15, 15 };
+    /** hebaptab (table E.2.1): the same for the {@link HybridTransform}, which has other quantizers. */
+    private static final byte[] HYBRID_QUANTIZERS = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 8, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11, 12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 19, 19, 19, 19, 19, 19, 19 };
 
     /** The level of a bin with the exponent 0. */
     private static final int MAX_LEVEL = 3072;
+    /** The highest level of a band: all 24 bins of the largest ones have the exponent 0. */
+    private static final int MAX_BAND_LEVEL = 3361;
+    /**
+     * How loud a band is together with another bin. Every step needs the result of the one before, so a single access to this table is much faster than calculating it with {@link #ADDITIONS}. The
+     * index is the level of the band plus the distance of the bin to {@link #MAX_LEVEL}, and the result is also higher by that distance.
+     */
+    private static final short[] SUMS = new short[MAX_BAND_LEVEL + (CodedChannel.MAX_EXPONENT << 7) + 1];
     /** Only below this band, tones that are much louder than the band before them make the masking curve lower. */
     private static final int LOW_BANDS = 22;
 
     static {
+        // The louder one of both, and what gets added to it. That's 0 for all differences that are too large for the other table
+        Arrays.fill(SUMS, 0, MAX_LEVEL, (short) MAX_LEVEL);
+        for (int i = MAX_LEVEL; i < SUMS.length; i++) SUMS[i] = (short) i;
+        for (int difference = 0; difference < (2 * ADDITIONS.length); difference++) {
+            SUMS[MAX_LEVEL + difference] += ADDITIONS[difference >> 1];
+            if (difference > 0) SUMS[MAX_LEVEL - difference] += ADDITIONS[difference >> 1];
+        }
         for (int band = 0; band < CodedChannel.BANDS; band++) {
             for (int bin = BAND_STARTS[band]; bin < BAND_STARTS[band + 1]; bin++) BANDS_OF_BINS[bin] = (byte) band;
         }
@@ -74,9 +91,11 @@ final class BitAllocation {
     private int knee;
     private int floor;
     /** csnroffst, how much precision there is altogether. */
-    private int coarseSnrOffset;
+    int coarseSnrOffset;
     /** The level of every band (bndpsd). */
     private final int[] levels = new int[CodedChannel.BANDS];
+    /** The address in the table of the quantizers for a bin with the exponent 0, for every band. */
+    private final int[] addresses = new int[CodedChannel.BANDS];
 
     /**
      * Reads the parameters of the model.
@@ -90,11 +109,14 @@ final class BitAllocation {
     }
 
     /**
-     * Reads and returns csnroffst.
+     * Sets the parameters for frames of E-AC-3 that don't have any (section E.1.2.4).
      */
-    int readCoarseSnrOffset(@NotNull PacketBitReader reader) {
-        this.coarseSnrOffset = reader.read(6);
-        return this.coarseSnrOffset;
+    void setDefaultModel() {
+        this.slowDecay = SLOW_DECAYS[2];
+        this.fastDecay = FAST_DECAYS[1];
+        this.slowGain = SLOW_GAINS[1];
+        this.knee = KNEES[2];
+        this.floor = FLOORS[7];
     }
 
     static int getBand(int bin) {
@@ -105,11 +127,13 @@ final class BitAllocation {
      * Calculates the quantizers of all bins of a channel.
      *
      * @param rateCode See {@link FrameHeader#rateCode}. The hearing threshold depends on the sample rate.
+     * @param hybrid If the channel uses the {@link HybridTransform}.
      */
-    void allocate(@NotNull CodedChannel channel, int rateCode) {
+    void allocate(@NotNull CodedChannel channel, int rateCode, boolean hybrid) {
         this.calculateLevels(channel);
         int[] levels = this.levels;
         short[] thresholds = HEARING_THRESHOLDS[rateCode];
+        byte[] table = hybrid ? HYBRID_QUANTIZERS : QUANTIZERS;
         int firstBand = getBand(channel.start);
         int endBand = getBand(channel.end - 1) + 1;
         int fastGain = FAST_GAINS[channel.fastGainCode];
@@ -139,8 +163,9 @@ final class BitAllocation {
             if (level < this.knee) mask += (this.knee - level) >> 2;
             mask = Math.max(mask, thresholds[band]) + channel.deltas[band - firstBand];
             mask = (Math.max(0, mask - snrOffset - this.floor) & 0x1FE0) + this.floor;
-            setQuantizers(channel, BAND_STARTS[band], Math.min(BAND_STARTS[band + 1], channel.end), mask);
+            this.addresses[band] = (MAX_LEVEL - mask) >> 5;
         }
+        this.setQuantizers(channel, table);
     }
 
     /**
@@ -153,8 +178,8 @@ final class BitAllocation {
             int end = Math.min(BAND_STARTS[band + 1], channel.end);
             int level = MAX_LEVEL - (exponents[bin++] << 7);
             for (; bin < end; bin++) {
-                int other = MAX_LEVEL - (exponents[bin] << 7);
-                level = Math.max(level, other) + ADDITIONS[Math.min(ADDITIONS.length - 1, Math.abs(level - other) >> 1)];
+                int distance = exponents[bin] << 7;
+                level = SUMS[level + distance] - distance;
             }
             this.levels[band] = level;
         }
@@ -172,15 +197,16 @@ final class BitAllocation {
 
     /**
      * Section 6.2.2.7. The address for the table is {@code (level - mask) >> 5}, and the level of a bin is {@link #MAX_LEVEL} minus 128 times its exponent. So with every exponent, the address just
-     * gets smaller by 4.
+     * gets smaller by 4. This is a single loop over all bins and not one per band, because most bands are very short.
      *
-     * @param mask The finished masking curve in this band.
+     * @param table The quantizer for every address.
      */
-    private static void setQuantizers(@NotNull CodedChannel channel, int start, int end, int mask) {
+    private void setQuantizers(@NotNull CodedChannel channel, byte @NotNull [] table) {
         byte[] exponents = channel.exponents;
         byte[] quantizers = channel.quantizers;
-        int highest = (MAX_LEVEL - mask) >> 5;
-        for (int bin = start; bin < end; bin++) quantizers[bin] = QUANTIZERS[Math.max(0, Math.min(QUANTIZERS.length - 1, highest - (4 * exponents[bin])))];
+        int[] addresses = this.addresses;
+        int end = channel.end;
+        for (int bin = channel.start; bin < end; bin++) quantizers[bin] = table[Math.max(0, Math.min(table.length - 1, addresses[BANDS_OF_BINS[bin]] - (4 * exponents[bin])))];
     }
 
 }

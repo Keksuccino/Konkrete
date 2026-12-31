@@ -6,8 +6,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 
 /**
- * The checksum of FLAC and AC-3 frames: a CRC with 16 bits and the polynomial P = x^16 + x^15 + x^2 + 1, which starts with 0 and takes the highest bit of every byte first. Not thread-safe, because it
- * owns its scratch memory.<br><br>
+ * The checksum of FLAC, AC-3 and E-AC-3 frames: a CRC with 16 bits and the polynomial P = x^16 + x^15 + x^2 + 1, which starts with 0 and takes the highest bit of every byte first. Not thread-safe,
+ * because it owns its scratch memory.<br><br>
  *
  * The normal way needs a table access per byte, and that would be a large part of the time for decoding. So this one first shortens the data without changing its checksum. The data is one huge
  * polynomial with a bit per power of x, and the CRC is what remains after dividing it by P. Squaring a polynomial of bits only doubles its exponents, and doing that six times with P gives

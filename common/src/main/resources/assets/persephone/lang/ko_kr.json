@@ -744,7 +744,7 @@
   "persephone.units.ticks": "%s틱",
   "persephone.video_player.chapter": "챕터 %s",
   "persephone.video_player.error.audio_channels": "이 비디오의 소리는 %s채널인데, 아직은 지원하지 않아요",
-  "persephone.video_player.error.audio_codec": "이 비디오의 소리는 %s 코덱을 쓰는데, 아직은 Opus, Vorbis, MP3, FLAC, AC-3, PCM만 지원해요",
+  "persephone.video_player.error.audio_codec": "이 비디오의 소리는 %s 코덱을 쓰는데, 아직은 Opus, Vorbis, MP3, FLAC, AC-3, E-AC-3, PCM만 지원해요",
   "persephone.video_player.error.broken_data": "이 비디오는 손상됐어요",
   "persephone.video_player.error.container": "WebM, MKV, MP4 비디오가 아니에요",
   "persephone.video_player.error.drive_full": "드라이브에 남은 공간이 부족해서 이 비디오를 불러올 수 없어요",

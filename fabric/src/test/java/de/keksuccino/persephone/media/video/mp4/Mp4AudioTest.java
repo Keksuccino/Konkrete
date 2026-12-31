@@ -275,7 +275,40 @@ class Mp4AudioTest {
         assertEquals(List.of(2, 48000.0), List.of(track.channels(), track.sampleRate()));
         // QuickTime files and others can leave out the box
         assertEquals(6, open(audioTrack(RATE, audioEntry("ac-3", 2, RATE)).add(AudioFrames.ac3(8, true), 1536)).getAudioTrack().channels());
-        assertArrayEquals(new Object[]{"E-AC-3"}, open(audioTrack(RATE, entry).add(AudioFrames.ac3(16, true), 1536)).getAudioProblem().getDetails());
+        // Nobody knows how version 9 works
+        assertEquals(Problem.AUDIO_CODEC, open(audioTrack(RATE, entry).add(AudioFrames.ac3(9, true), 1536)).getAudioProblem().getProblem());
+    }
+
+    @Test
+    void eac3TracksKnowAllChannels() throws IOException {
+        // 640 kbit/s, one program with 48000 Hz, version 16, 5 channels and the subwoofer. The second one also has a dependent frame with two more channels in the back
+        for (List<Object> box : List.<List<Object>>of(List.of("1400200f00", 6), List.of("1400200f0202", 8), List.of("1400200f0204", 7), List.of("1400200f03ff", 16), List.of("1400200f01ff", 6))) {
+            byte[] entry = audioEntry("ec-3", 2, RATE, box("dec3", HexFormat.of().parseHex((String) box.get(0))));
+            AudioTrackInfo track = open(audioTrack(RATE, entry)).getAudioTrack();
+            assertEquals(List.of(AudioCodec.EAC3, box.get(1), 48000.0), List.of(track.codec(), track.channels(), track.sampleRate()));
+            assertEquals(2, open(audioTrack(RATE, entry).add(AudioFrames.eac3(0, 0, 3, 2, false), 1536)).getAudioTrack().channels());
+        }
+        // Without the box, the first packet is enough
+        assertEquals(8, open(audioTrack(RATE, audioEntry("ec-3", 2, RATE)).add(AudioFrames.surround71(), 1536)).getAudioTrack().channels());
+        assertEquals(AudioCodec.EAC3, open(audioTrack(RATE, audioEntry("mp4a", 2, RATE, elementaryStream(0xA6, NOTHING))).add(AudioFrames.surround71(), 1536)).getAudioTrack().codec());
+        // Broken boxes get ignored
+        assertEquals(2, open(audioTrack(RATE, audioEntry("ec-3", 2, RATE, box("dec3", HexFormat.of().parseHex("1400200f"))))).getAudioTrack().channels());
+        assertEquals(2, open(audioTrack(RATE, audioEntry("ec-3", 2, RATE, box("dec3", HexFormat.of().parseHex("1400e00f00"))))).getAudioTrack().channels());
+    }
+
+    /**
+     * The same decoder plays both, so files can switch between them.
+     */
+    @Test
+    void ac3TracksCanContinueWithEac3() throws IOException {
+        byte[] first = AudioFrames.ac3(8, true);
+        byte[] second = AudioFrames.surround71();
+        Mp4Track audio = new Mp4Track(AUDIO, "soun", 48000, audioEntry("ac-3", 2, 48000), audioEntry("ec-3", 2, 48000), audioEntry("twos", 2, 48000)).samplesPerChunk(1).chunkEntries(chunk -> chunk + 1);
+        Mp4Demuxer demuxer = open(audio.add(first, 1536).add(second, 1536).add(first, 1536));
+        demuxer.selectTracks(demuxer.getAudioTrack().track());
+        assertEquals(first.length, demuxer.readPacket().size());
+        assertEquals(second.length, demuxer.readPacket().size());
+        assertNull(demuxer.readPacket());
     }
 
     @Test

@@ -744,7 +744,7 @@
   "persephone.units.ticks": "%s ticks",
   "persephone.video_player.chapter": "Chapitre %s",
   "persephone.video_player.error.audio_channels": "Le son de cette vidéo a %s canaux, ce qui n'est pas pris en charge pour l'instant",
-  "persephone.video_player.error.audio_codec": "Le son de cette vidéo utilise le codec %s, mais seuls Opus, Vorbis, MP3, FLAC, AC-3 et PCM sont pris en charge pour l'instant",
+  "persephone.video_player.error.audio_codec": "Le son de cette vidéo utilise le codec %s, mais seuls Opus, Vorbis, MP3, FLAC, AC-3, E-AC-3 et PCM sont pris en charge pour l'instant",
   "persephone.video_player.error.broken_data": "Cette vidéo est endommagée",
   "persephone.video_player.error.container": "Ce n'est pas une vidéo WebM, MKV ou MP4",
   "persephone.video_player.error.drive_full": "Il n'y a plus assez d'espace sur ton disque pour charger cette vidéo",

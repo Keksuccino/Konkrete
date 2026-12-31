@@ -18,7 +18,8 @@
  *     <tr><td>Video</td><td>AV1, VP9 and VP8</td><td>Other codecs like H.264 and H.265, transparency</td></tr>
  *     <tr><td>Colors</td><td>8, 10 and 12 bits, 4:2:0, 4:2:2, 4:4:0, 4:4:4, RGB and black and white. HDR (PQ, HLG) gets converted to the colors of a normal screen</td><td>Showing HDR as HDR, because the game
  *     only draws normal colors</td></tr>
- *     <tr><td>Audio</td><td>Opus, Vorbis, MP3, FLAC, AC-3 and PCM. Surround sound gets mixed to stereo</td><td>Other codecs like AAC, E-AC-3 and DTS</td></tr>
+ *     <tr><td>Audio</td><td>Opus, Vorbis, MP3, FLAC, AC-3, E-AC-3 and PCM. Surround sound gets mixed to stereo</td><td>Other codecs like AAC and DTS, and additional 3D sound in E-AC-3, which plays
+ *     as normal surround sound</td></tr>
  *     <tr><td>Subtitles</td><td>ASS, SSA, SRT, WebVTT and PGS, as tracks in MKV files or in separate files. In MP4 files, WebVTT and Timed Text</td><td>Other formats like VobSub, closed captions and TTML</td></tr>
  *     <tr><td>Chapters</td><td>In all containers, also in several languages and inside of each other</td><td>Playing the chapters of MKV files in another order or from other files. The video always plays from
  *     its start to its end</td></tr>

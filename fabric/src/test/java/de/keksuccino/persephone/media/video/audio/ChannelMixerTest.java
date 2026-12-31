@@ -72,14 +72,16 @@ class ChannelMixerTest {
 
     @Test
     void codecsCanChangeTheLevels() {
-        ChannelMixer mixer = new ChannelMixer(RATE, FRONT_LEFT, FRONT_CENTER, FRONT_RIGHT, BACK_CENTER, SIDE_RIGHT);
-        mixer.setLevels(0.5F, 0.0F);
-        assertArrayEquals(new double[] { 1.0D, 0.0D }, getFactors(mixer, 5, 0));
-        assertArrayEquals(new double[] { 0.5D, 0.5D }, getFactors(mixer, 5, 1));
-        assertArrayEquals(new double[] { 0.0D, 0.0D }, getFactors(mixer, 5, 3));
-        mixer.setLevels(0.5F, 0.6F);
-        assertArrayEquals(new double[] { 0.42426D, 0.42426D }, getFactors(mixer, 5, 3), 0.0001D);
-        assertArrayEquals(new double[] { 0.0D, 0.6D }, getFactors(mixer, 5, 4), 0.0001D);
+        ChannelMixer mixer = new ChannelMixer(RATE, FRONT_LEFT, FRONT_CENTER, FRONT_RIGHT, BACK_CENTER, SIDE_RIGHT, LOW_FREQUENCY);
+        mixer.setLevels(0.5F, 0.0F, 0.0F);
+        assertArrayEquals(new double[] { 1.0D, 0.0D }, getFactors(mixer, 6, 0));
+        assertArrayEquals(new double[] { 0.5D, 0.5D }, getFactors(mixer, 6, 1));
+        assertArrayEquals(new double[] { 0.0D, 0.0D }, getFactors(mixer, 6, 3));
+        assertArrayEquals(new double[] { 0.0D, 0.0D }, getFactors(mixer, 6, 5));
+        mixer.setLevels(0.5F, 0.6F, 0.3F);
+        assertArrayEquals(new double[] { 0.42426D, 0.42426D }, getFactors(mixer, 6, 3), 0.0001D);
+        assertArrayEquals(new double[] { 0.0D, 0.6D }, getFactors(mixer, 6, 4), 0.0001D);
+        assertArrayEquals(new double[] { 0.3D, 0.3D }, getFactors(mixer, 6, 5), 0.0001D);
     }
 
     @ParameterizedTest

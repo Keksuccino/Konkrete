@@ -36,7 +36,6 @@ final class CodecNames {
             case "rle" -> "QuickTime Animation";
             case "dvc", "dvcp", "dvpp", "dv5n", "dv5p" -> "DV";
             case "mp4a" -> "MPEG-4 Audio";
-            case "ec-3" -> "E-AC-3";
             case "ac-4" -> "AC-4";
             case "mlpa" -> "TrueHD";
             case "dtsc", "dtse", "dtsh", "dtsl", "dtsx", "dtsy" -> "DTS";
@@ -72,7 +71,6 @@ final class CodecNames {
             case 0x6E -> "JPEG 2000";
             case 0xA3 -> "VC-1";
             case 0xA4 -> "Dirac";
-            case 0xA6 -> "E-AC-3";
             case 0xA9, 0xAA, 0xAB, 0xAC, 0xB2, 0xB3 -> "DTS";
             case 0xAE -> "AC-4";
             default -> "MPEG-4 0x" + Integer.toHexString(objectType).toUpperCase();

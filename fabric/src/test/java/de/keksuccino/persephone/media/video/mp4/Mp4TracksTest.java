@@ -125,7 +125,7 @@ class Mp4TracksTest {
     void namesTheCodecInsideOfElementaryStreams() throws IOException {
         assertProblem(Problem.VIDEO_CODEC, "MPEG-4", track(1, "vide", videoEntry("mp4v", elementaryStream(0x20, data(5, 1)))));
         assertProblem(Problem.ENCRYPTED, null, track(1, "vide", videoEntry("encv")));
-        for (List<Object> codec : List.<List<Object>>of(List.of(0x40, "AAC"), List.of(0xA6, "E-AC-3"))) {
+        for (List<Object> codec : List.<List<Object>>of(List.of(0x40, "AAC"), List.of(0xAE, "AC-4"))) {
             Mp4Demuxer demuxer = open(track(1, "vide", videoEntry("av01")), track(2, "soun", audioEntry("mp4a", 2, 44100, elementaryStream((int) codec.get(0), data(2, 1)))));
             assertNull(demuxer.getAudioTrack());
             assertEquals(Problem.AUDIO_CODEC, demuxer.getAudioProblem().getProblem());

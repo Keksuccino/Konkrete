@@ -744,7 +744,7 @@
   "persephone.units.ticks": "%s tick",
   "persephone.video_player.chapter": "Bölüm %s",
   "persephone.video_player.error.audio_channels": "Bu videonun sesi %s kanallı ve bu şimdilik desteklenmiyor",
-  "persephone.video_player.error.audio_codec": "Bu videonun sesi %s codec'ini kullanıyor ama şimdilik sadece Opus, Vorbis, MP3, FLAC, AC-3 ve PCM destekleniyor",
+  "persephone.video_player.error.audio_codec": "Bu videonun sesi %s codec'ini kullanıyor ama şimdilik sadece Opus, Vorbis, MP3, FLAC, AC-3, E-AC-3 ve PCM destekleniyor",
   "persephone.video_player.error.broken_data": "Bu video bozuk",
   "persephone.video_player.error.container": "Bu bir WebM, MKV veya MP4 videosu değil",
   "persephone.video_player.error.drive_full": "Diskinde bu videoyu yüklemek için yeterli yer yok",

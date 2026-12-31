@@ -98,6 +98,7 @@ final class BoxTypes {
     static final int MS_MP3 = 0x6D730055;
     static final int FLAC = 0x664C6143;
     static final int AC_3 = 0x61632D33;
+    static final int EC_3 = 0x65632D33;
     static final int RAW = 0x72617720;
     static final int NONE = 0x4E4F4E45;
     static final int TWOS = 0x74776F73;
@@ -112,6 +113,7 @@ final class BoxTypes {
     static final int DOPS = 0x644F7073;
     static final int DFLA = 0x64664C61;
     static final int DAC3 = 0x64616333;
+    static final int DEC3 = 0x64656333;
     static final int PCMC = 0x70636D43;
     static final int CHNL = 0x63686E6C;
     static final int CHAN = 0x6368616E;

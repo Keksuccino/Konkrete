@@ -30,7 +30,7 @@ final class BlockSynthesis {
     private final InverseMdct longMdct = new InverseMdct(BLOCK_SAMPLES, SCALE);
     private final InverseMdct shortMdct = new InverseMdct(HALF, SCALE);
     /** The inner part of the second half of the last block, for every channel. */
-    private final float[][] previous = new float[BlockDecoder.MAX_CHANNELS][HALF];
+    private final float[][] previous = new float[FrameReader.MAX_CHANNELS][HALF];
     private final float[] block = new float[BLOCK_SAMPLES];
     private final float[] work = new float[BLOCK_SAMPLES];
 

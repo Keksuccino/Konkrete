@@ -54,7 +54,6 @@ final class CodecIds {
             "A_MPEG/L2", "MP2",
             "A_MPEG/L1", "MP1",
             "A_ALAC", "ALAC",
-            "A_EAC3", "E-AC-3",
             "A_TRUEHD", "TrueHD",
             "A_DTS", "DTS",
             "S_VOBSUB", "VobSub",
@@ -96,6 +95,7 @@ final class CodecIds {
             case PCM_LITTLE_ENDIAN, PCM_BIG_ENDIAN, PCM_FLOAT -> AudioCodec.PCM;
             // The other two are for lower sample rates, but the packets tell that too
             case "A_AC3", "A_AC3/BSID9", "A_AC3/BSID10" -> AudioCodec.AC3;
+            case "A_EAC3" -> AudioCodec.EAC3;
             default -> null;
         };
     }

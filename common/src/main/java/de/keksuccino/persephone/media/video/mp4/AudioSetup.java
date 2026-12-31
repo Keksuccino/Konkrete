@@ -37,6 +37,7 @@ final class AudioSetup {
     private static final int MPEG_2_AUDIO_OBJECT_TYPE = 0x69;
     private static final int MPEG_1_AUDIO_OBJECT_TYPE = 0x6B;
     private static final int AC3_OBJECT_TYPE = 0xA5;
+    private static final int EAC3_OBJECT_TYPE = 0xA6;
 
     // Flags of "lpcm" entries with version 2, the ones of Core Audio (kAudioFormatFlag...)
     private static final int LPCM_FLOAT = 1;
@@ -76,6 +77,7 @@ final class AudioSetup {
             case BoxTypes.MP3, BoxTypes.MS_MP3 -> AudioCodec.MP3;
             case BoxTypes.FLAC -> AudioCodec.FLAC;
             case BoxTypes.AC_3 -> AudioCodec.AC3;
+            case BoxTypes.EC_3 -> AudioCodec.EAC3;
             case BoxTypes.RAW, BoxTypes.NONE, BoxTypes.TWOS, BoxTypes.SOWT, BoxTypes.IN24, BoxTypes.IN32, BoxTypes.FL32, BoxTypes.FL64, BoxTypes.LPCM, BoxTypes.IPCM, BoxTypes.FPCM -> AudioCodec.PCM;
             default -> null;
         };
@@ -179,7 +181,7 @@ final class AudioSetup {
         switch (type) {
             case BoxTypes.DOPS -> this.readOpusSetup(reader.readContent(MAX_BOX_SIZE));
             case BoxTypes.DFLA -> this.readFlacSetup(reader.readContent(MAX_BOX_SIZE));
-            case BoxTypes.DAC3 -> this.readAc3Setup(reader.readContent(MAX_BOX_SIZE));
+            case BoxTypes.DAC3, BoxTypes.DEC3 -> this.readAc3Setup(type, reader.readContent(MAX_BOX_SIZE));
             case BoxTypes.ESDS -> this.readElementaryStream(reader.readContent(MAX_BOX_SIZE));
             case BoxTypes.CHNL, BoxTypes.CHAN -> {
                 // The other codecs have a fixed order
@@ -223,8 +225,9 @@ final class AudioSetup {
     /**
      * The first sample has the same information, but in a video that still gets downloaded, it can be missing.
      */
-    private void readAc3Setup(byte[] content) {
-        AudioFormat format = (this.codec == AudioCodec.AC3) ? CodecSetup.toAc3Format(content) : null;
+    private void readAc3Setup(int type, byte[] content) {
+        if (this.codec != ((type == BoxTypes.DAC3) ? AudioCodec.AC3 : AudioCodec.EAC3)) return;
+        AudioFormat format = (type == BoxTypes.DAC3) ? CodecSetup.toAc3Format(content) : CodecSetup.toExtendedAc3Format(content);
         if (format != null) this.setFormat(format);
     }
 
@@ -241,6 +244,7 @@ final class AudioSetup {
             }
             case MPEG_2_AUDIO_OBJECT_TYPE, MPEG_1_AUDIO_OBJECT_TYPE -> this.codec = AudioCodec.MP3;
             case AC3_OBJECT_TYPE -> this.codec = AudioCodec.AC3;
+            case EAC3_OBJECT_TYPE -> this.codec = AudioCodec.EAC3;
             default -> this.codecName = CodecNames.ofObjectType(stream.objectType());
         }
     }
@@ -265,7 +269,8 @@ final class AudioSetup {
      * If the decoder of the other entry can go on with samples of this one. Only for entries without a {@link #getProblem()}.
      */
     boolean isCompatible(@NotNull AudioSetup other) {
-        if (this.codec != other.codec) return false;
+        // The same decoder plays AC-3 and E-AC-3
+        if (this.isAc3() ? !other.isAc3() : (this.codec != other.codec)) return false;
         return switch (this.codec) {
             case VORBIS -> Arrays.equals(this.codecPrivate, other.codecPrivate);
             // The packets contain everything that matters, except for which channel is where
@@ -273,8 +278,12 @@ final class AudioSetup {
             case PCM -> this.createPcmFormat().equals(other.createPcmFormat());
             case FLAC -> this.sampleRate == other.sampleRate && this.channels == other.channels;
             // The decoders can handle a change of the channels
-            case MP3, AC3 -> this.sampleRate == other.sampleRate;
+            case MP3, AC3, EAC3 -> this.sampleRate == other.sampleRate;
         };
+    }
+
+    private boolean isAc3() {
+        return this.codec == AudioCodec.AC3 || this.codec == AudioCodec.EAC3;
     }
 
     /**

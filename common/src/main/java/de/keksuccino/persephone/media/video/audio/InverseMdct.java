@@ -4,7 +4,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The inverse MDCT of Vorbis, AC-3 and the CELT part of Opus, for one block size. It never changes after it was created, so several decoders can share it.<br><br>
+ * The inverse MDCT of Vorbis, AC-3, E-AC-3 and the CELT part of Opus, for one block size. It never changes after it was created, so several decoders can share it.<br><br>
  *
  * For a spectrum X with N bins, the full result has 2 N samples: {@code y[i] = sum of X[k] * cos(pi / N * (i + 0.5 + N / 2) * (k + 0.5))}. Only N of them are different, the others are mirrored copies.
  * With the DCT-IV {@code u[i] = sum of X[k] * cos(pi / N * (i + 0.5) * (k + 0.5))}, the samples from N / 2 to 3 N / 2 are {@code -u[N - 1]} to {@code -u[0]}. So this class only calculates these ones,

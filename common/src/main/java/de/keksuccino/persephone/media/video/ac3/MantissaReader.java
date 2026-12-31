@@ -136,7 +136,7 @@ final class MantissaReader {
     /**
      * Returns the next bits at the top of a long, like {@link PacketBitReader} does it. Behind the end of the frame, they are zeros.
      */
-    private static long load(byte @NotNull [] data, int size, int position) {
+    static long load(byte @NotNull [] data, int size, int position) {
         return (long) ByteAccess.BIG_ENDIAN_LONGS.get(data, Math.min(position >>> 3, size)) << (position & 7);
     }
 

@@ -744,7 +744,7 @@
   "persephone.units.ticks": "%s tiques",
   "persephone.video_player.chapter": "Capítulo %s",
   "persephone.video_player.error.audio_channels": "O som deste vídeo tem %s canais, e isso por enquanto não é compatível",
-  "persephone.video_player.error.audio_codec": "O som deste vídeo usa o codec %s, mas por enquanto só Opus, Vorbis, MP3, FLAC, AC-3 e PCM são compatíveis",
+  "persephone.video_player.error.audio_codec": "O som deste vídeo usa o codec %s, mas por enquanto só Opus, Vorbis, MP3, FLAC, AC-3, E-AC-3 e PCM são compatíveis",
   "persephone.video_player.error.broken_data": "Este vídeo está corrompido",
   "persephone.video_player.error.container": "Isso não é um vídeo WebM, MKV nem MP4",
   "persephone.video_player.error.drive_full": "Não há espaço suficiente no seu disco para carregar este vídeo",
