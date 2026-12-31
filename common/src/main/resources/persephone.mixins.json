@@ -41,6 +41,7 @@
     "client.MixinFilePackResources",
     "client.MixinFixedPathPackResources",
     "client.MixinGameRenderer",
+    "client.MixinGui",
     "client.MixinGuiGraphicsExtractor",
     "client.MixinGuiGraphicsExtractor_RenderingTextCollector",
     "client.MixinGuiGraphicsExtractor_ScissorStack",

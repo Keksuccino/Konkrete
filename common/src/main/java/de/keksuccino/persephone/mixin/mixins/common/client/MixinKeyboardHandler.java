@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.mixin.mixins.common.client;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -7,10 +8,14 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import de.keksuccino.persephone.input.CharacterInputEvent;
 import de.keksuccino.persephone.input.InputDispatcher;
 import de.keksuccino.persephone.input.KeyInputEvent;
+import de.keksuccino.persephone.rendering.overlay.OverlayHooks;
 import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.PreeditEvent;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -60,6 +65,12 @@ public class MixinKeyboardHandler {
     @Inject(method = "charTyped", at = @At("RETURN"))
     private void after_charTyped_Persephone(long windowHandle, CharacterEvent event, CallbackInfo info, @Share("input") LocalRef<CharacterInputEvent> input) {
         InputDispatcher.finish(input.get());
+    }
+
+    /** @reason Shows unfinished text of input method editors in the active text field of an overlay instead of the one of the screen (see ScreenOverlays). */
+    @WrapWithCondition(method = "textEditing", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/KeyboardHandler;submitPreeditEvent(Lnet/minecraft/client/gui/components/events/GuiEventListener;Lnet/minecraft/client/input/PreeditEvent;)V"))
+    private boolean wrap_submitPreeditEvent_in_textEditing_Persephone(GuiEventListener screen, @Nullable PreeditEvent event) {
+        return !OverlayHooks.updatePreedit(event);
     }
 
 }

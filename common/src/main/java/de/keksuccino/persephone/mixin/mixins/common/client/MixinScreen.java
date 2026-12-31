@@ -3,6 +3,7 @@ package de.keksuccino.persephone.mixin.mixins.common.client;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import de.keksuccino.persephone.rendering.overlay.OverlayHooks;
 import de.keksuccino.persephone.rendering.widget.NavigableWidget;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -11,6 +12,8 @@ import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,6 +31,12 @@ public abstract class MixinScreen {
         } finally {
             this.navigating_Persephone = false;
         }
+    }
+
+    // Everything that moves the focus without a click ends up in this method
+    @Inject(method = "changeFocus", at = @At("HEAD"))
+    private void before_changeFocus_Persephone(ComponentPath path, CallbackInfo info) {
+        OverlayHooks.onScreenFocusChange((Screen)(Object)this);
     }
 
     /** @reason Skips listeners that aren't navigable when using Tab and the arrow keys, see {@link NavigableWidget}. */

@@ -21,7 +21,8 @@ Name classes and methods instead of line numbers, and only add points that were 
 - **Recognizing old layouts:** Layouts don't store which version saved them. Their `layout-meta` section only has `last_edited_time` and `widget_identifier_revision`, which is just for widgets. So `Layout#serialize` has
   to write a new value next to them, for example `persephone_revision` = 1, and `Layout#deserialize` corrects every layout without it once. `Layout#copy` also saves and loads the layout, so without this value, every
   copy would get corrected again. `math` (`calc`) and `rendering.blur` (radius) need this.
-- Persephone has no code that only FancyMenu needs, and knows nothing about layouts, elements or editors. Add such things on FancyMenu's side, never in Persephone.
+- Persephone has no code that only FancyMenu needs, and knows nothing about layouts, elements or editors. Add such things on FancyMenu's side, never in Persephone. The only exception are the reserved slots
+  in `rendering.overlay`, which the user wanted there.
 - `file.FileOpener`, `file.NativeFileDialog` and `web.LinkOpener` only stay silent in test clients if `PERSEPHONE_TEST_OFFSCREEN` is set. FancyMenu's `offscreen_client.sh` has to set it together with
   `FANCYMENU_TEST_OFFSCREEN`, otherwise tests open files and links on the real screen. Both mods then change the game window with their own mixins, which wasn't tested together yet.
 
@@ -318,21 +319,20 @@ The mixin hooks move to `InputHooks`:
 
 | Hook in FancyMenu | Persephone |
 | --- | --- |
-| `MixinKeyboardHandler#head_keyPress_FancyMenu`, `#head_charTyped_FancyMenu` | `KEY_PRESS`, `KEY_RELEASE` and `CHARACTER` with `before`, and `consume()` if `ScreenOverlayHandler` used the input |
+| `MixinKeyboardHandler#head_keyPress_FancyMenu`, `#head_charTyped_FancyMenu` | Nothing, screen overlays get their input on their own, see `rendering.overlay` |
 | `MixinKeyboardHandler#wrap_keyPressed_in_keyPress_FancyMenu`, `#wrap_keyReleased_in_keyPress_FancyMenu`, `util/input/ScreenKeyEventDispatcher` | `KEY_PRESS` and `KEY_RELEASE` with `after`. Only post `ScreenKeyPressedEvent` and `ScreenKeyReleasedEvent` if `reachedScreen()` is true. `ScreenKeyEventDispatcher` also is the only one that calls `GameIntroOverlay#keyPressed`, so do that there too if the overlay is a `GameIntroOverlay`, or nobody can skip the intro with a key anymore. |
 | `MixinKeyboardHandler#triggerKeyListeners_FancyMenu` | `KEY_PRESS` and `KEY_RELEASE` with `after` |
-| `MixinFabricKeyboardHandler`, `MixinNeoForgeKeyboardHandler` | `before` with a lower priority than the one for `ScreenOverlayHandler`. Skip key presses that match `keyFullscreen`, `keyScreenshot` or `keyFriends`, because `before` runs in front of these shortcuts and the browser takes every key. `ScreenCharTypedEvent` can move to `CHARACTER.after` with `reachedScreen()`. |
-| `MixinMouseHandler#before_getOverlay_in_onButton_FancyMenu` | `MOUSE_PRESS` and `MOUSE_RELEASE` with `before` |
+| `MixinFabricKeyboardHandler`, `MixinNeoForgeKeyboardHandler` | `before` with the default priority, which comes after the screen overlays (`ScreenOverlays.INPUT_PRIORITY`). Skip key presses that match `keyFullscreen`, `keyScreenshot` or `keyFriends`, because `before` runs in front of these shortcuts and the browser takes every key. `ScreenCharTypedEvent` can move to `CHARACTER.after` with `reachedScreen()`. |
+| `MixinMouseHandler#before_getOverlay_in_onButton_FancyMenu` | `MOUSE_PRESS` and `MOUSE_RELEASE` with `before`, only for the `GameIntroOverlay` |
 | `MixinMouseHandler#return_onButton_FancyMenu` | `MOUSE_PRESS` and `MOUSE_RELEASE` with `after` |
-| `MixinMouseHandler#head_onScroll_FancyMenu`, `#before_mouseScrolled_in_onScroll_FancyMenu`, `#wrap_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.before` with three priorities in this order |
+| `MixinMouseHandler#head_onScroll_FancyMenu`, `#wrap_mouseDragged_in_handleAccumulatedMovement_FancyMenu`, `MixinWindow#before_onFocus_FancyMenu` | Nothing, see `rendering.overlay` |
+| `MixinMouseHandler#before_mouseScrolled_in_onScroll_FancyMenu`, `#wrap_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.before` with two priorities in this order, both below `ScreenOverlays.INPUT_PRIORITY` |
 | `MixinMouseHandler#after_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.after` with `reachedScreen()` |
 | `MixinMouseHandler#before_mouseMoved_in_handleAccumulatedMovement_FancyMenu` | `MOUSE_MOVE.after` with `reachedScreen()` |
-| `MixinMouseHandler#wrap_mouseDragged_in_handleAccumulatedMovement_FancyMenu` | `MOUSE_DRAG.before` |
 | `MixinMouseHandler#wrap_onDrop_FancyMenu` | `FILE_DROP.before` |
-| `MixinWindow#before_onFocus_FancyMenu` | `InputHooks.onFocusLost` |
 
 `MixinSDLEventHandler`, `MixinMouseHandler#head_onButton_FancyMenu`, `MouseUtil#tick` in `MixinMinecraft`, `IMixinMouseHandler` and `IMixinKeyboardHandler` have no other job and can go.
-Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest` together with their classes. `ScreenOverlayHandlerTest` uses `VanillaEvents` and needs changes.
+Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest` together with their classes.
 
 ### Different behavior
 
@@ -340,7 +340,7 @@ Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest
 
 - **Movement in worlds:** `MOUSE_MOVE` also runs in worlds and below loading overlays. Without a check for `reachedScreen()`, the "on mouse moved" listener and `BrowserHandler#mouseMoved` would also get camera movement.
 - **Loading overlays:** `before` listeners also run while an overlay like the loading screen covers the screen. `ScreenMouseScrollEvent.Pre` and `FancyMenuInputRouter#routeMouseScrolled` don't get called then
-  today, so they need a check for `Gui#overlay()`.
+  today, so they need a check for `Gui#overlay()`. They also need one for an open screen, because `MOUSE_SCROLL` also runs in worlds.
 - **Order of scrolling:** `ScreenMouseScrollEvent.Pre` and `routeMouseScrolled` now come before the scroll events of NeoForge and Fabric API.
 - **Web links:** `BASIC_URL_TEXT_VALIDATOR` accepts everything that starts with `http://` or `https://` and has a dot somewhere. `WEB_URL` checks if the link is valid, see `WebUrls.parse`. It also accepts
   links without a dot, like `http://localhost`. This affects all resource classes, `FileType`, `FileTypes` and `ResourceSourceType`.
@@ -354,11 +354,11 @@ Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest
 - `ClicksPerSecondTracker` doesn't count clicks that an overlay used, `MouseInput.getClicksPerSecond` counts all of them.
 - `COLOR` also accepts color names like `red`. `AnchorPointOverlay` and `LayoutEditorUI` pass the text to `DrawableColor#of`, which doesn't know them.
 - `NOT_BLANK` also rejects text that only has tabs or line breaks.
-- If another NeoForge mod cancels a click, `before` listeners don't run. `ScreenOverlayHandler#prepareMousePress` also gets called for those today. `mouseClicked` calls it again, so nothing else is needed.
+- If another NeoForge mod cancels a click, `before` listeners don't run.
 
 ### Stays in FancyMenu
 
-- `ScreenOverlayHandler`, `FancyMenuInputRouter`, `GameIntroOverlay` and `BrowserOverlayInputConsumers`, connected to the hooks as above.
+- `FancyMenuInputRouter` and `GameIntroOverlay`, connected to the hooks as above.
 - `Utf16CodeUnitDispatcher`, because only FancyMenu's own `charTyped(char, int)` methods and Rinku need single `char`s.
 - `InputUtils#getKeyName` for `ScreenKeyPressedEvent` and `ScreenKeyReleasedEvent`. `KeyInput.getName` returns localized names.
 - The clipboard calls. They already use vanilla directly.
@@ -1687,6 +1687,109 @@ Delete `assets/fancymenu/textures/icons/material_icons.ttf`. The font is `assets
 
 - `getWidthOffset` and `getHeightOffset` have no replacement, because nothing uses them. `IconTransform` has scale factors instead.
 - `Player.stop()` keeps the settings of `repeat`.
+
+## `rendering.overlay`
+
+The menu bar, the windows, the context menus and everything else that FancyMenu shows above all screens. A slot is an `OverlaySlot` object now, not a number.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `util/rendering/ui/screen/ScreenOverlayHandler` | `ScreenOverlays` for adding slots, `OverlaySlot` for everything else |
+| `addOverlay(overlay)`, `addOverlayFirst(overlay)` | `ScreenOverlays.addOnTop(id).setOverlay(overlay)`, `addAtBottom(id).setOverlay(overlay)` |
+| `addPlaceholder`, `addPlaceholderFirst` | The same without `setOverlay` |
+| `addOverlayWithId(id, overlay)`, `getOverlay(id)` | `slot.setOverlay(overlay)`, `slot.getOverlay()` |
+| `removeOverlay(id, true, false)`, `removeOverlay(id, false, true)` | `slot.setOverlay(null)`, `slot.remove()`, which doesn't work for the reserved slots |
+| `setVisibilityControllerFor`, `setInputConsumptionControllerFor` | `slot.visibleWhen(rule)`, `slot.inputWhen(rule)` |
+| `Tickable`, only for overlays (`PiPWindowHandler`) | `TickableOverlay`. `ContextMenuHandler#tick` is empty and can go. |
+| `renderAll`, `tick`, all input methods, `prepareMousePress`, `detachMouseCaptures`, `cancelMouseCaptures` | Nothing, happens on its own |
+
+The slots in `customization/overlay/ScreenOverlays` are in `ReservedOverlaySlots`, in the same order. FancyMenu's class only keeps `registerDefaults`, so give it another name, because the one of Persephone has the
+same. All names of the slots start with `RESERVED_FOR_FANCYMENU_`, except for the one of Drippy:
+
+| FancyMenu | `RESERVED_FOR_FANCYMENU_` |
+| --- | --- |
+| `BROWSER_DECORATION_OVERLAY_INPUT_CONSUMERS` | `BROWSER_INPUT` |
+| `PLACEHOLDER_1` to `_9` | `1` to `9` |
+| `PLACEHOLDER_10` | `RESERVED_FOR_DRIPPY_EDIT_TAB`, see "Drippy" below |
+| `PIP_WINDOW_HANDLER` | `PIP_WINDOWS` |
+| `CUSTOMIZATION_DEBUG_OVERLAY`, `CUSTOMIZATION_MENU_BAR`, `LAYOUT_EDITOR_MENU_BAR` | `DEBUG_OVERLAY`, `MENU_BAR`, `EDITOR_MENU_BAR` |
+| `PLACEHOLDER_11` to `_20` | `10` to `19` |
+| `CONTEXT_MENU_HANDLER` | `CONTEXT_MENUS` |
+| `PLACEHOLDER_21` to `_30` | `20` to `29` |
+| `TOOLTIPS` | `TOOLTIPS` |
+
+If FancyMenu needs a new slot, use one of the numbered ones and give it a real name in Persephone. The numbers don't matter, nothing uses these slots yet.
+
+Remove these mixin hooks, Persephone has them now:
+
+- `MixinGui#after_screenAssignment_in_setScreen_FancyMenu` completely
+- Every call of `ScreenOverlayHandler` in `MixinMouseHandler`, `MixinKeyboardHandler`, `MixinWindow`, `MixinMinecraft`, `MixinFabricGameRenderer` and `MixinNeoForgeGameRenderer`. See `input` for the rest of these hooks.
+
+Delete `ScreenOverlayHandlerTest` together with its class. `LayoutEditorScreenMenuBarTest` needs the new slot in `resetMenus` and `showMenuBar`.
+
+### Different behavior
+
+**Can break things:**
+
+- **Filling the slots:** The reserved slots are empty and have no rules. `ScreenOverlays#registerDefaults` has to put `PiPWindowHandler`, `ContextMenuHandler` and `TooltipHandler` into theirs, and call
+  `inputWhen(screen -> !PiPWindowHandler.INSTANCE.isForceFocusWindowOpen())` for `BROWSER_INPUT`, `DEBUG_OVERLAY`, `MENU_BAR` and `EDITOR_MENU_BAR`. It runs early enough. The visibility rules can move there too,
+  because they stay when `refreshMenuBar` or `refreshDebugOverlay` replaces the overlay.
+- **Hovering:** If `isMouseOver` of an overlay is TRUE, everything below it gets drawn without the mouse, at the position -1, except for things that the user drags right now.
+  `BrowserOverlayInputConsumers.Dispatcher#isMouseOver` always returns TRUE, so after the first browser overlay, no button of any screen would light up anymore until the game restarts. It has to return FALSE.
+- **Things that follow the mouse:** They would jump to the corner while the mouse is over the menu bar or the tab of Drippy, where `isMouseOver` is TRUE. That's the parallax of elements and a `TooltipElement` that
+  follows the mouse (both use `cachedMouseX` and `cachedMouseY` of `AbstractElement`), and `calculateParallaxOffset` in the image and video backgrounds. They have to use `MouseInput.getX` and `getY`.
+- **Mouse position of events:** `AfterScreenRenderingEvent`, `RenderScreenEvent` and the render tasks of `RenderingUtils` also get -1 then. Listeners that need the real position have to ask `MouseInput`.
+- **Emojis:** `charTyped` gets called once per character, and not once per `char`. Otherwise, emojis turn into a wrong character. `PiPWindowHandler`, `ContextMenuHandler` and `BrowserOverlayInputConsumers.Dispatcher`
+  have to split them with `Utf16CodeUnitDispatcher.dispatch` in their `charTyped(CharacterEvent)`. Everything they call can stay.
+- **Browser that lets clicks through:** With "consume mouse clicks" off, `BrowserDecorationOverlay` uses the press for the page, but still returns FALSE. Overlays only get the release of presses they used, so the page
+  only gets it through the screen. On Fabric, `AbstractContainerScreen` skips that after picking up an item (`skipNextRelease`). Pass all releases on with `InputHooks.MOUSE_RELEASE.after`, `BrowserInputState` ignores
+  releases it already got.
+- **Tooltips in windows:** Tooltips of vanilla work in overlays now. The ones in `SelectFileAction`, `WriteFileAction`, `MimicKeybindAction`, `SendHttpRequestAction`, `ManageResourcePackAction` and `EditBoxSuggestions` never showed up
+  before. They are only in the right place if `PiPWindow` uses `GuiMouse.extractInPose`, see "Windows" in `rendering`.
+- **Keys for fullscreen and screenshots:** Overlays never get them. The key picker of `IsKeyPressedRequirement` is in a window, so it can't pick them anymore (F2 and F11 by default). Requirements that already use them still work.
+
+**Smaller differences:**
+
+- Overlays get no input while a loading overlay covers them.
+- An overlay that stays in its slot also gets the rest of a press if another screen opens. If it got replaced since the press, nobody gets the rest, also not the overlay that removed itself while it handled the press.
+- Overlays always tick, also while their rule hides them. Of the current ones, only `PiPWindowHandler` ticks, and it has no rule.
+- Click events tell about double clicks, and key events about repeats. `PiPWindowHandler` and `PiPWindow` drop both on the way, and also the modifiers of clicks, so text fields in windows only profit from it if they
+  pass the whole event on.
+- The release of a key goes where its press went. If a press closes a window, `ScreenKeyReleasedEvent` and `ON_KEY_RELEASED` don't run for its release anymore. If a press on the screen opens a window, they run now.
+- `RenderingUtils#executeAllPostRenderTasks` runs before the overlays, not after them. FancyMenu, Drippy and Spiffy have no such tasks, only other addons could.
+- `isFocused` has to stay FALSE for `PiPWindowHandler`. Overlays with the focus lose it when another screen opens, but windows stay open and should keep it.
+- `IsCustomizationMenuBarVisibleRequirement` should keep using `CustomizationOverlay#isOverlayVisible`. `OverlaySlot.isVisible` is FALSE while a loading overlay is active.
+- Slots can only get removed one by one, there is no `clearOverlays`.
+
+### Stays in FancyMenu
+
+- All overlays themselves, `BrowserOverlayInputConsumers`, `CustomizationOverlay` and its methods for visibility controllers. Drippy and Spiffy have mixins for `CustomizationOverlay` and `CustomizationOverlayUI`, so keep the
+  names of their methods.
+
+### Drippy
+
+- Drippy puts `DrippyEditTab` into `PLACEHOLDER_10`, for all Minecraft versions. Without the old `ScreenOverlays` and `ScreenOverlayHandler` in FancyMenu, that fails, so update both mods together, and let the new Drippy
+  need the new FancyMenu.
+- `DrippyEditTab#registerOverlay` only needs `RESERVED_FOR_DRIPPY_EDIT_TAB.setOverlay(new DrippyEditTab())` with the same two rules. The checks for the visibility in `mouseClicked` and `keyPressed`, and `mouseDragged` returning
+  FALSE, aren't needed anymore. The check for the focus in `keyPressed` still is.
+- Spiffy uses no slot, but Spiffy and Drippy both use FancyMenu's `GuiMouse`, which moves too, see `rendering`.
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Releases get lost if a press on the screen opens something above it. After a right-click in `LayoutEditorScreen`, `ContextMenu#mouseReleased` takes the release away from the editor if the mouse is over the menu. If it moved far
+  enough before that, the editor thinks that the user still drags the element.
+- Moving or resizing a window while another screen opens leaves the window in that state (`PiPWindow.draggingTitleBar`, `activeResizeHandle`), so the next drag in it moves or resizes it again. The same still happens if the
+  game loses the focus, because there is no release then. Reset both at the start of every click.
+- A focused window and a browser overlay block the keys for fullscreen and screenshots.
+- Overlays take clicks and keys while a loading overlay covers them, for example the button in the menu bar that leaves the screen.
+- Buttons light up below the menu bar. They still do below windows, context menus and the lines of `DebugOverlay`, until `PiPWindowHandler`, `ContextMenuHandler` and `DebugOverlay` have an `isMouseOver` that
+  tells if the mouse is over something of theirs.
+- `renderAll` crashes with a `ConcurrentModificationException` if an overlay adds or removes one while it gets drawn.
+- An overlay that throws an exception on a click or a tick crashes the game. Now it gets logged once, and the other ones go on.
 
 ## `rendering.pixel`
 

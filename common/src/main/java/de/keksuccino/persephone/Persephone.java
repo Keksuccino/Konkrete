@@ -6,6 +6,7 @@ import de.keksuccino.persephone.parameter.lookup.CommonLookups;
 import de.keksuccino.persephone.placeholder.placeholders.Placeholders;
 import de.keksuccino.persephone.platform.Services;
 import de.keksuccino.persephone.rendering.glsl.GlslInputTracker;
+import de.keksuccino.persephone.rendering.overlay.OverlayHooks;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -35,6 +36,7 @@ public class Persephone {
 		if (Services.PLATFORM.isOnClient()) ClientLookups.registerAll();
 		Placeholders.registerAll();
 		if (Services.PLATFORM.isOnClient()) GlslInputTracker.startListening();
+		if (Services.PLATFORM.isOnClient()) OverlayHooks.startListening();
     	
     }
 

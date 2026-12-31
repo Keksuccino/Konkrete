@@ -5,6 +5,7 @@ import de.keksuccino.persephone.level.raid.RaidSnapshot;
 import de.keksuccino.persephone.placeholder.Placeholder;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholders;
+import de.keksuccino.persephone.testing.TestInstances;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -13,9 +14,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import sun.misc.Unsafe;
 
-import java.lang.reflect.Field;
 import java.util.List;
 import java.util.UUID;
 
@@ -176,10 +175,8 @@ class WorldPlaceholdersTest {
             super(null, null, null, null, null, null, false, null, null);
         }
 
-        private static ItemUser create(ItemStack item, int ticks) throws ReflectiveOperationException {
-            Field unsafe = Unsafe.class.getDeclaredField("theUnsafe");
-            unsafe.setAccessible(true);
-            ItemUser player = (ItemUser) ((Unsafe) unsafe.get(null)).allocateInstance(ItemUser.class);
+        private static ItemUser create(ItemStack item, int ticks) {
+            ItemUser player = TestInstances.allocate(ItemUser.class);
             player.useItem = item;
             player.useItemRemaining = item.getUseDuration(player) - ticks;
             return player;

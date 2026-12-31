@@ -8,13 +8,13 @@ import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
-import sun.misc.Unsafe;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static de.keksuccino.persephone.testing.TestInstances.allocate;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -56,6 +56,7 @@ class GuiUtilsTest {
 
     @Test
     void findsNoScreenAndOverlayWhileTheGameStillStarts() throws ReflectiveOperationException {
+        // The field for the GUI is still NULL, like while the game starts
         withMinecraft(allocate(Minecraft.class), () -> {
             assertNull(GuiUtils.getScreen());
             assertNull(GuiUtils.getOverlay());
@@ -95,15 +96,6 @@ class GuiUtilsTest {
             RuntimeException ex = screen.equals(newScreen) ? failure : restoreFailure;
             if (ex != null) throw ex;
         });
-    }
-
-    /**
-     * Skips the constructor, so {@link Minecraft#gui} is still NULL, like while the game starts.
-     */
-    private static <T> T allocate(Class<T> type) throws ReflectiveOperationException {
-        Field unsafe = Unsafe.class.getDeclaredField("theUnsafe");
-        unsafe.setAccessible(true);
-        return type.cast(((Unsafe)unsafe.get(null)).allocateInstance(type));
     }
 
     private static void setField(Class<?> owner, String name, Object target, Object value) throws ReflectiveOperationException {

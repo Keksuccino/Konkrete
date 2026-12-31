@@ -40,6 +40,7 @@ public final class InputHook<E extends InputEvent> {
      * Registers a listener that runs before Minecraft and the open screen handle the input. It can take the input away from them with {@link InputEvent#consume()}.
      *
      * @param priority listeners with a higher priority run first, which matters because nobody else gets an input that got consumed. The default is 0, and listeners with the same priority run in the order they got registered in.
+     *                 Screen overlays use {@link de.keksuccino.persephone.rendering.overlay.ScreenOverlays#INPUT_PRIORITY}, so the default only gets what they don't use.
      * @return Needed to remove the listener again. It runs until {@link Listener#remove()} gets called, no matter which screen is open, so screens and widgets have to do that when they close.
      */
     @NotNull

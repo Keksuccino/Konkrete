@@ -5,7 +5,8 @@
   "mixins": [],
   "client": [
     "client.MixinClientPacketListener",
-    "client.MixinEarlyWindowHandoff"
+    "client.MixinEarlyWindowHandoff",
+    "client.MixinGui"
   ],
   "server": [],
   "injectors": {
