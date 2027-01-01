@@ -3,6 +3,7 @@ package de.keksuccino.persephone.placeholder;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholders;
+import de.keksuccino.persephone.registry.Availability;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -24,14 +25,14 @@ class PlaceholderCheckerTest {
 
     @BeforeAll
     static void registerPlaceholder() {
-        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> "")
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(IDENTIFIER, Availability.EVERYWHERE, dps -> "")
                 .parameter(Parameter.builder("count", ParameterType.INTEGER).legacyNames("amount").range(1, 10).build())
                 .parameter(Parameter.builder("flag", ParameterType.BOOLEAN).defaultValue("false").optional().build())
                 .parameter(Parameter.builder("mode", ParameterType.CHOICE).option("simple", "easy").options("extended").defaultValue("simple").optional().build())
                 .parameter(Parameter.builder("detail", ParameterType.DECIMAL).onlyWhen("mode", "extended").build())
                 .parameter(Parameter.builder("search", ParameterType.TEXT).typeWhen("flag", "true", ParameterType.REGEX).defaultValue("x").optional().build())
                 .build());
-        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(REGEX_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> "")
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(REGEX_IDENTIFIER, Availability.EVERYWHERE, dps -> "")
                 .parameter(Parameter.builder("splitter", ParameterType.REGEX).defaultValue(" ").build())
                 .parameter(Parameter.builder("search", ParameterType.TEXT).typeWhen("mode", "regex", ParameterType.REGEX).defaultValue("x").optional().build())
                 .parameter(Parameter.builder("mode", ParameterType.CHOICE).options("regex", "text").defaultValue("regex").optional().build())

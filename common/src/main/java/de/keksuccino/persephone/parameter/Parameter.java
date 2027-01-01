@@ -16,22 +16,24 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Describes one parameter of something that people can configure, like a placeholder: what its value is, what it is by default, and everything an editor needs to show a fitting control for it.
+ * Describes one parameter of something that people can configure, like a placeholder or a condition: what its value is, what it is by default, and everything an editor needs to show a fitting control for
+ * it.
  *
  * <pre>{@code
  * private static final Parameter SLOT = Parameter.builder("slot", ParameterType.INTEGER).range(0, 42).defaultValue("0").build();
  * private static final Parameter FORMAT = Parameter.builder("format", ParameterType.CHOICE).options("current", "max").defaultValue("current").build();
  *
- * // The ParameterValues that a placeholder gets when it has to return its text
+ * // The ParameterValues that a placeholder gets when it has to return its text, and a condition when it gets checked
  * int slot = values.getInt(SLOT);
  * }</pre>
  *
- * <p>Creating a parameter does nothing on its own. Placeholders hand theirs over to {@link de.keksuccino.persephone.placeholder.LocalizedPlaceholder} or
- * {@link de.keksuccino.persephone.placeholder.SimplePlaceholder.Builder#parameter(Parameter)}, and get the values in {@link de.keksuccino.persephone.placeholder.Placeholder#getReplacementFor}. Everything
- * else keeps its parameters in a {@link ParameterList} and creates the {@link ParameterValues} by itself.</p>
+ * <p>Creating a parameter does nothing on its own. Placeholders and conditions hand theirs over to {@link de.keksuccino.persephone.registry.ConfigurableBuilder#parameter(Parameter)} or to the constructor
+ * of their base class, like {@link de.keksuccino.persephone.placeholder.LocalizedPlaceholder}. They get the values in {@link de.keksuccino.persephone.placeholder.Placeholder#getReplacementFor} and
+ * {@link de.keksuccino.persephone.condition.Condition#isMet}. Everything else keeps its parameters in a {@link ParameterList} and creates the {@link ParameterValues} by itself.</p>
  *
  * <p>Values always are texts, and {@link ParameterValues} reads them. Nothing checks or limits them before that, so code has to expect every value, also ones that {@link #isValid(String)} doesn't accept.
- * They can contain placeholders, which get replaced before the code reads them, so editors should always allow to enter some text instead of using the control.</p>
+ * They can contain placeholders, which get replaced before the code reads them, so editors should always allow to enter some text instead of using the control. The value of a
+ * {@linkplain Builder#list() list} has multiple entries, like {@code 1, 15}.</p>
  *
  * <p>All names and descriptions come from the language files, see {@link Builder#localizationKey(String)}. They follow the language of the game, so don't keep them.</p>
  *
@@ -44,6 +46,7 @@ public final class Parameter {
     private final String name;
     private final List<String> legacyNames;
     private final ParameterType type;
+    private final boolean list;
     @Nullable
     private final String defaultValue;
     @Nullable
@@ -68,7 +71,8 @@ public final class Parameter {
     private final KeyValueListFormat listFormat;
     private final boolean relativeCoordinates;
     private final List<ParameterCondition> conditions;
-    private final List<TypeOverride> typeOverrides;
+    private final List<ConditionalValue<ParameterType>> conditionalTypes;
+    private final List<ConditionalValue<Identifier>> conditionalLookups;
     @Nullable
     private final Predicate<String> validator;
     @Nullable
@@ -87,6 +91,7 @@ public final class Parameter {
         this.name = builder.name;
         this.legacyNames = List.copyOf(builder.legacyNames);
         this.type = builder.type;
+        this.list = builder.list;
         this.defaultValue = builder.defaultValue;
         this.example = builder.example;
         this.optional = builder.optional;
@@ -104,7 +109,8 @@ public final class Parameter {
         this.listFormat = builder.listFormat;
         this.relativeCoordinates = builder.relativeCoordinates;
         this.conditions = List.copyOf(builder.conditions);
-        this.typeOverrides = List.copyOf(builder.typeOverrides);
+        this.conditionalTypes = List.copyOf(builder.conditionalTypes);
+        this.conditionalLookups = List.copyOf(builder.conditionalLookups);
         this.validator = builder.validator;
         this.localizationKey = builder.localizationKey;
         this.defaultInt = ParameterSyntax.parseInt(this.defaultValue, 0);
@@ -116,16 +122,26 @@ public final class Parameter {
         if ((defaultOption == null) && !this.options.isEmpty()) defaultOption = this.options.getFirst();
         this.defaultChoice = (defaultOption != null) ? defaultOption.value() : null;
         if (this.canHaveType(ParameterType.CHOICE) && this.options.isEmpty()) throw new IllegalArgumentException("The parameter '" + this.name + "' needs options");
-        if (this.canHaveType(ParameterType.LOOKUP) && (this.lookup == null)) throw new IllegalArgumentException("The parameter '" + this.name + "' needs a lookup");
+        if (this.canHaveType(ParameterType.LOOKUP) && (this.lookup == null) && this.conditionalLookups.isEmpty()) throw new IllegalArgumentException("The parameter '" + this.name + "' needs a lookup");
         // Also catches NaN, which is neither lower nor higher than anything
         if (!(((this.min != null) ? this.min : Double.NEGATIVE_INFINITY) <= ((this.max != null) ? this.max : Double.POSITIVE_INFINITY))) throw new IllegalArgumentException("The parameter '" + this.name + "' has invalid limits: " + this.min + " to " + this.max);
         this.checkOptions();
+        if (this.list) this.checkList();
         // Catches typos right when the game starts. Empty defaults are fine, because they mean that there is no value that always works.
         if ((this.defaultValue != null) && !this.defaultValue.isEmpty() && !this.isValid(this.defaultValue)) throw new IllegalArgumentException("The default value of the parameter '" + this.name + "' isn't valid: " + this.defaultValue);
     }
 
     private boolean canHaveType(@NotNull ParameterType type) {
-        return (this.type == type) || this.typeOverrides.stream().anyMatch(override -> override.type() == type);
+        return (this.type == type) || this.conditionalTypes.stream().anyMatch(conditionalType -> conditionalType.value() == type);
+    }
+
+    private void checkList() {
+        for (ParameterType type : ParameterType.values()) {
+            if (!type.canBeInList() && this.canHaveType(type)) throw new IllegalArgumentException("The parameter '" + this.name + "' can't be a list, because that doesn't work with the type " + type);
+        }
+        for (ParameterOption option : this.options) {
+            if (!ListEntryReader.canBeEntry(option.value()) || !option.aliases().stream().allMatch(ListEntryReader::canBeEntry)) throw new IllegalArgumentException("The parameter '" + this.name + "' is a list, so its options can't be empty or have commas in them: " + option);
+        }
     }
 
     private void checkOptions() {
@@ -182,6 +198,16 @@ public final class Parameter {
     }
 
     /**
+     * If the value can have multiple entries with commas between them, like {@code 1, 15}, so editors have to let people add more than one. Every entry is a value of the {@linkplain #getType() type}.
+     * Whitespace around entries doesn't matter, and empty entries get ignored.
+     *
+     * <p>Code has to read lists with {@link ParameterValues#getStrings(Parameter)} and the methods around it, because all others only know single values.</p>
+     */
+    public boolean isList() {
+        return this.list;
+    }
+
+    /**
      * What gets used if the real value is missing or invalid, see {@link ParameterValues}.
      *
      * @return An empty text if there is no value that always works.
@@ -193,13 +219,16 @@ public final class Parameter {
 
     /**
      * The value that something new should start with, like a placeholder that someone just picked from a list. Mostly the same as {@link #getDefaultValue()}, but parameters without own default value take the first entry of their
-     * {@link #getLookup() lookup}, for example the first server of the server list. Only for the main thread.
+     * {@linkplain #getLookup() normal lookup}, for example the first server of the server list. {@linkplain #isList() Lists} then start with this one entry. Only for the main thread.
      */
     @NotNull
     public String getInitialValue() {
         if ((this.defaultValue != null) || (this.lookup == null)) return this.getDefaultValue();
-        List<ParameterLookup.Entry> entries = this.getLookupEntries();
-        return entries.isEmpty() ? "" : entries.getFirst().value();
+        for (ParameterLookup.Entry entry : this.getLookupEntries()) {
+            // Something with a comma in it would become multiple entries
+            if (!this.list || ListEntryReader.canBeEntry(entry.value())) return entry.value();
+        }
+        return "";
     }
 
     /**
@@ -230,6 +259,8 @@ public final class Parameter {
      * <p>Nothing stops values that aren't valid. {@link ParameterValues} still returns them if it can read them, for example numbers outside of the limits. This also doesn't check if things like files or
      * servers exist.</p>
      *
+     * <p>In {@linkplain #isList() lists}, every entry has to be valid.</p>
+     *
      * <p>If the type can change, only {@link #isValid(String, ParameterType)} gives the right result.</p>
      *
      * @param value Without placeholders in it.
@@ -248,6 +279,18 @@ public final class Parameter {
     public boolean isValid(@NotNull String value, @NotNull ParameterType type) {
         if (this.isMissing(value, type)) return this.optional;
         if (value.isEmpty() && this.optional) return true;
+        if (!this.list) return this.isValidSingleValue(value, type);
+        ListEntryReader entries = new ListEntryReader(value);
+        while (entries.next()) {
+            if (!this.isValidSingleValue(entries.get(), type)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * @param value The whole value, or one entry of a list.
+     */
+    private boolean isValidSingleValue(@NotNull String value, @NotNull ParameterType type) {
         if (!type.hasValidSyntax(value)) return false;
         boolean valid = switch (type) {
             case CHOICE -> this.findOption(value) != null;
@@ -261,11 +304,13 @@ public final class Parameter {
 
     /**
      * If there is no value, or nothing in it, so only {@linkplain #isOptional() optional} parameters work with it. Whitespace counts as nothing, except for texts and regular expressions.
+     * {@linkplain #isList() Lists} of all types are missing if they have no entries, like an empty text or a single comma.
      *
      * @param type See {@link #isValid(String, ParameterType)}.
      */
     public boolean isMissing(@Nullable String value, @NotNull ParameterType type) {
-        return (value == null) || type.isEmpty(value);
+        if (value == null) return true;
+        return this.list ? !new ListEntryReader(value).next() : type.isEmpty(value);
     }
 
     // ---------------------------------------- Numbers ----------------------------------------
@@ -397,7 +442,8 @@ public final class Parameter {
     }
 
     /**
-     * Where the suggestions for the value come from, or NULL if there are none.
+     * Where the suggestions for the value normally come from, or NULL if there are none. Like the type, it can be another one while other parameters have certain values, see
+     * {@link Builder#lookupWhen(String, String, Identifier)}. So editors have to use {@link ParameterList#getLookup(Parameter, ParameterValues)}, or they show the wrong suggestions.
      */
     @Nullable
     public Identifier getLookup() {
@@ -405,13 +451,19 @@ public final class Parameter {
     }
 
     /**
-     * Gets everything the user can pick for the value. Not made for every frame, because some lists have thousands of entries. Only for the main thread.
+     * Gets everything the user can pick from the {@linkplain #getLookup() normal lookup}. If the lookup can change, only {@link ParameterList#getLookupEntries(Parameter, ParameterValues)} returns the right
+     * entries. Not made for every frame, because some lists have thousands of entries. Only for the main thread.
      *
      * @return Empty if the parameter has no lookup, or if there is nothing to pick right now.
      */
     @NotNull
     public List<ParameterLookup.Entry> getLookupEntries() {
-        ParameterLookup lookup = (this.lookup != null) ? ParameterLookups.get(this.lookup) : null;
+        return getLookupEntries(this.lookup);
+    }
+
+    @NotNull
+    static List<ParameterLookup.Entry> getLookupEntries(@Nullable Identifier id) {
+        ParameterLookup lookup = (id != null) ? ParameterLookups.get(id) : null;
         return (lookup != null) ? lookup.getEntries() : List.of();
     }
 
@@ -426,19 +478,25 @@ public final class Parameter {
     }
 
     /**
-     * The names of all parameters that decide if this one gets used, and which type it has. As long as one of them has a placeholder as value, nobody can know that.
+     * The names of all parameters that decide if this one gets used, and which type it has. As long as one of them has a placeholder as value, nobody can know that. The ones that only decide about the
+     * {@linkplain Builder#lookupWhen(String, String, Identifier) lookup} are missing here, because suggestions never make a value valid or invalid.
      */
     @NotNull
     public Set<String> getDependencies() {
         Set<String> names = new LinkedHashSet<>();
         for (ParameterCondition condition : this.conditions) names.add(condition.parameterName());
-        for (TypeOverride override : this.typeOverrides) names.add(override.condition().parameterName());
+        for (ConditionalValue<ParameterType> conditionalType : this.conditionalTypes) names.add(conditionalType.condition().parameterName());
         return names;
     }
 
     @NotNull
-    List<TypeOverride> getTypeOverrides() {
-        return this.typeOverrides;
+    List<ConditionalValue<ParameterType>> getConditionalTypes() {
+        return this.conditionalTypes;
+    }
+
+    @NotNull
+    List<ConditionalValue<Identifier>> getConditionalLookups() {
+        return this.conditionalLookups;
     }
 
     // ---------------------------------------- Texts ----------------------------------------
@@ -481,13 +539,37 @@ public final class Parameter {
     }
 
     /**
-     * Turns the value into what users should see in lists and rows, for example {@code 80%} instead of {@code 0.8}.
+     * Turns the value into what users should see in lists and rows, for example {@code 80%} instead of {@code 0.8}. If the type can change, only {@link #getDisplayText(String, ParameterType)} gives the right
+     * result. {@link ParameterList#getDisplayText(Parameter, ParameterValues)} also knows what to show for missing and empty values.
      *
-     * @return The value itself if there is no better way to show it, for example because it has placeholders in it.
+     * @return The value itself if there is no better way to show it, for example because it has placeholders in it. In {@linkplain #isList() lists}, that counts for every entry.
      */
     @NotNull
     public String getDisplayText(@NotNull String value) {
-        switch (this.type) {
+        return this.getDisplayText(value, this.type);
+    }
+
+    /**
+     * Like {@link #getDisplayText(String)}, but for the type the parameter has right now.
+     *
+     * @param type See {@link #isValid(String, ParameterType)}.
+     */
+    @NotNull
+    public String getDisplayText(@NotNull String value, @NotNull ParameterType type) {
+        if (!this.list) return this.getSingleDisplayText(value, type);
+        ListEntryReader entries = new ListEntryReader(value);
+        if (!entries.next()) return value;
+        StringBuilder text = new StringBuilder(this.getSingleDisplayText(entries.get(), type));
+        while (entries.next()) text.append(", ").append(this.getSingleDisplayText(entries.get(), type));
+        return text.toString();
+    }
+
+    /**
+     * @param value The whole value, or one entry of a list.
+     */
+    @NotNull
+    private String getSingleDisplayText(@NotNull String value, @NotNull ParameterType type) {
+        switch (type) {
             case BOOLEAN -> {
                 Boolean enabled = ParameterSyntax.parseBoolean(value);
                 if (enabled != null) return CommonComponents.optionStatus(enabled).getString();
@@ -515,9 +597,14 @@ public final class Parameter {
     }
 
     /**
-     * @param type The type the parameter has while the condition is true.
+     * @param value What the parameter has instead of the normal one while the condition is true.
      */
-    record TypeOverride(@NotNull ParameterCondition condition, @NotNull ParameterType type) {
+    record ConditionalValue<T>(@NotNull ParameterCondition condition, @NotNull T value) {
+
+        ConditionalValue {
+            Objects.requireNonNull(value);
+        }
+
     }
 
     public static final class Builder {
@@ -525,6 +612,7 @@ public final class Parameter {
         private final String name;
         private final List<String> legacyNames = new ArrayList<>();
         private final ParameterType type;
+        private boolean list = false;
         @Nullable
         private String defaultValue;
         @Nullable
@@ -549,7 +637,8 @@ public final class Parameter {
         private KeyValueListFormat listFormat = new KeyValueListFormat(",", ":");
         private boolean relativeCoordinates = false;
         private final List<ParameterCondition> conditions = new ArrayList<>();
-        private final List<TypeOverride> typeOverrides = new ArrayList<>();
+        private final List<ConditionalValue<ParameterType>> conditionalTypes = new ArrayList<>();
+        private final List<ConditionalValue<Identifier>> conditionalLookups = new ArrayList<>();
         @Nullable
         private Predicate<String> validator;
         @Nullable
@@ -565,6 +654,7 @@ public final class Parameter {
             this.name = parameter.name;
             this.legacyNames.addAll(parameter.legacyNames);
             this.type = parameter.type;
+            this.list = parameter.list;
             this.defaultValue = parameter.defaultValue;
             this.example = parameter.example;
             this.optional = parameter.optional;
@@ -582,7 +672,8 @@ public final class Parameter {
             this.listFormat = parameter.listFormat;
             this.relativeCoordinates = parameter.relativeCoordinates;
             this.conditions.addAll(parameter.conditions);
-            this.typeOverrides.addAll(parameter.typeOverrides);
+            this.conditionalTypes.addAll(parameter.conditionalTypes);
+            this.conditionalLookups.addAll(parameter.conditionalLookups);
             this.validator = parameter.validator;
             this.localizationKey = parameter.localizationKey;
         }
@@ -601,6 +692,27 @@ public final class Parameter {
         @NotNull
         public Builder legacyNames(@NotNull String... names) {
             for (String name : names) this.legacyNames.add(checkName(name));
+            return this;
+        }
+
+        /**
+         * Allows multiple values with commas between them, like {@code 1, 15}. Everything else in this builder then belongs to the single entries, for example the {@linkplain #range(double, double) range}
+         * and the {@linkplain #validator(Predicate) validator}. Only the default value is a whole list.
+         *
+         * <p>There is no way to escape commas, so this isn't made for entries that can have some, like the names of worlds. It only works with {@link ParameterType#TEXT}, {@link ParameterType#INTEGER},
+         * {@link ParameterType#DECIMAL}, {@link ParameterType#CHOICE}, {@link ParameterType#LOOKUP} and {@link ParameterType#SERVER_ADDRESS}. Other parameters can't depend on the value of a list.</p>
+         *
+         * <pre>{@code
+         * private static final Parameter SLOTS = Parameter.builder("slots", ParameterType.INTEGER).list().range(0, 42).defaultValue("0, 1").build();
+         *
+         * boolean selected = values.containsNumber(SLOTS, selectedSlot);
+         * }</pre>
+         *
+         * @see Parameter#isList()
+         */
+        @NotNull
+        public Builder list() {
+            this.list = true;
             return this;
         }
 
@@ -774,6 +886,7 @@ public final class Parameter {
 
         /**
          * Sets the list that editors get suggestions for the value from. Every {@link ParameterType#LOOKUP} needs one, but it works for all other types too, for example to suggest something for a text.
+         * {@link #lookupWhen} can replace it while another parameter has a certain value.
          *
          * @param lookup The ID of one of the {@link ParameterLookups}. It can get registered later.
          */
@@ -823,12 +936,33 @@ public final class Parameter {
          */
         @NotNull
         public Builder typeWhen(@NotNull String parameterName, @NotNull String value, @NotNull ParameterType type) {
-            this.typeOverrides.add(new TypeOverride(new ParameterCondition(parameterName, List.of(value)), Objects.requireNonNull(type)));
+            this.conditionalTypes.add(new ConditionalValue<>(new ParameterCondition(parameterName, List.of(value)), type));
             return this;
         }
 
         /**
-         * Sets an own check for values, which only runs if the type, the limits and the options already accept the value. There can only be one, so a second call replaces the first check.
+         * Changes the {@linkplain #lookup(Identifier) lookup} while another parameter has the given value, for example to suggest the tags of items instead of the ones of blocks. If more than one fits, the
+         * first one wins.
+         *
+         * <pre>{@code
+         * Parameter.builder("tag", ParameterType.LOOKUP).lookup(BLOCK_TAGS).lookupWhen("type", "item", ITEM_TAGS).build();
+         * }</pre>
+         *
+         * <p>The normal lookup should be the one for the default value of the other parameter, because {@link Parameter#getInitialValue()} always uses it. Without a normal one, there are no suggestions while
+         * no value fits.</p>
+         *
+         * @param value See {@link #onlyWhen(String, String...)}.
+         * @see ParameterList#getLookup(Parameter, ParameterValues)
+         */
+        @NotNull
+        public Builder lookupWhen(@NotNull String parameterName, @NotNull String value, @NotNull Identifier lookup) {
+            this.conditionalLookups.add(new ConditionalValue<>(new ParameterCondition(parameterName, List.of(value)), lookup));
+            return this;
+        }
+
+        /**
+         * Sets an own check for values, which only runs if the type, the limits and the options already accept the value. In a {@linkplain #list() list}, it checks every entry on its own, without whitespace
+         * around it. There can only be one, so a second call replaces the first check.
          *
          * <p>Like the rest of {@link Parameter#isValid(String)}, it's only for warnings, so the code still gets values that fail. The default value has to pass it too, or {@link #build()} throws an
          * exception.</p>
@@ -855,8 +989,8 @@ public final class Parameter {
          * Creates the parameter. Mistakes throw an exception right away, so they show up when the game starts.
          *
          * @throws IllegalArgumentException If a {@link ParameterType#CHOICE} has no options, if a {@link ParameterType#LOOKUP} has no lookup, if two options have the same value or alias (upper and lower
-         *                                  case don't matter), if the lowest number is higher than the highest one, or if the default value isn't empty and not
-         *                                  {@linkplain Parameter#isValid(String) valid}.
+         *                                  case don't matter), if the lowest number is higher than the highest one, if a {@link #list() list} can have a type that doesn't work with that, or an option with
+         *                                  a comma, or if the default value isn't empty and not {@linkplain Parameter#isValid(String) valid}.
          */
         @NotNull
         public Parameter build() {

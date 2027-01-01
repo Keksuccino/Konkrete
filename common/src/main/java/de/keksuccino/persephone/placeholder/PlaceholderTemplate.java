@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.placeholder;
 
 import de.keksuccino.persephone.registry.DescribableRegistry;
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;

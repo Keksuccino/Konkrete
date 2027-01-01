@@ -3,7 +3,7 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 import com.jayway.jsonpath.InvalidJsonException;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.ReadContext;
-import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;

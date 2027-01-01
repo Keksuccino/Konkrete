@@ -3,9 +3,9 @@ package de.keksuccino.persephone.placeholder.placeholders.world;
 import de.keksuccino.persephone.level.LevelInfo;
 import de.keksuccino.persephone.level.LocalLevels;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 
@@ -18,7 +18,7 @@ import java.util.StringJoiner;
 public final class LevelSaveNamesPlaceholder extends BuiltInPlaceholder {
 
     public LevelSaveNamesPlaceholder() {
-        super("level_save_names", Category.WORLD, PlaceholderAvailability.EVERYWHERE, SharedParameters.SEPARATOR);
+        super("level_save_names", Category.WORLD, Availability.EVERYWHERE, SharedParameters.SEPARATOR);
     }
 
     @Override

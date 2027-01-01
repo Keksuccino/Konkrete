@@ -22,6 +22,7 @@
     "client.AccessorMixinGui",
     "client.AccessorMixinGuiGraphicsExtractor",
     "client.AccessorMixinHud",
+    "client.AccessorMixinInputConstantsType",
     "client.AccessorMixinKeyMapping",
     "client.AccessorMixinLevelLoadingScreen",
     "client.AccessorMixinMinecraft",

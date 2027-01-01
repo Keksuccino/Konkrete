@@ -106,6 +106,7 @@ class ParameterTest {
     private static Parameter createComplete() {
         return Parameter.builder("complete", ParameterType.CHOICE)
                 .legacyNames("old")
+                .list()
                 .option("first", "one")
                 .option("second")
                 .defaultValue("second")
@@ -124,6 +125,7 @@ class ParameterTest {
                 .relativeCoordinates()
                 .onlyWhen("other", "a", "b")
                 .typeWhen("other", "a", ParameterType.TEXT)
+                .lookupWhen("other", "b", ParameterLookups.ITEMS)
                 .validator(text -> true)
                 .localizationKey("persephone_test.complete")
                 .build();

@@ -3,10 +3,10 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.PlaceholderParser;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -22,7 +22,7 @@ public final class RoundNumberPlaceholder extends BuiltInPlaceholder {
     private static final Parameter DECIMALS = Parameter.builder("decimals", ParameterType.INTEGER).defaultValue("0").optional().build();
 
     public RoundNumberPlaceholder() {
-        super("math_round", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, NUMBER, DECIMALS);
+        super("math_round", Category.ADVANCED, Availability.EVERYWHERE, NUMBER, DECIMALS);
     }
 
     @Override

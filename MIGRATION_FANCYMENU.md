@@ -20,11 +20,380 @@ Name classes and methods instead of line numbers, and only add points that were 
   Persephone the normal way without converting anything all the time.
 - **Recognizing old layouts:** Layouts don't store which version saved them. Their `layout-meta` section only has `last_edited_time` and `widget_identifier_revision`, which is just for widgets. So `Layout#serialize` has
   to write a new value next to them, for example `persephone_revision` = 1, and `Layout#deserialize` corrects every layout without it once. `Layout#copy` also saves and loads the layout, so without this value, every
-  copy would get corrected again. `math` (`calc`) and `rendering.blur` (radius) need this.
+  copy would get corrected again. `condition`, `math` (`calc`) and `rendering.blur` (radius) need this.
 - Persephone has no code that only FancyMenu needs, and knows nothing about layouts, elements or editors. Add such things on FancyMenu's side, never in Persephone. The only exception are the reserved slots
   in `rendering.overlay`, which the user wanted there.
 - `file.FileOpener`, `file.NativeFileDialog` and `web.LinkOpener` only stay silent in test clients if `PERSEPHONE_TEST_OFFSCREEN` is set. FancyMenu's `offscreen_client.sh` has to set it together with
   `FANCYMENU_TEST_OFFSCREEN`, otherwise tests open files and links on the real screen. Both mods then change the game window with their own mixins, which wasn't tested together yet.
+
+## `condition`
+
+The core of the requirements system, which is called conditions now (issue 1886). It only has the logic, every mod makes its own user interface. Everything works on servers too, for every player.
+This implements the parts of the FancyMenu issues 1857 and 1884 that are about requirements. What they plan for actions, listeners and the user interface is still open.
+
+**Old layouts have to get converted**, because conditions have real parameters instead of one text, and because they get saved as JSON. See "Converting old layouts" below. The old identifiers still work.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `customization/requirement/Requirement` | `Condition`. `LocalizedCondition` is the best base for own ones, and `SimpleCondition` for the ones that don't need an own class. |
+| `Requirement#isRequirementMet(value)` | `Condition#isMet(values, context)` |
+| `hasValue`, `getValueDisplayName`, `getValuePreset`, `getValueFormattingRules`, `editValue`, `RequirementValueEditScreen` | `getParameters()`, see `parameter`. One editor can show fitting controls for all conditions. |
+| `hasCheckSideEffects` | `hasSideEffects()` |
+| `shouldShowUpInEditorRequirementMenu(editor)` | `isShownInLists()`, see "Current editor" in `placeholder` |
+| `setCurrentInstance`, `getCurrentInstance` | `ConditionContext#getInstance()` |
+| `canRunAsync`, `checkAsync` | `canRunAsync`, and `ConditionRegistry.addSkipListener` for the dialog |
+| `RequirementRegistry` | `ConditionRegistry`. Registering an identifier twice throws an exception now, so add-ons can't replace conditions of others anymore. |
+| `getRequirementsOrderedByCategories`, `getRequirementsWithoutCategory` | `getConditionsByCategory()`. Every condition has a category, `Category.OTHER` is the last one. |
+| `RequirementContainer` | `ConditionGroup` with the mode `ALL`. There is no extra class for the outermost group. |
+| `RequirementGroup` with `AND`, `OR` | `ConditionGroup` with `ALL`, `ANY`. `NONE` is new. |
+| `RequirementInstance` with `IF`, `IF_NOT` | `ConditionInstance`, `isNegated()` |
+| `getInstances` and `getGroups` | `getNodes()` has both in one list, in the order they get checked in. `getAllInstances()` also has the ones in nested groups. |
+| `RequirementInstance#parent`, `group`, `RequirementGroup#parentGroup` | `findParent(node)` of the outermost group |
+| `requirementsMet()`, `requirementMet()` | `isMet()` |
+| `addValuePlaceholder`, `addValuePlaceholderToContainer` | `isMet(ConditionContext.of(variables))`, see "Variables" below |
+| `testWithThisRequirementAssumedMet` | `ConditionInstance#testAssumingMet` |
+| `addInstance`, `removeInstance`, `createAndAddGroup`, setters | `with(node)`, `without(node)`, `replace(old, new)`, `withMode`, `withValue`, `negate()`... They all return a new object, see "Groups never change" below. |
+| `copy(false)`, `copy(true)` | `copy(false)` isn't needed anymore, `copy(true)` is `duplicate()` |
+| `equals` of containers and instances | `equals` also compares names, identifiers and the order, so use it to find out if the user changed something. `hasSameContent(other)` ignores names and identifiers, which is what the `ListUtils#allInListEqual` calls for selected elements need (`AbstractEditorElement`, `Property`). |
+| `stackContainers(a, b)` | `ConditionGroup.allOf(a, b)`. Without `duplicate()`, because new identifiers would make `once_per_session` met again every time a screen opens. |
+| `forceRequirementsMet` | Not needed, empty groups always count as met |
+| `serializeToExistingPropertyContainer`, `deserializeWithIdentifier`, `deserializeToSingleContainer` | `toJson()`, `ConditionGroup.fromJson(json)`, `ConditionGroup.CODEC` |
+| `Property#requirementContainerProperty` | `new Property<>(key, ConditionGroup.EMPTY, ConditionGroup.PROPERTY_CODEC)`, see `properties` |
+| `requirementCachingDurationMs`, `isCachingRequirements` | `new CachedConditions(() -> this.conditions, () -> FancyMenu.getOptions().requirementCachingDurationMs.getValue())` |
+| `clearCooldownCache` | `CachedConditions.clearAll()` |
+| `RequirementAiExporter#check` | `check(context)` for single instances, which returns `MET`, `NOT_MET` or `SKIPPED`. `combine` stays in FancyMenu, because groups can have conditions with side effects, which the exporter must not check. |
+| Warnings for users | `findProblems()` finds missing mods, wrong values and broken placeholders |
+
+**Names and descriptions in lists:** `ConditionInstance#getDisplayText()` returns one line with all values, like "The player is not in the biome minecraft:plains". `getSentence()` has the same as single parts, for rows that show values as
+controls or in another color. `ActionScriptDescriptions#buildConditionLabel` can use it too, but needs a text for groups without a name.
+
+**Groups never change:** `ConditionGroup` and `ConditionInstance` are immutable, so all methods that change something return a new object. Elements, layouts and blocks need a normal field or `Property` for their group, and editors replace the
+outermost group after every change with `this.conditions = this.conditions.replace(old, new)`.
+- Undo points can just keep the old group, nothing has to get copied.
+- Groups have no identifier, only a name that doesn't have to exist. `ManageRequirementsWindowBody` finds them by their identifier for its selection, undo and nested windows, so it has to use the object or its position instead.
+- An instance always belongs to the same condition. If the user picks another one, create a new instance and put it at the old place with `replace`.
+- **Never give the same group to more than one element** (`AbstractEditorElement` and `Property` can set a value for all selected ones). Every element needs its own `duplicate()`, or hover conditions think they belong to all of them, and
+  `once_per_session` counts only once for all of them together.
+
+**Variables:** FancyMenu puts its `$$value`, `$$list_entry`, `$$list_index` and the variables of listeners into every container, group and instance. Conditions get them with every check instead:
+- `SliderElement` (display conditions) and `CheckboxElement` (conditions for the active state) keep one `ConditionContext` in a final field and use it for every check.
+- `IfExecutableBlock`, `ElseIfExecutableBlock` and `WhileExecutableBlock` create the context from the variables of their script. `ForEachExecutableBlock` adds its two variables with `LocalVariables#with`, but only while the loop runs. Outside of
+  loops, `$$list_entry` is a normal variable of the user if there is one with that name.
+- `LocalVariables#getDefinitions()` tells user interfaces which variables there are (issue 1300).
+- Always use the same context object for the same thing, because `CachedConditions` only remembers the result for the last one.
+
+**Hover conditions:** `HoverRequirementUtils` needs the instance and its container. The instance is `context.getInstance()`, and `element.conditions.contains(instance)` tells if it belongs to the element.
+
+**Add-ons:** `drippy_is_game_startup_loading` of Drippy becomes a normal condition of Drippy. `spiffy_is_player_using_item` and `spiffy_is_player_in_structure` of Spiffy are the same as `is_player_using_item` and
+`is_player_in_structure`. Both are legacy identifiers of these, so Spiffy can delete both requirements, `PlayerPosStructuresPacket` and the test `structureEditorForwardsTheCurrentKeyEventFields`. **`StructuresPacket` has to stay**, because it also
+tells clients that the server has Spiffy (`SpiffyServerAnnouncer`). Both add-ons use `fancymenu.requirements.categories.*`, Drippy also for a placeholder, so keep these texts until they use `Category`.
+
+**Tests:** Delete the tests in `customization/requirement` together with their classes. The ones for requirements that stay in FancyMenu need to be adapted instead.
+
+### Converting old layouts
+
+Do this once while loading the file. Afterwards, only the JSON of `ConditionGroup#toJson` is in there. It replaces the identifier in the same property, for example in `element_loading_requirement_container_identifier`, and all
+properties that start with `[loading_requirement` get removed.
+
+**Requirements aren't only in elements.** Convert every `PropertyContainer` of these files:
+
+- **Layouts:** elements, vanilla buttons, the meta section (`layout-meta` or the old `customization-meta`), `layout_action_executable_blocks`, and old `customization` sections with the action `vanilla_button_visibility_requirements`. In
+  `Layout#deserialize`, this has to run before everything else, because `convertLegacyElements` already loads and saves elements. "Recognizing old layouts" in "General" tells which ones need it.
+- **`listener_instances.txt` and `scheduler_instances.txt`** have If blocks too. They have no revision, but old values never start with `{`, and the JSON always does.
+
+An old container consists of these properties, which are next to all other properties of the element, block or layout:
+
+| Property | Value |
+| --- | --- |
+| `[loading_requirement_container_meta:<container>]` | `[groups:<group>;<group>;][instances:<instance>;<instance>;]`, only has what is directly in the container |
+| `[loading_requirement_group:<group>][container:<container>]` | `[group_mode:and]` or `[group_mode:or]`, and `[parent_group:<group>]` if it is in another group |
+| `[loading_requirement:<requirement>][requirement_mode:if][group:<group>][container:<container>][req_id:<instance>]` | The value. The mode is `if` or `if_not`. Group and container are only there if the instance is in a group. |
+
+The easiest and safest way is to keep the reading part of `RequirementContainer` for this, in a class that creates a `ConditionGroup`. Important for that:
+
+- **Everything has its own property with the identifier of its container:** `element_loading_requirement_container_identifier`, `widget_active_state_requirement_container_identifier`,
+  `[if_executable_block_body:<block>]`, `[else_if_executable_block_body:<block>]`, `[while_executable_block_body:<block>]`, and the key of every `requirementContainerProperty`. Layouts themselves have no such property, so they need a new one.
+- **Blocks are in the same `PropertyContainer` as their element.** For old elements without `element_loading_requirement_container_identifier`, `deserializeToSingleContainer` also collects the conditions of all If blocks, which hides
+  elements that should be visible (issue 1948). Leave out everything that belongs to another container: the instances and groups in the meta property of another container, everything in these groups, and everything with the tag of another
+  container.
+- Old files don't have the `[container:...]` tag. Even older ones have no meta property at all, and everything belongs to one container then.
+- **Order:** FancyMenu checks the groups of a container before its instances, but the instances of a group before its nested groups. Put them into the list in exactly this order. It matters for conditions with side effects, and for speed.
+- **Instance identifiers** have to stay the same (`id` in the JSON), because `once_per_session` uses them.
+  `ConditionInstance#withIdentifier` is made for that.
+- **Group identifiers** become the name of the group, except for the automatic ones: `group_` and a number, or a UUID followed by `-` and a number.
+- Instances in a group that isn't there are in a new group with the mode AND, and groups whose parent is missing are directly in the container. That's only for layouts themselves and for files without meta properties. In all other containers,
+  only the groups and instances in the meta property count.
+- **Unknown requirements** got lost in FancyMenu when saving the layout. Create a `ConditionInstance` with their identifier for them. Their old value has no parameter, so put it into one with the name `value`.
+- **The value becomes parameters.** The next section has the details for every condition. Some old values become more than one instance. Put these into a group at the place of the old instance, for example `allOf(...)` if all parts had to
+  be met. If the old instance was negated, put this group into a `noneOf(...)`, and never negate the single parts of an `allOf`, because that's something else.
+- **Codes of the text editor:** Call `TextEditorWindowBody.compileSingleLineString(value)` for every old value first. It removes `%!n!%` and `%!s!%`, which `findPlaceholders` doesn't know, so it wouldn't find some placeholders.
+- **Separators inside of placeholders don't count.** Values like `minecraft:{"placeholder":"x","values":{"a":"b"}}` have `:` and `,` in their placeholders. Use `PlaceholderParser.findPlaceholders(value)` to skip them. FancyMenu splits
+  the value after replacing the placeholders, so if there are no separators outside of placeholders, a placeholder could return more than one part. That can't get converted for sure, so show a warning in the log.
+
+### Different behavior
+
+**Can break things:**
+
+- **Empty OR groups** are never met in FancyMenu. In Persephone, empty groups get ignored, no matter which mode they have. Same for groups where all conditions belong to missing mods.
+- **Unknown conditions** stay in the file and get ignored, so a layout keeps its conditions if the user removes a mod for a while. FancyMenu deletes them. The result is the same, except for OR groups with nothing else in them, see above.
+- **Vanilla buttons:** `VanillaWidgetElement#updateWidgetActiveState` does nothing if there are no requirements. Ask for `check(context) == SKIPPED` there instead of `isEmpty()`. Otherwise, buttons that Minecraft disabled become active if all of their
+  conditions belong to missing mods.
+- **Threads:** Conditions outside of their thread are not met, also if they are negated. That's the same as in FancyMenu. But the thread for players of a server is the one of the server, see `ConditionContext#isOnOwnThread`.
+- **No `§` codes in values:** FancyMenu turns `&a` into `§a` in values with placeholders or `$$` variables before checking them, also in file paths and addresses. Values stay exactly like they are now, and `is_text` and `is_screen_title` don't care which of both it is.
+  Own conditions that compare formatted texts can use `FormattingCodes.toAmpersands`.
+- **Identifiers** can only have `a-z`, `0-9`, `_` and `-`, see `placeholder`.
+
+**Smaller differences:**
+
+- Conditions that fail with an exception are not met, and only they. In FancyMenu, the exception stops the whole container, so an OR group with another condition that is met doesn't help.
+- Errors get logged at most every 10 seconds per condition.
+- `$$` variables work in all values, and also in the results of placeholders. The longest name wins over all variables, see `placeholder`.
+- Groups and instances work in every thread.
+
+### Stays in FancyMenu
+
+- The option for the caching duration, all windows (`ManageRequirementsWindowBody`, `BuildRequirementWindowBody`...) and the AI exporter. `SerializedObjectAiExporter#analyze` finds containers by comparing all values with their identifiers. It has to
+  read them with `ConditionGroup.fromJson` from the properties in `KNOWN_REQUIREMENT_LABELS` and from the blocks, or the JSON shows up as a changed property.
+- 13 requirements, see the next section.
+- The word "requirement" in the user interface should become "condition" everywhere, also in `fancymenu.requirements.*` and the documentation (issue 1886).
+
+## `condition.conditions`
+
+79 conditions, which replace 83 of FancyMenu's 96 requirements. Persephone registers them on its own. `Conditions.registerAll()` has all of them, sorted by topic.
+
+All old identifiers stay as legacy identifiers, except for the four single game modes. Old values don't work anymore, so the converter from `condition` needs the tables below. It works on the raw value, before placeholders get replaced.
+
+**Rules for all values:**
+
+- **Always write the parameter, also if the old value is missing or empty.** Use an empty text then, which is never met, like before. A missing parameter has its default value instead, which could be met.
+- "Copy" means that the whole value becomes the parameter, with all placeholders in it.
+- **Never change anything inside of placeholders and `$$` variables**, for example when removing spaces or changing upper and lower case. Otherwise, a variable with the name `my mods` isn't found anymore.
+- Values that become more than one instance, and negated ones of these, see "Converting old layouts" in `condition`.
+
+### Converting values: general
+
+| Old identifier | New identifier | Parameters |
+| --- | --- | --- |
+| `fancymenu_visibility_requirement_is_text` | `is_text` | `mode`, `text`, `compare_with`, see below |
+| `fancymenu_visibility_requirement_is_number` | `is_number` | `mode`, `number`, `compare_with`, see below |
+| `once_per_session` | Same | None |
+| `fancymenu_loading_requirement_is_mod_loaded` | `is_mod_loaded` | `mods`: copy. If an entry between two `,` or in front of the first one is empty, it was never met, so write an empty text. |
+| `fancymenu_loading_requirement_file_exists` | `file_exists` | `path`: copy |
+| `is_internet_connection_available` | Same | None |
+| `fancymenu_loading_requirement_is_os_windows`, `_macos`, `_linux` | `is_os_windows`, `is_os_macos`, `is_os_linux` | None |
+| `fancymenu_loading_requirement_is_language` | `is_language` | `language`: copy |
+
+**`is_text` and `is_number`** have one or more sections like `["mode":"equals","text":"...","compare_with":"..."]$`. For numbers, the middle key is `number` instead of `text`.
+
+- A section starts with `["mode":"` and ends at the next `"]$`. Everything between sections gets ignored. Nothing is escaped, so values can have quotes, commas and brackets in them.
+- `mode` ends at the first `","text":"` (or `","number":"`), the middle value at the first `","compare_with":"` after it, and `compare_with` at the `"]$`. Search from left to right like this.
+- **Don't use FancyMenu's `parseSection` for it.** It starts the text again at every `"text":"`, and many placeholders have a parameter with that name. FancyMenu only runs it after replacing the placeholders.
+- The names of the modes can stay, `bigger-than` and the others are aliases. Modes that don't exist are still never met.
+- Every section becomes its own instance, and all of them have to be met.
+- No valid section, or one that misses a part: the whole requirement was never met, so write one instance with an empty `mode`.
+
+### Converting values: date, time and window
+
+| Old identifier | New identifier | Parameters |
+| --- | --- | --- |
+| `fancymenu_visibility_requirement_is_realtime_year`, `_day`, `_hour`, `_minute`, `_second` | `is_realtime_year`, `_day`, `_hour`, `_minute`, `_second` | `year`, `day`, `hour`, `minute`, `second`: copy |
+| `fancymenu_visibility_requirement_is_realtime_month` | `is_realtime_month` | `month`: list of names instead of numbers, 1 is `january` |
+| `fancymenu_visibility_requirement_is_realtime_week_day` | `is_realtime_week_day` | `week_day`: list of names instead of numbers, **1 is `sunday`** and 2 is `monday` |
+| `fancymenu_loading_requirement_is_fullscreen` | `is_fullscreen` | None |
+| `fancymenu_loading_requirement_is_window_width`, `_height` | `is_window_width`, `is_window_height` | `width`, `height`: copy. In lists, cut off the decimals of every number, like FancyMenu does it. |
+| `fancymenu_loading_requirement_is_window_width_bigger_than`, `_height_bigger_than` | `is_window_width_bigger_than`, `is_window_height_bigger_than` | `width`, `height`: copy |
+| `fancymenu_loading_requirement_is_gui_scale` | `is_gui_scale` | `mode`, `scale`, see below |
+
+- **Months and weekdays** still know their numbers as `5`, `05` and `5.0`, so entries with placeholders can stay. Read everything else with `Integer.parseInt` and write the name, which is better for user interfaces. Leave out numbers that
+  don't exist, they were never met.
+- **`timezone`** is new and doesn't have to be written.
+- **`is_gui_scale`** has entries with `,` between them, like `>1.2,<3`. Spaces don't count. `2` is `equals`, `>2` is `bigger_than` and `<2` is `smaller_than`. FancyMenu ignores everything else, also `>=2` and `<=2`, so leave it out.
+  Entries with a placeholder or `$$` variable have to stay: with a sign in front, the rest becomes `scale`, and without one, it's `equals`. Show a warning for the second ones, because the placeholder could return the sign.
+  All entries with a sign have to be met, and one of the entries without a sign. So `2,3,>1` becomes `allOf(bigger_than 1, anyOf(equals 2, equals 3))`. If no entry is valid, write `equals` with an empty `scale`.
+
+### Converting values: player
+
+| Old identifier | New identifier | Parameters |
+| --- | --- | --- |
+| `is_effect_active` | Same | `effect`: copy |
+| `is_inventory_slot_filled` | Same | `slot`: copy, but see below |
+| `is_hotbar_slot_active` | `is_hotbar_slot_selected` | `slot`: copy, but see below |
+| `is_gamemode` | `is_game_mode` | `game_mode`: copy |
+| `fancymenu_visibility_requirement_is_survival`, `_creative`, `_adventure`, `_spectator` | `is_game_mode` | `game_mode`: `survival`, `creative`, `adventure`, `spectator`. These need a value now, so Persephone doesn't know the old identifiers. |
+| `fancymenu_loading_requirement_has_player_permission_level` | `has_player_permission_level` | `level`: copy, but write `0` for lower numbers and `4` for higher ones |
+| `is_left_handed` | `is_player_left_handed` | None |
+| `spiffy_is_player_using_item` | `is_player_using_item` | None |
+| All other ones that start with `is_player_` and have no value, `was_player_in_powder_snow`, `has_player_absorption_hearts`, `is_any_effect_active`, `is_attack_strength_weakened` | Same | None |
+
+- **Slots:** FancyMenu reads everything that isn't a whole number as slot 0, also `5.0`, missing and empty values. Write `0` for them, except if there is a placeholder or `$$` variable in the value.
+
+### Converting values: world and servers
+
+| Old identifier | New identifier | Parameters |
+| --- | --- | --- |
+| `is_difficulty` | Same | `difficulty`: copy |
+| `is_player_in_biome` | Same | `biome`: copy |
+| `is_player_in_dimension` | Same | `dimension`: copy |
+| `is_player_in_structure`, `spiffy_is_player_in_structure` | `is_player_in_structure` | `structure`: copy, `precision`: `chunk` |
+| `is_entity_nearby` | Same | `radius`, `entity`, see below |
+| `is_in_tag` | Same | `type`, `tag`, `key`, see below |
+| `fancymenu_visibility_requirement_is_server_ip` | `is_server_ip` | `address`: copy |
+| `fancymenu_loading_requirement_is_server_online` | `is_server_online` | `address`: copy |
+| `fancymenu_loading_requirement_is_singpleplayer` (with the typo), `_is_multiplayer`, `_is_world_loaded` | `is_singleplayer`, `is_multiplayer`, `is_world_loaded` | None |
+| `is_hardcore`, `is_raining`, `is_snowing`, `is_thundering`, `is_clear_weather`, `is_in_active_raid_area` | Same | None |
+
+- **`is_entity_nearby`** has the format `<radius>:<entity>`, like `10:minecraft:pig`. Split it at the first `:` outside of placeholders.
+  - FancyMenu removes spaces from the radius and uses `Integer.valueOf`. Write whole numbers without their minus. Everything else without placeholders was `1`, also `5.5`, so write `1`.
+  - Without a `:`, write an empty `entity`. If one placeholder or `$$` variable returns the whole value, use `DeserializedPlaceholderString.of("split_text", "input", value, "regex", ":", "max_parts", "2", "split_index", "0").toString()`
+    for the radius, and the same with `split_index` = `1` for the entity. It also escapes the quotes.
+- **`is_in_tag`** has the format `<type>|<tag>|<key>`, like `block|minecraft:logs|minecraft:oak_log`. **The tag comes before the key.** Split it at the first two `|` outside of placeholders. Make tag and key lowercase, except for
+  placeholders and `$$` variables. Types other than `block` and `item`, and values with less than two `|`, were never met, so write empty texts.
+
+### Converting values: screens and input
+
+| Old identifier | New identifier | Parameters |
+| --- | --- | --- |
+| `is_menu_title` | `is_screen_title` | `title`: copy |
+| `is_resource_pack_enabled` | Same | `pack`: copy, but `programmer_art` for `Programmer Art` and `programer_art`, and `high_contrast` for `High Contrast`, because these titles change with the language |
+| `is_camera_perspective` | Same | `perspective`: copy |
+| `is_active_cursor_type` | Same | `type`: copy. `normal`, `writing` and `resize_all` are aliases of `arrow`, `text` and `move`. |
+| `mouse_click` | `is_mouse_button_pressed` | `button`: `right` if the value is that, and `left` for everything else, also for missing and wrong values |
+| `is_key_pressed` | Same | `key`, see the next part |
+| `is_any_screen_open`, `is_debug_overlay_enabled`, `is_cursor_holding_inventory_item`, `is_item_hovered_in_inventory` | Same | None |
+
+### Converting key numbers (`is_key_pressed`)
+
+The old value is a number without anything else, and always a key of the keyboard. FancyMenu saved GLFW numbers on Minecraft 26.2 and older, and SDL scancodes on 26.3 and newer (issue 1967). Persephone saves the name, like
+`key.keyboard.g`. `-1`, `0` and everything that isn't a number were never met, so write an empty `key`. Values with placeholders can't get converted, so keep them and show a warning in the log.
+
+FancyMenu has to keep both tables in its own code. Put `key.keyboard.` in front of every name. They come from `InputConstants` of 1.19.2 to 26.4.
+
+GLFW:
+
+```
+32=space 39=apostrophe 44=comma 45=minus 46=period 47=slash 48=0 49=1 50=2 51=3 52=4 53=5 54=6 55=7 56=8 57=9 59=semicolon 61=equal 65=a 66=b 67=c
+68=d 69=e 70=f 71=g 72=h 73=i 74=j 75=k 76=l 77=m 78=n 79=o 80=p 81=q 82=r 83=s 84=t 85=u 86=v 87=w 88=x 89=y 90=z 91=left.bracket 92=backslash
+93=right.bracket 96=grave.accent 161=world.1 162=world.1 256=escape 257=enter 258=tab 259=backspace 260=insert 261=delete 262=right 263=left 264=down
+265=up 266=page.up 267=page.down 268=home 269=end 280=caps.lock 281=scroll.lock 282=num.lock 283=print.screen 284=pause 290=f1 291=f2 292=f3 293=f4
+294=f5 295=f6 296=f7 297=f8 298=f9 299=f10 300=f11 301=f12 302=f13 303=f14 304=f15 305=f16 306=f17 307=f18 308=f19 309=f20 310=f21 311=f22 312=f23
+313=f24 320=keypad.0 321=keypad.1 322=keypad.2 323=keypad.3 324=keypad.4 325=keypad.5 326=keypad.6 327=keypad.7 328=keypad.8 329=keypad.9
+330=keypad.period 331=keypad.divide 332=keypad.multiply 333=keypad.subtract 334=keypad.add 335=keypad.enter 336=keypad.equal 340=left.shift
+341=left.control 342=left.alt 343=left.win 344=right.shift 345=right.control 346=right.alt 347=right.win 348=application
+```
+
+SDL, only the ones of normal keyboards. All other numbers are in `InputConstants` of 26.4:
+
+```
+4=a 5=b 6=c 7=d 8=e 9=f 10=g 11=h 12=i 13=j 14=k 15=l 16=m 17=n 18=o 19=p 20=q 21=r 22=s 23=t 24=u 25=v 26=w 27=x 28=y 29=z 30=1 31=2 32=3 33=4 34=5
+35=6 36=7 37=8 38=9 39=0 40=enter 41=escape 42=backspace 43=tab 44=space 45=minus 46=equal 47=left.bracket 48=right.bracket 49=backslash 50=world.2
+51=semicolon 52=apostrophe 53=grave.accent 54=comma 55=period 56=slash 57=caps.lock 58=f1 59=f2 60=f3 61=f4 62=f5 63=f6 64=f7 65=f8 66=f9 67=f10
+68=f11 69=f12 70=print.screen 71=scroll.lock 72=pause 73=insert 74=home 75=page.up 76=delete 77=end 78=page.down 79=right 80=left 81=down 82=up
+83=num.lock 84=keypad.divide 85=keypad.multiply 86=keypad.subtract 87=keypad.add 88=keypad.enter 89=keypad.1 90=keypad.2 91=keypad.3 92=keypad.4
+93=keypad.5 94=keypad.6 95=keypad.7 96=keypad.8 97=keypad.9 98=keypad.0 99=keypad.period 100=world.1 101=application 103=keypad.equal 104=f13 105=f14
+106=f15 107=f16 108=f17 109=f18 110=f19 111=f20 112=f21 113=f22 114=f23 115=f24 224=left.control 225=left.shift 226=left.alt 227=left.win
+228=right.control 229=right.shift 230=right.alt 231=right.win
+```
+
+- **Three names aren't the same in old versions.** In 26.2, GLFW 330 is `keypad.decimal`, 348 is `menu` and 162 is `world.2`. These names still exist in 26.4, but belong to keys that normal keyboards don't have. The table has the right ones.
+- **Never use `InputConstants.Type.KEYBOARD.getOrCreate(number)` or `InputConstants.getKey(name)`** for this. The numbers 1 to 3 replace the real keys `1`, `2` and `3` in Minecraft's list, and their keybinds stop working.
+  `IsKeyPressedRequirement#getKey` does exactly that.
+
+**Which table is the right one:**
+
+1. Numbers that only one of both has: use that one. For example, 4 to 31 are only SDL, and 291 to 313 and 340 to 348 only GLFW. 314 doesn't exist anymore.
+2. `161`, `162`, `257` to `269`, `280` to `284` and `290`: GLFW. The SDL keys with these numbers are media keys.
+3. `45` is the same key in both.
+4. `32`, `39`, `44`, `46` to `57`, `59`, `61`, `65` to `93` and `96`: **nobody can know it**, and all letters and digits of GLFW are in here. 71 is G or Scroll Lock.
+   - The only evidence is `last_edited_time` of the layout. Before FancyMenu's first version for 26.3, it can only be GLFW. The first commit for 26.3 is from 2026-09-19 (`b99ef5566`). A later time proves nothing, and listeners and schedulers don't save one.
+   - Files with `type = menu` are from FancyMenu 2, so they always have GLFW numbers. Check that first, because `Layout` uses the current time for them if they have none.
+   - Without evidence, convert it to both keys, and show a warning in the log with the file and both names: `anyOf(...)` with both, or `noneOf(...)` with both if it was negated. So the key of the user always works, and the other one counts too.
+
+The key picker should save `InputConstants.getKey(keyEvent).getName()`, and not accept keys with the name `key.keyboard.unknown` or `key.keyboard.` and their own number. `ParameterLookups.KEYS` has all names for a list.
+
+### Different behavior
+
+**Can break things:**
+
+- **Invalid values are never met.** Before, some of them had a meaning, like slot 0. The tables above keep the old results, but placeholders that return something invalid can't get converted.
+- **`file_exists`** has the same rules as file placeholders (`PlaceholderFiles`): only the game directory and the default `.minecraft` directory, no `..`, and no protected files. Before, layouts could look for every file of the computer. Paths with a
+  `/` at the start lead to the game directory now. Everything else is never met, so negated ones are always met.
+- **`is_mod_loaded`** has no special case for `optifine` anymore. It was the preset, so it's probably in some layouts, and is never met now.
+- **`is_gui_scale`** uses the exact scale. With a custom scale of 1.5, FancyMenu only sees `1`.
+- **`is_player_riding_entity`** is also met in minecarts, as passenger and on animals that the player can't steer. Before, only steered ones counted.
+- **`is_player_jumping`** isn't met anymore while riding, climbing and flying in creative or spectator mode.
+- **`is_camera_perspective` and `is_in_tag`** are never met outside of worlds. Before, they used the last world.
+- **`is_realtime_year`** always uses the international calendar. Before, the year was 2570 instead of 2027 on Thai systems. The placeholder `realtime_year` still does that.
+- **Structures and raids** need Persephone on the server, see `level`. After leaving a structure, it still counts for two seconds.
+- **Main thread:** `is_any_screen_open`, `is_screen_title` and `is_player_using_item` only work there now.
+
+**Smaller differences:**
+
+- `is_screen_title` with an empty title is never met. Before, it was met on screens without a title.
+- `is_mod_loaded` doesn't care about upper and lower case.
+- IDs without namespace (`plains`), spaces around values, and numbers like `5.0` work everywhere. So old conditions that were never met because of that can be met now.
+- `is_window_width` and `is_window_height` accept decimals in single values too (issue 1971).
+- `is_text`: `&a`, `§a` and `§A` are the same. `is_screen_title` and `is_resource_pack_enabled` also don't care about `&` and `§`.
+- `is_number` is never met for `NaN` and infinite numbers.
+- `is_server_ip`: upper and lower case don't matter, and no port is the same as 25565. Without a port in `address`, every port is fine, like before.
+- `is_server_online`: servers that send their status but never answer the ping count as online.
+- `is_internet_connection_available` starts looking when something asks for it, so it isn't met at first, see `web`.
+- `is_mouse_button_pressed` also works in worlds without an open screen, so layouts of the HUD can react to clicks that they never saw before. `middle` is new.
+- `is_key_pressed` also knows mouse buttons, like `key.mouse.left`. Nothing counts as pressed while another window has the focus.
+- `is_debug_overlay_enabled` only counts the real overlay, and not single lines that are always visible.
+- `is_player_creative_flying` is also met in survival and adventure mode if the player can fly there.
+- `is_player_under_water` doesn't count fluids of mods that only have the tag of water.
+- `is_player_left_handed` uses the main hand that the server knows, like the rendering of Minecraft.
+- `has_player_permission_level` with level 0 needs a player now.
+- `is_entity_nearby` can have decimals as radius, and never looks further than 512 blocks.
+- `is_os_linux` is only met on Linux, and not on systems like FreeBSD.
+- `file_exists` notices changes after up to one second, except for scripts.
+
+**Session of `once_per_session`:** `OncePerSessionRequirement#clearSeenInstances` (`ProfileRuntimeReloader`) is `Conditions.resetOncePerSession()`. Conditions without `id` in the JSON are met again after every reload of the file.
+
+### Stays in FancyMenu
+
+| Requirements | Reason |
+| --- | --- |
+| `is_element_hovered`, `is_element_focused`, `is_any_element_hovered`, `is_any_button_hovered`, `is_button_active`, `is_scroll_area_scrolled_to_end` | Use elements of the current layout |
+| `is_layout_enabled`, `is_customization_menu_bar_visible`, `is_modpack_mode_enabled`, `is_scheduler_running`, `is_rinku_loaded` | Parts of FancyMenu |
+| `is_variable_value`, `list_contains_entry` | Read `VariableHandler` |
+
+**These are short names. In files, seven of them have a prefix:** `fancymenu_visibility_requirement_is_element_hovered`, `_is_any_element_hovered`, `_is_any_button_hovered`, `_is_button_active`, `_is_layout_enabled`, `_is_scheduler_running` and
+`_is_variable_value`. The other six are saved like in the table. Every old identifier has to be the identifier or a legacy identifier of the new condition. Otherwise, the condition is unknown and gets ignored, so hidden things become visible.
+
+They can all extend `LocalizedCondition`, with the keys `<key>.name`, `.desc`, `.sentence` and `.negated_sentence`. `BuiltInCondition` is only for Persephone. Parameters for elements, layouts and variables use the same lookups as the placeholders,
+see "Stays in FancyMenu" in `placeholder.placeholders`.
+
+Their old values need a converter too. All separators have to be outside of placeholders:
+
+| Requirement | Old value |
+| --- | --- |
+| `is_element_hovered`, `is_element_focused`, `is_button_active`, `is_scroll_area_scrolled_to_end` | The identifier of the element |
+| `is_layout_enabled`, `is_scheduler_running` | The name of the layout, the identifier of the scheduler |
+| `is_variable_value` | `<name>:<value>`, never met without a `:` |
+| `list_contains_entry` | `<name>:<entry>`, `<name>:true:<entry>` or `<name>:false:<entry>`, where `true` means that upper and lower case don't matter. Without a `:`, it's only the name and looks for an empty entry. |
+
+### FancyMenu bugs
+
+**Fixed by switching to the new classes:**
+
+- Issues 1967 (key numbers) and 1971 (decimals in the window size).
+- `IsKeyPressedRequirement` replaces the keys `1` to `3` in Minecraft's list, see above, and throws an exception for numbers below -1 or above 511.
+- `IsPlayerInStructureRequirement` never forgets its structures, so it stays met in the title screen. Its preset `minecraft:village` isn't a structure.
+- `IsPlayerInDimensionRequirement` suggests types of dimensions instead of dimensions.
+- `IsEntityNearbyRequirement` has no limit for the radius, so a very high one freezes the game.
+- `IsServerIpRequirement` cuts off IPv6 addresses.
+- `&` becomes `§` in values with placeholders, so `FileExistsRequirement` doesn't find files like `{"placeholder":...}/rock&roll.txt`.
+- `IsGuiScaleRequirement` silently ignores `>=2` and `<=2`.
+- `IsResourcePackEnabledRequirement` builds the titles of all packs for every check, and Fabric has one pack per mod. `FileExistsRequirement` accesses the drive for every check.
+- The four single game modes read the tab list, which servers can change.
+- The value editors of `is_text`, `is_number`, `is_entity_nearby` and `is_in_tag` destroy values that have their separators inside of placeholders. The ones of `is_text` and `is_number` also delete all sections after the first one.
+
+**Still has to be fixed in FancyMenu:**
+
+- Conditions of If blocks hide old elements (issue 1948), see "Converting old layouts" in `condition`.
 
 ## `config` and `config.options`
 
@@ -144,7 +513,7 @@ All methods take a `Path` instead of a `File` or `String`, and most of them thro
 | `FileFilter` for images, audio, video and text | `file -> FileTypeGroup.IMAGES.findByName(file) != null` and so on. `RESOURCE_NAME_FILTER` needs `CharacterFilter.LOWERCASE_NAME`. |
 
 Delete `ConfinedPathResolverTest`, `FileTypeRulesTest`, `FileUtilsTest` and `AtomicVariableDatabaseTest` together with their classes.
-The methods of `DotMinecraftUtils` that aren't mentioned in this section have no callers outside of it.
+The methods of `DotMinecraftUtils` that aren't mentioned in this section have no callers outside of it, except for `resolveMinecraftPath` in `FileExistsRequirement`, which goes away.
 
 Delete `LocalSourcePathResolverTest`, `GameDirectoryActionPathResolverTest`, `GameDirectoryActionPathResolverFixture`, `SafeFileAccessTest`, `ReleasableFileInputStreamTest`, `ReleasableZipFileTest` and
 `NativeFileDialogTest`. `FileActionSafetyTest` stays, because it tests the actions.
@@ -219,7 +588,6 @@ Delete `LocalSourcePathResolverTest`, `GameDirectoryActionPathResolverTest`, `Ga
 - `ProfileUiRendering#formatBytes`, because its units are localized.
 - The hashes of `AfmaPayloadMetricsHelper` and `AfmaStoredPayload`. `AfmaEncodeStandaloneTool` uses them too, so they have to work without Persephone.
 - `ResourceFile`. It is a mix of a path, a file type and the source prefixes of FancyMenu, and all of its general parts are in `UserPathResolver` and `FileTypeGroup`.
-- `DotMinecraftUtils#resolveMinecraftPath`, but only for `FileExistsRequirement`, which also checks paths outside of the game directory.
 - `SafetyBlockNotifier`, and `SafetyBlockedException` for `UNSAFE_LINK` and `UNSAFE_FILE_TYPE`.
 
 ### FancyMenu bugs
@@ -349,8 +717,7 @@ Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest
 **Smaller differences:**
 
 - Positions are exact now. The ones that vanilla gives to screens are up to 1 unit higher near the right and bottom edges, so they can differ from the ones of the hooks.
-- Konkrete's `MouseInput` only knows the button of the last click on a screen, and forgets it when a screen opens or resizes. `MouseInput.isDown` returns true until the button gets released, also in worlds.
-  This changes `MouseClickedRequirement`, which stays true for the click that opened the screen.
+- Konkrete's `MouseInput` only knows the button of the last click on a screen, and forgets it when a screen opens or resizes. `MouseInput.isDown` returns true until the button gets released, also in worlds. The condition `is_mouse_button_pressed` uses it.
 - `ClicksPerSecondTracker` doesn't count clicks that an overlay used, `MouseInput.getClicksPerSecond` counts all of them.
 - `COLOR` also accepts color names like `red`. `AnchorPointOverlay` and `LayoutEditorUI` pass the text to `DrawableColor#of`, which doesn't know them.
 - `NOT_BLANK` also rejects text that only has tabs or line breaks.
@@ -375,7 +742,6 @@ Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest
 - Keys typed in FancyMenu windows don't count as input for vanilla, so after one minute of typing without moving the mouse, the game limits itself to 30 FPS. Scrolling in them doesn't bring back a hidden cursor.
 - `MimicKeybindAction` does nothing for keybinds without a key. On NeoForge, it triggers the wrong keybind if the right one has a key modifier. With toggled sneaking or sprinting and "keep pressed", it turns
   them on again right after it turned them off. It also starts a thread that checks the keybind every 10 milliseconds.
-- `IsKeyPressedRequirement` throws an exception for numbers below 0 or above 511, except for `-1`.
 - `INTEGER_TEXT_VALIDATOR` only checks single characters, so the dialog for the layout index in `LayoutEditorUI` accepts empty text and things like `5-5`, but then doesn't save them.
 
 ## `item`
@@ -431,7 +797,7 @@ it. Persephone's `JsonPlaceholder` already returns the old text, so FancyMenu ne
 | `WorldUtils#isSingleplayer`, `#isMultiplayer` | `LevelSessions.isSingleplayer`, `isMultiplayer` |
 | `util/level/StructureUtils#getAllStructuresAt`, `#isInStructure` | `StructureUtils.getStructuresAt`, `isInStructure` with `StructurePrecision.CHUNK` |
 | `StructureUtils#getAllStructureKeys`, `#findStructureKey`, `#getStructureKey` | `StructureUtils.getAllStructures`, `findStructure`, `getKey`. The last two return NULL instead of an empty `Optional` or an exception. |
-| The structure tracking in `MixinServerPlayer`, `StructureEventPacket`, `PlayerPosStructuresPacket` | `PlayerStructures.of(StructurePrecision.CHUNK)` for the normal listeners and `IsPlayerInStructureRequirement`, `PIECE` for the "High Precision" ones |
+| The structure tracking in `MixinServerPlayer`, `StructureEventPacket`, `PlayerPosStructuresPacket` | `PlayerStructures.of(StructurePrecision.CHUNK)` for the normal listeners, `PIECE` for the "High Precision" ones |
 | `StructuresPacket` | `PlayerStructures.fetchAll` |
 | `util/level/raid/*`, `ActiveRaidPacket`, `ClientSideActiveRaidPacketLogic` | `ActiveRaid.get`, `ActiveRaid.EVENTS` |
 | `customization/listener/listeners/helpers/WorldSessionTracker` and the tracking of the server IP in `MixinMinecraft` | `LevelSessions` |
@@ -496,7 +862,7 @@ Remove these mixin hooks, Persephone has them now:
 - `ServerCache#pingServer` checks for the status right after starting the ping, so a server first counts as unreachable until it answered.
 - Raids and structures of the old server stay active when a proxy sends the player to another server, because the connection stays the same.
 - `MixinServerPlayer` looks for the structures of every player with FancyMenu in every tick, even if nothing uses them.
-- `IsPlayerInStructureRequirement` never suggests any structures in its editor, because no client ever sends the `StructuresPacket` that asks for them. Use `PlayerStructures.fetchAll`.
+- No client ever sends the `StructuresPacket` that asks for all structures, so the editor of `IsPlayerInStructureRequirement` never suggests any. `ParameterLookups.STRUCTURES` has them.
 
 ## `lifecycle`
 
@@ -884,15 +1250,19 @@ Delete `IMixinOptions`, and the entries for `Options$FieldAccess` in `fancymenu.
 
 ## `parameter`
 
-New, FancyMenu has nothing like it. Describes one value that users can set, with its type, default value, texts and rules. Placeholders use it already. It is made so that actions, requirements and listeners can use the
+New, FancyMenu has nothing like it. Describes one value that users can set, with its type, default value, texts and rules. Placeholders and conditions use it already. It is made so that actions and listeners can use the
 same classes later (issue 1849), which is also why nothing in it knows placeholders.
 
-- **`ParameterValues`** is the base class of `DeserializedPlaceholderString` and can also be the one for the values of actions and requirements. Its getters are the only place that reads numbers, booleans and choices.
-  Renamed values of actions and requirements need `ParameterList#toRealNames` before that, only placeholders do it on their own.
+- **Invalid values:** `getInt` and similar methods return the default value for them, `getValidInt` and the others with `getValid` return NULL. Conditions and actions should use the second ones, so they do nothing instead of something wrong.
+- **`ParameterValues`** is the base class of `DeserializedPlaceholderString`, what conditions get, and can also be the one for the values of actions. Its getters are the only place that reads numbers, booleans and choices.
+  Renamed values of actions need `ParameterList#toRealNames` before that, placeholders and conditions do it on their own.
 - **`ParameterType`** says what a user interface should show for a value, for example a switch, a list or a file chooser. `ParameterList#isUsed` and `#getType` also need the other values, because some parameters
   only matter, or have another type, depending on them.
-- **`isValid` is only for warnings.** Values that aren't valid still get to the placeholder, and numbers outside of the range don't get changed.
+- **`isValid` is only for warnings.** Values that aren't valid still get to the placeholder or condition, and numbers outside of the range don't get changed. `ParameterList#findProblems` checks all values at once.
+- **Lists** (`Parameter.Builder#list`, `isList()`) have more than one entry in one value, separated by commas, like `1, 15`. User interfaces need a control for each entry then, or a text field. Entries can't contain commas.
 - **Lookups** (`ParameterLookups`) are suggestions, users can always enter something else. They can be slow, for example for all items, so only get them when a list opens. They have to get called in the main thread.
+  Ask `ParameterList#getLookupEntries(parameter, values)` for them, because some parameters have another lookup depending on the other values. `STRUCTURES` can be empty the first time on servers, until the server answered.
+- **`ParameterSentence`** shows in one line what something does with its parameters. Lists of conditions use it, and actions could do that too.
 - **`TextKind`, `ParameterType.MATH_EXPRESSION`, `REGEX` and so on** can choose the highlighting of text editors.
 
 ## `placeholder`
@@ -902,18 +1272,19 @@ parsers had identical results. Only the parameters of a placeholder get replaced
 
 Old layouts keep working without changing them: `"values"` still gets read, only new placeholders get written with `"params"`, and every renamed placeholder still knows its old identifier.
 The only exception are some expressions of `calc`, see `math`.
-This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 1857 and 1883. What they plan for actions, requirements, listeners and the user interface is still open.
+This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 1857 and 1883. What they plan for actions, listeners and the user interface is still open. `condition` has the part for requirements.
 
 ### Replacements
 
 | FancyMenu | Persephone |
 | --- | --- |
-| `customization/placeholder/PlaceholderParser`, `PlaceholderRegistry`, `Placeholder`, `DeserializedPlaceholderString`, `RawValuePlaceholderResolver`, `BoundedConcurrentCache`, `LogCooldownTracker` | Same names |
-| `customization/FreshValuesScope` | `placeholder.FreshValuesScope`. `RequirementContainer` and all action blocks have to use this one, otherwise the parser doesn't see their scope. |
+| `customization/placeholder/PlaceholderParser`, `PlaceholderRegistry`, `Placeholder`, `DeserializedPlaceholderString`, `RawValuePlaceholderResolver`, `BoundedConcurrentCache`, `LogCooldownTracker` | Same names. The last two are in `util`. |
+| `customization/FreshValuesScope` | `placeholder.FreshValuesScope`. All action blocks have to use this one, otherwise the parser, `CachedConditions` and `file_exists` don't see their scope. |
 | `PlaceholderParser.ParsedPlaceholder` | `ParsedPlaceholder` |
 | `PlaceholderParser#findPlaceholders(text, new HashMap<>())` | `PlaceholderParser.findPlaceholders(text)` |
 | `ShortReferenceResolver` | `VariableReferences` |
 | `ShortReferenceResolver.NameLookup` (`ValuePlaceholderHolder`) | `VariableReferences.find(text, nameStart)`, whose `nameLength()` also respects the variables of other mods |
+| `ValuePlaceholderHolder#applyValuePlaceholders(text, placeholders)` followed by `PlaceholderParser#replacePlaceholders` | `PlaceholderParser.replacePlaceholders(text, localVariables, false)` with `LocalVariables`, see "Different behavior" |
 | `PlaceholderParser#resolveVariableReferences` | `VariableReferences.resolve(text)` |
 | `PlaceholderCachingController`, `setPlaceholderCachingController` | `PlaceholderParser.setCachingDuration("fancymenu", () -> FancyMenu.getOptions().placeholderCachingDurationMs.getValue())` |
 | `isCachingPlaceholders`, `getPlaceholderCachingDurationMs` | `PlaceholderParser.getCachingDuration() > 0`, `getCachingDuration()` |
@@ -985,13 +1356,15 @@ Delete all tests that are directly in `customization/placeholder`, plus `FreshVa
 - Numbers, booleans and choices ignore all whitespace and not only spaces, and choices also ignore upper and lower case, for example `Last` for the `mode` of `file_text`. FancyMenu used the default value for
   these. `5.0` still is no whole number, because `calc` returns such numbers by default and existing layouts could change.
 - `PlaceholderParser.findProblems` also reports values that don't fit to their parameter. Optional parameters never count as missing.
+- `LocalVariables` are for values that only exist in one script or text, like `$$value` of a slider. They get inserted after the placeholders ran, so nothing in a value runs as placeholder, and quotes in it can't break the
+  placeholder around it. A `$$` inside of such a value stays as it is, while FancyMenu also replaces it with a variable. Names can have letters, digits, `_`, `-` and `.`.
 - Placeholders in the results of placeholders get replaced like in FancyMenu, for all placeholders and no matter who wrote the text. More than a million random nested and chained texts had the same results in
   both parsers.
 - Texts are still limited to 100,000 characters with the same error text, but it now comes from `persephone.placeholders.error.text_too_long`.
 
 ### Stays in FancyMenu
 
-- `VariableStore`, `VariableNameIndex`, `ValuePlaceholderHolder` and the option for the caching duration.
+- `VariableStore`, `VariableNameIndex` and the option for the caching duration. `ValuePlaceholderHolder` only stays as long as actions still use it, `LocalVariables` can replace it everywhere (issue 1884).
 - `TextEditorWindowBody#compileSingleLineString` with its cache. If a text has none of its codes, it has to return the exact instance `s` it got. Today, it returns the equal text of an earlier call, and Persephone
   would then keep both copies of such a value, so compiled texts need up to twice the memory and fill their cache earlier. Codes always make the text shorter, so comparing the length is enough:
   - Cache hit: `return (compiled.length() == s.length()) ? s : compiled;`
@@ -1093,7 +1466,7 @@ Their parameters:
 - **`getvariable`, `list_get` and the other list placeholders, `vanillabuttonlabel`:** `ParameterType.LOOKUP` with own lookups for variables, list variables and the widgets of the screen.
 - **`audio_element_current_track`:** `display_name_mappings` is a `KEY_VALUE_LIST` with `new KeyValueListFormat("%:%", "=>")`, optional and empty by default. Its `find` replaces `AudioTrackPlaceholder#getDisplayNameForTrack`.
 - **`output_as_timestamp`** of the playtime placeholders only matters while `show_percentage` is off, so it needs `onlyWhen("show_percentage", "false")`.
-- Only the ones that read variables work everywhere (`PlaceholderAvailability.EVERYWHERE`). Decide for the others while looking at where their layouts can be shown, for example also while the game loads with Drippy.
+- Only the ones that read variables work everywhere (`registry.Availability.EVERYWHERE`). Decide for the others while looking at where their layouts can be shown, for example also while the game loads with Drippy.
 
 The lookups for elements let users pick an element instead of typing its identifier. Every kind of element that a placeholder can need gets its own one: all elements, `InputFieldElement`, `TextElement`,
 `ScrollableElement`, `AudioElement`, `IVideoElement` and `IVideoMenuBackground`. For example:
@@ -1281,7 +1654,7 @@ Persephone's `Property` has no user interface. How to build it on top is describ
 | `VariableStore#isStructurallyComplete`, then `#deserializeSetFromFancyString` | `PropertiesParser.parseStrict` |
 | `PropertiesParser#serializeSetToFancyString`, `#serializeSetToFile` | `serialize(set)`, `write(path, set)` |
 | `PropertyContainer#setInvulnerableProperties` | `setOverwriteProtected` |
-| Loops that copy all entries of `getProperties()` (`LayoutBase#convertContainerToSerializedElement`, `WidgetSettings`, `WidgetIdentifierMigration`, `RequirementContainer`, `Executable`) | `putAll(container)` |
+| Loops that copy all entries of `getProperties()` (`LayoutBase#convertContainerToSerializedElement`, `WidgetSettings`, `WidgetIdentifierMigration`, `Executable`) | `putAll(container)` |
 | `Objects.requireNonNullElse(container.getValue(name), fallback)` | `container.getValue(name, fallback)` |
 | `Property.integerProperty(key, value, label, behavior)` and the other factories for normal types | `new IntegerProperty(key, value, behavior)`, `LongProperty`, `FloatProperty`, `DoubleProperty`, `BooleanProperty`, `StringProperty`, `ColorProperty`. The label moves to `setLabelKey`, the current value to `set`. |
 | `Property#optionalHexColorProperty` | `new ColorProperty(key, hex).setOptional(true)`. `hasColor()` replaces the own checks for empty text. |
@@ -1340,7 +1713,8 @@ Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `O
     `placeholders` flag also fit in attachments.
   - `ToggleMode`, `resolveNumberPropertyPreviewValue` and `isEmptyNumberValue` only belong to these entries. `Integer.MIN_VALUE` still means "not set" in `advancedX` and similar properties.
 - `resourceSourceProperty` and `resourceSupplierProperty`: normal `Property` objects with a codec, like `PropertyCodec.of(ResourceSource::of, ResourceSource::getSerializationSource)`, and an attachment for the entry.
-- `requirementContainerProperty` and `executableBlockProperty`: they save more than one line, so they still have to extend `Property` and override `serialize` and `deserialize`. `getStoredValue()` replaces `currentValue`.
+- `requirementContainerProperty`: a normal `Property` with `ConditionGroup.PROPERTY_CODEC` and an attachment for the entry, see `condition`.
+- `executableBlockProperty`: saves more than one line, so it still has to extend `Property` and override `serialize` and `deserialize`. `getStoredValue()` replaces `currentValue`.
 
 ### FancyMenu bugs
 
@@ -1355,13 +1729,13 @@ Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `O
 
 ## `registry`
 
-New. The shared part of everything that users pick from a list (issue 1857). `Placeholder` extends `Describable`, and `PlaceholderRegistry` uses a `DescribableRegistry`. `Action`, `Requirement` and the listeners can switch to
-them later, one after another.
+New. The shared part of everything that users pick from a list (issue 1857). `Placeholder` and `Condition` extend `Configurable`, which is a `Describable` that code can run, and their registries use a `DescribableRegistry`.
+`Action` and the listeners can switch to them later, one after another. `Configurable` and `ConfigurableBuilder` can also be the base of `Action`, so it gets availability, thread checks, parameters and the builder from there.
 
-- **Legacy identifiers** work for everything that is `Describable`. Texts of users always keep the identifier they have, nothing rewrites them.
+- **Legacy identifiers** work for everything that is `Describable`. Placeholders in texts always keep the identifier they have. Conditions get saved with the current identifier and parameter names.
 - **`Category`** knows the name of its icon, get it with `MaterialIcons.FONT.get(category.getIconName())`. Mods can add own categories with `Category.register`.
 - **`getSuccessor`** marks something as deprecated. Lists should not offer it then, or show a warning.
-- **Identifiers** can only have `a-z`, `0-9`, `_` and `-`. All actions, requirements and listeners of FancyMenu fit, but the ones of addons may not.
+- **Identifiers** can only have `a-z`, `0-9`, `_` and `-`. All actions, requirements and listeners of FancyMenu fit, but the ones of add-ons may not.
 
 ## `rendering`
 
@@ -1748,7 +2122,7 @@ Delete `ScreenOverlayHandlerTest` together with its class. `LayoutEditorScreenMe
   releases it already got.
 - **Tooltips in windows:** Tooltips of vanilla work in overlays now. The ones in `SelectFileAction`, `WriteFileAction`, `MimicKeybindAction`, `SendHttpRequestAction`, `ManageResourcePackAction` and `EditBoxSuggestions` never showed up
   before. They are only in the right place if `PiPWindow` uses `GuiMouse.extractInPose`, see "Windows" in `rendering`.
-- **Keys for fullscreen and screenshots:** Overlays never get them. The key picker of `IsKeyPressedRequirement` is in a window, so it can't pick them anymore (F2 and F11 by default). Requirements that already use them still work.
+- **Keys for fullscreen and screenshots:** Overlays never get them. The key picker for the condition `is_key_pressed` is in a window, so it can't pick them anymore (F2 and F11 by default). Conditions that already use them still work.
 
 **Smaller differences:**
 
@@ -2018,7 +2392,7 @@ Remove these mixin hooks, Persephone has them now:
 
 - **Values that load in the background:** `Cpu.getDetails` returns NULL for up to a few seconds after the first call, and the CPU usages are 0 until the first measurement is done. That's fine for
   placeholders and the debug overlay. `SystemAiExporter` only asks once, so it needs `Cpu.loadDetails().join()`.
-- **Linux:** `OperatingSystem.isLinux` is FALSE for systems like FreeBSD. `IsOsLinuxRequirement` is TRUE for everything except Windows and macOS, so use `!isWindows() && !isMacOS()` there.
+- **Linux:** `OperatingSystem.isLinux` is FALSE for systems like FreeBSD. FancyMenu counts everything except for Windows and macOS as Linux.
 
 ### FancyMenu bugs
 
@@ -2053,8 +2427,8 @@ Remove these mixin hooks, Persephone has them now:
 | `ProfileStorage#toSlug` | `TextCleaner.toSlug` |
 | `ProfileActions#compareVersions(a, b) > 0` | `VersionUtils.isNewer(a, b)` |
 | Private "trim, then null if empty" methods (8x, for example `OnWorldLeftListener#sanitize`, `GameLauncherDetector#trimToNull`) | `StringUtils.stripToNull` |
-| `split("\\[name:", 2)[1].split("]", 2)[0]` (`ActionInstance`, `ExecutableBlockDeserializer`, `RequirementGroup`, `RequirementInstance`) | `StringUtils.between`, which returns NULL if a marker is missing |
-| Splits with a limit (`AbstractListAction#splitValue`, `IsInTagRequirement.TagCheck#parse`, `RinkuVideoManager`) | `TextSplitter.split(text, separator, maxParts)` |
+| `split("\\[name:", 2)[1].split("]", 2)[0]` (`ActionInstance`, `ExecutableBlockDeserializer`, and the converter for old requirements) | `StringUtils.between`, which returns NULL if a marker is missing |
+| Splits with a limit (`AbstractListAction#splitValue`, `RinkuVideoManager`) | `TextSplitter.split(text, separator, maxParts)` |
 | `TextEditorWindowBody#splitIntoLines`, `AiExportWriter#normalizeLineBreaks` | `TextLines` |
 | `SeamlessWorldLoadingHandler#hashIdentifier` | `file.HashAlgorithm.SHA_1.hashText`, gives the same hashes |
 | `util/rendering/text/color/TextColorFormatterRegistry#register`, `TextColorFormatter`, `DynamicTextColorFormatter`, `TextColorFormatters` | `CustomFormattingCodes.registerColor(id, 'z', () -> color)` |
@@ -2083,7 +2457,6 @@ Remove the mixin `MixinStringDecomposer` together with `TextColorFormatterRegist
   `StringUtils.removeRepeatedSuffix(text, separator)` before splitting gives the old result. Affected:
   - `TextElement`, `TooltipElement`, `CheckboxElement` (tooltip), `ItemElement` (lore): a `%n%` at the end would add blank lines.
   - `SliderEditorElement` (list values): use `split(text, "\n", false, true)`.
-  - `IsModLoadedRequirement#parseStrings`: use `splitTrimmed`, otherwise `fancymenu,` is never met.
   - `StringLightsDecorationOverlay#parseLightSizes` and `#parseLightColors`: empty entries in the middle have a meaning and must stay.
   - `LocalizationUtils#splitLocalizedStringLines`, also with `Translations.getLines`: only `fancymenu.game_intro.desc` in `zh_cn.json` ends with a line break. Remove it there.
 - **Empty input:** `VariableLists#split` returns no entries for empty text and splits at line breaks if the separator is empty. `TextSplitter.split` returns one
@@ -2096,7 +2469,7 @@ Remove the mixin `MixinStringDecomposer` together with `TextColorFormatterRegist
 - **Command quotes:** `FmDataCommand#normalizeGreedyString` accepts unescaped quotes inside of quotes, like `"{"hp":20}"`. `TextEscaper.unquote` leaves such text unchanged.
 - **Empty filters:** Konkrete's and FancyMenu's `new CharacterFilter()` allows everything. The replacement is `CharacterFilter.forbidding("")`, `allowing("")` allows nothing.
 - **Checking text:** Konkrete's `CharacterFilter#isAllowed(String)` and FancyMenu's `isAllowedChar(String)` only check the first character, `CharacterFilter.isAllowed(String)` checks
-  all of them. So `Requirement` will also reject identifiers of add-ons that have other characters after the first one.
+  all of them. So actions of add-ons also get rejected if their identifiers have other characters after the first one.
 - **Formatting codes in translations:** `splitLocalizedLines` ends all formatting at the end of a line. With `Translations.getLines`, it continues until the next code, like in the rest of Minecraft.
   23 translations rely on the old way, like `§x§lIMPORTANT:\nSelected elements are ...` in `fancymenu.editor.object.moveup.desc`, and their following lines would be red and bold. Add a `§r` before the
   line break in all languages. To find them, search for line breaks with an active code in front of them and no code right after them.
@@ -2260,7 +2633,7 @@ Delete the tests of the deleted classes and `WebUtilsTest`. `SendHttpRequestActi
 - **Domains with an underscore**, like `my_server.example.com`, can't get loaded anymore, because Java's HTTP client doesn't support them. Opening them as
   link still works.
 - **Internet status:** FancyMenu starts checking at launch. `InternetStatus` only starts when someone asks, returns FALSE until the first check is done,
-  and stops after two minutes without questions. `IsInternetConnectionAvailableRequirement` would be wrong at first, so call
+  and stops after two minutes without questions. The condition `is_internet_connection_available` would be wrong at first, so call
   `InternetStatus.addListener(Runnable::run, status -> {})` once on the client, which keeps it running.
 - **Names of downloads:** If the server tells no name, `WebDownload.intoDirectory` uses the final URL after redirects instead of the original one, decodes
   it (`my file.zip` instead of `my%20file.zip`), and adds a missing extension. Layouts that expect the old name don't find the
@@ -2402,7 +2775,7 @@ Delete the tests of the deleted classes, and the call of `CursorHandler#shutdown
 
 - **Same texture:** `ImageCursor` doesn't remember its texture and hotspot. `CursorElement#isSameConfiguration` needs both to notice reloaded textures, so keep them in fields of the element.
 - **Failed cursors:** `ImageCursor.load` throws an `IOException` instead of returning NULL. Keep `CursorRebuildTracker`, otherwise the element tries it again in every frame.
-- **Unknown cursors:** `MouseCursors.getActive` and `StandardCursor.of` can both return NULL. The requirement `IsActiveCursorTypeRequirement` isn't met then, like now.
+- **Unknown cursors:** `MouseCursors.getActive` and `StandardCursor.of` can both return NULL. The condition `is_active_cursor_type` isn't met then, like now.
 
 **Smaller differences:**
 

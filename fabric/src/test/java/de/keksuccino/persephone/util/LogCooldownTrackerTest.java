@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.placeholder;
+package de.keksuccino.persephone.util;
 
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;

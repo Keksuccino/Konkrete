@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.placeholder;
 
 import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.Translations;
 import org.jetbrains.annotations.NotNull;
@@ -24,7 +25,7 @@ import java.util.Objects;
  *     private static final Parameter PLAYER = Parameter.builder("player", ParameterType.TEXT).defaultValue("Steve").build();
  *
  *     public CoinsPlaceholder() {
- *         super("mymod_coins", "mymod.placeholders.coins", Category.PLAYER, List.of(PlaceholderAvailability.WORLD), PLAYER);
+ *         super("mymod_coins", "mymod.placeholders.coins", Category.PLAYER, List.of(Availability.WORLD), PLAYER);
  *     }
  *
  *     @Override
@@ -39,7 +40,7 @@ public abstract class LocalizedPlaceholder extends Placeholder {
 
     protected final String localizationKey;
     protected final Category category;
-    protected final List<PlaceholderAvailability> availability;
+    protected final List<Availability> availability;
     private final List<Parameter> parameters;
 
     /**
@@ -50,20 +51,12 @@ public abstract class LocalizedPlaceholder extends Placeholder {
      * @param parameters Everything that people can write in the placeholder. If one is missing here, {@link #getReplacementFor} never gets its value, and its text becomes a part of the value in front
      *                   of it.
      */
-    protected LocalizedPlaceholder(@NotNull String id, @NotNull String localizationKey, @NotNull Category category, @NotNull List<PlaceholderAvailability> availability, @NotNull Parameter... parameters) {
+    protected LocalizedPlaceholder(@NotNull String id, @NotNull String localizationKey, @NotNull Category category, @NotNull List<Availability> availability, @NotNull Parameter... parameters) {
         super(id);
         this.localizationKey = Objects.requireNonNull(localizationKey);
         this.category = Objects.requireNonNull(category);
         this.availability = List.copyOf(availability);
-        this.parameters = localize(localizationKey, Arrays.asList(parameters));
-    }
-
-    /**
-     * Gives all parameters without own localization key the one they have in the texts of their placeholder.
-     */
-    @NotNull
-    static List<Parameter> localize(@NotNull String localizationKey, @NotNull List<Parameter> parameters) {
-        return parameters.stream().map(parameter -> (parameter.getLocalizationKey() != null) ? parameter : parameter.toBuilder().localizationKey(localizationKey + ".params." + parameter.getName()).build()).toList();
+        this.parameters = localizeParameters(localizationKey, Arrays.asList(parameters));
     }
 
     @Override
@@ -92,7 +85,7 @@ public abstract class LocalizedPlaceholder extends Placeholder {
 
     @Override
     @NotNull
-    public List<PlaceholderAvailability> getAvailability() {
+    public List<Availability> getAvailability() {
         return this.availability;
     }
 

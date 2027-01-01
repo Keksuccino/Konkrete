@@ -1,17 +1,20 @@
-package de.keksuccino.persephone.placeholder;
+package de.keksuccino.persephone.threading;
 
 import de.keksuccino.persephone.platform.Services;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.function.BooleanSupplier;
 
 /**
- * Finds out if the current thread is the main thread: the render thread of the client, or the server thread of a dedicated server.
- * The server of a singleplayer world has its own thread, which is not the main thread, because placeholders read things of the client there.
+ * Finds out if the current thread is the main thread, in code that runs on the client and on dedicated servers. That's the render thread of the client, or the server thread of a dedicated server.
+ *
+ * <p><b>The server of a singleplayer world has its own thread, which is not the main thread.</b> Code that works with the world of a server needs
+ * {@link MinecraftServer#isSameThread()} instead.</p>
  */
-final class MainThread {
+public final class MainThread {
 
     @Nullable
     private static volatile Side side;
@@ -19,11 +22,17 @@ final class MainThread {
     private MainThread() {
     }
 
-    static boolean isClient() {
+    /**
+     * If this is the client. Only FALSE on dedicated servers, so the server of a singleplayer world counts as the client too.
+     */
+    public static boolean isClient() {
         return getSide().client();
     }
 
-    static boolean isCurrent() {
+    /**
+     * If the current thread is the main thread.
+     */
+    public static boolean isCurrent() {
         return getSide().mainThreadCheck().getAsBoolean();
     }
 
@@ -42,7 +51,8 @@ final class MainThread {
     /**
      * For code that runs without a game, like tests. NULL detects the side again.
      */
-    static void setSide(@Nullable Side newSide) {
+    @ApiStatus.Internal
+    public static void setSide(@Nullable Side newSide) {
         side = newSide;
     }
 
@@ -53,7 +63,8 @@ final class MainThread {
         return MinecraftServer.SERVER_THREAD_NAME.equals(Thread.currentThread().getName());
     }
 
-    record Side(boolean client, @NotNull BooleanSupplier mainThreadCheck) {
+    @ApiStatus.Internal
+    public record Side(boolean client, @NotNull BooleanSupplier mainThreadCheck) {
     }
 
     /**

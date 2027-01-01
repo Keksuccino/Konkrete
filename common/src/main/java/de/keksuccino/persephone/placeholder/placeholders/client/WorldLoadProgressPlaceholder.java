@@ -3,8 +3,8 @@ package de.keksuccino.persephone.placeholder.placeholders.client;
 import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinLevelLoadingScreen;
 import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinProgressScreen;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WorldLoadProgressPlaceholder extends BuiltInPlaceholder {
 
     public WorldLoadProgressPlaceholder() {
-        super("world_load_progress", Category.WORLD, PlaceholderAvailability.WORLD_LOADING);
+        super("world_load_progress", Category.WORLD, Availability.WORLD_LOADING);
     }
 
     @Override

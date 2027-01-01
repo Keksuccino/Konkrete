@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
+import de.keksuccino.persephone.util.LogCooldownTracker;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -42,6 +44,10 @@ import java.util.Set;
  * its values and passes. A parse that a placeholder starts itself through {@link PlaceholderParser} while it gets replaced gets a
  * context of its own, but in the same thread, so it reads the same scope. The memo, compiled templates and the cache of
  * {@link #passesGate(String)} only depend on the text, so they stay in use inside a scope.</p>
+ *
+ * <p>{@link LocalVariables} get resolved by the same AFTER processor as the variables of mods, also in everything that placeholders return. Results they could have changed never get shared with other
+ * parses. Whether that's the case is only known after replacing the placeholders, because these can return {@code $$} references too, so every parse keeps track of it, see
+ * {@link EvaluationState#references}. The memo belongs to one parse, and templates don't contain values of variables, so both stay in use.</p>
  */
 final class PlaceholderEvaluator {
 
@@ -73,7 +79,7 @@ final class PlaceholderEvaluator {
      * cached results, which depends on the {@link FreshValuesScope} of the current thread at this moment.
      */
     @NotNull
-    static ParsingContext createParsingContext(boolean preserveFormattingCodes, boolean limitTextLength) {
+    static ParsingContext createParsingContext(@NotNull LocalVariables variables, boolean preserveFormattingCodes, boolean limitTextLength) {
         ParsingProcessorRegistry.Snapshot processors = ParsingProcessorRegistry.snapshot();
         PlaceholderResultCache.CachingSettings caching = PlaceholderResultCache.cachingSettings();
         long cachingDurationMillis = preserveFormattingCodes ? 0L : caching.durationMillis();
@@ -81,7 +87,7 @@ final class PlaceholderEvaluator {
         // Code inside a fresh-values scope reads values right after changing them, so its parses must not read results cached for rendering. They still store their results.
         // The scope only gets checked while caching is on, so parses without caching never pay for it.
         boolean readCachedResults = cachePlaceholders && !FreshValuesScope.isActive();
-        return new ParsingContext(processors, caching.revision(), cachePlaceholders, readCachedResults, cachingDurationMillis, preserveFormattingCodes, limitTextLength);
+        return new ParsingContext(processors, variables, caching.revision(), cachePlaceholders, readCachedResults, cachingDurationMillis, preserveFormattingCodes, limitTextLength);
     }
 
     /**
@@ -137,8 +143,12 @@ final class PlaceholderEvaluator {
         // Inside a fresh-values scope, the lookup gets skipped, but the result still gets stored at the end.
         boolean plainValue = (slot != null) && (slot.template == null);
         if (context.readCachedResults() && !plainValue) {
-            String cached = PlaceholderResultCache.get(text, value, context);
-            if (cached != null) return cached;
+            PlaceholderResultCache.CachedResult cached = PlaceholderResultCache.get(text, value, context);
+            if (cached != null) {
+                // The text around this value contains what the references got replaced with
+                if ((state != null) && cached.references()) state.references = true;
+                return cached.result();
+            }
         }
 
         String processed = context.processors().processBeforeReplacement(text);
@@ -157,13 +167,18 @@ final class PlaceholderEvaluator {
         int perOccurrenceReplacements = state.perOccurrenceReplacements;
         String result = replaceTemplate(template, state);
 
-        result = context.processors().processAfterReplacement(result, (value || context.preserveFormattingCodes()) ? PlaceholderParser.FORMATTING_CODE_PROCESSOR_ID : ParsingProcessorRegistry.NO_PROCESSOR_ID);
+        // The processor for variables sees the same references, because only the one for formatting codes runs before it, which never adds or removes a $
+        boolean references = containsVariableReference(result);
+        if (references) state.references = true;
+        result = context.processors().processAfterReplacement(result, (value || context.preserveFormattingCodes()) ? PlaceholderParser.FORMATTING_CODE_PROCESSOR_ID : ParsingProcessorRegistry.NO_PROCESSOR_ID, references, context.variables());
 
         // The main thread must never get a result that still contains placeholders that got skipped because they can only get replaced on the main thread.
         // Values that replaced a placeholder evaluated per occurrence don't get cached either, or the next occurrence of the same value would get the same result.
         // Whole texts still keep their per-occurrence values for the caching duration. The counters include nested values and later passes, because they only grow.
         boolean cacheable = (state.skips == skips) && (!value || (state.perOccurrenceReplacements == perOccurrenceReplacements));
-        if (context.cachePlaceholders() && cacheable) PlaceholderResultCache.put(text, result, value, context);
+        // Results that local variables could have changed are wrong for all other parses
+        if (state.references && !context.variables().isEmpty()) cacheable = false;
+        if (context.cachePlaceholders() && cacheable) PlaceholderResultCache.put(text, result, value, state.references, context);
 
         return result;
 
@@ -175,7 +190,7 @@ final class PlaceholderEvaluator {
     @NotNull
     static PlaceholderPreview preview(@NotNull String text) {
         // Cached results come from texts that really get shown, which also replace the placeholders that don't work right now
-        ParsingContext context = createParsingContext(false, true).withoutCachedResults();
+        ParsingContext context = createParsingContext(LocalVariables.EMPTY, false, true).withoutCachedResults();
         EvaluationState state = new EvaluationState(context);
         state.unavailable = new ArrayList<>();
         String result = replacePlaceholders(text, null, false, context, state);
@@ -192,7 +207,7 @@ final class PlaceholderEvaluator {
         if (!placeholder.checkAsync()) return raw;
         Map<String, String> params = parsed.getParameters();
         if (params == null) return raw;
-        EvaluationState state = new EvaluationState(createParsingContext(false, true));
+        EvaluationState state = new EvaluationState(createParsingContext(LocalVariables.EMPTY, false, true));
         DeserializedPlaceholderString dps = new DeserializedPlaceholderString(parsed.getIdentifier(), null, raw);
         for (Map.Entry<String, String> parameter : params.entrySet()) {
             dps.params.put(parameter.getKey(), replacePlaceholders(parameter.getValue(), null, true, state.context, state));
@@ -365,6 +380,11 @@ final class PlaceholderEvaluator {
         int perOccurrenceReplacements;
         /** How many placeholders got asked for their replacement, so without the ones from the memo. Only grows. */
         int evaluations;
+        /**
+         * If there was a {@code $$} reference in any text or value so far, also in what placeholders returned. Never gets false again, because replacements in the {@link #memo} can contain what a
+         * reference got replaced with, and nothing in later values shows that anymore.
+         */
+        boolean references;
 
         /** The placeholders that a preview skipped, in the order they have in the text, or null if this isn't a preview. Can have the same one more than once. */
         @Nullable
@@ -390,16 +410,17 @@ final class PlaceholderEvaluator {
     /**
      * What stays the same for a whole parse, including all of its values and passes.
      *
+     * @param variables The variables that only this parse knows. Parses that placeholders start themselves don't get them.
      * @param cachePlaceholders If results get stored in the {@link PlaceholderResultCache}.
      * @param readCachedResults If results may come from the {@link PlaceholderResultCache}. Only true while caching is on and the parse
      *                          doesn't run inside a {@link FreshValuesScope}. Inside a scope, results still get stored, so rendering gets them too.
      * @param limitTextLength If texts longer than {@link PlaceholderParser#MAX_TEXT_LENGTH} get answered with an error text. This includes the parameters of nested placeholders.
      */
-    record ParsingContext(@NotNull ParsingProcessorRegistry.Snapshot processors, long cachingRevision, boolean cachePlaceholders, boolean readCachedResults, long cachingDurationMillis, boolean preserveFormattingCodes, boolean limitTextLength) {
+    record ParsingContext(@NotNull ParsingProcessorRegistry.Snapshot processors, @NotNull LocalVariables variables, long cachingRevision, boolean cachePlaceholders, boolean readCachedResults, long cachingDurationMillis, boolean preserveFormattingCodes, boolean limitTextLength) {
 
         @NotNull
         ParsingContext withoutCachedResults() {
-            return new ParsingContext(this.processors, this.cachingRevision, this.cachePlaceholders, false, this.cachingDurationMillis, this.preserveFormattingCodes, this.limitTextLength);
+            return new ParsingContext(this.processors, this.variables, this.cachingRevision, this.cachePlaceholders, false, this.cachingDurationMillis, this.preserveFormattingCodes, this.limitTextLength);
         }
 
     }

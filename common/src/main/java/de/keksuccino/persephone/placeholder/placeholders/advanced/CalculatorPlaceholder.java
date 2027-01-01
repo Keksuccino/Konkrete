@@ -4,11 +4,11 @@ import de.keksuccino.persephone.math.MathExpression;
 import de.keksuccino.persephone.math.MathUtils;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
-import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +26,7 @@ public final class CalculatorPlaceholder extends BuiltInPlaceholder {
     private final BoundedConcurrentCache<String, Result> results = new BoundedConcurrentCache<>(1024, 524_288L, (expression, result) -> 128L + expression.length());
 
     public CalculatorPlaceholder() {
-        super("calc", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, EXPRESSION, DECIMAL);
+        super("calc", Category.ADVANCED, Availability.EVERYWHERE, EXPRESSION, DECIMAL);
     }
 
     @Override

@@ -4,6 +4,7 @@ import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,6 +66,31 @@ class ParameterLookupsTest {
         entries.set(ENTRIES);
         assertEquals(ENTRIES, parameter.getLookupEntries());
         assertEquals("first", parameter.getInitialValue());
+    }
+
+    @Test
+    void entriesCanDependOnOtherParameters() {
+        Identifier normal = id("dependent/normal");
+        Identifier other = id("dependent/other");
+        ParameterLookups.register(normal, () -> ENTRIES);
+        ParameterLookups.register(other, () -> List.of(ParameterLookup.Entry.of("other")));
+        Parameter type = Parameter.builder("type", ParameterType.CHOICE).options("block", "item").build();
+        Parameter tag = Parameter.builder("tag", ParameterType.LOOKUP).lookup(normal).lookupWhen("type", "item", other).build();
+        ParameterList parameters = ParameterList.of(List.of(type, tag));
+        assertEquals(ENTRIES, parameters.getLookupEntries(tag, new ParameterValues()));
+        assertEquals(List.of(ParameterLookup.Entry.of("other")), parameters.getLookupEntries(tag, new ParameterValues(Map.of("type", "item"))));
+        assertEquals(List.of(), parameters.getLookupEntries(type, new ParameterValues()));
+        assertEquals("first", tag.getInitialValue());
+    }
+
+    @Test
+    void listsNeverStartWithAnEntryThatWouldBecomeMultipleOnes() {
+        Identifier id = id("list_entry");
+        ParameterLookups.register(id, () -> List.of(ParameterLookup.Entry.of(" "), ParameterLookup.Entry.of("a, b"), ParameterLookup.Entry.of("c")));
+        Parameter.Builder builder = Parameter.builder("a", ParameterType.LOOKUP).lookup(id);
+        assertEquals(" ", builder.build().getInitialValue());
+        assertEquals("c", builder.list().build().getInitialValue());
+        assertEquals("x, y", builder.defaultValue("x, y").build().getInitialValue());
     }
 
     @Test

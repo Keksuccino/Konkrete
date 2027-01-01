@@ -7,7 +7,8 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * Resolves {@code $$name} references, the short way to use variables in texts. {@link PlaceholderParser} does this for every text, with the variables of all mods.
+ * Resolves {@code $$name} references, the short way to use variables in texts. {@link PlaceholderParser} does this for every text, with the variables of all mods. Variables that only exist for one text
+ * or one thing that runs are {@link LocalVariables}, which get handed over together with the text.
  *
  * <pre>{@code
  * Map<String, String> variables = new ConcurrentHashMap<>();
@@ -20,7 +21,7 @@ import java.util.function.Function;
  * <p>Names can contain every character and can start with other names, like {@code coins} and {@code coins_record}. So the text gets read once from left to right,
  * and at every {@code $$} the longest name that starts right after it wins. {@code $$coins_record} therefore never resolves to the
  * value of {@code coins} followed by {@code _record}, no matter which other names exist or in which order they are stored. The same counts for
- * the variables of different mods. If two mods have a variable with the same name, the source that got added first wins.</p>
+ * the variables of different mods, and for local ones. If two mods have a variable with the same name, the source that got added first wins. A local variable with the same name wins over both.</p>
  */
 public final class VariableReferences {
 
@@ -81,7 +82,25 @@ public final class VariableReferences {
     }
 
     /**
-     * Finds the variable with the longest name that starts at the given index of the text.
+     * Like {@link #resolve(String)}, but with local variables too. At every {@code $$}, the longest name of all variables wins, and the local one if a variable of a mod has the same name.
+     *
+     * <p>Everything gets resolved at once, so references in values stay as they are, no matter where the values come from.</p>
+     */
+    @NotNull
+    public static String resolve(@NotNull String text, @NotNull LocalVariables variables) {
+        if (variables.isEmpty()) return resolve(text);
+        VariableSource[] current = sources.sources();
+        return resolve(text, (in, nameStart) -> {
+            LocalVariables.Variable local = variables.find(in, nameStart);
+            Reference shared = find(current, in, nameStart);
+            if ((local == null) || ((shared != null) && (shared.nameLength() > local.name().length()))) return shared;
+            // Getting a value can run any code, so only the variable that wins gets asked for it
+            return new Reference(local.name().length(), local.getValue());
+        });
+    }
+
+    /**
+     * Finds the variable with the longest name that starts at the given index of the text. Doesn't know {@link LocalVariables}.
      *
      * @param nameStart The index right after the {@code $$}.
      * @return NULL if no variable of any mod starts there.
@@ -117,7 +136,7 @@ public final class VariableReferences {
     // ---------------------------------------- Own References ----------------------------------------
 
     /**
-     * Replaces only the references that the lookup finds, and ignores the variables of mods. For own {@code $$} references, and for sources that override
+     * Replaces only the references that the lookup finds, and ignores all other variables. For own {@code $$} references, and for sources that override
      * {@link VariableSource#resolve(String)}.
      *
      * <p>Replacements are not searched for references again. If the lookup finds a reference with NULL as replacement, its {@code $$} and its whole name stay in the

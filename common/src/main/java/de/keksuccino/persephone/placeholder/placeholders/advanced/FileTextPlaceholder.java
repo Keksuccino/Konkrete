@@ -5,10 +5,10 @@ import de.keksuccino.persephone.file.type.MediaKind;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFileCache;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFiles;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.web.WebCache;
 import org.jetbrains.annotations.NotNull;
@@ -38,7 +38,7 @@ public final class FileTextPlaceholder extends BuiltInPlaceholder {
     }
 
     FileTextPlaceholder(@NotNull PlaceholderFileCache.PathResolver pathResolver) {
-        super("file_text", Category.FILES, PlaceholderAvailability.EVERYWHERE, PATH_OR_URL, MODE, SEPARATOR, LAST_LINES);
+        super("file_text", Category.FILES, Availability.EVERYWHERE, PATH_OR_URL, MODE, SEPARATOR, LAST_LINES);
         this.files = new PlaceholderFileCache<>("Persephone-FileTextPlaceholder", pathResolver, file -> new Lines(FileUtils.readLines(file)), new Lines(List.of()));
     }
 

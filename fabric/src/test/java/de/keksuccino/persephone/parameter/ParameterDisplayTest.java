@@ -2,8 +2,6 @@ package de.keksuccino.persephone.parameter;
 
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.List;
 import java.util.Map;
 
+import static de.keksuccino.persephone.testing.TestTranslations.useTranslations;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -101,32 +100,6 @@ class ParameterDisplayTest {
     @NotNull
     private static Parameter.Builder createChoice() {
         return Parameter.builder("mouse_pos_x", ParameterType.CHOICE).option("upper_left", "top");
-    }
-
-    private static void useTranslations(@NotNull Map<String, String> translations) {
-        Language.inject(new Language() {
-
-            @Override
-            public String getOrDefault(String key, String fallback) {
-                return translations.getOrDefault(key, fallback);
-            }
-
-            @Override
-            public boolean has(String key) {
-                return translations.containsKey(key);
-            }
-
-            @Override
-            public boolean isDefaultRightToLeft() {
-                return false;
-            }
-
-            @Override
-            public FormattedCharSequence getVisualOrder(FormattedText text) {
-                throw new UnsupportedOperationException();
-            }
-
-        });
     }
 
 }

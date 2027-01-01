@@ -28,4 +28,15 @@ public record ParameterOption(@NotNull String value, @NotNull List<String> alias
         return false;
     }
 
+    /**
+     * If this is the option that the current entry of the list means. Ignores upper and lower case.
+     */
+    boolean matches(@NotNull ListEntryReader entry) {
+        if (entry.matches(this.value, true)) return true;
+        for (String alias : this.aliases) {
+            if (entry.matches(alias, true)) return true;
+        }
+        return false;
+    }
+
 }

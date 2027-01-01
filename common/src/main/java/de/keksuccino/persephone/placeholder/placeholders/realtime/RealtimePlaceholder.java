@@ -1,18 +1,14 @@
 package de.keksuccino.persephone.placeholder.placeholders.realtime;
 
 import de.keksuccino.persephone.parameter.Parameter;
-import de.keksuccino.persephone.parameter.ParameterLookups;
-import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.system.TimeZones;
 import org.jetbrains.annotations.NotNull;
-import java.time.DateTimeException;
-import java.time.ZoneId;
 import java.util.Calendar;
-import java.util.Optional;
 import java.util.TimeZone;
 import java.util.function.Function;
 
@@ -21,9 +17,6 @@ import java.util.function.Function;
  */
 public class RealtimePlaceholder extends BuiltInPlaceholder {
 
-    /** Empty for names that aren't valid. */
-    private static final BoundedConcurrentCache<String, Optional<TimeZone>> TIME_ZONES = new BoundedConcurrentCache<>(256, 65_536L, (name, timeZone) -> 64L + name.length());
-
     private final Function<Calendar, String> value;
 
     public RealtimePlaceholder(@NotNull String id, @NotNull Function<Calendar, String> value) {
@@ -31,7 +24,7 @@ public class RealtimePlaceholder extends BuiltInPlaceholder {
     }
 
     protected RealtimePlaceholder(@NotNull String id, @NotNull Function<Calendar, String> value, @NotNull Parameter... parameters) {
-        super(id, Category.REALTIME, PlaceholderAvailability.EVERYWHERE, parameters);
+        super(id, Category.REALTIME, Availability.EVERYWHERE, parameters);
         this.value = value;
     }
 
@@ -54,27 +47,7 @@ public class RealtimePlaceholder extends BuiltInPlaceholder {
      */
     @NotNull
     protected static Calendar getCalendar(@NotNull DeserializedPlaceholderString dps) {
-        return Calendar.getInstance(getTimeZone(dps.getString(SharedParameters.TIME_ZONE)));
-    }
-
-    @NotNull
-    static TimeZone getTimeZone(@NotNull String name) {
-        if (name.isBlank() || ParameterLookups.SYSTEM_TIME_ZONE.equalsIgnoreCase(name)) return TimeZone.getDefault();
-        Optional<TimeZone> timeZone = TIME_ZONES.get(name);
-        if (timeZone == null) {
-            timeZone = parseTimeZone(name);
-            TIME_ZONES.put(name, timeZone);
-        }
-        return timeZone.isPresent() ? timeZone.get() : TimeZone.getDefault();
-    }
-
-    @NotNull
-    private static Optional<TimeZone> parseTimeZone(@NotNull String name) {
-        try {
-            return Optional.of(TimeZone.getTimeZone(ZoneId.of(name.trim())));
-        } catch (DateTimeException ex) {
-            return Optional.empty();
-        }
+        return Calendar.getInstance(TimeZone.getTimeZone(TimeZones.get(dps.getString(SharedParameters.TIME_ZONE))));
     }
 
 }

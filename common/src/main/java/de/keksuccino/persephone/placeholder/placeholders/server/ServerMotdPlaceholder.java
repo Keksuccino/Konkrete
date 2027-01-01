@@ -5,9 +5,9 @@ import de.keksuccino.persephone.level.ServerStatusCache;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.TextSplitter;
 import org.jetbrains.annotations.NotNull;
@@ -24,7 +24,7 @@ public final class ServerMotdPlaceholder extends BuiltInPlaceholder {
     private static final Parameter LINE = Parameter.builder("line", ParameterType.INTEGER).range(1, LINES).defaultValue("1").build();
 
     public ServerMotdPlaceholder() {
-        super("server_motd", Category.SERVER, PlaceholderAvailability.EVERYWHERE, SharedParameters.SERVER, LINE);
+        super("server_motd", Category.SERVER, Availability.EVERYWHERE, SharedParameters.SERVER, LINE);
         this.withLegacyIdentifiers("servermotd");
     }
 

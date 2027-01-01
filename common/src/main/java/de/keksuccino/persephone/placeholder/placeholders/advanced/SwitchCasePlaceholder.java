@@ -4,8 +4,8 @@ import de.keksuccino.persephone.parameter.KeyValueListFormat;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.TextKind;
 import org.jetbrains.annotations.NotNull;
@@ -21,7 +21,7 @@ public final class SwitchCasePlaceholder extends BuiltInPlaceholder {
     private static final Parameter DEFAULT = Parameter.builder("default", ParameterType.TEXT).textKind(TextKind.FORMATTING_CODES).defaultValue("default case").optional().build();
 
     public SwitchCasePlaceholder() {
-        super("switch_case", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, VALUE, CASES, DEFAULT);
+        super("switch_case", Category.ADVANCED, Availability.EVERYWHERE, VALUE, CASES, DEFAULT);
     }
 
     @Override

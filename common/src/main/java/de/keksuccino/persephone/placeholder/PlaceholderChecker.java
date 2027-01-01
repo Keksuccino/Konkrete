@@ -1,9 +1,9 @@
 package de.keksuccino.persephone.placeholder;
 
-import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterList;
-import de.keksuccino.persephone.parameter.ParameterType;
+import de.keksuccino.persephone.parameter.ParameterProblem;
 import de.keksuccino.persephone.parameter.ParameterValues;
+import de.keksuccino.persephone.threading.MainThread;
 import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -82,31 +82,17 @@ final class PlaceholderChecker {
             values.params.put(name, value);
             checkText(value, offset + position.start(), problems);
         });
-        for (Parameter parameter : parameters) {
-            // There should never be a wrong problem, so this leaves out everything that depends on an unknown value
-            if (dependsOnUnknownValue(parameter, values) || !parameters.isUsed(parameter, values)) continue;
-            String name = parameter.getName();
-            String value = values.getValue(parameter);
-            // Nobody knows what placeholders and variables return
-            if ((value != null) && PlaceholderParser.containsPlaceholders(value)) continue;
-            ParameterType type = parameters.getType(parameter, values);
-            if (parameter.isMissing(value, type)) {
-                if (!parameter.isOptional()) problems.add(new PlaceholderProblem(PlaceholderProblem.Type.MISSING_PARAMETER, offset, offset + parsed.placeholderString.length(), parsed.getIdentifier(), name));
-            } else if (!parameter.isValid(processors.processBeforeReplacement(value), type)) {
-                PlaceholderParameterParser.Position position = positions.get(name);
-                problems.add(new PlaceholderProblem(PlaceholderProblem.Type.INVALID_PARAMETER, offset + position.start(), offset + position.end(), parsed.getIdentifier(), name));
+        // Nobody knows what placeholders and variables return
+        for (ParameterProblem problem : parameters.findProblems(values, PlaceholderParser::containsPlaceholders, processors::processBeforeReplacement)) {
+            String name = problem.parameter().getName();
+            switch (problem.type()) {
+                case MISSING -> problems.add(new PlaceholderProblem(PlaceholderProblem.Type.MISSING_PARAMETER, offset, offset + parsed.placeholderString.length(), parsed.getIdentifier(), name));
+                case INVALID -> {
+                    PlaceholderParameterParser.Position position = positions.get(name);
+                    problems.add(new PlaceholderProblem(PlaceholderProblem.Type.INVALID_PARAMETER, offset + position.start(), offset + position.end(), parsed.getIdentifier(), name));
+                }
             }
         }
-    }
-
-    /**
-     * Nobody knows if the parameter gets used and which type it has, as long as that depends on a value with placeholders.
-     */
-    private static boolean dependsOnUnknownValue(@NotNull Parameter parameter, @NotNull ParameterValues values) {
-        for (String name : parameter.getDependencies()) {
-            if (PlaceholderParser.containsPlaceholders(values.getValue(name))) return true;
-        }
-        return false;
     }
 
 }

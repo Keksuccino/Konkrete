@@ -3,8 +3,8 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 import de.keksuccino.persephone.math.MathUtils;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.StringUtils;
 import org.jetbrains.annotations.NotNull;
@@ -25,7 +25,7 @@ public final class NumberPlaceholder extends BuiltInPlaceholder {
      * @param function Gets the text of the number and returns the result, or NULL if the text is no number.
      */
     public NumberPlaceholder(@NotNull String id, @NotNull Parameter number, @NotNull UnaryOperator<String> function) {
-        super(id, Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, number);
+        super(id, Category.ADVANCED, Availability.EVERYWHERE, number);
         this.number = number;
         this.function = function;
     }

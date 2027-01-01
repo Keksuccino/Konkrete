@@ -2,9 +2,9 @@ package de.keksuccino.persephone.placeholder.placeholders.other;
 
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.NotNull;
@@ -27,7 +27,7 @@ public final class TextHeightPlaceholder extends BuiltInPlaceholder {
     }
 
     TextHeightPlaceholder(@NotNull IntSupplier lineHeight) {
-        super("text_height", Category.GUI, PlaceholderAvailability.EVERYWHERE, TEXT);
+        super("text_height", Category.GUI, Availability.EVERYWHERE, TEXT);
         this.lineHeight = lineHeight;
     }
 

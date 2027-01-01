@@ -3,9 +3,9 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -20,7 +20,7 @@ public final class CropTextPlaceholder extends BuiltInPlaceholder {
     private static final Parameter REMOVE_FROM_END = Parameter.builder("remove_from_end", ParameterType.INTEGER).min(0).defaultValue("0").optional().build();
 
     public CropTextPlaceholder() {
-        super("crop_text", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, TEXT, REMOVE_FROM_START, REMOVE_FROM_END);
+        super("crop_text", Category.ADVANCED, Availability.EVERYWHERE, TEXT, REMOVE_FROM_START, REMOVE_FROM_END);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.LinkedHashMap;
@@ -17,6 +18,9 @@ import java.util.function.LongSupplier;
  *
  * <p>Parses inside a {@link FreshValuesScope} don't read either cache, because code in there reads values right after changing them, but they still
  * store their results, so rendering gets the fresh results too. See {@link PlaceholderEvaluator.ParsingContext#readCachedResults()}.</p>
+ *
+ * <p>The keys don't contain the {@link LocalVariables} of a parse. So parses with local variables only get results that never had a {@code $$} reference in them, and only store such results, because
+ * these are the same for all variables.</p>
  */
 final class PlaceholderResultCache {
 
@@ -82,13 +86,17 @@ final class PlaceholderResultCache {
      * @return The cached result, or null if there is none that is still usable for the context.
      */
     @Nullable
-    static String get(@NotNull String text, boolean value, @NotNull PlaceholderEvaluator.ParsingContext context) {
+    static CachedResult get(@NotNull String text, boolean value, @NotNull PlaceholderEvaluator.ParsingContext context) {
         CachedResult cached = (value ? VALUE_RESULTS : TEXT_RESULTS).get(text);
-        return ((cached != null) && cached.isUsableFor(context, System.currentTimeMillis())) ? cached.result() : null;
+        return ((cached != null) && cached.isUsableFor(context, System.currentTimeMillis())) ? cached : null;
     }
 
-    static void put(@NotNull String text, @NotNull String result, boolean value, @NotNull PlaceholderEvaluator.ParsingContext context) {
-        (value ? VALUE_RESULTS : TEXT_RESULTS).put(text, new CachedResult(result, System.currentTimeMillis(), context.processors().revision(), context.cachingRevision()));
+    /**
+     * @param value If the text is the value of a parameter.
+     * @param references See {@link CachedResult#references()}. Must never be true for a parse with {@link LocalVariables}.
+     */
+    static void put(@NotNull String text, @NotNull String result, boolean value, boolean references, @NotNull PlaceholderEvaluator.ParsingContext context) {
+        (value ? VALUE_RESULTS : TEXT_RESULTS).put(text, new CachedResult(result, references, System.currentTimeMillis(), context.processors().revision(), context.cachingRevision()));
     }
 
     /**
@@ -114,11 +122,14 @@ final class PlaceholderResultCache {
     /**
      * Revisions are validity tokens, not just diagnostics. An old parse may finish after a processor or caching settings
      * change and overwrite the same cache slot; a later parse must reject that value instead of observing old logic.
+     *
+     * @param references If there could have been a {@code $$} reference in the text or in something its placeholders returned, so {@link LocalVariables} could change the result.
      */
-    private record CachedResult(@NotNull String result, long cachedAtMillis, long processorRevision, long cachingRevision) {
+    record CachedResult(@NotNull String result, boolean references, long cachedAtMillis, long processorRevision, long cachingRevision) {
 
         private boolean isUsableFor(@NotNull PlaceholderEvaluator.ParsingContext context, long nowMillis) {
             if ((this.processorRevision != context.processors().revision()) || (this.cachingRevision != context.cachingRevision())) return false;
+            if (this.references && !context.variables().isEmpty()) return false;
             if (nowMillis < this.cachedAtMillis) return false;
             return (nowMillis - this.cachedAtMillis) < context.cachingDurationMillis();
         }

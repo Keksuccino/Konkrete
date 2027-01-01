@@ -4,8 +4,8 @@ import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterLookups;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.locale.Language;
 import org.jetbrains.annotations.NotNull;
@@ -26,7 +26,7 @@ public final class LocalizationPlaceholder extends BuiltInPlaceholder {
     private static final List<Function<String, String>> FALLBACKS = new CopyOnWriteArrayList<>();
 
     public LocalizationPlaceholder() {
-        super("local", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, KEY);
+        super("local", Category.ADVANCED, Availability.EVERYWHERE, KEY);
     }
 
     /**

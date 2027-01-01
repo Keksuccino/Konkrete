@@ -1,22 +1,21 @@
 package de.keksuccino.persephone.placeholder;
 
 import de.keksuccino.persephone.parameter.Parameter;
-import de.keksuccino.persephone.parameter.ParameterType;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
-import de.keksuccino.persephone.text.Translations;
+import de.keksuccino.persephone.registry.ConfigurableBuilder;
+import de.keksuccino.persephone.registry.ConfigurableSettings;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * A placeholder that doesn't need its own class. If its code gets too long for this, extend {@link LocalizedPlaceholder} instead.
  *
  * <pre>{@code
- * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", PlaceholderAvailability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", "Steve"))))
+ * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", Availability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", "Steve"))))
  *         .parameter("player", "Steve")
  *         .localizationKey("mymod.placeholders.coins")
  *         .category(Category.PLAYER)
@@ -27,33 +26,14 @@ import java.util.function.Supplier;
 public final class SimplePlaceholder extends Placeholder {
 
     private final Function<DeserializedPlaceholderString, String> replacement;
-    private final List<PlaceholderAvailability> availability;
-    private final List<Parameter> parameters;
-    private final List<String> legacyIdentifiers;
-    private final Supplier<String> displayName;
-    private final Supplier<String> description;
-    private final Category category;
-    @Nullable
-    private final String successor;
-    private final boolean mainThreadOnly;
-    private final boolean clientOnly;
+    private final ConfigurableSettings settings;
     private final boolean perOccurrence;
 
-    private SimplePlaceholder(@NotNull Builder builder) {
-        super(builder.id);
-        this.replacement = builder.replacement;
-        this.availability = builder.availability;
-        this.parameters = (builder.localizationKey != null) ? LocalizedPlaceholder.localize(builder.localizationKey, builder.parameters) : List.copyOf(builder.parameters);
-        this.legacyIdentifiers = List.copyOf(builder.legacyIdentifiers);
-        String key = builder.localizationKey;
-        String nameKey = (key != null) ? (key + ".name") : null;
-        this.displayName = (builder.displayName != null) ? builder.displayName : () -> Translations.getName(nameKey, this.id);
-        this.description = (builder.description != null) ? builder.description : () -> (key != null) ? Translations.find(key + ".desc") : null;
-        this.category = builder.category;
-        this.successor = builder.successor;
-        this.mainThreadOnly = builder.mainThreadOnly;
-        this.clientOnly = builder.clientOnly;
-        this.perOccurrence = builder.perOccurrence;
+    private SimplePlaceholder(@NotNull ConfigurableSettings settings, @NotNull Function<DeserializedPlaceholderString, String> replacement, boolean perOccurrence) {
+        super(settings.id());
+        this.settings = settings;
+        this.replacement = replacement;
+        this.perOccurrence = perOccurrence;
     }
 
     /**
@@ -67,19 +47,19 @@ public final class SimplePlaceholder extends Placeholder {
      *                    also the one for texts that other people wrote.
      */
     @NotNull
-    public static Builder builder(@NotNull String id, @NotNull PlaceholderAvailability availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+    public static Builder builder(@NotNull String id, @NotNull Availability availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
         return builder(id, List.of(availability), replacement);
     }
 
     /**
      * Starts a new placeholder that works in more than one place.
      *
-     * @param id Has to be unique across all mods, like {@code mymod_coins}. {@link #builder(String, PlaceholderAvailability, Function)} has all rules for it.
+     * @param id Has to be unique across all mods, like {@code mymod_coins}. {@link #builder(String, Availability, Function)} has all rules for it.
      * @param availability At least one place, see {@link Placeholder#getAvailability()}.
      * @param replacement Returns the text for the placeholder. Has to be fast and thread-safe, see {@link Placeholder#getReplacementFor(DeserializedPlaceholderString)}.
      */
     @NotNull
-    public static Builder builder(@NotNull String id, @NotNull List<PlaceholderAvailability> availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+    public static Builder builder(@NotNull String id, @NotNull List<Availability> availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
         return new Builder(id, availability, replacement);
     }
 
@@ -91,44 +71,44 @@ public final class SimplePlaceholder extends Placeholder {
 
     @Override
     @NotNull
-    public List<PlaceholderAvailability> getAvailability() {
-        return this.availability;
+    public List<Availability> getAvailability() {
+        return this.settings.availability();
     }
 
     @Override
     @NotNull
     public List<Parameter> getParameters() {
-        return this.parameters;
+        return this.settings.parameters();
     }
 
     @Override
     @NotNull
     public String getDisplayName() {
-        return this.displayName.get();
+        return this.settings.displayName().get();
     }
 
     @Override
     @Nullable
     public String getDescription() {
-        return this.description.get();
+        return this.settings.description().get();
     }
 
     @Override
     @NotNull
     public Category getCategory() {
-        return this.category;
+        return this.settings.category();
     }
 
     @Override
     @NotNull
     public List<String> getLegacyIdentifiers() {
-        return this.legacyIdentifiers;
+        return this.settings.legacyIdentifiers();
     }
 
     @Override
     @Nullable
     public String getSuccessor() {
-        return this.successor;
+        return this.settings.successor();
     }
 
     @Override
@@ -138,153 +118,27 @@ public final class SimplePlaceholder extends Placeholder {
 
     @Override
     public boolean canRunAsync() {
-        return !this.mainThreadOnly;
+        return !this.settings.mainThreadOnly();
     }
 
     @Override
     public boolean isClientOnly() {
-        return this.clientOnly;
+        return this.settings.clientOnly();
     }
 
-    public static final class Builder {
+    public static final class Builder extends ConfigurableBuilder<Builder> {
 
-        private final String id;
-        private final List<PlaceholderAvailability> availability;
         private final Function<DeserializedPlaceholderString, String> replacement;
-        private final List<Parameter> parameters = new ArrayList<>();
-        private final List<String> legacyIdentifiers = new ArrayList<>();
-        @Nullable
-        private String localizationKey;
-        @Nullable
-        private Supplier<String> displayName;
-        @Nullable
-        private Supplier<String> description;
-        private Category category = Category.OTHER;
-        @Nullable
-        private String successor;
-        private boolean mainThreadOnly = false;
-        private boolean clientOnly = false;
         private boolean perOccurrence = false;
 
-        private Builder(@NotNull String id, @NotNull List<PlaceholderAvailability> availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
-            this.id = Objects.requireNonNull(id);
-            this.availability = List.copyOf(availability);
+        private Builder(@NotNull String id, @NotNull List<Availability> availability, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
+            super(id, availability);
             this.replacement = Objects.requireNonNull(replacement);
         }
 
-        /**
-         * Adds a parameter that people can write in the placeholder. The placeholder only gets the values of parameters that got added here. If you forget one, its value is always missing, and its text
-         * becomes a part of the value in front of it. Nothing warns about that.
-         *
-         * <p>Keep the parameter in a constant. Then {@code dps.getString(PLAYER)} can read its value, and returns its default value if it's missing in the text.</p>
-         */
+        @Override
         @NotNull
-        public Builder parameter(@NotNull Parameter parameter) {
-            this.parameters.add(Objects.requireNonNull(parameter));
-            return this;
-        }
-
-        /**
-         * Adds a parameter whose value can be any text.
-         *
-         * @param defaultValue What new placeholders start with, for example when someone picks this one from a list, see {@link Parameter.Builder#defaultValue(String)}. <b>It isn't the fallback for
-         *                     missing values</b>, because {@code dps.getString(name, fallback)} only knows its own one. To write the value only once, use {@link #parameter(Parameter)} with a
-         *                     constant.
-         */
-        @NotNull
-        public Builder parameter(@NotNull String name, @NotNull String defaultValue) {
-            return this.parameter(Parameter.builder(name, ParameterType.TEXT).defaultValue(defaultValue).build());
-        }
-
-        /**
-         * Adds old identifiers of this placeholder that still work in texts. Needed if the identifier changes, or the texts of users would break. If another placeholder has one of them as its normal
-         * identifier, that one wins.
-         *
-         * @see Placeholder#getLegacyIdentifiers()
-         */
-        @NotNull
-        public Builder legacyIdentifiers(@NotNull String... identifiers) {
-            this.legacyIdentifiers.addAll(List.of(identifiers));
-            return this;
-        }
-
-        /**
-         * Takes the name, the description and the texts of all parameters from the language files. With the key {@code mymod.placeholders.coins} and a parameter {@code player}, these are:
-         *
-         * <ul>
-         *     <li>{@code mymod.placeholders.coins.name} and {@code mymod.placeholders.coins.desc}</li>
-         *     <li>{@code mymod.placeholders.coins.params.player.name} and {@code mymod.placeholders.coins.params.player.desc}. {@link Parameter.Builder#localizationKey(String)} explains the other
-         *     texts of parameters.</li>
-         * </ul>
-         *
-         * <p>None of them has to exist. Without a name, it's a readable version of the identifier. An own {@link #displayName} or {@link #description} still wins.</p>
-         */
-        @NotNull
-        public Builder localizationKey(@NotNull String localizationKey) {
-            this.localizationKey = Objects.requireNonNull(localizationKey);
-            return this;
-        }
-
-        /**
-         * Gets asked every time, so the name can follow the language of the game. By default, it's a readable version of the identifier.
-         */
-        @NotNull
-        public Builder displayName(@NotNull Supplier<String> displayName) {
-            this.displayName = Objects.requireNonNull(displayName);
-            return this;
-        }
-
-        /**
-         * Gets asked every time, so the description can follow the language of the game.
-         */
-        @NotNull
-        public Builder description(@NotNull Supplier<String> description) {
-            this.description = Objects.requireNonNull(description);
-            return this;
-        }
-
-        /**
-         * {@link Category#OTHER} by default.
-         */
-        @NotNull
-        public Builder category(@NotNull Category category) {
-            this.category = Objects.requireNonNull(category);
-            return this;
-        }
-
-        /**
-         * Marks the placeholder as deprecated. It still works, but user interfaces can warn about it.
-         *
-         * @param identifier The placeholder that people should use instead.
-         * @see Placeholder#getSuccessor()
-         */
-        @NotNull
-        public Builder successor(@NotNull String identifier) {
-            this.successor = Objects.requireNonNull(identifier);
-            return this;
-        }
-
-        /**
-         * Limits the placeholder to the main thread. Needed for everything that reads the world, the player, entities or screens, because that isn't safe in other threads. All other threads then keep
-         * the placeholder as it stands in the text.
-         *
-         * @see Placeholder#canRunAsync()
-         */
-        @NotNull
-        public Builder mainThreadOnly() {
-            this.mainThreadOnly = true;
-            return this;
-        }
-
-        /**
-         * Limits the placeholder to the client. Dedicated servers then keep it as it stands in the text. If its code uses classes of the client, also don't register it there, because dedicated
-         * servers crash as soon as they load such a class.
-         *
-         * @see Placeholder#isClientOnly()
-         */
-        @NotNull
-        public Builder clientOnly() {
-            this.clientOnly = true;
+        protected Builder self() {
             return this;
         }
 
@@ -299,7 +153,7 @@ public final class SimplePlaceholder extends Placeholder {
 
         @NotNull
         public SimplePlaceholder build() {
-            return new SimplePlaceholder(this);
+            return new SimplePlaceholder(this.createSettings(), this.replacement, this.perOccurrence);
         }
 
     }

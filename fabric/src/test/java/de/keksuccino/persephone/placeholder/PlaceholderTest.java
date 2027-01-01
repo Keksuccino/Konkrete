@@ -4,6 +4,8 @@ import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterLookup;
 import de.keksuccino.persephone.parameter.ParameterLookups;
 import de.keksuccino.persephone.parameter.ParameterType;
+import de.keksuccino.persephone.registry.Availability;
+import de.keksuccino.persephone.threading.MainThread;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
@@ -35,7 +37,7 @@ class PlaceholderTest {
 
     @Test
     void mainThreadOnlyPlaceholderGetsSkippedAndReportedOnceInOtherThreads() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_main_thread", PlaceholderAvailability.EVERYWHERE, dps -> "replaced").mainThreadOnly());
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_main_thread", Availability.EVERYWHERE, dps -> "replaced").mainThreadOnly());
         String text = placeholder.getDefaultPlaceholderString().toString();
         PlaceholderParser.addSkipListener(this.skipListener);
 
@@ -51,7 +53,7 @@ class PlaceholderTest {
 
     @Test
     void clientOnlyPlaceholderGetsSkippedOnDedicatedServers() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_client_only", PlaceholderAvailability.EVERYWHERE, dps -> "replaced").clientOnly());
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_client_only", Availability.EVERYWHERE, dps -> "replaced").clientOnly());
         String text = placeholder.getDefaultPlaceholderString().toString();
         PlaceholderParser.addSkipListener(this.skipListener);
 
@@ -67,7 +69,7 @@ class PlaceholderTest {
 
     @Test
     void failingSkipListenerDoesNotBreakTheText() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_failing_listener", PlaceholderAvailability.EVERYWHERE, dps -> "replaced").mainThreadOnly());
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_failing_listener", Availability.EVERYWHERE, dps -> "replaced").mainThreadOnly());
         String text = placeholder.getDefaultPlaceholderString().toString();
         MainThread.setSide(new MainThread.Side(true, () -> false));
         Consumer<Placeholder> failing = ignored -> {
@@ -83,7 +85,7 @@ class PlaceholderTest {
 
     @Test
     void defaultsStandInTextsTheWayTheyGetParsed() {
-        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_default", PlaceholderAvailability.EVERYWHERE, dps -> dps.getString("b", "") + dps.getString("a", "")).parameter("b", "say \"hi\" ").parameter("a", TestPlaceholders.echo("nested")));
+        Placeholder placeholder = register(SimplePlaceholder.builder("placeholder_test_default", Availability.EVERYWHERE, dps -> dps.getString("b", "") + dps.getString("a", "")).parameter("b", "say \"hi\" ").parameter("a", TestPlaceholders.echo("nested")));
         String text = placeholder.getDefaultPlaceholderString().toString();
         assertEquals("{\"placeholder\":\"placeholder_test_default\",\"params\":{\"b\":\"say \"hi\" \",\"a\":\"" + TestPlaceholders.echo("nested") + "\"}}", text);
         assertEquals("say \"hi\" nested", PlaceholderParser.replacePlaceholders(text));
@@ -95,7 +97,7 @@ class PlaceholderTest {
         Identifier names = Identifier.fromNamespaceAndPath("persephone_test", "placeholder_test_names");
         List<ParameterLookup.Entry> entries = new ArrayList<>();
         ParameterLookups.register(names, () -> entries);
-        Placeholder placeholder = SimplePlaceholder.builder("placeholder_test_initial_values", PlaceholderAvailability.EVERYWHERE, dps -> "")
+        Placeholder placeholder = SimplePlaceholder.builder("placeholder_test_initial_values", Availability.EVERYWHERE, dps -> "")
                 .parameter(Parameter.builder("name", ParameterType.LOOKUP).lookup(names).build())
                 .parameter(Parameter.builder("with_default", ParameterType.LOOKUP).lookup(names).defaultValue("own").build())
                 .parameter(Parameter.builder("always_empty", ParameterType.LOOKUP).lookup(names).defaultValue("").build())
@@ -115,13 +117,13 @@ class PlaceholderTest {
      */
     @Test
     void ownNamesWinOverLocalizationKeys() {
-        SimplePlaceholder.Builder first = SimplePlaceholder.builder("placeholder_test_name", PlaceholderAvailability.EVERYWHERE, dps -> "").displayName(() -> "Name").description(() -> "Text").localizationKey("persephone_test.missing");
-        SimplePlaceholder.Builder last = SimplePlaceholder.builder("placeholder_test_name", PlaceholderAvailability.EVERYWHERE, dps -> "").localizationKey("persephone_test.missing").displayName(() -> "Name").description(() -> "Text");
+        SimplePlaceholder.Builder first = SimplePlaceholder.builder("placeholder_test_name", Availability.EVERYWHERE, dps -> "").displayName(() -> "Name").description(() -> "Text").localizationKey("persephone_test.missing");
+        SimplePlaceholder.Builder last = SimplePlaceholder.builder("placeholder_test_name", Availability.EVERYWHERE, dps -> "").localizationKey("persephone_test.missing").displayName(() -> "Name").description(() -> "Text");
         for (SimplePlaceholder placeholder : new SimplePlaceholder[]{first.build(), last.build()}) {
             assertEquals("Name", placeholder.getDisplayName());
             assertEquals("Text", placeholder.getDescription());
         }
-        SimplePlaceholder unnamed = SimplePlaceholder.builder("placeholder_test_name", PlaceholderAvailability.EVERYWHERE, dps -> "").localizationKey("persephone_test.missing").build();
+        SimplePlaceholder unnamed = SimplePlaceholder.builder("placeholder_test_name", Availability.EVERYWHERE, dps -> "").localizationKey("persephone_test.missing").build();
         assertEquals("Placeholder Test Name", unnamed.getDisplayName());
         assertNull(unnamed.getDescription());
     }

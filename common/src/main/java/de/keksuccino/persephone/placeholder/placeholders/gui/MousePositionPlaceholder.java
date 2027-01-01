@@ -2,8 +2,8 @@ package de.keksuccino.persephone.placeholder.placeholders.gui;
 
 import com.mojang.blaze3d.platform.Window;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -18,7 +18,7 @@ public final class MousePositionPlaceholder extends BuiltInPlaceholder {
     private final ToDoubleBiFunction<MouseHandler, Window> position;
 
     private MousePositionPlaceholder(@NotNull String id, @NotNull String legacyIdentifier, @NotNull ToDoubleBiFunction<MouseHandler, Window> position) {
-        super(id, Category.INPUT, PlaceholderAvailability.EVERYWHERE);
+        super(id, Category.INPUT, Availability.EVERYWHERE);
         this.withLegacyIdentifiers(legacyIdentifier);
         this.position = position;
     }

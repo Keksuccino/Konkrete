@@ -14,7 +14,7 @@ import java.net.SocketAddress;
 import java.nio.file.Path;
 
 /**
- * Tells which local world or server the player is on, and when that changes. Only works in the main thread of the client.
+ * Tells which local world or server the player is on, and when that changes. Only works in the main thread of the client, except for {@link #isSingleplayer()} and {@link #isMultiplayer()}.
  *
  * <pre>{@code
  * LevelSessions.ENTERED.register(session -> {

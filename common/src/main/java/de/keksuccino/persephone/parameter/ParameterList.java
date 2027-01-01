@@ -1,15 +1,19 @@
 package de.keksuccino.persephone.parameter;
 
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
- * All parameters of one thing that people can configure, like a placeholder. Also knows how the parameters depend on each other. Never changes.
+ * All parameters of one thing that people can configure, like a placeholder or a condition. Also knows how the parameters depend on each other. Never changes.
  */
 public final class ParameterList implements Iterable<Parameter> {
 
@@ -32,12 +36,13 @@ public final class ParameterList implements Iterable<Parameter> {
         this.acceptedNames = List.copyOf(this.parametersByName.keySet());
         for (Parameter parameter : this.parameters) {
             for (ParameterCondition condition : parameter.getConditions()) this.checkCondition(parameter, condition);
-            for (Parameter.TypeOverride override : parameter.getTypeOverrides()) this.checkCondition(parameter, override.condition());
+            for (Parameter.ConditionalValue<ParameterType> type : parameter.getConditionalTypes()) this.checkCondition(parameter, type.condition());
+            for (Parameter.ConditionalValue<Identifier> lookup : parameter.getConditionalLookups()) this.checkCondition(parameter, lookup.condition());
         }
     }
 
     /**
-     * @throws IllegalArgumentException If two parameters have the same name, or if one depends on a parameter or value that doesn't exist.
+     * @throws IllegalArgumentException If two parameters have the same name, or if one depends on a parameter or value that doesn't exist, or on a {@linkplain Parameter#isList() list}.
      */
     @NotNull
     public static ParameterList of(@NotNull List<Parameter> parameters) {
@@ -52,6 +57,8 @@ public final class ParameterList implements Iterable<Parameter> {
         String name = condition.parameterName();
         Parameter other = this.parametersByName.get(name);
         if ((other == null) || !other.getName().equals(name)) throw new IllegalArgumentException("The parameter '" + parameter.getName() + "' depends on '" + name + "', which doesn't exist");
+        // It isn't clear if one entry or all of them would have to fit
+        if (other.isList()) throw new IllegalArgumentException("The parameter '" + parameter.getName() + "' depends on '" + name + "', which doesn't work because that's a list");
         // Values with a typo, or ones that aren't written the way they get read, would never be true
         for (String value : condition.values()) {
             if (!value.equals(read(other, new ParameterValues(Map.of(name, value))))) throw new IllegalArgumentException("The parameter '" + parameter.getName() + "' depends on the value '" + value + "' of '" + name + "', which '" + name + "' never has");
@@ -125,10 +132,50 @@ public final class ParameterList implements Iterable<Parameter> {
      */
     @NotNull
     public ParameterType getType(@NotNull Parameter parameter, @NotNull ParameterValues values) {
-        for (Parameter.TypeOverride override : parameter.getTypeOverrides()) {
-            if (this.isTrue(override.condition(), values)) return override.type();
+        ParameterType type = this.findValue(parameter.getConditionalTypes(), values);
+        return (type != null) ? type : parameter.getType();
+    }
+
+    /**
+     * Where the suggestions for the value come from while the other parameters have these values, see {@link Parameter.Builder#lookupWhen(String, String, Identifier)}. NULL if there are none.
+     */
+    @Nullable
+    public Identifier getLookup(@NotNull Parameter parameter, @NotNull ParameterValues values) {
+        Identifier lookup = this.findValue(parameter.getConditionalLookups(), values);
+        return (lookup != null) ? lookup : parameter.getLookup();
+    }
+
+    /**
+     * Gets everything the user can pick for the value while the other parameters have these values. Not made for every frame, because some lists have thousands of entries. Only for the main thread.
+     *
+     * @return Empty if the parameter has no lookup, or if there is nothing to pick right now.
+     */
+    @NotNull
+    public List<ParameterLookup.Entry> getLookupEntries(@NotNull Parameter parameter, @NotNull ParameterValues values) {
+        return Parameter.getLookupEntries(this.getLookup(parameter, values));
+    }
+
+    /**
+     * What users should see as value of the parameter in lists, rows and sentences. Missing values show the default value, and empty ones show {@link Parameter#getEmptyText()} if there is one. Everything
+     * else looks like in {@link Parameter#getDisplayText(String, ParameterType)}.
+     */
+    @NotNull
+    public String getDisplayText(@NotNull Parameter parameter, @NotNull ParameterValues values) {
+        String value = values.getString(parameter);
+        ParameterType type = this.getType(parameter, values);
+        String emptyText = (value.isEmpty() || parameter.isMissing(value, type)) ? parameter.getEmptyText() : null;
+        return (emptyText != null) ? emptyText : parameter.getDisplayText(value, type);
+    }
+
+    /**
+     * @return The first value whose condition is true, or NULL if there is none.
+     */
+    @Nullable
+    private <T> T findValue(@NotNull List<Parameter.ConditionalValue<T>> conditionalValues, @NotNull ParameterValues values) {
+        for (Parameter.ConditionalValue<T> conditionalValue : conditionalValues) {
+            if (this.isTrue(conditionalValue.condition(), values)) return conditionalValue.value();
         }
-        return parameter.getType();
+        return null;
     }
 
     private boolean isTrue(@NotNull ParameterCondition condition, @NotNull ParameterValues values) {
@@ -146,6 +193,52 @@ public final class ParameterList implements Iterable<Parameter> {
             case INTEGER -> String.valueOf(values.getLong(parameter));
             default -> values.getString(parameter);
         };
+    }
+
+    /**
+     * Finds all parameters with missing or invalid values, so user interfaces can warn about them. Leaves out parameters that aren't {@linkplain #isUsed used} right now, and everything that nobody can know
+     * because of unknown values. Too slow for every frame.
+     *
+     * @param isUnknown If a value only becomes the real one later, for example because it has placeholders in it. Normally {@code PlaceholderParser::containsPlaceholders}.
+     * @return A new list in the order of the parameters, with one problem per parameter at most.
+     */
+    @NotNull
+    public List<ParameterProblem> findProblems(@NotNull ParameterValues values, @NotNull Predicate<String> isUnknown) {
+        return this.findProblems(values, isUnknown, UnaryOperator.identity());
+    }
+
+    /**
+     * Like {@link #findProblems(ParameterValues, Predicate)}, for values that something still changes before the code gets them.
+     *
+     * @param processor Does the same change. Only the check if a value is {@linkplain Parameter#isValid(String, ParameterType) valid} uses its result.
+     */
+    @NotNull
+    public List<ParameterProblem> findProblems(@NotNull ParameterValues values, @NotNull Predicate<String> isUnknown, @NotNull UnaryOperator<String> processor) {
+        List<ParameterProblem> problems = new ArrayList<>();
+        for (Parameter parameter : this.parameters) {
+            // There should never be a wrong problem, so this leaves out everything that depends on an unknown value
+            if (dependsOnUnknownValue(parameter, values, isUnknown) || !this.isUsed(parameter, values)) continue;
+            String value = values.getValue(parameter);
+            if ((value != null) && isUnknown.test(value)) continue;
+            ParameterType type = this.getType(parameter, values);
+            if (parameter.isMissing(value, type)) {
+                if (!parameter.isOptional()) problems.add(new ParameterProblem(parameter, ParameterProblem.Type.MISSING));
+            } else if (!parameter.isValid(processor.apply(value), type)) {
+                problems.add(new ParameterProblem(parameter, ParameterProblem.Type.INVALID));
+            }
+        }
+        return problems;
+    }
+
+    /**
+     * Nobody knows if the parameter gets used and which type it has, as long as that depends on an unknown value.
+     */
+    private static boolean dependsOnUnknownValue(@NotNull Parameter parameter, @NotNull ParameterValues values, @NotNull Predicate<String> isUnknown) {
+        for (String name : parameter.getDependencies()) {
+            String value = values.getValue(name);
+            if ((value != null) && isUnknown.test(value)) return true;
+        }
+        return false;
     }
 
     @Override

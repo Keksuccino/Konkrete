@@ -3,11 +3,11 @@ package de.keksuccino.persephone.placeholder.placeholders;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.LocalizedPlaceholder;
-import de.keksuccino.persephone.placeholder.LogCooldownTracker;
 import de.keksuccino.persephone.placeholder.Placeholder;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.SimplePlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.util.LogCooldownTracker;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.ApiStatus;
@@ -28,7 +28,7 @@ public abstract class BuiltInPlaceholder extends LocalizedPlaceholder {
 
     private List<String> legacyIdentifiers = List.of();
 
-    protected BuiltInPlaceholder(@NotNull String id, @NotNull Category category, @NotNull PlaceholderAvailability availability, @NotNull Parameter... parameters) {
+    protected BuiltInPlaceholder(@NotNull String id, @NotNull Category category, @NotNull Availability availability, @NotNull Parameter... parameters) {
         super(id, getLocalizationKey(id), category, List.of(availability), parameters);
     }
 
@@ -37,7 +37,7 @@ public abstract class BuiltInPlaceholder extends LocalizedPlaceholder {
      */
     @NotNull
     static SimplePlaceholder.Builder builder(@NotNull String id, @NotNull Category category, @NotNull Function<DeserializedPlaceholderString, String> replacement) {
-        return SimplePlaceholder.builder(id, PlaceholderAvailability.EVERYWHERE, replacement).category(category).localizationKey(getLocalizationKey(id));
+        return SimplePlaceholder.builder(id, Availability.EVERYWHERE, replacement).category(category).localizationKey(getLocalizationKey(id));
     }
 
     @NotNull

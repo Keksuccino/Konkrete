@@ -1,15 +1,14 @@
 package de.keksuccino.persephone.placeholder;
 
 import de.keksuccino.persephone.parameter.Parameter;
-import de.keksuccino.persephone.registry.Describable;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import de.keksuccino.persephone.registry.Availability;
+import de.keksuccino.persephone.registry.Configurable;
+import de.keksuccino.persephone.threading.MainThread;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -17,7 +16,7 @@ import java.util.function.Function;
  *
  * <p>Simple placeholders only need a {@link SimplePlaceholder}, and {@link LocalizedPlaceholder} is the best base for classes. Register them once while the game starts:</p>
  * <pre>{@code
- * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", PlaceholderAvailability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", "Steve"))))
+ * PlaceholderRegistry.register("mymod", SimplePlaceholder.builder("mymod_coins", Availability.WORLD, dps -> String.valueOf(getCoins(dps.getString("player", "Steve"))))
  *         .parameter("player", "Steve")
  *         .build());
  * }</pre>
@@ -26,18 +25,13 @@ import java.util.function.Function;
  *
  * <p>People use the identifiers, parameter names and results of placeholders in their texts. Identifiers and names can only change if the old ones become {@linkplain #getLegacyIdentifiers() legacy identifiers} and {@linkplain Parameter#getLegacyNames() legacy names}.</p>
  */
-public abstract class Placeholder implements Describable {
-
-    private static final Logger LOGGER = LogManager.getLogger();
-
-    protected final String id;
-    private volatile boolean skipReported = false;
+public abstract class Placeholder extends Configurable {
 
     /**
      * @param id See {@link #getIdentifier()}.
      */
     public Placeholder(@NotNull String id) {
-        this.id = Objects.requireNonNull(id);
+        super("placeholder", id);
     }
 
     /**
@@ -66,21 +60,9 @@ public abstract class Placeholder implements Describable {
      *
      * @return At least one place, and always the same ones.
      */
-    @NotNull
-    public abstract List<PlaceholderAvailability> getAvailability();
-
-    /**
-     * If the placeholder works where the game is right now. Always false on dedicated servers if it is {@linkplain #isClientOnly() only for the client}. Only for the main thread.
-     */
-    public final boolean isAvailable() {
-        return !this.isOnWrongSide() && PlaceholderAvailability.isAnyCurrent(this.getAvailability());
-    }
-
     @Override
     @NotNull
-    public String getIdentifier() {
-        return this.id;
-    }
+    public abstract List<Availability> getAvailability();
 
     /**
      * The placeholder with the default values of all its parameters, except for the hidden ones. Parameters without a default value are empty. It's always the same, so use it for examples and
@@ -140,6 +122,7 @@ public abstract class Placeholder implements Describable {
      *
      * <p>The main thread is the render thread of the client, or the server thread of a dedicated server. The server thread of a singleplayer world is not the main thread.</p>
      */
+    @Override
     public boolean canRunAsync() {
         return true;
     }
@@ -148,34 +131,28 @@ public abstract class Placeholder implements Describable {
      * Return true if the placeholder only works on the client. Dedicated servers then keep it as it stands in the text.<br>
      * Classes of the client crash dedicated servers as soon as they get loaded, so it's better to never register such a placeholder there.
      */
+    @Override
     public boolean isClientOnly() {
         return false;
     }
 
     /**
-     * If the placeholder can get replaced in the current thread and on this side, see {@link #canRunAsync()} and {@link #isClientOnly()}. The parser calls this for every placeholder of every text, so
-     * only code that calls {@link #getReplacementFor} itself has to do it too.
+     * If the placeholder can get replaced in the current thread and on this side, see {@link #canRunAsync()} and {@link #isClientOnly()}. {@link PlaceholderParser} always checks this on its own, so only code that calls
+     * {@link #getReplacementFor} itself has to do it too.
      *
-     * <p>Don't call this only to find out if the placeholder works. The first time it returns false, that gets logged and reported to the listeners of {@link PlaceholderParser#addSkipListener}, which
-     * can show an error to the user. {@link #isAvailable()} has no side effects, but doesn't check the thread.</p>
+     * <p>Don't call this only to find out if it works. The first time it returns false, that gets logged and reported, which can show an error to the user. {@link #isAvailable()} has no side effects,
+     * but doesn't check the thread.</p>
      */
     public boolean checkAsync() {
         boolean wrongSide = this.isOnWrongSide();
-        if (!wrongSide && (this.canRunAsync() || MainThread.isCurrent())) return true;
-        if (!this.skipReported) this.reportSkip(wrongSide);
-        return false;
+        return this.checkRunnable(wrongSide, !wrongSide && !this.canRunAsync() && !MainThread.isCurrent());
     }
 
-    private boolean isOnWrongSide() {
-        return this.isClientOnly() && !MainThread.isClient();
-    }
-
-    private void reportSkip(boolean wrongSide) {
-        synchronized (this) {
-            if (this.skipReported) return;
-            this.skipReported = true;
-        }
-        LOGGER.warn("[PERSEPHONE] The placeholder '{}' only works {}, so it didn't get replaced!", this.getIdentifier(), wrongSide ? "on the client" : "in the main thread");
+    /**
+     * Tells the listeners of {@link PlaceholderParser#addSkipListener}.
+     */
+    @Override
+    protected final void onSkipped() {
         PlaceholderParser.notifySkipListeners(this);
     }
 

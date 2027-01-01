@@ -1,9 +1,9 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.TextKind;
 import org.jetbrains.annotations.NotNull;
@@ -23,7 +23,7 @@ public final class Base64Placeholder extends BuiltInPlaceholder {
      * @param converter Throws an {@link IllegalArgumentException} if the text isn't valid.
      */
     private Base64Placeholder(@NotNull String id, @NotNull String defaultText, @NotNull UnaryOperator<String> converter) {
-        super(id, Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, SharedParameters.textBuilder(defaultText).textKind(TextKind.PLAIN).legacyNames("value").build());
+        super(id, Category.ADVANCED, Availability.EVERYWHERE, SharedParameters.textBuilder(defaultText).textKind(TextKind.PLAIN).legacyNames("value").build());
         this.converter = converter;
     }
 

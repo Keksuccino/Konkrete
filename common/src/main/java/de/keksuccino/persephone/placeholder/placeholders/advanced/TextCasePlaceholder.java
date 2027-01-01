@@ -1,9 +1,9 @@
 package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.TextCase;
 import org.jetbrains.annotations.NotNull;
@@ -22,7 +22,7 @@ public final class TextCasePlaceholder extends BuiltInPlaceholder {
     private final TextCase textCase;
 
     public TextCasePlaceholder(@NotNull String id, @NotNull TextCase textCase, @NotNull String defaultText) {
-        super(id, Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, SharedParameters.text(defaultText));
+        super(id, Category.ADVANCED, Availability.EVERYWHERE, SharedParameters.text(defaultText));
         this.textCase = textCase;
     }
 

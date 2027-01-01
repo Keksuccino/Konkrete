@@ -1,38 +1,31 @@
 package de.keksuccino.persephone.placeholder.placeholders;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterOption;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.ParsedPlaceholder;
 import de.keksuccino.persephone.placeholder.Placeholder;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.PlaceholderParser;
 import de.keksuccino.persephone.placeholder.PlaceholderProblem;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.placeholder.TestPlaceholders;
+import de.keksuccino.persephone.registry.Availability;
+import de.keksuccino.persephone.testing.LanguageFiles;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import java.io.IOException;
-import java.io.Reader;
 import java.lang.reflect.Field;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,7 +35,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class PlaceholdersTest {
 
     private static final String KEY_PREFIX = "persephone.placeholders.";
-    private static final String ENGLISH = "en_us";
     /** They need a game directory, a file, a link or some time for their value. */
     private static final Set<String> WITHOUT_VALUE_IN_TESTS = Set.of("total_mods", "absolute_path", "file_text", "file_size", "file_md5", "web_text", "cpu_info");
 
@@ -81,7 +73,7 @@ class PlaceholdersTest {
     void allPlaceholdersTellWhereTheyWork() {
         for (Placeholder placeholder : BuiltInPlaceholders.getAll()) {
             assertFalse(placeholder.getAvailability().isEmpty(), placeholder.getIdentifier());
-            assertFalse(placeholder.getAvailability().contains(PlaceholderAvailability.OTHER), placeholder.getIdentifier());
+            assertFalse(placeholder.getAvailability().contains(Availability.OTHER), placeholder.getIdentifier());
         }
     }
 
@@ -159,8 +151,8 @@ class PlaceholdersTest {
     // ---------------------------------------- Language Files ----------------------------------------
 
     @Test
-    void textsExistInTheLanguageFile() throws IOException, URISyntaxException {
-        Map<String, String> texts = readLanguageFiles().get(ENGLISH);
+    void textsExistInTheLanguageFile() {
+        Map<String, String> texts = LanguageFiles.readAll().get(LanguageFiles.ENGLISH);
         Set<String> missing = new TreeSet<>();
         Set<String> withFormattingCodes = new TreeSet<>();
         for (String key : getLocalizationKeys()) {
@@ -176,24 +168,24 @@ class PlaceholdersTest {
     }
 
     @Test
-    void languageFileHasNoTextsThatNothingUses() throws IOException, URISyntaxException {
+    void languageFileHasNoTextsThatNothingUses() {
         Set<String> used = getLocalizationKeys();
         for (Placeholder placeholder : BuiltInPlaceholders.getAll()) {
             // The only text that doesn't have to exist
             for (Parameter parameter : placeholder.getParameters()) used.add(parameter.getLocalizationKey() + ".empty");
         }
         Set<String> unused = new TreeSet<>();
-        for (String key : readLanguageFiles().get(ENGLISH).keySet()) {
+        for (String key : LanguageFiles.readAll().get(LanguageFiles.ENGLISH).keySet()) {
             if (key.startsWith(KEY_PREFIX) && !key.startsWith(KEY_PREFIX + "error.") && !used.contains(key)) unused.add(key);
         }
         assertEquals(Set.of(), unused);
     }
 
     @Test
-    void allLanguagesHaveTheSameTexts() throws IOException, URISyntaxException {
-        Map<String, Map<String, String>> languages = readLanguageFiles();
+    void allLanguagesHaveTheSameTexts() {
+        Map<String, Map<String, String>> languages = LanguageFiles.readAll();
         assertTrue(languages.size() >= 14);
-        Set<String> english = languages.get(ENGLISH).keySet();
+        Set<String> english = languages.get(LanguageFiles.ENGLISH).keySet();
         languages.forEach((language, texts) -> {
             Set<String> missing = new TreeSet<>(english);
             missing.removeAll(texts.keySet());
@@ -221,32 +213,12 @@ class PlaceholdersTest {
                 if (parameter.getUnit() != null) keys.add(parameter.getUnit().getLocalizationKey());
             }
         }
-        for (PlaceholderAvailability availability : PlaceholderAvailability.values()) {
-            keys.add(KEY_PREFIX + "availability." + availability.name().toLowerCase(Locale.ROOT) + ".name");
-            keys.add(KEY_PREFIX + "availability." + availability.name().toLowerCase(Locale.ROOT) + ".desc");
+        for (Availability availability : Availability.values()) {
+            keys.add("persephone.availability." + availability.name().toLowerCase(Locale.ROOT) + ".name");
+            keys.add("persephone.availability." + availability.name().toLowerCase(Locale.ROOT) + ".desc");
         }
         for (PlaceholderProblem.Type type : PlaceholderProblem.Type.values()) keys.add(KEY_PREFIX + "problem." + type.name().toLowerCase(Locale.ROOT));
         return keys;
-    }
-
-    /**
-     * @return The texts of all languages, by the name of the file without its ending.
-     */
-    @NotNull
-    private static Map<String, Map<String, String>> readLanguageFiles() throws IOException, URISyntaxException {
-        Path directory = Path.of(PlaceholdersTest.class.getResource("/assets/persephone/lang/" + ENGLISH + ".json").toURI()).getParent();
-        Map<String, Map<String, String>> languages = new TreeMap<>();
-        try (Stream<Path> files = Files.list(directory)) {
-            for (Path file : files.filter(file -> file.toString().endsWith(".json")).toList()) {
-                Map<String, String> texts = new TreeMap<>();
-                try (Reader reader = Files.newBufferedReader(file)) {
-                    JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                    for (String key : json.keySet()) texts.put(key, json.get(key).getAsString());
-                }
-                languages.put(file.getFileName().toString().replace(".json", ""), texts);
-            }
-        }
-        return languages;
     }
 
 }

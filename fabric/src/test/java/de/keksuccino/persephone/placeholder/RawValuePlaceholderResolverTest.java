@@ -23,6 +23,15 @@ class RawValuePlaceholderResolverTest {
     }
 
     @Test
+    void localVariablesWorkAndFollowTheirValues() {
+        RawValuePlaceholderResolver resolver = new RawValuePlaceholderResolver();
+        for (String value : new String[]{"1&a", "2&b"}) {
+            assertEquals("?page=" + value + "&embed", resolver.resolve("?page=$$page&embed", LocalVariables.of("page", () -> value)));
+        }
+        assertEquals("?page=$$page&embed", resolver.resolve("?page=$$page&embed"));
+    }
+
+    @Test
     void valuesWithoutPlaceholdersStayUnchanged() {
         RawValuePlaceholderResolver resolver = new RawValuePlaceholderResolver();
 

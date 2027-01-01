@@ -5,21 +5,18 @@ import de.keksuccino.persephone.level.LevelNames;
 import de.keksuccino.persephone.level.LocalLevels;
 import de.keksuccino.persephone.level.raid.ActiveRaid;
 import de.keksuccino.persephone.level.raid.RaidSnapshot;
-import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinAbstractContainerScreen;
 import de.keksuccino.persephone.placeholder.Placeholder;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.PlaceholderRegistry;
 import de.keksuccino.persephone.placeholder.placeholders.world.WorldValuePlaceholder.PlayerNumber;
 import de.keksuccino.persephone.player.CameraMovement;
 import de.keksuccino.persephone.player.HudInfo;
 import de.keksuccino.persephone.player.PlayerUtils;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.rendering.GuiUtils;
 import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.inventory.SlotWidget;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
@@ -28,6 +25,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,7 +73,7 @@ public final class WorldPlaceholders {
         register(WorldValuePlaceholder.decimal("player_item_use_progress", Category.PLAYER, PlayerUtils::getItemUseProgress).withLegacyIdentifiers("player_item_use_progress_fm"));
         register(WorldValuePlaceholder.wholeNumber("effects_count", Category.PLAYER, player -> player.getActiveEffects().size()));
         register(new ActiveEffectPlaceholder());
-        register(WorldValuePlaceholder.text("player_gamemode", Category.PLAYER, player -> getGameMode()));
+        register(WorldValuePlaceholder.text("player_gamemode", Category.PLAYER, WorldPlaceholders::getGameMode));
     }
 
     private static void registerMount() {
@@ -134,14 +133,14 @@ public final class WorldPlaceholders {
         register(WorldValuePlaceholder.text("world_difficulty", Category.WORLD, player -> player.level().getDifficulty().getSerializedName()));
         register(new LevelNamePlaceholder<>("current_dimension", player -> player.level().dimension(), LevelNames::getDimensionName));
         register(new LevelNamePlaceholder<>("current_biome", player -> player.level().getBiome(player.blockPosition()).unwrapKey().orElse(null), LevelNames::getBiomeName));
-        register(WorldValuePlaceholder.text("current_world_seed", Category.WORLD, PlaceholderAvailability.WORLD_SINGLEPLAYER, player -> getSeed()));
-        register(WorldValuePlaceholder.text("current_server_ip", Category.SERVER, PlaceholderAvailability.WORLD_MULTIPLAYER, WorldPlaceholders::getServerAddress));
+        register(WorldValuePlaceholder.text("current_world_seed", Category.WORLD, Availability.WORLD_SINGLEPLAYER, player -> getSeed()));
+        register(WorldValuePlaceholder.text("current_server_ip", Category.SERVER, Availability.WORLD_MULTIPLAYER, WorldPlaceholders::getServerAddress));
         register(new WorldPlayersListPlaceholder());
         register(new GameruleValuePlaceholder());
     }
 
     private static void registerSaves() {
-        register(new ClientStatePlaceholder("level_save_count", Category.WORLD, PlaceholderAvailability.EVERYWHERE, true, () -> String.valueOf(LocalLevels.count())));
+        register(new ClientStatePlaceholder("level_save_count", Category.WORLD, Availability.EVERYWHERE, true, () -> String.valueOf(LocalLevels.count())));
         register(new LevelSaveNamesPlaceholder());
         register(new LevelSaveDataPlaceholder());
     }
@@ -160,11 +159,11 @@ public final class WorldPlaceholders {
      * These placeholders also have a legacy identifier with {@code _fm} at the end.
      */
     private static void registerClientState(@NotNull String id, @NotNull Category category, @NotNull Supplier<String> value) {
-        register(new ClientStatePlaceholder(id, category, PlaceholderAvailability.WORLD, false, value).withLegacyIdentifiers(id + "_fm"));
+        register(new ClientStatePlaceholder(id, category, Availability.WORLD, false, value).withLegacyIdentifiers(id + "_fm"));
     }
 
     private static void registerRaidValue(@NotNull String id, @NotNull String fallback, @NotNull Function<RaidSnapshot, String> value) {
-        register(new ClientStatePlaceholder(id, Category.WORLD, PlaceholderAvailability.WORLD, true, () -> {
+        register(new ClientStatePlaceholder(id, Category.WORLD, Availability.WORLD, true, () -> {
             RaidSnapshot raid = ActiveRaid.get();
             return (raid != null) ? value.apply(raid) : fallback;
         }));
@@ -178,9 +177,9 @@ public final class WorldPlaceholders {
     }
 
     @Nullable
-    private static String getGameMode() {
-        MultiPlayerGameMode gameMode = Minecraft.getInstance().gameMode;
-        return (gameMode != null) ? gameMode.getPlayerMode().getName() : null;
+    private static String getGameMode(@NotNull LocalPlayer player) {
+        GameType gameMode = PlayerUtils.getGameMode(player);
+        return (gameMode != null) ? gameMode.getName() : null;
     }
 
     @NotNull
@@ -191,9 +190,8 @@ public final class WorldPlaceholders {
 
     @Nullable
     private static String getHoveredItem() {
-        if (!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen)) return null;
-        SlotWidget slot = ((AccessorMixinAbstractContainerScreen) screen).invoke_getHoveredSlot_Persephone();
-        return ((slot != null) && slot.slot().hasItem()) ? InventorySlotPlaceholder.getItemKey(slot.slot().getItem()) : null;
+        Slot slot = GuiUtils.getHoveredSlot();
+        return ((slot != null) && slot.hasItem()) ? InventorySlotPlaceholder.getItemKey(slot.getItem()) : null;
     }
 
     @NotNull

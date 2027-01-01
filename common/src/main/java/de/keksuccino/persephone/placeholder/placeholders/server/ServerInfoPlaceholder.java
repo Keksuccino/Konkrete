@@ -3,9 +3,9 @@ package de.keksuccino.persephone.placeholder.placeholders.server;
 import de.keksuccino.persephone.level.ServerInfo;
 import de.keksuccino.persephone.level.ServerStatusCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -21,7 +21,7 @@ public final class ServerInfoPlaceholder extends BuiltInPlaceholder {
     private final Function<ServerInfo, String> value;
 
     public ServerInfoPlaceholder(@NotNull String id, @NotNull Function<ServerInfo, String> value) {
-        super(id, Category.SERVER, PlaceholderAvailability.EVERYWHERE, SharedParameters.SERVER);
+        super(id, Category.SERVER, Availability.EVERYWHERE, SharedParameters.SERVER);
         this.value = Objects.requireNonNull(value);
     }
 

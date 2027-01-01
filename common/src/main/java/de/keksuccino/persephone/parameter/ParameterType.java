@@ -21,6 +21,7 @@ import java.util.regex.PatternSyntaxException;
  *     <li>{@link #DECIMAL}: {@code getFloat} or {@code getDouble}</li>
  *     <li>{@link #BOOLEAN}: {@code getBoolean}</li>
  *     <li>{@link #CHOICE}: {@code getChoice}</li>
+ *     <li>{@linkplain Parameter#isList() Lists}: {@code getStrings}, {@code getDoubles} or {@code getChoices}</li>
  *     <li>All others: {@code getString}. If the text has a syntax of its own, like a {@link #BLOCK_POS}, the code also has to parse it.</li>
  * </ul>
  */
@@ -77,6 +78,16 @@ public enum ParameterType {
      */
     boolean hasValidSyntax(@NotNull String value) {
         return this.syntax.test(value);
+    }
+
+    /**
+     * If multiple values of this type can stand in a {@linkplain Parameter#isList() list}. That's only the case for types that normally have no commas in their values.
+     */
+    boolean canBeInList() {
+        return switch (this) {
+            case TEXT, INTEGER, DECIMAL, CHOICE, LOOKUP, SERVER_ADDRESS -> true;
+            default -> false;
+        };
     }
 
     private static boolean isMathExpression(@NotNull String value) {

@@ -2,11 +2,11 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
-import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.math.BigDecimal;
@@ -36,7 +36,7 @@ public final class NumberBaseConvertPlaceholder extends BuiltInPlaceholder {
     private final BoundedConcurrentCache<Conversion, Optional<String>> results = new BoundedConcurrentCache<>(256, 262_144L, (conversion, result) -> 128L + conversion.input().length() + result.map(String::length).orElse(0));
 
     public NumberBaseConvertPlaceholder() {
-        super("number_base_convert", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, INPUT, FROM_BASE, TO_BASE);
+        super("number_base_convert", Category.ADVANCED, Availability.EVERYWHERE, INPUT, FROM_BASE, TO_BASE);
     }
 
     @Override

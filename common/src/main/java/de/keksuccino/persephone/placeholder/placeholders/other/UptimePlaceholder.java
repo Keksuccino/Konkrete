@@ -3,8 +3,8 @@ package de.keksuccino.persephone.placeholder.placeholders.other;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import java.util.concurrent.TimeUnit;
@@ -25,7 +25,7 @@ public final class UptimePlaceholder extends BuiltInPlaceholder {
     }
 
     UptimePlaceholder(@NotNull LongSupplier clockNanos) {
-        super("uptime_duration", Category.SYSTEM, PlaceholderAvailability.EVERYWHERE, AS_MILLISECONDS);
+        super("uptime_duration", Category.SYSTEM, Availability.EVERYWHERE, AS_MILLISECONDS);
         this.clockNanos = clockNanos;
         this.startNanos = clockNanos.getAsLong();
     }

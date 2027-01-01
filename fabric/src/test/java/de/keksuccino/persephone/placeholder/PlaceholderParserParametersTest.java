@@ -2,6 +2,7 @@ package de.keksuccino.persephone.placeholder;
 
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
+import de.keksuccino.persephone.registry.Availability;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class PlaceholderParserParametersTest {
     static void registerPlaceholderWithLegacyNames() {
         Parameter text = Parameter.builder("text", ParameterType.TEXT).legacyNames("old", "very old").build();
         Parameter other = Parameter.builder("other", ParameterType.TEXT).build();
-        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(LEGACY_NAMES_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> dps.params.toString()).parameter(text).parameter(other).build());
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(LEGACY_NAMES_IDENTIFIER, Availability.EVERYWHERE, dps -> dps.params.toString()).parameter(text).parameter(other).build());
     }
 
     @Test

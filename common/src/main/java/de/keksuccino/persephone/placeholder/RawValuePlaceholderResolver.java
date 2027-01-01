@@ -45,11 +45,19 @@ public final class RawValuePlaceholderResolver {
      */
     @NotNull
     public String resolve(@NotNull String rawValue) {
+        return this.resolve(rawValue, LocalVariables.EMPTY);
+    }
+
+    /**
+     * Like {@link #resolve(String)}, but the value can also use variables that only exist for it, see {@link LocalVariables}.
+     */
+    @NotNull
+    public String resolve(@NotNull String rawValue, @NotNull LocalVariables variables) {
         Objects.requireNonNull(rawValue);
-        String parsedValue = PlaceholderParser.replacePlaceholders(rawValue);
+        String parsedValue = PlaceholderParser.replacePlaceholders(rawValue, variables, false);
         Resolution last = this.lastResolution;
         if ((last != null) && last.parsedValue().equals(parsedValue) && last.rawValue().equals(rawValue)) return last.resolvedValue();
-        Resolution resolution = new Resolution(rawValue, parsedValue, PlaceholderParser.replacePlaceholdersPreservingFormattingCodes(rawValue));
+        Resolution resolution = new Resolution(rawValue, parsedValue, PlaceholderParser.replacePlaceholders(rawValue, variables, true));
         this.lastResolution = resolution;
         return resolution.resolvedValue();
     }

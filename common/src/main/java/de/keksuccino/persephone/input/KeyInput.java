@@ -9,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import org.lwjgl.sdl.SDLKeyboard;
 import org.lwjgl.sdl.SDLKeycode;
 import org.lwjgl.sdl.SDLScancode;
+import java.util.List;
 
 /**
  * The current state of the keyboard. Use {@link InputHooks} to react to key presses, {@link KeyShortcut} for shortcuts and {@link KeyMappings} for the keybinds in the controls menu.
@@ -52,7 +53,35 @@ public final class KeyInput {
      * @param key {@link InputConstants#UNKNOWN}, which keybinds without a key have, is never held.
      */
     public static boolean isDown(@NotNull InputConstants.Key key) {
-        return (key.getType() == InputConstants.Type.MOUSE) ? MouseInput.isDown(key.getValue()) : isDown(key.getValue());
+        return isDown(key.getType(), key.getValue());
+    }
+
+    /**
+     * Checks if the key or mouse button with this name is really held right now, like {@code key.keyboard.g} or {@code key.mouse.left}. Made for names that people enter or that come from files, because it works with every text.
+     * {@link de.keksuccino.persephone.parameter.ParameterLookups#KEYS} has all names. Fast enough for every frame, and works in every thread.
+     *
+     * <p><b>Always save the names of keys, and never their numbers</b>, because the numbers aren't the same in all versions of Minecraft. {@link InputConstants.Key#getName()} returns the name. Don't read names of people with
+     * {@link InputConstants#getKey(String)}, because it throws exceptions for unknown ones, and some of them break other keys.</p>
+     *
+     * @param name Names that don't exist are never held. That's also the case for keys without a real name, like {@code key.keyboard.400}.
+     */
+    public static boolean isDown(@NotNull String name) {
+        KeyNames.NamedKey key = KeyNames.find(name);
+        return (key != null) && isDown(key.type(), key.number());
+    }
+
+    private static boolean isDown(@NotNull InputConstants.Type type, int number) {
+        return (type == InputConstants.Type.MOUSE) ? MouseInput.isDown(number) : isDown(number);
+    }
+
+    /**
+     * Collects all keys and mouse buttons that Minecraft knows, for example for a list where people pick one.
+     *
+     * @return A new list with the keyboard first. Mouse buttons with a high number are only in there after someone pressed them for the first time.
+     */
+    @NotNull
+    public static List<InputConstants.Key> getKeys() {
+        return KeyNames.getKeys().toList();
     }
 
     /**

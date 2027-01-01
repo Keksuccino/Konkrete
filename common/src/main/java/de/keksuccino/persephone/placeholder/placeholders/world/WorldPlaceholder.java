@@ -2,8 +2,8 @@ package de.keksuccino.persephone.placeholder.placeholders.world;
 
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -22,13 +22,13 @@ public abstract class WorldPlaceholder extends BuiltInPlaceholder {
      * @param fallback The text while there is no value.
      */
     protected WorldPlaceholder(@NotNull String id, @NotNull Category category, @NotNull String fallback, @NotNull Parameter... parameters) {
-        this(id, category, PlaceholderAvailability.WORLD, fallback, parameters);
+        this(id, category, Availability.WORLD, fallback, parameters);
     }
 
     /**
      * For placeholders that only work in some worlds.
      */
-    protected WorldPlaceholder(@NotNull String id, @NotNull Category category, @NotNull PlaceholderAvailability availability, @NotNull String fallback, @NotNull Parameter... parameters) {
+    protected WorldPlaceholder(@NotNull String id, @NotNull Category category, @NotNull Availability availability, @NotNull String fallback, @NotNull Parameter... parameters) {
         super(id, category, availability, parameters);
         this.fallback = fallback;
     }

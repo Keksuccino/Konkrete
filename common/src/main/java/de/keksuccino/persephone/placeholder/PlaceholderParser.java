@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.registry.SkipListeners;
 import de.keksuccino.persephone.text.FormattingCodes;
 import de.keksuccino.persephone.text.Translations;
 import net.minecraft.locale.Language;
@@ -12,7 +13,6 @@ import java.util.ArrayList;
 import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
@@ -47,13 +47,14 @@ import java.util.function.UnaryOperator;
  * <p>Works in every thread and on dedicated servers. Values always come from the side that parses the text, and placeholders never know for which player a text is. So a server can't fill the values
  * of a certain player into a text, and placeholders that only exist on the client, like {@code player_name}, stay in the text there.</p>
  *
- * <p>Placeholders get added with {@link PlaceholderRegistry}, variables with {@link VariableReferences}, and code that reads something right after changing it uses {@link FreshValuesScope}.</p>
+ * <p>Placeholders get added with {@link PlaceholderRegistry}, and variables for all texts with {@link VariableReferences}. Variables that only exist for one text or one thing that runs are
+ * {@link LocalVariables}. Code that reads something right after changing it uses {@link FreshValuesScope}.</p>
  *
  * <p>All mods share one parser, so its settings count for the texts of all mods:</p>
  * <ul>
  *     <li><b>Caching duration:</b> The shortest one wins, see {@link #setCachingDuration}.</li>
  *     <li><b>Processors:</b> All of them run for every text, see {@link #addParsingProcessor}.</li>
- *     <li><b>Variables:</b> The longest name wins, see {@link VariableReferences}.</li>
+ *     <li><b>Variables:</b> The longest name wins, see {@link VariableReferences}. Only {@link LocalVariables} don't count for other texts.</li>
  * </ul>
  */
 public final class PlaceholderParser {
@@ -73,10 +74,12 @@ public final class PlaceholderParser {
     private static final String EMPTY_STRING = "";
 
     private static final Logger LOGGER = LogManager.getLogger();
-    private static final List<Consumer<Placeholder>> SKIP_LISTENERS = new CopyOnWriteArrayList<>();
+    private static final SkipListeners<Placeholder> SKIP_LISTENERS = new SkipListeners<>();
 
     /** The values of parameters skip this processor, see {@link PlaceholderEvaluator}. */
     static final long FORMATTING_CODE_PROCESSOR_ID;
+    /** Only marks when variables get resolved. The parser does that itself, because processors don't know the {@link LocalVariables} of a parse. */
+    static final long VARIABLE_PROCESSOR_ID;
 
     /** The result of {@link #getTextTooLongMessage()} and the language it got translated with. */
     @Nullable
@@ -85,7 +88,7 @@ public final class PlaceholderParser {
     static {
         // Keep this order: formatting codes in the values of variables don't get converted, and processors of mods see the values of variables
         FORMATTING_CODE_PROCESSOR_ID = addParsingProcessor(ParsingProcessorTiming.AFTER_REPLACING_PLACEHOLDERS, FormattingCodes::fromAmpersands);
-        addParsingProcessor(ParsingProcessorTiming.AFTER_REPLACING_PLACEHOLDERS, VariableReferences::resolve);
+        VARIABLE_PROCESSOR_ID = addParsingProcessor(ParsingProcessorTiming.AFTER_REPLACING_PLACEHOLDERS, VariableReferences::resolve);
     }
 
     private PlaceholderParser() {
@@ -111,7 +114,7 @@ public final class PlaceholderParser {
      */
     @NotNull
     public static String replacePlaceholders(@Nullable String text) {
-        return replacePlaceholders(text, false);
+        return replacePlaceholders(text, LocalVariables.EMPTY, false);
     }
 
     /**
@@ -120,7 +123,29 @@ public final class PlaceholderParser {
      */
     @NotNull
     public static String replacePlaceholdersPreservingFormattingCodes(@Nullable String text) {
-        return replacePlaceholders(text, true);
+        return replacePlaceholders(text, LocalVariables.EMPTY, true);
+    }
+
+    /**
+     * Like {@link #replacePlaceholders(String)}, but the text can also use variables that only exist for it, for example the value of a slider in the script of that slider.
+     *
+     * <pre>{@code
+     * String text = PlaceholderParser.replacePlaceholders("Volume: $$value%", LocalVariables.of("value", () -> getVolume()), false);
+     * }</pre>
+     *
+     * <p>Placeholders that return a {@code $$name} get the value of the local variable too, no matter if the text itself has a {@code $$} in it.</p>
+     *
+     * <p>Texts with a {@code $$} in them, or with placeholders that return one, get parsed again every time, because a cached result would be wrong for other variables. All others are as fast as without
+     * local variables.</p>
+     *
+     * @param variables Win over variables of mods with the same name. Values that other people wrote have to be escaped, see {@link LocalVariables}.
+     * @param preserveFormattingCodes If {@code &} formatting codes should stay as they are, like {@link #replacePlaceholdersPreservingFormattingCodes(String)} does it.
+     */
+    @NotNull
+    public static String replacePlaceholders(@Nullable String text, @NotNull LocalVariables variables, boolean preserveFormattingCodes) {
+        if (text == null) return EMPTY_STRING;
+        if (isTooLongToParse(text)) return getTextTooLongMessage();
+        return PlaceholderEvaluator.replacePlaceholders(text, null, false, PlaceholderEvaluator.createParsingContext(variables, preserveFormattingCodes, true), null);
     }
 
     /**
@@ -135,14 +160,7 @@ public final class PlaceholderParser {
     @NotNull
     public static String replacePlaceholdersWithoutLengthLimit(@Nullable String text, boolean preserveFormattingCodes) {
         if (text == null) return EMPTY_STRING;
-        return PlaceholderEvaluator.replacePlaceholders(text, null, false, PlaceholderEvaluator.createParsingContext(preserveFormattingCodes, false), null);
-    }
-
-    @NotNull
-    private static String replacePlaceholders(@Nullable String text, boolean preserveFormattingCodes) {
-        if (text == null) return EMPTY_STRING;
-        if (isTooLongToParse(text)) return getTextTooLongMessage();
-        return PlaceholderEvaluator.replacePlaceholders(text, null, false, PlaceholderEvaluator.createParsingContext(preserveFormattingCodes, true), null);
+        return PlaceholderEvaluator.replacePlaceholders(text, null, false, PlaceholderEvaluator.createParsingContext(LocalVariables.EMPTY, preserveFormattingCodes, false), null);
     }
 
     /**
@@ -277,7 +295,7 @@ public final class PlaceholderParser {
      * <p>Every placeholder only gets reported once until the game closes. Add the listener while the game starts, because it never hears about placeholders that got reported before.</p>
      */
     public static void addSkipListener(@NotNull Consumer<Placeholder> listener) {
-        SKIP_LISTENERS.add(Objects.requireNonNull(listener));
+        SKIP_LISTENERS.add(listener);
     }
 
     public static void removeSkipListener(@NotNull Consumer<Placeholder> listener) {
@@ -285,13 +303,7 @@ public final class PlaceholderParser {
     }
 
     static void notifySkipListeners(@NotNull Placeholder placeholder) {
-        for (Consumer<Placeholder> listener : SKIP_LISTENERS) {
-            try {
-                listener.accept(placeholder);
-            } catch (RuntimeException ex) {
-                LOGGER.error("[PERSEPHONE] A listener for skipped placeholders failed!", ex);
-            }
-        }
+        SKIP_LISTENERS.notifyAbout(placeholder);
     }
 
     // ---------------------------------------- Text Length ----------------------------------------

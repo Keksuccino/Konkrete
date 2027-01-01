@@ -4,8 +4,8 @@ import de.keksuccino.persephone.file.type.MediaKind;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.FormattingCodes;
 import de.keksuccino.persephone.web.WebCache;
@@ -24,7 +24,7 @@ public final class WebTextPlaceholder extends BuiltInPlaceholder {
     private final WebCache<List<String>> webFiles = WebCache.builder(WebContent::lines).build();
 
     public WebTextPlaceholder() {
-        super("web_text", Category.NETWORK, PlaceholderAvailability.EVERYWHERE, LINK);
+        super("web_text", Category.NETWORK, Availability.EVERYWHERE, LINK);
         this.withLegacyIdentifiers("webtext");
     }
 

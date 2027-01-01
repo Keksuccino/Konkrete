@@ -3,8 +3,8 @@ package de.keksuccino.persephone.placeholder.placeholders.advanced;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.TextKind;
 import org.jetbrains.annotations.NotNull;
@@ -25,7 +25,7 @@ public final class SplitTextPlaceholder extends BuiltInPlaceholder {
     private final PatternCache patterns = new PatternCache();
 
     public SplitTextPlaceholder() {
-        super("split_text", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, INPUT, REGEX, MAX_PARTS, SPLIT_INDEX);
+        super("split_text", Category.ADVANCED, Availability.EVERYWHERE, INPUT, REGEX, MAX_PARTS, SPLIT_INDEX);
     }
 
     @Override

@@ -6,13 +6,13 @@ import de.keksuccino.persephone.math.RandomUtils;
 import de.keksuccino.persephone.parameter.NumberUnit;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
-import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFileCache;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFiles;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
 import de.keksuccino.persephone.web.WebCache;
 import de.keksuccino.persephone.web.WebContent;
 import org.jetbrains.annotations.NotNull;
@@ -48,7 +48,7 @@ public final class RandomTextPlaceholder extends BuiltInPlaceholder {
     }
 
     RandomTextPlaceholder(@NotNull PlaceholderFileCache.PathResolver pathResolver, @NotNull LongSupplier clockNanos) {
-        super("random_text", Category.OTHER, PlaceholderAvailability.EVERYWHERE, SOURCE, INTERVAL);
+        super("random_text", Category.OTHER, Availability.EVERYWHERE, SOURCE, INTERVAL);
         this.withLegacyIdentifiers("randomtext");
         this.clockNanos = clockNanos;
         this.files = new PlaceholderFileCache<>("Persephone-RandomTextPlaceholder", pathResolver, FileUtils::readLines, List.of());

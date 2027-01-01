@@ -1,5 +1,7 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.registry.Availability;
+import de.keksuccino.persephone.threading.MainThread;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,12 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PlaceholderParserPreviewTest {
 
     private static final AtomicInteger EVALUATIONS = new AtomicInteger();
-    private static final Placeholder WORLD = create("preview_test_world", PlaceholderAvailability.WORLD);
-    private static final Placeholder LOADING = create("preview_test_loading", PlaceholderAvailability.GAME_LOADING, PlaceholderAvailability.WORLD_LOADING);
-    private static final Placeholder OTHER = create("preview_test_other", PlaceholderAvailability.OTHER);
+    private static final Placeholder WORLD = create("preview_test_world", Availability.WORLD);
+    private static final Placeholder LOADING = create("preview_test_loading", Availability.GAME_LOADING, Availability.WORLD_LOADING);
+    private static final Placeholder OTHER = create("preview_test_other", Availability.OTHER);
 
     @NotNull
-    private static Placeholder create(@NotNull String identifier, @NotNull PlaceholderAvailability... availability) {
+    private static Placeholder create(@NotNull String identifier, @NotNull Availability... availability) {
         return SimplePlaceholder.builder(identifier, List.of(availability), dps -> {
             EVALUATIONS.incrementAndGet();
             return "<" + dps.getValue("text") + ">";
@@ -58,11 +60,11 @@ class PlaceholderParserPreviewTest {
 
     @AfterEach
     void restoreGlobalState() {
-        PlaceholderAvailability.setCurrentCheck(null);
+        Availability.setCurrentCheck(null);
     }
 
-    private static void setPlaces(@NotNull PlaceholderAvailability... places) {
-        PlaceholderAvailability.setCurrentCheck(Set.of(places)::contains);
+    private static void setPlaces(@NotNull Availability... places) {
+        Availability.setCurrentCheck(Set.of(places)::contains);
     }
 
     private static void assertStaysRaw(@NotNull String text, @NotNull Placeholder... unavailable) {
@@ -130,13 +132,13 @@ class PlaceholderParserPreviewTest {
 
     @Test
     void placeholdersGetReplacedInOneOfTheirPlaces() {
-        setPlaces(PlaceholderAvailability.WORLD_LOADING);
+        setPlaces(Availability.WORLD_LOADING);
         assertEquals(new PlaceholderPreview("<1>", List.of()), PlaceholderParser.preview(text(LOADING, "1")));
         assertStaysRaw(text(WORLD, "1"), WORLD);
-        setPlaces(PlaceholderAvailability.WORLD);
+        setPlaces(Availability.WORLD);
         assertEquals(new PlaceholderPreview("<<1>>", List.of()), PlaceholderParser.preview(text(WORLD, text(WORLD, "1"))));
         // Nobody knows if this place is there right now
-        setPlaces(PlaceholderAvailability.values());
+        setPlaces(Availability.values());
         assertStaysRaw(text(OTHER, "1"), OTHER);
     }
 
@@ -176,12 +178,12 @@ class PlaceholderParserPreviewTest {
 
     @Test
     void clientPlaceholdersAreNeverAvailableOnDedicatedServers() {
-        Placeholder clientOnly = SimplePlaceholder.builder("preview_test_client", PlaceholderAvailability.EVERYWHERE, dps -> "client").clientOnly().build();
+        Placeholder clientOnly = SimplePlaceholder.builder("preview_test_client", Availability.EVERYWHERE, dps -> "client").clientOnly().build();
         PlaceholderRegistry.register("persephone_test", clientOnly);
         AtomicInteger skips = new AtomicInteger();
         Consumer<Placeholder> listener = ignored -> skips.incrementAndGet();
         PlaceholderParser.addSkipListener(listener);
-        PlaceholderAvailability.setCurrentCheck(null);
+        Availability.setCurrentCheck(null);
         MainThread.setSide(new MainThread.Side(false, () -> true));
         try {
             assertStaysRaw("{\"placeholder\":\"preview_test_client\"}", clientOnly);
@@ -195,11 +197,11 @@ class PlaceholderParserPreviewTest {
 
     @Test
     void dedicatedServersAlwaysHaveAWorld() {
-        PlaceholderAvailability.setCurrentCheck(null);
+        Availability.setCurrentCheck(null);
         MainThread.setSide(new MainThread.Side(false, () -> true));
         try {
-            Set<PlaceholderAvailability> current = Set.of(PlaceholderAvailability.EVERYWHERE, PlaceholderAvailability.WORLD, PlaceholderAvailability.WORLD_MULTIPLAYER);
-            for (PlaceholderAvailability place : PlaceholderAvailability.values()) assertEquals(current.contains(place), place.isCurrent(), place.name());
+            Set<Availability> current = Set.of(Availability.EVERYWHERE, Availability.WORLD, Availability.WORLD_MULTIPLAYER);
+            for (Availability place : Availability.values()) assertEquals(current.contains(place), place.isCurrent(), place.name());
             assertTrue(WORLD.isAvailable());
             assertFalse(LOADING.isAvailable());
         } finally {

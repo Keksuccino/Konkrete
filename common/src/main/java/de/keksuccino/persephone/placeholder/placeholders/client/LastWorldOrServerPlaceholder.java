@@ -5,8 +5,8 @@ import de.keksuccino.persephone.level.LastLevelTracker;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import org.jetbrains.annotations.NotNull;
@@ -29,7 +29,7 @@ public final class LastWorldOrServerPlaceholder extends BuiltInPlaceholder {
     }
 
     LastWorldOrServerPlaceholder(@NotNull Supplier<LastLevel> lastLevel) {
-        super("last_world_server", Category.WORLD, PlaceholderAvailability.EVERYWHERE, TYPE, FULL_WORLD_PATH);
+        super("last_world_server", Category.WORLD, Availability.EVERYWHERE, TYPE, FULL_WORLD_PATH);
         this.lastLevel = Objects.requireNonNull(lastLevel);
     }
 

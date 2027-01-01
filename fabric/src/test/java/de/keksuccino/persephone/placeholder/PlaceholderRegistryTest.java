@@ -2,6 +2,7 @@ package de.keksuccino.persephone.placeholder;
 
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -160,7 +161,7 @@ class PlaceholderRegistryTest {
             assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_invalid", List.of(legacyIdentifier), null)), legacyIdentifier);
         }
         assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", new TestPlaceholder("registry_test_invalid", null, () -> parameters("same", "same"))));
-        assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder("registry_test_invalid", List.<PlaceholderAvailability>of(), dps -> "").build()));
+        assertThrows(IllegalArgumentException.class, () -> PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder("registry_test_invalid", List.<Availability>of(), dps -> "").build()));
         assertNull(PlaceholderRegistry.getPlaceholder("registry_test_invalid"));
         assertEquals(revision, PlaceholderRegistry.getRevision());
         // Legacy identifiers can have all other characters
@@ -299,8 +300,8 @@ class PlaceholderRegistryTest {
         }
 
         @Override
-        public @NotNull List<PlaceholderAvailability> getAvailability() {
-            return List.of(PlaceholderAvailability.EVERYWHERE);
+        public @NotNull List<Availability> getAvailability() {
+            return List.of(Availability.EVERYWHERE);
         }
 
         @Override

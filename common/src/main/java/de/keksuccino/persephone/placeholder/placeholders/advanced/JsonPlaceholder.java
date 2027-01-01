@@ -4,14 +4,14 @@ import de.keksuccino.persephone.file.FileUtils;
 import de.keksuccino.persephone.file.type.MediaKind;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
-import de.keksuccino.persephone.placeholder.BoundedConcurrentCache;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFileCache;
 import de.keksuccino.persephone.placeholder.placeholders.PlaceholderFiles;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.FormattingCodes;
+import de.keksuccino.persephone.util.BoundedConcurrentCache;
 import de.keksuccino.persephone.web.WebCache;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -34,7 +34,7 @@ public final class JsonPlaceholder extends BuiltInPlaceholder {
     }
 
     JsonPlaceholder(@NotNull PlaceholderFileCache.PathResolver pathResolver) {
-        super("json", Category.ADVANCED, PlaceholderAvailability.EVERYWHERE, SOURCE, PATH);
+        super("json", Category.ADVANCED, Availability.EVERYWHERE, SOURCE, PATH);
         // The lines get joined without line breaks, so a text with a line break in it, which isn't allowed in JSON, still works
         this.files = new PlaceholderFileCache<>("Persephone-JsonPlaceholder", pathResolver, file -> JsonDocument.parse(String.join("", FileUtils.readLines(file))), MISSING_FILE);
         this.webDocuments = WebCache.builder(content -> JsonDocument.parse(content.text())).build();

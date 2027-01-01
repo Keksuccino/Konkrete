@@ -63,11 +63,29 @@ class ParameterListTest {
         for (String value : List.of("LINES", "last_lines", "linse")) assertRejected(MODE, text("other").onlyWhen("mode", value).build());
         for (String value : List.of("TRUE", "yes")) assertRejected(REGEX, text("other").typeWhen("use_regex", value, ParameterType.REGEX).build());
         assertRejected(COUNT, text("other").onlyWhen("count", " 5").build());
+        assertRejected(MODE, text("other").lookupWhen("missing", "all", ParameterLookups.ITEMS).build());
+        assertRejected(MODE, text("other").lookupWhen("mode", "last_lines", ParameterLookups.ITEMS).build());
         // The order doesn't matter
         Parameter dependent = text("other").onlyWhen("mode", "lines").build();
         ParameterList list = ParameterList.of(List.of(dependent, MODE));
         assertTrue(list.isUsed(dependent, values("mode", "lines")));
         assertFalse(list.isUsed(dependent, values("mode", "all")));
+    }
+
+    /**
+     * Nobody knows if one entry or all of them have to fit.
+     */
+    @Test
+    void nothingCanDependOnAList() {
+        Parameter list = text("list").list().build();
+        assertRejected(list, text("other").onlyWhen("list", "a").build());
+        assertRejected(list, text("other").typeWhen("list", "a", ParameterType.REGEX).build());
+        assertRejected(list, text("other").lookupWhen("list", "a", ParameterLookups.ITEMS).build());
+        // Lists themselves can depend on everything else
+        Parameter dependent = list.toBuilder().onlyWhen("mode", "lines").typeWhen("use_regex", "true", ParameterType.INTEGER).build();
+        ParameterList parameters = ParameterList.of(List.of(MODE, REGEX, dependent));
+        assertTrue(parameters.isUsed(dependent, values("mode", "lines")));
+        assertEquals(ParameterType.INTEGER, parameters.getType(dependent, values("use_regex", "true")));
     }
 
     @Test
@@ -121,6 +139,23 @@ class ParameterListTest {
     }
 
     @Test
+    void theFirstFittingConditionDecidesTheLookup() {
+        Parameter tag = text("tag").lookup(ParameterLookups.ITEMS).lookupWhen("mode", "lines", ParameterLookups.MODS).lookupWhen("use_regex", "true", ParameterLookups.KEYBINDS).build();
+        ParameterList list = ParameterList.of(List.of(MODE, REGEX, tag));
+        assertEquals(ParameterLookups.ITEMS, list.getLookup(tag, new ParameterValues()));
+        assertEquals(ParameterLookups.MODS, list.getLookup(tag, values("mode", " Last_Lines")));
+        assertEquals(ParameterLookups.KEYBINDS, list.getLookup(tag, values("use_regex", "TRUE")));
+        assertEquals(ParameterLookups.MODS, list.getLookup(tag, values("mode", "lines", "use_regex", "true")));
+        assertNull(list.getLookup(MODE, new ParameterValues()));
+        // No normal lookup is needed, but then there are no suggestions if nothing fits
+        Parameter withoutNormalOne = Parameter.builder("tag", ParameterType.LOOKUP).lookupWhen("mode", "lines", ParameterLookups.MODS).build();
+        ParameterList other = ParameterList.of(List.of(MODE, withoutNormalOne));
+        assertNull(other.getLookup(withoutNormalOne, new ParameterValues()));
+        assertEquals(List.of(), other.getLookupEntries(withoutNormalOne, new ParameterValues()));
+        assertEquals("", withoutNormalOne.getInitialValue());
+    }
+
+    @Test
     void renamesLegacyNames() {
         ParameterList list = ParameterList.of(List.of(MODE, NAME));
         Map<String, String> values = new LinkedHashMap<>();
@@ -138,6 +173,8 @@ class ParameterListTest {
     void knowsWhatParametersDependOn() {
         assertEquals(Set.of(), MODE.getDependencies());
         assertEquals(Set.of("mode", "use_regex"), text("other").onlyWhen("mode", "lines", "all").typeWhen("use_regex", "true", ParameterType.REGEX).typeWhen("mode", "all", ParameterType.INTEGER).build().getDependencies());
+        // Suggestions never decide if a value is valid
+        assertEquals(Set.of(), text("other").lookupWhen("mode", "lines", ParameterLookups.ITEMS).build().getDependencies());
     }
 
     private static void assertRejected(@NotNull Parameter... parameters) {

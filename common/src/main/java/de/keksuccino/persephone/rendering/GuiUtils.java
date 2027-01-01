@@ -1,13 +1,17 @@
 package de.keksuccino.persephone.rendering;
 
+import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinAbstractContainerScreen;
 import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinGui;
 import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.inventory.Slot;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.function.Consumer;
@@ -40,6 +44,16 @@ public final class GuiUtils {
     public static Overlay getOverlay() {
         Gui gui = Minecraft.getInstance().gui;
         return (gui != null) ? gui.overlay() : null;
+    }
+
+    /**
+     * The slot under the mouse in the open inventory, chest or similar screen. NULL if there is none. Empty slots count too, so ask {@link Slot#hasItem()} if there has to be an item.
+     */
+    @Nullable
+    public static Slot getHoveredSlot() {
+        if (!(getScreen() instanceof AbstractContainerScreen<?> screen)) return null;
+        SlotWidget slot = ((AccessorMixinAbstractContainerScreen) screen).invoke_getHoveredSlot_Persephone();
+        return (slot != null) ? slot.slot() : null;
     }
 
     /**

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.registry.Availability;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -176,7 +177,7 @@ class PlaceholderTemplateTest {
 
     @NotNull
     private static PlaceholderEvaluator.ParsingContext context() {
-        return PlaceholderEvaluator.createParsingContext(false, true);
+        return PlaceholderEvaluator.createParsingContext(LocalVariables.EMPTY, false, true);
     }
 
     private static void await(@NotNull CountDownLatch latch) {
@@ -190,7 +191,7 @@ class PlaceholderTemplateTest {
 
     private static void registerConstant(@NotNull String identifier, @NotNull String replacement) {
         if (PlaceholderRegistry.getPlaceholder(identifier) != null) return;
-        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(identifier, PlaceholderAvailability.EVERYWHERE, dps -> replacement).build());
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(identifier, Availability.EVERYWHERE, dps -> replacement).build());
     }
 
 }

@@ -98,7 +98,7 @@ class PlaceholderParserTextLengthLimitTest {
     @Test
     void textsOfTheMaximumLengthGetCachedByEveryCacheTheyGoThrough() {
         TestPlaceholderCaching.on();
-        PlaceholderEvaluator.ParsingContext context = PlaceholderEvaluator.createParsingContext(false, true);
+        PlaceholderEvaluator.ParsingContext context = PlaceholderEvaluator.createParsingContext(LocalVariables.EMPTY, false, true);
         String[] texts = new String[LONG_TEXTS_PER_CACHE];
         PlaceholderTemplate[] templates = new PlaceholderTemplate[LONG_TEXTS_PER_CACHE];
         for (int i = 0; i < LONG_TEXTS_PER_CACHE; i++) {

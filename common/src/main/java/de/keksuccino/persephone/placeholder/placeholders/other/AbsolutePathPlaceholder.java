@@ -6,8 +6,8 @@ import de.keksuccino.persephone.file.PathUtils;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import de.keksuccino.persephone.text.FormattingCodes;
 import org.jetbrains.annotations.NotNull;
@@ -30,7 +30,7 @@ public final class AbsolutePathPlaceholder extends BuiltInPlaceholder {
     }
 
     AbsolutePathPlaceholder(@NotNull Supplier<Path> gameDirectory) {
-        super("absolute_path", Category.FILES, PlaceholderAvailability.EVERYWHERE, SHORT_PATH);
+        super("absolute_path", Category.FILES, Availability.EVERYWHERE, SHORT_PATH);
         this.gameDirectory = Suppliers.memoize(() -> PathUtils.toPortableString(gameDirectory.get()));
     }
 

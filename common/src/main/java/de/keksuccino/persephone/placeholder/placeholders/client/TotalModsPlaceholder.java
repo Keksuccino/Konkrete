@@ -3,9 +3,9 @@ package de.keksuccino.persephone.placeholder.placeholders.client;
 import de.keksuccino.persephone.file.FileFinder;
 import de.keksuccino.persephone.file.MinecraftDirectories;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
-import de.keksuccino.persephone.placeholder.PlaceholderAvailability;
 import de.keksuccino.persephone.placeholder.placeholders.BuiltInPlaceholder;
 import de.keksuccino.persephone.platform.Services;
+import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -24,7 +24,7 @@ public final class TotalModsPlaceholder extends BuiltInPlaceholder {
     private static final int MODS_WITHOUT_FILE = 2;
 
     public TotalModsPlaceholder() {
-        super("total_mods", Category.SYSTEM, PlaceholderAvailability.EVERYWHERE);
+        super("total_mods", Category.SYSTEM, Availability.EVERYWHERE);
         this.withLegacyIdentifiers("totalmods");
     }
 

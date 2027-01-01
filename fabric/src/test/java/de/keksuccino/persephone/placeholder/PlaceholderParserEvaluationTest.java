@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.registry.Availability;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -164,7 +165,7 @@ class PlaceholderParserEvaluationTest {
 
     @Test
     void placeholderErrorsAreNotCaught() {
-        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(ERROR_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> {
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(ERROR_IDENTIFIER, Availability.EVERYWHERE, dps -> {
             throw new TestError();
         }).build());
         String placeholder = "{\"placeholder\":\"" + ERROR_IDENTIFIER + "\"}";

@@ -1,4 +1,4 @@
-package de.keksuccino.persephone.placeholder;
+package de.keksuccino.persephone.util;
 
 import org.jetbrains.annotations.NotNull;
 import java.util.Objects;

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.registry.Availability;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,10 +25,10 @@ class PlaceholderParserParameterOrderTest {
 
     @BeforeAll
     static void registerPlaceholders() {
-        SimplePlaceholder.Builder builder = SimplePlaceholder.builder(IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> String.join("", dps.params.keySet()));
+        SimplePlaceholder.Builder builder = SimplePlaceholder.builder(IDENTIFIER, Availability.EVERYWHERE, dps -> String.join("", dps.params.keySet()));
         for (String name : "abcdef".split("")) builder.parameter(name, "");
         PlaceholderRegistry.register("persephone_test", builder.build());
-        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(VALUE_IDENTIFIER, PlaceholderAvailability.EVERYWHERE, dps -> {
+        PlaceholderRegistry.register("persephone_test", SimplePlaceholder.builder(VALUE_IDENTIFIER, Availability.EVERYWHERE, dps -> {
             REPLACED_VALUES.add(dps.getValue("name"));
             return "";
         }).parameter("name", "").build());
