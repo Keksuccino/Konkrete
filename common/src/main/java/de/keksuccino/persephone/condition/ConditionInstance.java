@@ -221,12 +221,13 @@ public final class ConditionInstance implements ConditionNode {
     /**
      * The mod that the condition belongs to, also if it isn't installed, so user interfaces can tell what's missing.
      *
-     * @return NULL if the condition isn't registered, and the file doesn't tell the mod.
+     * @return NULL if the condition isn't registered, and neither the file nor {@link ConditionRegistry#declareClientOnly} tell the mod.
      */
     @Nullable
     public String getModId() {
         DescribableRegistry.Registration<Condition> registration = this.getSetup().registration();
-        return (registration != null) ? registration.modId() : this.modId;
+        if (registration != null) return registration.modId();
+        return (this.modId != null) ? this.modId : ConditionRegistry.getClientOnlyMod(this.conditionIdentifier);
     }
 
     /**
@@ -339,14 +340,17 @@ public final class ConditionInstance implements ConditionNode {
         if ((assumedMet != null) && assumedMet.contains(this)) return assumedResult;
         Setup setup = this.getSetup();
         if (setup.registration() == null) {
-            ConditionRegistry.reportUnknownCondition(this.conditionIdentifier, this.modId);
+            ConditionRegistry.reportUnknownCondition(this.conditionIdentifier, this.getModId());
             return setup.resultIfUnknown();
         }
         Condition condition = setup.registration().entry();
         if (!condition.canCheck(context)) return ConditionResult.NOT_MET;
         try {
             ConditionContext ownContext = (context == ConditionContext.DEFAULT) ? this.defaultContext : context.withInstance(this);
-            return ConditionResult.of(condition.isMet(setup.replacePlaceholders(context.getVariables()), ownContext) != this.negated);
+            ParameterValues values = setup.replacePlaceholders(context.getVariables());
+            // The opposite of an assumed result, so the outermost group isn't met because of something that nobody knows yet
+            if (condition.isLoading(values, ownContext)) return ConditionResult.of(assumedResult == ConditionResult.NOT_MET);
+            return ConditionResult.of(condition.isMet(values, ownContext) != this.negated);
         } catch (Exception ex) {
             // Not the message, because it can be different every time
             if (LOG_COOLDOWN.tryAcquire(condition.getIdentifier() + ex.getClass().getName(), System.currentTimeMillis())) LOGGER.error("[PERSEPHONE] Failed to check the condition '{}'!", condition.getIdentifier(), ex);
@@ -528,7 +532,8 @@ public final class ConditionInstance implements ConditionNode {
             DescribableRegistry.Registration<Condition> registration = ConditionRegistry.getRegistration(conditionIdentifier);
             ParameterValues values = new ParameterValues((registration != null) ? registration.parameters().toRealNames(params) : params);
             ValueSlot[] slots = values.params.entrySet().stream().map(param -> new ValueSlot(param.getKey(), param.getValue(), new RawValuePlaceholderResolver())).toArray(ValueSlot[]::new);
-            boolean missingMod = (registration == null) && !conditionExists && ((modId == null) || !Services.PLATFORM.isModLoaded(modId));
+            boolean exists = (registration != null) || conditionExists || (ConditionRegistry.getClientOnlyMod(conditionIdentifier) != null);
+            boolean missingMod = !exists && ((modId == null) || !Services.PLATFORM.isModLoaded(modId));
             return new Setup(registryRevision, registration, values, slots, missingMod ? ConditionResult.SKIPPED : ConditionResult.NOT_MET);
         }
 

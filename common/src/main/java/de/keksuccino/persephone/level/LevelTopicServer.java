@@ -54,14 +54,21 @@ public final class LevelTopicServer {
     public static void tick() {
         if (PLAYERS.isEmpty()) return;
         PLAYERS.forEach((connection, topics) -> {
-            if (!connection.player.hasDisconnected()) topics.tickStructures(connection.player);
+            if (connection.player.hasDisconnected()) return;
+            topics.tickStructures(connection.player);
+            topics.tickRaids(connection.player);
         });
     }
 
     private static final class PlayerTopics {
 
+        /** Every raid tells the player about itself in its own tick, and the player can subscribe in the middle of a tick. So after this many ticks, all of them did it. */
+        private static final int TICKS_UNTIL_RAIDS_KNOWN = 2;
+
         @Nullable
         private Object raids;
+        private int raidTicks = 0;
+        private boolean raidsKnown = false;
         private final Map<StructurePrecision, StructureTracker> structures = new EnumMap<>(StructurePrecision.class);
 
         private void set(@NotNull Set<LevelTopic> topics) {
@@ -69,6 +76,8 @@ public final class LevelTopicServer {
                 this.raids = null;
             } else if (this.raids == null) {
                 this.raids = new Object();
+                this.raidTicks = 0;
+                this.raidsKnown = false;
             }
             for (StructurePrecision precision : StructurePrecision.values()) {
                 if (topics.contains(LevelTopic.of(precision))) {
@@ -77,6 +86,11 @@ public final class LevelTopicServer {
                     this.structures.remove(precision);
                 }
             }
+        }
+
+        private void tickRaids(@NotNull ServerPlayer player) {
+            if ((this.raids == null) || this.raidsKnown || (++this.raidTicks < TICKS_UNTIL_RAIDS_KNOWN)) return;
+            this.raidsKnown = PersephonePackets.CHANNEL.sendToPlayer(player, new RaidsKnownPacket()).isSent();
         }
 
         private void tickStructures(@NotNull ServerPlayer player) {

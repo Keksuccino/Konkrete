@@ -34,7 +34,8 @@ public final class Cpu {
      * Java measures the usage since the last time it got asked for it. Asking for it multiple times within a few milliseconds only returns nonsense like 0% or 100%, so there has to be some time in between.
      */
     private static final Duration USAGE_INTERVAL = Duration.ofMillis(500L);
-    private static final RefreshingCache<String, Usage> USAGE = RefreshingCache.<String, Usage>builder("Persephone-CpuUsage", (key, previousUsage) -> measureUsage()).refreshAfter(USAGE_INTERVAL).maxEntries(1).build();
+    private static final Duration FORGET_USAGE_AFTER = Duration.ofMinutes(1L);
+    private static final RefreshingCache<String, Usage> USAGE = RefreshingCache.<String, Usage>builder("Persephone-CpuUsage", (key, previousUsage) -> measureUsage()).refreshAfter(USAGE_INTERVAL).forgetUnusedAfter(FORGET_USAGE_AFTER).maxEntries(1).build();
 
     private Cpu() {
     }
@@ -43,7 +44,7 @@ public final class Cpu {
      * Tells how much all programs together use the CPU. Never blocks.
      *
      * <p><b>Call this regularly, for example in every frame or once per second.</b> Every call returns the result of the last measurement, and starts a new one in the background if that is older
-     * than half a second. So the very first call always returns 0, and the first call after a long break returns an old value.</p>
+     * than half a second. So the very first call always returns 0, and the first one after more than a minute without a call too.</p>
      *
      * @return From 0 (nothing) to 1 (all cores are busy). Also 0 for the first calls, because Java can need two measurements until it knows the usage, and if the system doesn't tell it.
      */

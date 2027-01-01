@@ -2,6 +2,7 @@ package de.keksuccino.persephone.web;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.function.Executable;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +11,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,7 +23,10 @@ class InternetStatusTest {
     private volatile boolean connected = true;
     private final AtomicInteger checks = new AtomicInteger();
 
+    private volatile Executable beforeCheck = () -> {};
+
     private boolean checkConnection() {
+        assertDoesNotThrow(this.beforeCheck);
         this.checks.incrementAndGet();
         return this.connected;
     }
@@ -90,6 +95,23 @@ class InternetStatusTest {
         assertTrue(status.isRunning(), "Listeners always need the status");
         status.remove(listener);
         while (status.isRunning()) Thread.sleep(1L);
+    }
+
+    /** The last status could be hours old, so nothing may use it anymore. */
+    @Test
+    void theStatusIsUnknownUntilTheFirstCheckAfterABreak() throws Exception {
+        InternetStatus status = new InternetStatus(this::checkConnection, Duration.ofMillis(5L), Duration.ofMillis(50L));
+        assertFalse(status.hasStatus());
+        assertTrue(status.requestCheck().get());
+        assertTrue(status.hasStatus());
+        while (status.isRunning()) Thread.sleep(1L);
+        CountDownLatch answer = new CountDownLatch(1);
+        this.beforeCheck = answer::await;
+        assertFalse(status.getStatus());
+        assertFalse(status.hasStatus());
+        answer.countDown();
+        assertTrue(status.requestCheck().get());
+        assertTrue(status.hasStatus());
     }
 
     @Test

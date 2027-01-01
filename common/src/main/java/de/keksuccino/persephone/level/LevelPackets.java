@@ -34,6 +34,7 @@ public final class LevelPackets {
             if (packet.precision() != null) PlayerStructures.of(packet.precision()).update(toIdentifiers(packet.structures()));
         });
         PersephonePackets.CHANNEL.clientbound("raid", RaidPacket.class).register((packet, connection) -> ActiveRaid.update(packet));
+        PersephonePackets.CHANNEL.clientbound("raids_known", RaidsKnownPacket.class).register((packet, connection) -> ActiveRaid.markAsKnown());
     }
 
     @NotNull

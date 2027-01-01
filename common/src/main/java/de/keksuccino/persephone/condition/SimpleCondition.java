@@ -32,12 +32,14 @@ public final class SimpleCondition extends Condition {
 
     private final BiPredicate<ParameterValues, ConditionContext> check;
     private final ConfigurableSettings settings;
+    private final BiPredicate<ParameterValues, ConditionContext> loadingCheck;
     private final boolean sideEffects;
 
-    private SimpleCondition(@NotNull ConfigurableSettings settings, @NotNull BiPredicate<ParameterValues, ConditionContext> check, boolean sideEffects) {
+    private SimpleCondition(@NotNull ConfigurableSettings settings, @NotNull BiPredicate<ParameterValues, ConditionContext> check, @NotNull BiPredicate<ParameterValues, ConditionContext> loadingCheck, boolean sideEffects) {
         super(settings.id());
         this.settings = settings;
         this.check = check;
+        this.loadingCheck = loadingCheck;
         this.sideEffects = sideEffects;
     }
 
@@ -94,6 +96,11 @@ public final class SimpleCondition extends Condition {
     @Override
     public boolean isMet(@NotNull ParameterValues values, @NotNull ConditionContext context) {
         return this.check.test(values, context);
+    }
+
+    @Override
+    public boolean isLoading(@NotNull ParameterValues values, @NotNull ConditionContext context) {
+        return this.loadingCheck.test(values, context);
     }
 
     @Override
@@ -176,6 +183,7 @@ public final class SimpleCondition extends Condition {
     public static final class Builder extends ConfigurableBuilder<Builder> {
 
         private final BiPredicate<ParameterValues, ConditionContext> check;
+        private BiPredicate<ParameterValues, ConditionContext> loadingCheck = (values, context) -> false;
         private boolean sideEffects = false;
 
         private Builder(@NotNull String id, @NotNull List<Availability> availability, @NotNull BiPredicate<ParameterValues, ConditionContext> check) {
@@ -190,6 +198,17 @@ public final class SimpleCondition extends Condition {
         }
 
         /**
+         * For conditions that have to wait for something, like the answer of a website. They aren't met while this returns true, also if they are negated.
+         *
+         * @param loadingCheck Has to start loading the value if nothing did that yet, see {@link Condition#isLoading(ParameterValues, ConditionContext)}.
+         */
+        @NotNull
+        public Builder loadingWhile(@NotNull BiPredicate<ParameterValues, ConditionContext> loadingCheck) {
+            this.loadingCheck = Objects.requireNonNull(loadingCheck);
+            return this;
+        }
+
+        /**
          * For conditions that change something when they get checked, see {@link Condition#hasSideEffects()}.
          */
         @NotNull
@@ -200,7 +219,7 @@ public final class SimpleCondition extends Condition {
 
         @NotNull
         public SimpleCondition build() {
-            return new SimpleCondition(this.createSettings(), this.check, this.sideEffects);
+            return new SimpleCondition(this.createSettings(), this.check, this.loadingCheck, this.sideEffects);
         }
 
     }

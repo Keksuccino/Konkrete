@@ -33,7 +33,7 @@ public record ServerInfo(@NotNull State state, @NotNull Component motd, @Nullabl
 
     public enum State {
 
-        /** The server got asked for the first time and didn't answer yet. */
+        /** The server got asked, and there is no answer yet. */
         PINGING,
         ONLINE,
         /** The server didn't answer, or it doesn't exist. */

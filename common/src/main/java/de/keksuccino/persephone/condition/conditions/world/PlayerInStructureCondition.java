@@ -53,6 +53,13 @@ public final class PlayerInStructureCondition extends ServerDataCondition {
         return (structure != null) && (precision != null) && ClientState.isInStructure(structure, precision);
     }
 
+    @Override
+    protected boolean isKnownOnClient(@NotNull ParameterValues values) {
+        StructurePrecision precision = getPrecision(values);
+        // No answer would help a value that makes no sense
+        return (precision == null) || ClientState.areStructuresKnown(precision);
+    }
+
     @Nullable
     private static Identifier getStructure(@NotNull ParameterValues values) {
         return Identifier.tryParse(values.getString(STRUCTURE).strip());
@@ -73,6 +80,10 @@ public final class PlayerInStructureCondition extends ServerDataCondition {
 
         private static boolean isInStructure(@NotNull Identifier structure, @NotNull StructurePrecision precision) {
             return PlayerStructures.of(precision).contains(structure);
+        }
+
+        private static boolean areStructuresKnown(@NotNull StructurePrecision precision) {
+            return PlayerStructures.of(precision).isKnown();
         }
 
     }

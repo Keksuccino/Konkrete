@@ -10,8 +10,12 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -25,6 +29,9 @@ public final class ConditionRegistry {
 
     private static final DescribableRegistry<Condition> REGISTRY = new DescribableRegistry<>("condition");
     private static final SkipListeners<Condition> SKIP_LISTENERS = new SkipListeners<>();
+    /** The mods of conditions that only exist on the client, by the identifier of the condition. */
+    private static final Map<String, String> CLIENT_ONLY_MODS = new ConcurrentHashMap<>();
+    private static final AtomicLong DECLARATIONS = new AtomicLong();
 
     private ConditionRegistry() {
     }
@@ -45,6 +52,29 @@ public final class ConditionRegistry {
     public static void register(@NotNull String modId, @NotNull Condition condition) {
         if (condition.getAvailability().isEmpty()) throw new IllegalArgumentException("[PERSEPHONE] The condition '" + condition.getIdentifier() + "' has to work somewhere!");
         REGISTRY.register(modId, condition);
+    }
+
+    /**
+     * Tells dedicated servers which conditions your mod only registers on the client. Without that, a server can't tell them from the conditions of missing mods if a file doesn't say which mod they belong to, like most files that people
+     * write by hand. They would get {@linkplain ConditionResult#SKIPPED skipped} then, and with it, they are never met.
+     *
+     * <p>Call this on both sides, or only on dedicated servers. It doesn't matter if it happens before or after registering the conditions.</p>
+     *
+     * @param modId The mod that the conditions belong to.
+     * @param identifiers Also the {@linkplain Condition#getLegacyIdentifiers() legacy ones}.
+     */
+    public static void declareClientOnly(@NotNull String modId, @NotNull Collection<String> identifiers) {
+        Objects.requireNonNull(modId);
+        for (String identifier : identifiers) CLIENT_ONLY_MODS.putIfAbsent(identifier, modId);
+        DECLARATIONS.incrementAndGet();
+    }
+
+    /**
+     * @return The mod that said that it only registers this condition on the client, or NULL if there is none.
+     */
+    @Nullable
+    static String getClientOnlyMod(@NotNull String identifier) {
+        return CLIENT_ONLY_MODS.get(identifier);
     }
 
     /**
@@ -90,10 +120,10 @@ public final class ConditionRegistry {
     }
 
     /**
-     * Increases with every registration, so instances can tell when they have to look for their condition again.
+     * Increases with every registration and declaration, so instances can tell when they have to look for their condition again.
      */
     static long getRevision() {
-        return REGISTRY.getRevision();
+        return REGISTRY.getRevision() + DECLARATIONS.get();
     }
 
     // ---------------------------------------- Problems ----------------------------------------
@@ -132,6 +162,10 @@ public final class ConditionRegistry {
      */
     static void reportUnknownCondition(@NotNull String identifier, @Nullable String modId) {
         if (!LOG_COOLDOWN.tryAcquire(identifier, System.currentTimeMillis())) return;
+        if (getClientOnlyMod(identifier) != null) {
+            LOGGER.warn("[PERSEPHONE] The condition '{}' of the mod '{}' only exists on the client, so it's never met here.", identifier, modId);
+            return;
+        }
         LOGGER.warn("[PERSEPHONE] There is no condition with the identifier '{}'. {}", identifier, (modId != null) ? ("It belongs to the mod '" + modId + "'.") : "Maybe a mod is missing.");
     }
 

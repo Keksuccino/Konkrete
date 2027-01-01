@@ -8,7 +8,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * If the player is in the area of a raid, which is when they see its raid bar. Also counts for some seconds after the raid ended, until the bar disappears.
+ * If the player is in the area of a raid, which is when they see its raid bar. Also counts for about 30 seconds after the raid ended, until the bar disappears.
  */
 @ApiStatus.Internal
 public final class ActiveRaidAreaCondition extends ServerDataCondition {
@@ -30,6 +30,11 @@ public final class ActiveRaidAreaCondition extends ServerDataCondition {
         return ClientState.seesRaidBar();
     }
 
+    @Override
+    protected boolean isKnownOnClient(@NotNull ParameterValues values) {
+        return ClientState.areRaidsKnown();
+    }
+
     /**
      * Its own class, so dedicated servers never load classes of the client.
      */
@@ -37,6 +42,10 @@ public final class ActiveRaidAreaCondition extends ServerDataCondition {
 
         private static boolean seesRaidBar() {
             return ActiveRaid.get() != null;
+        }
+
+        private static boolean areRaidsKnown() {
+            return ActiveRaid.isKnown();
         }
 
     }

@@ -66,10 +66,19 @@ public final class InternetStatus {
      * Tells if there is an internet connection. Never blocks, so it is safe in the main thread and in every frame. The first call starts checking the connection every 20 seconds, which stops when
      * nobody asks for it anymore.
      *
-     * @return The result of the last check, or FALSE if the first one isn't done yet. Use {@link #check()} to wait for a new result.
+     * @return The result of the last check. Also FALSE as long as nobody knows the status, see {@link #isKnown()}. Use {@link #check()} to wait for a new result.
      */
     public static boolean isAvailable() {
         return INSTANCE.getStatus();
+    }
+
+    /**
+     * Tells if {@link #isAvailable()} already knows the status. Ask this before showing something like a warning that there is no connection. Never blocks, and also starts checking the connection.
+     *
+     * @return FALSE until the first check is done. That starts from the beginning if nobody asked for the status for some minutes.
+     */
+    public static boolean isKnown() {
+        return INSTANCE.hasStatus();
     }
 
     /**
@@ -120,18 +129,26 @@ public final class InternetStatus {
     // ---------------------------------------- Checking ----------------------------------------
 
     boolean getStatus() {
-        this.lastUsedNanos = System.nanoTime();
-        // If checking stops at exactly this moment, the next call starts it again
-        if (!this.running) {
-            this.lock.lock();
-            try {
-                this.start();
-            } finally {
-                this.lock.unlock();
-            }
-        }
+        this.use();
         Boolean status = this.available;
         return (status != null) && status;
+    }
+
+    boolean hasStatus() {
+        this.use();
+        return this.available != null;
+    }
+
+    private void use() {
+        this.lastUsedNanos = System.nanoTime();
+        // If checking stops at exactly this moment, the next call starts it again
+        if (this.running) return;
+        this.lock.lock();
+        try {
+            this.start();
+        } finally {
+            this.lock.unlock();
+        }
     }
 
     @NotNull
@@ -183,6 +200,8 @@ public final class InternetStatus {
             this.lock.lock();
             try {
                 if (!this.waitForNextCheck(firstCheck)) {
+                    // Nothing keeps it up to date from now on
+                    this.available = null;
                     this.running = false;
                     return;
                 }

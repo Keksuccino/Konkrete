@@ -121,6 +121,44 @@ class RefreshingCacheTest {
         assertNull(cache.getIfLoaded("a"));
     }
 
+    /** Otherwise, something would use a really old value as if it was a new one. */
+    @Test
+    void forgetsOldValuesAfterABreak() throws Exception {
+        List<String> removedValues = Collections.synchronizedList(new ArrayList<>());
+        RefreshingCache<String, String> cache = this.builder().forgetUnusedAfter(Duration.ofSeconds(60L)).onRemoved((key, value) -> removedValues.add(value)).build();
+        assertEquals("a1", cache.load("a").get());
+        // Every use counts, no matter how old the value is
+        for (int i = 0; i < 3; i++) {
+            this.passSeconds(59L);
+            assertEquals("a1", cache.getIfLoaded("a"));
+        }
+        this.passSeconds(60L);
+        assertEquals(State.UNKNOWN, cache.getState("a"));
+        assertNull(cache.getIfLoaded("a"));
+        assertNull(cache.getFailure("a"));
+        assertNull(cache.get("a"));
+        assertEquals(List.of("a1"), removedValues);
+        assertEquals("a2", cache.load("a").get());
+        assertEquals("a2", cache.getIfLoaded("a"));
+        assertEquals(1, cache.size());
+    }
+
+    /** Values that take longer than the limit would never arrive otherwise. */
+    @Test
+    void neverForgetsValuesThatJustLoaded() throws Exception {
+        CountDownLatch finish = new CountDownLatch(1);
+        RefreshingCache<String, String> cache = RefreshingCache.<String, String>builder("Test-Cache", (key, previous) -> {
+            finish.await();
+            return key;
+        }).clock(this.clock::get).forgetUnusedAfter(Duration.ofSeconds(60L)).build();
+        CompletableFuture<String> loading = cache.load("a");
+        this.passSeconds(100L);
+        assertEquals(State.LOADING, cache.getState("a"));
+        finish.countDown();
+        assertEquals("a", loading.get());
+        assertEquals("a", cache.get("a"));
+    }
+
     @Test
     void clearingStopsRunningLoads() throws Exception {
         CountDownLatch started = new CountDownLatch(1);

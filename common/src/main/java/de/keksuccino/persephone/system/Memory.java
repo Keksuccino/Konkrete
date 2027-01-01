@@ -22,7 +22,7 @@ public final class Memory {
     private static final Logger LOGGER = LogManager.getLogger();
 
     private static final String KEY = "memory";
-    private static final RefreshingCache<String, SystemMemory> SYSTEM_MEMORY = RefreshingCache.<String, SystemMemory>builder("Persephone-SystemMemory", (key, previousMemory) -> measureSystemMemory()).refreshAfter(Duration.ofSeconds(1L)).retryAfter(Duration.ofMinutes(10L)).maxEntries(1).onFailure((key, failure) -> LOGGER.warn("[PERSEPHONE] Failed to get the memory of the computer!", failure)).build();
+    private static final RefreshingCache<String, SystemMemory> SYSTEM_MEMORY = RefreshingCache.<String, SystemMemory>builder("Persephone-SystemMemory", (key, previousMemory) -> measureSystemMemory()).refreshAfter(Duration.ofSeconds(1L)).retryAfter(Duration.ofMinutes(10L)).forgetUnusedAfter(Duration.ofMinutes(1L)).maxEntries(1).onFailure((key, failure) -> LOGGER.warn("[PERSEPHONE] Failed to get the memory of the computer!", failure)).build();
 
     private Memory() {
     }

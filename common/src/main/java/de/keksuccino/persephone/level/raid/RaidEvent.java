@@ -20,7 +20,7 @@ public record RaidEvent(@NotNull Type type, int raidId, @Nullable RaidSnapshot r
         ENTERED(true),
         /** The player left the area of a raid that is still going on. */
         LEFT(false),
-        /** The raid ended in a victory or a defeat while the player was in its area. The raid bar still stays for some seconds. */
+        /** The raid ended in a victory or a defeat while the player was in its area. The raid bar still stays for about 30 seconds. */
         FINISHED(true),
         /** The state of the raid changed, for example because a wave spawned or a raider died. */
         UPDATED(true),

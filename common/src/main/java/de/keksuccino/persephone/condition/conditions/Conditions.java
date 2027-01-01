@@ -1,6 +1,8 @@
 package de.keksuccino.persephone.condition.conditions;
 
+import de.keksuccino.persephone.Persephone;
 import de.keksuccino.persephone.condition.ConditionInstance;
+import de.keksuccino.persephone.condition.ConditionRegistry;
 import de.keksuccino.persephone.condition.NumberComparison;
 import de.keksuccino.persephone.condition.TextComparison;
 import de.keksuccino.persephone.level.StructurePrecision;
@@ -23,6 +25,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import java.time.DayOfWeek;
 import java.time.Month;
+import java.util.Set;
 
 /**
  * Ready-made methods for the conditions that Persephone brings with it, so code doesn't have to write their identifiers and values as texts. {@link ClientConditions} has the ones about the window, screens, input and the connection
@@ -56,6 +59,11 @@ import java.time.Month;
  */
 public final class Conditions {
 
+    /**
+     * The identifiers and legacy identifiers of everything in {@link ClientConditions}. Dedicated servers have to know them, but can't load the class. A test checks that none is missing.
+     */
+    static final Set<String> CLIENT_ONLY = Set.of("is_fullscreen", "is_window_width", "is_window_height", "is_window_width_bigger_than", "is_window_height_bigger_than", "is_gui_scale", "is_any_screen_open", "is_screen_title", "is_menu_title", "is_debug_overlay_enabled", "is_cursor_holding_inventory_item", "is_item_hovered_in_inventory", "is_active_cursor_type", "is_camera_perspective", "is_resource_pack_enabled", "is_key_pressed", "is_mouse_button_pressed", "mouse_click", "is_singleplayer", "is_multiplayer", "is_server_ip", "is_server_online", "fancymenu_loading_requirement_is_fullscreen", "fancymenu_loading_requirement_is_gui_scale", "fancymenu_loading_requirement_is_multiplayer", "fancymenu_loading_requirement_is_server_online", "fancymenu_loading_requirement_is_singpleplayer", "fancymenu_loading_requirement_is_window_height", "fancymenu_loading_requirement_is_window_height_bigger_than", "fancymenu_loading_requirement_is_window_width", "fancymenu_loading_requirement_is_window_width_bigger_than", "fancymenu_visibility_requirement_is_server_ip");
+
     private Conditions() {
     }
 
@@ -68,6 +76,7 @@ public final class Conditions {
         RealtimeConditions.registerAll();
         PlayerConditions.registerAll();
         WorldConditions.registerAll();
+        ConditionRegistry.declareClientOnly(Persephone.MOD_ID, CLIENT_ONLY);
         // Dedicated servers must never load the classes behind these
         if (Services.PLATFORM.isOnClient()) ClientConditions.registerAll();
     }
@@ -151,8 +160,8 @@ public final class Conditions {
      * Is met while this file or directory exists. It has to be in the game directory or in {@code .minecraft}. Everything that placeholders can't read counts as missing, like the accounts of the launcher, see
      * {@link de.keksuccino.persephone.placeholder.placeholders.PlaceholderFiles}.
      *
-     * <p>Only the first check of a path looks at the drive right away. All later ones return the last known result and update it in the background, at most once per second. So after a longer break, the first result can be outdated.
-     * Checks inside of a {@link de.keksuccino.persephone.placeholder.FreshValuesScope} always look at the drive.</p>
+     * <p>The first check of a path, and the first one after some seconds without a check, look at the drive right away. All others return the last known result and update it in the background, at most once per second. Checks inside
+     * of a {@link de.keksuccino.persephone.placeholder.FreshValuesScope} always look at the drive.</p>
      *
      * @param path Like {@code /config/mymod.json} for the game directory, or {@code .minecraft/options.txt} for the default directory of Minecraft. It's never met for an empty path.
      */
@@ -162,8 +171,8 @@ public final class Conditions {
     }
 
     /**
-     * Is met while the computer has an internet connection. The connection gets tested in the background every 20 seconds, but only as long as something asks for it. So it's not met until the first test is done, and the result can be
-     * outdated after a longer break. If the condition is negated, it's met until the first test is done, also if there is a connection.
+     * Is met while the computer has an internet connection. The connection gets tested in the background every 20 seconds, but only as long as something asks for it. Until the first test is done, and for a moment after a break of some
+     * minutes, nobody knows the answer. The condition isn't met then, also if it's negated.
      *
      * <p>If you only need to know it once, {@link de.keksuccino.persephone.web.InternetStatus#check()} is better.</p>
      */
@@ -205,7 +214,7 @@ public final class Conditions {
      * <pre>{@code
      * ConditionInstance evening = Conditions.isRealtimeHour(18, 19, 20).withValue("timezone", "Europe/Berlin");
      * }</pre>
-     * <p>{@link de.keksuccino.persephone.system.TimeZones#get(String)} explains which names work. Names that don't exist lead to the time zone of the computer.</p>
+     * <p>{@link de.keksuccino.persephone.system.TimeZones} explains which names work. With a name that doesn't exist, the condition is never met.</p>
      *
      * @param years Without any, it's never met.
      */
@@ -291,8 +300,8 @@ public final class Conditions {
     }
 
     /**
-     * Is met while the player is sneaking, also if they only do that because there isn't enough space to stand up. Holding the key while flying like in creative mode, swimming or riding doesn't count.
-     * While gliding with an elytra, it only counts on the client and for its own player, but not on servers.
+     * Is met while the player is sneaking, also if they only do that because there isn't enough space to stand up. Holding the key while flying like in creative mode, gliding, swimming or riding doesn't
+     * count.
      */
     @NotNull
     public static ConditionInstance isPlayerSneaking() {
@@ -498,8 +507,7 @@ public final class Conditions {
     }
 
     /**
-     * Is met while there is an item in the slot of the player's inventory. Clients only know what other players wear and hold. The item in their main hand always is in slot 0 there, and the one in their offhand in
-     * slot 40.
+     * Is met while there is an item in the slot of the player's inventory. Clients only know the armor and the offhand of other players, so it's never met there for all of their other slots.
      *
      * @param slot 0 to 8 is the hotbar, 9 to 35 the rest of the inventory, starting at the top left. 36 to 39 are the boots, leggings, chestplate and helmet, and 40 is the offhand. 41 and 42 are the armor and the saddle of animals, so
      *             players normally have nothing in there. Never met for other numbers.
@@ -510,7 +518,7 @@ public final class Conditions {
     }
 
     /**
-     * Is met while the hotbar slot is selected, no matter if there is an item in it. Clients don't know which slot other players selected, so it's always slot 0 for them there.
+     * Is met while the hotbar slot is selected, no matter if there is an item in it. Clients don't know which slot other players selected, so it's never met for them there.
      *
      * @param slot 0 is the first slot and 8 the last one. Never met for other numbers.
      */
@@ -689,8 +697,8 @@ public final class Conditions {
      * Is met while the player is in the structure. Only the server knows the structures, so on the client, this only works for the own player, in singleplayer and on servers that have Persephone. Everywhere else, it's never met
      * there, so the negated condition always is.
      *
-     * <p>The first check on the client only asks the server, so it takes a moment until it can be met, and the negated condition is met until then. After 10 seconds without a check, this starts from the beginning. After leaving the
-     * structure, it still counts for one or two seconds there.</p>
+     * <p>The client has to ask the server first. Until the answer is there, and again after 10 seconds without a check, the condition isn't met, also if it's negated. After leaving the structure, it still counts for one or two seconds
+     * there.</p>
      *
      * @param structure Like {@code minecraft:mansion}. Some kinds have more than one ID, for example every type of village has its own. Tags don't work.
      * @param precision What counts as being in the structure. {@link StructurePrecision#CHUNK} also finds structures that are only close to the player, or far below them.
@@ -712,8 +720,8 @@ public final class Conditions {
      * Is met while the player is in the area of a raid, which is when they see its raid bar. The area goes 96 blocks around the center of the raid, also up and down. After a victory or defeat, it still counts for about 30 seconds,
      * until the bar disappears.
      *
-     * <p>On the client, this only works for the own player, in singleplayer and on servers that have Persephone. Everywhere else, it's never met there, so the negated condition always is. The first check only asks the server, so it
-     * takes a moment until it can be met, and the negated condition is met until then. After 10 seconds without a check, this starts from the beginning.</p>
+     * <p>On the client, this only works for the own player, in singleplayer and on servers that have Persephone. Everywhere else, it's never met there, so the negated condition always is. The client has to
+     * ask the server first. Until the answer is there, and again after 10 seconds without a check, the condition isn't met, also if it's negated.</p>
      */
     @NotNull
     public static ConditionInstance isInActiveRaidArea() {

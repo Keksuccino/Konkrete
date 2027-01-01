@@ -325,7 +325,9 @@ The key picker should save `InputConstants.getKey(keyEvent).getName()`, and not 
 - **`is_player_riding_entity`** is also met in minecarts, as passenger and on animals that the player can't steer. Before, only steered ones counted.
 - **`is_player_jumping`** isn't met anymore while riding, climbing and flying in creative or spectator mode.
 - **`is_camera_perspective` and `is_in_tag`** are never met outside of worlds. Before, they used the last world.
-- **`is_realtime_year`** always uses the international calendar. Before, the year was 2570 instead of 2027 on Thai systems. The placeholder `realtime_year` still does that.
+- **`is_realtime_year`** always uses the international calendar, and the placeholder `realtime_year` too. Before, the year was 2570 instead of 2027 on Thai systems.
+- **Negated conditions that wait for something:** `is_internet_connection_available`, `is_server_online`, `is_in_active_raid_area` and `is_player_in_structure` aren't met until the first answer is there, also if they are negated. Before, negated
+  ones were met for a moment at first, so things showed up that should be hidden.
 - **Structures and raids** need Persephone on the server, see `level`. After leaving a structure, it still counts for two seconds.
 - **Main thread:** `is_any_screen_open`, `is_screen_title` and `is_player_using_item` only work there now.
 
@@ -340,6 +342,7 @@ The key picker should save `InputConstants.getKey(keyEvent).getName()`, and not 
 - `is_server_ip`: upper and lower case don't matter, and no port is the same as 25565. Without a port in `address`, every port is fine, like before.
 - `is_server_online`: servers that send their status but never answer the ping count as online.
 - `is_internet_connection_available` starts looking when something asks for it, so it isn't met at first, see `web`.
+- `is_player_sneaking` isn't met anymore while gliding with an elytra and holding the sneak key.
 - `is_mouse_button_pressed` also works in worlds without an open screen, so layouts of the HUD can react to clicks that they never saw before. `middle` is new.
 - `is_key_pressed` also knows mouse buttons, like `key.mouse.left`. Nothing counts as pressed while another window has the focus.
 - `is_debug_overlay_enabled` only counts the real overlay, and not single lines that are always visible.
@@ -364,7 +367,7 @@ The key picker should save `InputConstants.getKey(keyEvent).getName()`, and not 
 **These are short names. In files, seven of them have a prefix:** `fancymenu_visibility_requirement_is_element_hovered`, `_is_any_element_hovered`, `_is_any_button_hovered`, `_is_button_active`, `_is_layout_enabled`, `_is_scheduler_running` and
 `_is_variable_value`. The other six are saved like in the table. Every old identifier has to be the identifier or a legacy identifier of the new condition. Otherwise, the condition is unknown and gets ignored, so hidden things become visible.
 
-They can all extend `LocalizedCondition`, with the keys `<key>.name`, `.desc`, `.sentence` and `.negated_sentence`. `BuiltInCondition` is only for Persephone. Parameters for elements, layouts and variables use the same lookups as the placeholders,
+They can all extend `LocalizedCondition`, with the keys `<key>.name`, `.desc`, `.sentence` and `.negated_sentence`. Conditions that have to wait for a value, like one from the web, override `isLoading`. `BuiltInCondition` is only for Persephone. Parameters for elements, layouts and variables use the same lookups as the placeholders,
 see "Stays in FancyMenu" in `placeholder.placeholders`.
 
 Their old values need a converter too. All separators have to be outside of placeholders:
@@ -839,7 +842,7 @@ Remove these mixin hooks, Persephone has them now:
 
 **Smaller differences:**
 
-- `ServerStatusCache` only pings servers while something asks for them. `ServerCache` pings all servers that ever got asked for every 30 seconds, until the game closes.
+- `ServerStatusCache` only pings servers while something asks for them, and forgets their info after two minutes without questions. `ServerCache` pings all servers that ever got asked for every 30 seconds, until the game closes.
 - `LocalLevels` checks the saves folder in the background, so changes can show up a bit later than one second.
 - With `StructurePrecision.PIECE`, multiple structures at the same position all count, the old one only knows a single one. When walking from one structure right into another one, the player first enters the new one and
   leaves the old one a second later.
@@ -2634,7 +2637,7 @@ Delete the tests of the deleted classes and `WebUtilsTest`. `SendHttpRequestActi
 - **Domains with an underscore**, like `my_server.example.com`, can't get loaded anymore, because Java's HTTP client doesn't support them. Opening them as
   link still works.
 - **Internet status:** FancyMenu starts checking at launch. `InternetStatus` only starts when someone asks, returns FALSE until the first check is done,
-  and stops after two minutes without questions. The condition `is_internet_connection_available` would be wrong at first, so call
+  and stops after two minutes without questions. Then it starts from the beginning. The condition `is_internet_connection_available` wouldn't be met at first, so call
   `InternetStatus.addListener(Runnable::run, status -> {})` once on the client, which keeps it running.
 - **Names of downloads:** If the server tells no name, `WebDownload.intoDirectory` uses the final URL after redirects instead of the original one, decodes
   it (`my file.zip` instead of `my%20file.zip`), and adds a missing extension. Layouts that expect the old name don't find the

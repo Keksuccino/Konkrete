@@ -119,10 +119,14 @@ class ConditionMethodsTest {
     /** Dedicated servers don't have the conditions of the client, and must not ignore them like the ones of missing mods. */
     @Test
     void clientConditionsHaveTheirOwnClass() {
+        Set<String> clientIdentifiers = new TreeSet<>();
         for (Condition condition : BuiltInConditions.getAll()) {
             boolean client = methodsOf(ClientConditions.class).anyMatch(method -> call(method).getCondition() == condition);
             assertEquals(condition.isClientOnly(), client, condition.getIdentifier());
+            if (client) clientIdentifiers.add(condition.getIdentifier());
+            if (client) clientIdentifiers.addAll(condition.getLegacyIdentifiers());
         }
+        assertEquals(clientIdentifiers, new TreeSet<>(Conditions.CLIENT_ONLY));
         // All conditions are registered in tests, so only an unknown one shows if the instance itself knows the mod
         assertEquals(Persephone.MOD_ID, BuiltInCondition.createInstance("persephone_test_missing").getModId());
     }

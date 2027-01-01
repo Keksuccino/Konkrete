@@ -21,25 +21,28 @@ import java.util.Objects;
 /**
  * If there is a file or directory. Only finds what placeholders can read too, see {@link PlaceholderFiles}, so nobody can use it to look around on the computer.
  *
- * <p>The drive gets accessed in the background, at most once per second for every path. Only the first check of a path and checks inside of a {@link FreshValuesScope} look at the drive themselves. That's just one quick question to the
- * operating system, and without it, things would show up for a moment that should be hidden because of the file.</p>
+ * <p>While a path gets checked all the time, the drive gets accessed in the background, at most once per second. Only the first check, checks after a break, and the ones inside of a {@link FreshValuesScope} look at the drive
+ * themselves. That's just one quick question to the operating system, and without it, things would show up for a moment that should be hidden because of the file.</p>
  */
 @ApiStatus.Internal
 public final class FileExistsCondition extends BuiltInCondition {
 
     private static final Parameter PATH = Parameter.builder("path", ParameterType.FILE).defaultValue("/options.txt").example("/config").build();
     private static final Duration REFRESH_INTERVAL = Duration.ofSeconds(1L);
+    /** After a break, the last result could be completely wrong. */
+    private static final Duration FORGET_AFTER = Duration.ofSeconds(3L);
 
     private final PlaceholderFileCache.PathResolver pathResolver;
-    private final RefreshingCache<String, Boolean> results = RefreshingCache.<String, Boolean>builder("Persephone-FileExistsCondition", (path, previousResult) -> this.exists(path)).refreshAfter(REFRESH_INTERVAL).build();
+    private final RefreshingCache<String, Boolean> results;
 
     public FileExistsCondition() {
-        this(PlaceholderFiles::resolve);
+        this(PlaceholderFiles::resolve, FORGET_AFTER);
     }
 
-    FileExistsCondition(@NotNull PlaceholderFileCache.PathResolver pathResolver) {
+    FileExistsCondition(@NotNull PlaceholderFileCache.PathResolver pathResolver, @NotNull Duration forgetAfter) {
         super("file_exists", Category.FILES, Availability.EVERYWHERE, PATH);
         this.pathResolver = Objects.requireNonNull(pathResolver);
+        this.results = RefreshingCache.<String, Boolean>builder("Persephone-FileExistsCondition", (path, previousResult) -> this.exists(path)).refreshAfter(REFRESH_INTERVAL).forgetUnusedAfter(forgetAfter).build();
     }
 
     @Override

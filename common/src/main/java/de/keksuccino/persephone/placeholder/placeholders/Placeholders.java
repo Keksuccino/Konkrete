@@ -47,7 +47,6 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.nio.file.Files;
-import java.util.Calendar;
 import java.util.function.UnaryOperator;
 
 /**
@@ -73,12 +72,12 @@ public final class Placeholders {
 
     // ---------------------------------------- Realtime ----------------------------------------
 
-    public static final Placeholder REALTIME_YEAR = new RealtimePlaceholder("realtime_year", calendar -> Integer.toString(calendar.get(Calendar.YEAR))).withLegacyIdentifiers("realtimeyear");
-    public static final Placeholder REALTIME_MONTH = new RealtimePlaceholder("realtime_month", calendar -> RealtimePlaceholder.toTwoDigits(calendar.get(Calendar.MONTH) + 1)).withLegacyIdentifiers("realtimemonth");
-    public static final Placeholder REALTIME_DAY = new RealtimePlaceholder("realtime_day", calendar -> RealtimePlaceholder.toTwoDigits(calendar.get(Calendar.DAY_OF_MONTH))).withLegacyIdentifiers("realtimeday");
+    public static final Placeholder REALTIME_YEAR = new RealtimePlaceholder("realtime_year", time -> Integer.toString(time.getYear())).withLegacyIdentifiers("realtimeyear");
+    public static final Placeholder REALTIME_MONTH = new RealtimePlaceholder("realtime_month", time -> RealtimePlaceholder.toTwoDigits(time.getMonthValue())).withLegacyIdentifiers("realtimemonth");
+    public static final Placeholder REALTIME_DAY = new RealtimePlaceholder("realtime_day", time -> RealtimePlaceholder.toTwoDigits(time.getDayOfMonth())).withLegacyIdentifiers("realtimeday");
     public static final Placeholder REALTIME_HOUR = new RealtimeHourPlaceholder();
-    public static final Placeholder REALTIME_MINUTE = new RealtimePlaceholder("realtime_minute", calendar -> RealtimePlaceholder.toTwoDigits(calendar.get(Calendar.MINUTE))).withLegacyIdentifiers("realtimeminute");
-    public static final Placeholder REALTIME_SECOND = new RealtimePlaceholder("realtime_second", calendar -> RealtimePlaceholder.toTwoDigits(calendar.get(Calendar.SECOND))).withLegacyIdentifiers("realtimesecond");
+    public static final Placeholder REALTIME_MINUTE = new RealtimePlaceholder("realtime_minute", time -> RealtimePlaceholder.toTwoDigits(time.getMinute())).withLegacyIdentifiers("realtimeminute");
+    public static final Placeholder REALTIME_SECOND = new RealtimePlaceholder("realtime_second", time -> RealtimePlaceholder.toTwoDigits(time.getSecond())).withLegacyIdentifiers("realtimesecond");
     public static final Placeholder UNIX_TIMESTAMP = BuiltInPlaceholder.builder("unix_time", Category.REALTIME, dps -> Long.toString(System.currentTimeMillis())).build();
 
     // ---------------------------------------- Advanced: Text ----------------------------------------

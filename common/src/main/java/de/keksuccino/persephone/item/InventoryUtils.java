@@ -5,7 +5,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Helpers for inventories. The slots of a player are the hotbar (0 to 8), the rest of the inventory (9 to 35), then feet, legs, chest and head (36 to 39), and the offhand (40).
+ * Helpers for inventories. The slots of a player are the hotbar (0 to 8), the rest of the inventory (9 to 35), then feet, legs, chest and head (36 to 39), the offhand (40), and the body armor and saddle of animals (41 and 42), which players normally don't have.
  */
 public final class InventoryUtils {
 

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -20,6 +21,8 @@ class FileExistsConditionTest {
 
     @TempDir
     private Path directory;
+    private static final Duration FORGET_AFTER = Duration.ofMillis(300L);
+
     private final AtomicInteger driveAccesses = new AtomicInteger();
     private FileExistsCondition condition;
 
@@ -30,7 +33,7 @@ class FileExistsConditionTest {
         this.condition = new FileExistsCondition(path -> {
             this.driveAccesses.incrementAndGet();
             return resolver.resolve(path);
-        });
+        }, FORGET_AFTER);
     }
 
     private boolean isMet(String path) {
@@ -62,6 +65,21 @@ class FileExistsConditionTest {
     void firstCheckAlreadyKnowsTheResult() {
         assertTrue(this.isMet("file.txt"));
         assertFalse(this.isMet("other.txt"));
+    }
+
+    /** The result from before the break is wrong, so it must not come back, not even for a moment. */
+    @Test
+    void firstCheckAfterABreakLooksAgain() throws Exception {
+        while (true) {
+            // The condition only knows the result after the background thread is done
+            int accesses = this.driveAccesses.get();
+            assertTrue(this.isMet("file.txt"));
+            if (this.driveAccesses.get() == accesses) break;
+            Thread.sleep(1L);
+        }
+        Files.delete(this.directory.resolve("folder/file.txt"));
+        Thread.sleep(FORGET_AFTER.toMillis() + 50L);
+        assertFalse(this.isMet("file.txt"));
     }
 
     @Test

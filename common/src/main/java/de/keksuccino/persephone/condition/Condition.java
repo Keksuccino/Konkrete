@@ -51,7 +51,7 @@ public abstract class Condition extends Configurable {
      * Checks if the condition is met right now. Never asks if the condition is negated, because {@link ConditionInstance} takes care of that.
      *
      * <ul>
-     *     <li><b>Never wait for files, the web or a server in here</b>, or the game freezes until they answer. Load them in the background and return false until the value is there.</li>
+     *     <li><b>Never wait for files, the web or a server in here</b>, or the game freezes until they answer. Load them in the background, and let {@link #isLoading} return true until the value is there.</li>
      *     <li>Return false if there is nothing to check, for example outside of worlds, or if the user entered something that makes no sense. {@link ParameterValues#getValidInt} and similar methods tell if that's the case.</li>
      *     <li>An exception counts as not met, also for negated conditions, and gets logged.</li>
      *     <li>Ask the context for the player and the level instead of the game, because servers check conditions for all of their players, see {@link ConditionContext#getPlayer()}.</li>
@@ -61,6 +61,17 @@ public abstract class Condition extends Configurable {
      *               object.
      */
     public abstract boolean isMet(@NotNull ParameterValues values, @NotNull ConditionContext context);
+
+    /**
+     * If the condition still has to wait until it can tell something, for example for the first answer of a website. As long as this returns true, {@link #isMet} doesn't get called, and the condition isn't met, also if it's negated.
+     * Otherwise, something like "the server is not online" would be met for a moment, although nobody knows that yet.
+     *
+     * <p>Gets called before every check with the same values, so it has to be just as fast as {@link #isMet}, and it has to start loading the value if nothing did that yet. Values that are too old to trust them are a reason for waiting
+     * too. If the value will never come, return false, and also return false in {@link #isMet}.</p>
+     */
+    public boolean isLoading(@NotNull ParameterValues values, @NotNull ConditionContext context) {
+        return false;
+    }
 
     /**
      * If checking the condition changes something, like for a condition that is only met the first time. Everything that only looks at conditions, like a user interface that shows which ones are met right now, must not check these.

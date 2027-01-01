@@ -16,6 +16,7 @@ import java.time.DayOfWeek;
 import java.time.InstantSource;
 import java.time.LocalDateTime;
 import java.time.Month;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -146,7 +147,9 @@ public final class RealtimeCondition extends BuiltInCondition {
 
     @Override
     public boolean isMet(@NotNull ParameterValues values, @NotNull ConditionContext context) {
-        return this.check.test(values, LocalDateTime.ofInstant(this.clock.instant(), TimeZones.get(values.getString(SharedParameters.TIME_ZONE))));
+        // The time of the computer would be a wrong one for names that don't exist
+        ZoneId timeZone = TimeZones.find(values.getString(SharedParameters.TIME_ZONE));
+        return (timeZone != null) && this.check.test(values, LocalDateTime.ofInstant(this.clock.instant(), timeZone));
     }
 
 }

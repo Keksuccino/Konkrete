@@ -22,6 +22,8 @@ final class TestConditions {
     private static final String FAILING = "persephone_test_failing_condition";
     static final String MAIN_THREAD_ONLY = id("persephone_test_main_thread_only");
     static final String CLIENT_ONLY = id("persephone_test_client_only");
+    /** Waits while its parameter {@code loading} is {@code true}, and is met after that. */
+    static final String LOADING = id("persephone_test_loading");
 
     private static final Map<String, AtomicInteger> CHECKS = new ConcurrentHashMap<>();
     private static final Map<String, List<Check>> RECORDED = new ConcurrentHashMap<>();
@@ -38,6 +40,7 @@ final class TestConditions {
         }));
         register(SimpleCondition.builder(MAIN_THREAD_ONLY, Availability.EVERYWHERE, (values, context) -> true).mainThreadOnly());
         register(SimpleCondition.builder(CLIENT_ONLY, Availability.EVERYWHERE, (values, context) -> true).clientOnly());
+        register(SimpleCondition.builder(LOADING, Availability.EVERYWHERE, (values, context) -> true).loadingWhile((values, context) -> values.getBoolean("loading", false)).parameter("loading", "false"));
     }
 
     private TestConditions() {

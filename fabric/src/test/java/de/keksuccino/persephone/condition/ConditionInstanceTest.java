@@ -105,6 +105,20 @@ class ConditionInstanceTest {
         }
     }
 
+    /** As long as nobody knows the result, something must not show up because of it, and the opposite must not show up either. */
+    @Test
+    void loadingConditionsAreNeverMet() {
+        ConditionInstance instance = ConditionInstance.of(TestConditions.LOADING, "loading", "true");
+        for (ConditionInstance loading : List.of(instance, instance.negate())) {
+            for (ConditionNode node : List.of(loading, ConditionGroup.allOf(loading), ConditionGroup.anyOf(loading), ConditionGroup.noneOf(loading), ConditionGroup.noneOf(ConditionGroup.allOf(loading)), ConditionGroup.noneOf(ConditionGroup.noneOf(loading)))) {
+                assertEquals(ConditionResult.NOT_MET, node.check(ConditionContext.DEFAULT), node.toString());
+            }
+        }
+        assertTrue(ConditionGroup.anyOf(instance, TestConditions.met()).isMet());
+        assertTrue(instance.withValue("loading", "false").isMet());
+        assertFalse(instance.withValue("loading", "false").negate().isMet());
+    }
+
     // ---------------------------------------- Values ----------------------------------------
 
     @Test
@@ -198,6 +212,17 @@ class ConditionInstanceTest {
         ConditionRegistry.register(TestConditions.MOD_ID, SimpleCondition.builder("persephone_test_registered_later", Availability.EVERYWHERE, (values, context) -> "value".equals(values.getValue("name")))
                 .parameter(Parameter.builder("name", ParameterType.TEXT).legacyNames("old_name").build()).build());
         assertEquals(ConditionResult.MET, instance.check(ConditionContext.DEFAULT));
+    }
+
+    /** Files that people write by hand mostly don't tell the mod, and servers don't have these conditions. */
+    @Test
+    void conditionsThatOnlyExistOnTheClientAreNeverMetWithoutThem() {
+        ConditionInstance instance = ConditionInstance.of("persephone_test_not_on_servers");
+        assertEquals(ConditionResult.SKIPPED, instance.check(ConditionContext.DEFAULT));
+        ConditionRegistry.declareClientOnly(TestConditions.MOD_ID, List.of("persephone_test_not_on_servers"));
+        assertEquals(ConditionResult.NOT_MET, instance.check(ConditionContext.DEFAULT));
+        assertEquals(ConditionResult.NOT_MET, instance.negate().check(ConditionContext.DEFAULT));
+        assertEquals(TestConditions.MOD_ID, instance.getModId());
     }
 
     // ---------------------------------------- Problems ----------------------------------------

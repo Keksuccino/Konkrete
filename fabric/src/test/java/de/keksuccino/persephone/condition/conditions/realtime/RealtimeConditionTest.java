@@ -95,9 +95,15 @@ class RealtimeConditionTest {
     }
 
     @Test
-    void unknownTimeZonesCountAsTheOneOfTheSystem() {
+    void usesTheTimeZoneOfTheSystemWithoutAnotherOne() {
         String hour = Integer.toString(TIME.atZone(ZoneId.systemDefault()).getHour());
-        for (String timeZone : List.of("system", "", "nonsense")) assertTrue(isMet("hour", hour, TIME, timeZone), timeZone);
+        for (String timeZone : List.of("system", "")) assertTrue(isMet("hour", hour, TIME, timeZone), timeZone);
+    }
+
+    @Test
+    void neverMetInTimeZonesThatDontExist() {
+        for (int hour = 0; hour < 24; hour++) assertFalse(isMet("hour", Integer.toString(hour), TIME, "nonsense"));
+        assertTrue(isMet("hour", "2", TIME, "asia/tokyo"));
     }
 
     @Test

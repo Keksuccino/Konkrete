@@ -86,6 +86,21 @@ class PlayerConditionsTest {
         this.assertMetAfter("is_player_left_handed", player -> player.setMainArm(HumanoidArm.LEFT));
     }
 
+    /** The own player of the client also says that it crouches while it glides, but servers don't. */
+    @Test
+    void holdingTheSneakKeyIsNotEnoughForSneaking() {
+        for (Pose pose : Pose.values()) {
+            this.player.setPose(pose);
+            this.player.crouching = true;
+            assertEquals(pose == Pose.CROUCHING, this.isMet("is_player_sneaking"), pose.name());
+        }
+        this.player.setPose(Pose.CROUCHING);
+        this.player.startRiding(createHorse(true), true, false);
+        // Riding can change the pose
+        this.player.setPose(Pose.CROUCHING);
+        assertFalse(this.isMet("is_player_sneaking"));
+    }
+
     @Test
     void conditionsAreNotMetWithoutAPlayerButNegatedOnesAre() {
         assertFalse(ConditionInstance.of("is_player_running").isMet());
@@ -170,6 +185,17 @@ class PlayerConditionsTest {
         assertEquals(expected, this.isMet("is_hotbar_slot_selected", "slot", slot));
     }
 
+    /** Clients always have the item from the hand of other players in the first slot, no matter where it really is. */
+    @Test
+    void clientsOnlyKnowTheEquipmentOfOtherPlayers() {
+        for (int slot : new int[]{0, 38, 40}) this.player.getInventory().setItem(slot, ItemStackUtils.createDisplayStack(Items.STONE));
+        this.player.remote = true;
+        assertFalse(this.isMet("is_inventory_slot_filled", "slot", "0"));
+        assertTrue(this.isMet("is_inventory_slot_filled", "slot", "38"));
+        assertTrue(this.isMet("is_inventory_slot_filled", "slot", "40"));
+        assertFalse(this.isMet("is_hotbar_slot_selected", "slot", "0"));
+    }
+
     @Test
     void invalidSlotsAreNeverTheFirstOne() {
         assertTrue(this.isMet("is_hotbar_slot_selected"));
@@ -212,6 +238,22 @@ class PlayerConditionsTest {
     }
 
     /**
+     * The level of a client. Normal ones without constructor say that they belong to a server.
+     */
+    private static final class RemoteLevel extends ClientLevel {
+
+        private RemoteLevel() {
+            super(null, null, null, null, 0, 0, null, 0);
+        }
+
+        @Override
+        public boolean isClientSide() {
+            return true;
+        }
+
+    }
+
+    /**
      * A real player with real synced data. Only overrides what needs the blocks of a real world, or a real client or server.
      */
     private static final class TestPlayer extends Player {
@@ -221,9 +263,22 @@ class PlayerConditionsTest {
         private boolean onGround = false;
         private boolean inFluid = false;
         private boolean climbing = false;
+        private boolean crouching = false;
+        /** If it's another player on the client. */
+        private boolean remote = false;
 
         private TestPlayer() {
             super(createLevel(), new GameProfile(UUID.randomUUID(), "Test"));
+        }
+
+        @Override
+        public Level level() {
+            return this.remote ? TestInstances.allocate(RemoteLevel.class) : super.level();
+        }
+
+        @Override
+        public boolean isCrouching() {
+            return this.crouching || super.isCrouching();
         }
 
         @Override

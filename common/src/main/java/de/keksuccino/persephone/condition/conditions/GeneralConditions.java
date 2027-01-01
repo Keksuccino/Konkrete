@@ -53,7 +53,7 @@ final class GeneralConditions {
 
         // Computer
         BuiltInCondition.register(new FileExistsCondition().withLegacyIdentifiers("fancymenu_loading_requirement_file_exists"));
-        BuiltInCondition.register(BuiltInCondition.builder("is_internet_connection_available", Category.NETWORK, Availability.EVERYWHERE, (values, context) -> InternetStatus.isAvailable()).build());
+        BuiltInCondition.register(BuiltInCondition.builder("is_internet_connection_available", Category.NETWORK, Availability.EVERYWHERE, (values, context) -> InternetStatus.isAvailable()).loadingWhile((values, context) -> !InternetStatus.isKnown()).build());
         BuiltInCondition.register(BuiltInCondition.builder("is_os_windows", Category.SYSTEM, Availability.EVERYWHERE, (values, context) -> OperatingSystem.isWindows()).legacyIdentifiers("fancymenu_loading_requirement_is_os_windows").build());
         BuiltInCondition.register(BuiltInCondition.builder("is_os_macos", Category.SYSTEM, Availability.EVERYWHERE, (values, context) -> OperatingSystem.isMacOS()).legacyIdentifiers("fancymenu_loading_requirement_is_os_macos").build());
         BuiltInCondition.register(BuiltInCondition.builder("is_os_linux", Category.SYSTEM, Availability.EVERYWHERE, (values, context) -> OperatingSystem.isLinux()).legacyIdentifiers("fancymenu_loading_requirement_is_os_linux").build());

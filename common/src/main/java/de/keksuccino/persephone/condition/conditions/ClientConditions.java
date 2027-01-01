@@ -16,8 +16,7 @@ import org.jetbrains.annotations.NotNull;
  * for the ones in here.</p>
  *
  * <p><b>Never use this class on dedicated servers</b>, because its methods have classes of the client in them. The conditions don't exist there either. Instances from files still load there, but they are never met, also if they are
- * negated. That only works if the file tells that they belong to Persephone, which is always the case if the client saved them. Without that, like in many files that people write by hand, they get
- * {@linkplain de.keksuccino.persephone.condition.ConditionResult#SKIPPED skipped}.</p>
+ * negated.</p>
  */
 public final class ClientConditions {
 
@@ -253,8 +252,8 @@ public final class ClientConditions {
     /**
      * Is met while the server answers pings. The player doesn't have to be on it.
      *
-     * <p>The server gets pinged in the background every 30 seconds, but only as long as something asks for it. So it's not met until the first answer is there, and the result can be outdated after a longer break. If the condition is
-     * negated, it's met until the first answer, also if the server is online.</p>
+     * <p>The server gets pinged in the background every 30 seconds, but only as long as something asks for it. Until the first ping is done, and for a moment after a break of some minutes, nobody knows the answer. The condition isn't met
+     * then, also if it's negated.</p>
      *
      * @param address Like in the server list, with or without a port.
      */

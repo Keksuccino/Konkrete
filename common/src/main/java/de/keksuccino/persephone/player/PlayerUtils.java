@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PlayerRideableJumping;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
@@ -45,6 +46,16 @@ public final class PlayerUtils {
     public static boolean isJumpingOrFalling(@NotNull Player player) {
         if (player.onGround() || player.isPassenger() || player.isSleeping() || player.getAbilities().flying || player.isFallFlying()) return false;
         return !player.isInLiquid() && !player.isVisuallySwimming() && !player.onClimbable();
+    }
+
+    /**
+     * If the player is sneaking, also if they only do that because there isn't enough space to stand up. Holding the sneak key while flying, gliding, swimming, sleeping or riding doesn't count.
+     *
+     * <p>Use this instead of {@link Player#isCrouching()}. That one means something else for the own player of the client, where it's also true while gliding with the sneak key held. The pose follows the same rules on both sides.</p>
+     */
+    public static boolean isSneaking(@NotNull Player player) {
+        // While riding, the sneak key only is for getting off
+        return player.hasPose(Pose.CROUCHING) && !player.isPassenger();
     }
 
     /**

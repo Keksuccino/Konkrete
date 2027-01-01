@@ -37,6 +37,17 @@ final class ClientRaids {
         this.raids.set(updated);
     }
 
+    /**
+     * Gets called when the server told everything about the current raids, also if there are none.
+     */
+    void markAsKnown() {
+        if (this.raids.get() == null) this.raids.set(new LinkedHashMap<>());
+    }
+
+    boolean areKnown() {
+        return this.raids.get() != null;
+    }
+
     void clear() {
         this.raids.set(null);
     }

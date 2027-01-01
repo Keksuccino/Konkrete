@@ -3,6 +3,7 @@ package de.keksuccino.persephone.condition.conditions;
 import de.keksuccino.persephone.condition.SimpleCondition;
 import de.keksuccino.persephone.level.LevelSessions;
 import de.keksuccino.persephone.level.ServerAddresses;
+import de.keksuccino.persephone.level.ServerInfo;
 import de.keksuccino.persephone.level.ServerStatusCache;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterType;
@@ -29,7 +30,7 @@ final class ServerConditions {
         BuiltInCondition.register(builder("is_singleplayer", Category.WORLD, Availability.WORLD, values -> LevelSessions.isSingleplayer()).legacyIdentifiers("fancymenu_loading_requirement_is_singpleplayer").build());
         BuiltInCondition.register(builder("is_multiplayer", Category.WORLD, Availability.WORLD, values -> LevelSessions.isMultiplayer()).legacyIdentifiers("fancymenu_loading_requirement_is_multiplayer").build());
         BuiltInCondition.register(builder("is_server_ip", Category.SERVER, Availability.WORLD_MULTIPLAYER, ServerConditions::isOnServer).parameter(ADDRESS).mainThreadOnly().legacyIdentifiers("fancymenu_visibility_requirement_is_server_ip").build());
-        BuiltInCondition.register(builder("is_server_online", Category.SERVER, Availability.EVERYWHERE, ServerConditions::isServerOnline).parameter(ADDRESS).legacyIdentifiers("fancymenu_loading_requirement_is_server_online").build());
+        BuiltInCondition.register(builder("is_server_online", Category.SERVER, Availability.EVERYWHERE, ServerConditions::isServerOnline).loadingWhile((values, context) -> isPinging(values)).parameter(ADDRESS).legacyIdentifiers("fancymenu_loading_requirement_is_server_online").build());
     }
 
     @NotNull
@@ -45,6 +46,11 @@ final class ServerConditions {
     private static boolean isServerOnline(@NotNull ParameterValues values) {
         String address = values.getString(ADDRESS);
         return !address.isBlank() && ServerStatusCache.get(address).isOnline();
+    }
+
+    private static boolean isPinging(@NotNull ParameterValues values) {
+        String address = values.getString(ADDRESS);
+        return !address.isBlank() && (ServerStatusCache.get(address).state() == ServerInfo.State.PINGING);
     }
 
 }

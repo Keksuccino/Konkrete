@@ -3,7 +3,7 @@ package de.keksuccino.persephone.placeholder.placeholders.realtime;
 import de.keksuccino.persephone.placeholder.DeserializedPlaceholderString;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
 import org.jetbrains.annotations.NotNull;
-import java.util.Calendar;
+import java.time.temporal.ChronoField;
 
 /**
  * The current hour, either from 00 to 23 or from 01 to 12.
@@ -11,7 +11,7 @@ import java.util.Calendar;
 public final class RealtimeHourPlaceholder extends RealtimePlaceholder {
 
     public RealtimeHourPlaceholder() {
-        super("realtime_hour", calendar -> toTwoDigits(calendar.get(Calendar.HOUR_OF_DAY)), SharedParameters.TWELVE_HOUR_FORMAT, SharedParameters.TIME_ZONE);
+        super("realtime_hour", time -> toTwoDigits(time.getHour()), SharedParameters.TWELVE_HOUR_FORMAT, SharedParameters.TIME_ZONE);
         this.withLegacyIdentifiers("realtimehour");
     }
 
@@ -19,8 +19,7 @@ public final class RealtimeHourPlaceholder extends RealtimePlaceholder {
     @NotNull
     public String getReplacementFor(@NotNull DeserializedPlaceholderString dps) {
         if (!dps.getBoolean(SharedParameters.TWELVE_HOUR_FORMAT)) return super.getReplacementFor(dps);
-        int hour = getCalendar(dps).get(Calendar.HOUR);
-        return toTwoDigits((hour == 0) ? 12 : hour);
+        return toTwoDigits(this.getTime(dps).get(ChronoField.CLOCK_HOUR_OF_AMPM));
     }
 
 }

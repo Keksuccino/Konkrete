@@ -34,6 +34,7 @@ import java.util.function.ToLongBiFunction;
  *
  * <ul>
  *     <li>Values get loaded in the background as soon as someone asks for them. The old value stays available until the new one is there, also if loading it fails.</li>
+ *     <li>Values only get refreshed while someone asks for them. If a really old one would be wrong after a longer break, {@link Builder#forgetUnusedAfter} makes the cache start from the beginning then.</li>
  *     <li>Every value only gets loaded once at a time, no matter how many threads ask for it.</li>
  *     <li>If there are too many values, the ones that nobody asked for the longest get removed, but never ones that get used right now.</li>
  *     <li>If loading a value fails, that doesn't get logged without {@link Builder#onFailure}. The cache waits 30 seconds before it tries it again, see {@link Builder#retryAfter}.</li>
@@ -53,6 +54,7 @@ public final class RefreshingCache<K, V> {
     private final String threadName;
     private final ToLongBiFunction<K, V> refreshAfterNanos;
     private final long retryAfterNanos;
+    private final long forgetUnusedAfterNanos;
     private final int maxEntries;
     private final Semaphore loadPermits;
     private final BiConsumer<K, Exception> failureListener;
@@ -69,6 +71,7 @@ public final class RefreshingCache<K, V> {
         this.threadName = builder.threadName;
         this.refreshAfterNanos = builder.refreshAfterNanos;
         this.retryAfterNanos = builder.retryAfterNanos;
+        this.forgetUnusedAfterNanos = builder.forgetUnusedAfterNanos;
         this.maxEntries = builder.maxEntries;
         this.loadPermits = new Semaphore(builder.maxParallelLoads, true);
         this.failureListener = builder.failureListener;
@@ -116,7 +119,9 @@ public final class RefreshingCache<K, V> {
     public V getIfLoaded(@NotNull K key) {
         synchronized (this.entries) {
             Entry<V> entry = this.findEntry(key);
-            return (entry != null) ? entry.value : null;
+            if (entry == null) return null;
+            entry.lastUsedNanos = this.clockNanos.getAsLong();
+            return entry.value;
         }
     }
 
@@ -126,7 +131,7 @@ public final class RefreshingCache<K, V> {
     @NotNull
     public State getState(@NotNull K key) {
         synchronized (this.entries) {
-            Entry<V> entry = this.entries.get(key);
+            Entry<V> entry = this.findEntry(key);
             if (entry == null) return State.UNKNOWN;
             if (entry.value != null) return State.LOADED;
             if (entry.task != null) return State.LOADING;
@@ -140,7 +145,7 @@ public final class RefreshingCache<K, V> {
     @Nullable
     public Exception getFailure(@NotNull K key) {
         synchronized (this.entries) {
-            Entry<V> entry = this.entries.get(key);
+            Entry<V> entry = this.findEntry(key);
             return (entry != null) ? entry.failure : null;
         }
     }
@@ -223,24 +228,38 @@ public final class RefreshingCache<K, V> {
 
     /**
      * Has to get called while holding the lock.
+     *
+     * @return NULL if there is none, or if it's one that the cache has to forget.
      */
     @Nullable
     private Entry<V> findEntry(@NotNull K key) {
         Entry<V> entry = this.entries.get(Objects.requireNonNull(key));
-        if (entry != null) entry.lastUsedNanos = this.clockNanos.getAsLong();
-        return entry;
+        return ((entry != null) && !this.hasToForget(entry, this.clockNanos.getAsLong())) ? entry : null;
+    }
+
+    private boolean hasToForget(@NotNull Entry<V> entry, long now) {
+        // While it loads, someone could wait for it. And if loading took longer than the limit, the value still is a new one.
+        return (entry.task == null) && ((now - entry.lastUsedNanos) >= this.forgetUnusedAfterNanos) && ((now - entry.finishedAtNanos) >= this.forgetUnusedAfterNanos);
     }
 
     /**
      * Has to get called while holding the lock.
      *
-     * @param removedEntries Gets everything that had to make space. The caller has to call {@link #finishRemoval} for it after releasing the lock.
+     * @param removedEntries Gets everything that had to make space, and the old entry of the key if the cache forgot it. The caller has to call {@link #finishRemoval} for it after releasing the lock.
      */
     @NotNull
     private Entry<V> getOrCreateEntry(@NotNull K key, @NotNull Map<K, Entry<V>> removedEntries) {
-        Entry<V> entry = this.findEntry(key);
-        if (entry != null) return entry;
         long now = this.clockNanos.getAsLong();
+        Entry<V> entry = this.entries.get(Objects.requireNonNull(key));
+        if ((entry != null) && !this.hasToForget(entry, now)) {
+            entry.lastUsedNanos = now;
+            return entry;
+        }
+        if (entry != null) {
+            this.entries.remove(key);
+            entry.removed = true;
+            removedEntries.put(key, entry);
+        }
         if (this.entries.size() >= this.maxEntries) this.removeUnusedEntries(now, removedEntries);
         entry = new Entry<>();
         entry.lastUsedNanos = now;
@@ -362,7 +381,7 @@ public final class RefreshingCache<K, V> {
 
     public enum State {
 
-        /** The cache doesn't know the value, because nobody asked for it yet, or because it got removed again. */
+        /** The cache doesn't know the value, because nobody asked for it yet, or because it got removed or forgotten again. */
         UNKNOWN,
         /** The value gets loaded right now, and there is no older one. */
         LOADING,
@@ -395,6 +414,7 @@ public final class RefreshingCache<K, V> {
         private final Loader<K, V> loader;
         private ToLongBiFunction<K, V> refreshAfterNanos = (key, value) -> Long.MAX_VALUE;
         private long retryAfterNanos = Duration.ofSeconds(30L).toNanos();
+        private long forgetUnusedAfterNanos = Long.MAX_VALUE;
         private int maxEntries = 256;
         private int maxParallelLoads = 8;
         private BiConsumer<K, Exception> failureListener = (key, failure) -> {};
@@ -434,6 +454,19 @@ public final class RefreshingCache<K, V> {
         @NotNull
         public Builder<K, V> retryAfter(@NotNull Duration delay) {
             this.retryAfterNanos = toNanos(delay);
+            return this;
+        }
+
+        /**
+         * For values that are wrong after a while, like the status of a server. If nobody asked for a value for this long, and it didn't get loaded in that time either, the cache acts like it never had it. So {@link RefreshingCache#get(Object)}
+         * returns NULL until the new one is there. By default, values never get forgotten, and the old one stays until then.
+         *
+         * <p>Use much more time than there is between two normal calls, or code that doesn't ask that often never gets a value. This is not for saving memory, because values only leave the cache when something asks for them
+         * again, or when it's full.</p>
+         */
+        @NotNull
+        public Builder<K, V> forgetUnusedAfter(@NotNull Duration time) {
+            this.forgetUnusedAfterNanos = toNanos(time);
             return this;
         }
 

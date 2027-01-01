@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientRaidsTest {
 
@@ -66,6 +68,24 @@ class ClientRaidsTest {
         this.apply(RaidEvent.Type.ENTERED, 2, SECOND);
         this.apply(RaidEvent.Type.LEFT, 2, null);
         assertNull(this.raids.getActive());
+    }
+
+    /** "No raid" and "no answer yet" are different things. */
+    @Test
+    void knowsIfTheServerAnswered() {
+        assertFalse(this.raids.areKnown());
+        this.raids.markAsKnown();
+        assertTrue(this.raids.areKnown());
+        assertNull(this.raids.getActive());
+
+        this.raids.clear();
+        assertFalse(this.raids.areKnown());
+        this.apply(RaidEvent.Type.ENTERED, 1, FIRST);
+        this.raids.markAsKnown();
+        assertSame(FIRST, this.raids.getActive());
+
+        this.session.set(new Object());
+        assertFalse(this.raids.areKnown());
     }
 
     private void apply(@NotNull RaidEvent.Type type, int raidId, @Nullable RaidSnapshot raid) {

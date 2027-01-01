@@ -16,6 +16,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -27,7 +28,7 @@ import java.util.Objects;
  * Conditions about the player. They also work on servers, for every player.
  *
  * <p>Clients only know everything about their own player. Servers don't tell them the effects, the attack strength, the permission level, the selected hotbar slot and the inventory of other players, except for what these wear and hold,
- * and also not if they are flying or in powder snow. So these conditions don't work for other players there.</p>
+ * and also not if they are flying or in powder snow.</p>
  */
 final class PlayerConditions {
 
@@ -50,7 +51,7 @@ final class PlayerConditions {
 
     private static void registerMovement() {
         register(BuiltInCondition.playerBuilder("is_player_running", Player::isSprinting));
-        register(BuiltInCondition.playerBuilder("is_player_sneaking", Player::isCrouching));
+        register(BuiltInCondition.playerBuilder("is_player_sneaking", PlayerUtils::isSneaking));
         register(BuiltInCondition.playerBuilder("is_player_swimming", Player::isSwimming));
         register(BuiltInCondition.playerBuilder("is_player_jumping", PlayerUtils::isJumpingOrFalling));
         register(BuiltInCondition.playerBuilder("is_player_flying_with_elytra", Player::isFallFlying));
@@ -87,7 +88,7 @@ final class PlayerConditions {
         register(BuiltInCondition.playerBuilder("is_player_using_item", Player::isUsingItem).legacyIdentifiers("spiffy_is_player_using_item"));
         register(BuiltInCondition.playerBuilder("is_player_wearing_pumpkin", player -> player.getItemBySlot(EquipmentSlot.HEAD).is(Items.CARVED_PUMPKIN)));
         register(BuiltInCondition.playerBuilder("is_inventory_slot_filled", PlayerConditions::isInventorySlotFilled).parameter(SharedParameters.SLOT));
-        register(BuiltInCondition.playerBuilder("is_hotbar_slot_selected", (player, values) -> Objects.equals(values.getValidInt(HOTBAR_SLOT), player.getInventory().getSelectedSlot())).parameter(HOTBAR_SLOT).legacyIdentifiers("is_hotbar_slot_active"));
+        register(BuiltInCondition.playerBuilder("is_hotbar_slot_selected", (player, values) -> knowsInventory(player) && Objects.equals(values.getValidInt(HOTBAR_SLOT), player.getInventory().getSelectedSlot())).parameter(HOTBAR_SLOT).legacyIdentifiers("is_hotbar_slot_active"));
     }
 
     private static void registerSettings() {
@@ -138,7 +139,15 @@ final class PlayerConditions {
 
     private static boolean isInventorySlotFilled(@NotNull Player player, @NotNull ParameterValues values) {
         Integer slot = values.getValidInt(SharedParameters.SLOT);
-        return (slot != null) && !InventoryUtils.getItem(player.getInventory(), slot).isEmpty();
+        if ((slot == null) || ((slot < Inventory.INVENTORY_SIZE) && !knowsInventory(player))) return false;
+        return !InventoryUtils.getItem(player.getInventory(), slot).isEmpty();
+    }
+
+    /**
+     * For other players, the game of the client puts the item in their hand into the first slot and selects it, no matter where it really is. It only knows what they wear and have in their offhand, which has own slots.
+     */
+    private static boolean knowsInventory(@NotNull Player player) {
+        return !player.level().isClientSide() || player.isLocalPlayer();
     }
 
     private static boolean isGameMode(@NotNull Player player, @NotNull ParameterValues values) {
