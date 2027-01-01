@@ -104,6 +104,15 @@ subprojects {
         systemProperty "apple.awt.UIElement", "true"
     }
 
+    // Without this variable, both loaders open a window if something fails while the game starts. It's only for the game itself, because NeoGradle behaves differently with it.
+    if (System.getenv("PERSEPHONE_TEST_OFFSCREEN")) {
+        afterEvaluate {
+            tasks.withType(JavaExec).configureEach {
+                if (name == "runClient") environment "CI", "true"
+            }
+        }
+    }
+
     processResources {
         def expandProps = [
                 "group": project.group,

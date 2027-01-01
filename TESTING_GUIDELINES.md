@@ -38,6 +38,8 @@ JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh neoforge
 - It also sets `onboardAccessibility:false` there, so a new game instance opens the title screen instead of the accessibility
   onboarding screen, which would wait for input.
 - All of these files get restored when the script exits.
+- The root `build.gradle` sets the environment variable `CI` for the game. With it, both loaders only print errors that happen while the game starts, instead of opening a window with them.
+  Never set it for the whole Gradle build, because NeoGradle behaves differently then.
 - The game log contains `[PERSEPHONE] Off-screen test client mode is active!` when the mode works.
 
 ### How it works

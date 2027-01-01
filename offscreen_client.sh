@@ -23,13 +23,15 @@ CLIENT_LOCK="$RUN_DIR/.offscreen-client.lock"
 HOLDS_CLIENT_LOCK=false
 
 set_config_line() {
-    # Replaces the line of the given key (or appends it), keeping the rest of the file untouched.
+    # Replaces the line of the given key (or adds it), keeping the rest of the file untouched.
     # Keys end with a space, "=" or ":", which covers TOML and the game's options.txt.
     mkdir -p "$(dirname "$1")"
     if [ -f "$1" ] && grep -q "^$2[ =:]" "$1"; then
         awk -v key="$2" -v line="$3" 'index($0, key) == 1 && substr($0, length(key) + 1, 1) ~ /[ =:]/ { print line; next } { print }' "$1" > "$1.offscreen-tmp" && mv "$1.offscreen-tmp" "$1"
     else
-        echo "$3" >> "$1"
+        # At the start, because everything after the first table of a TOML file belongs to a table
+        { echo "$3"; cat "$1" 2>/dev/null; } > "$1.offscreen-tmp"
+        mv "$1.offscreen-tmp" "$1"
     fi
 }
 
