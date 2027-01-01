@@ -1,5 +1,8 @@
 package de.keksuccino.persephone.level;
 
+import de.keksuccino.persephone.event.client.EntityEvents;
+import de.keksuccino.persephone.level.entity.EntityDeathsPacket;
+import de.keksuccino.persephone.level.entity.EntitySpawnsPacket;
 import de.keksuccino.persephone.level.raid.ActiveRaid;
 import de.keksuccino.persephone.level.raid.RaidPacket;
 import de.keksuccino.persephone.networking.PersephonePackets;
@@ -29,12 +32,15 @@ public final class LevelPackets {
      * Has to get called while the game loads.
      */
     public static void register() {
-        PersephonePackets.CHANNEL.serverbound("level_topics", LevelTopicsPacket.class).register((packet, player) -> LevelTopicServer.setTopics(player, removeUnknown(packet.topics())));
+        // The client sends at most one per tick
+        PersephonePackets.CHANNEL.serverbound("level_topics", LevelTopicsPacket.class).maxPerSecond(40).register((packet, player) -> LevelTopicServer.setTopics(player, removeUnknown(packet.topics())));
         PersephonePackets.CHANNEL.clientbound("player_structures", PlayerStructuresPacket.class).register((packet, connection) -> {
             if (packet.precision() != null) PlayerStructures.of(packet.precision()).update(toIdentifiers(packet.structures()));
         });
         PersephonePackets.CHANNEL.clientbound("raid", RaidPacket.class).register((packet, connection) -> ActiveRaid.update(packet));
         PersephonePackets.CHANNEL.clientbound("raids_known", RaidsKnownPacket.class).register((packet, connection) -> ActiveRaid.markAsKnown());
+        PersephonePackets.CHANNEL.clientbound("entity_spawns", EntitySpawnsPacket.class).register((packet, connection) -> EntityEvents.onSpawnsReceived(packet));
+        PersephonePackets.CHANNEL.clientbound("entity_deaths", EntityDeathsPacket.class).register((packet, connection) -> EntityEvents.onDeathsReceived(packet));
     }
 
     @NotNull

@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.level;
 
+import de.keksuccino.persephone.level.entity.ServerEntityObserver;
 import de.keksuccino.persephone.networking.PersephonePackets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -11,7 +12,9 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +29,8 @@ public final class LevelTopicServer {
     /** The connection stays the same when the player respawns or changes the dimension, and is a new one after every join. Weak, so the players of a stopped server don't stay in memory.
      * That only works as long as nothing in {@link PlayerTopics} leads back to the player, the level or the server. */
     private static final Map<ServerGamePacketListenerImpl, PlayerTopics> PLAYERS = new WeakHashMap<>();
+    /** What at least one player needs. Topics that nobody needs anymore only disappear with the next tick. */
+    private static final Set<LevelTopic> NEEDED = EnumSet.noneOf(LevelTopic.class);
 
     private LevelTopicServer() {
     }
@@ -35,7 +40,27 @@ public final class LevelTopicServer {
             PLAYERS.remove(player.connection);
         } else {
             PLAYERS.computeIfAbsent(player.connection, connection -> new PlayerTopics()).set(topics);
+            NEEDED.addAll(topics);
         }
+    }
+
+    /**
+     * Tells if any player could need the topic, so nobody has to do work for it otherwise. Fast enough for things that happen all the time.
+     */
+    public static boolean isNeeded(@NotNull LevelTopic topic) {
+        return NEEDED.contains(topic);
+    }
+
+    /**
+     * @return The players that need the topic right now.
+     */
+    @NotNull
+    public static List<ServerPlayer> getPlayers(@NotNull LevelTopic topic) {
+        List<ServerPlayer> players = new ArrayList<>();
+        PLAYERS.forEach((connection, topics) -> {
+            if (topics.current.contains(topic) && !connection.player.hasDisconnected()) players.add(connection.player);
+        });
+        return players;
     }
 
     /**
@@ -52,12 +77,14 @@ public final class LevelTopicServer {
      * Gets called by the game after every tick of the server.
      */
     public static void tick() {
-        if (PLAYERS.isEmpty()) return;
+        NEEDED.clear();
         PLAYERS.forEach((connection, topics) -> {
             if (connection.player.hasDisconnected()) return;
+            NEEDED.addAll(topics.current);
             topics.tickStructures(connection.player);
             topics.tickRaids(connection.player);
         });
+        ServerEntityObserver.sendAll();
     }
 
     private static final class PlayerTopics {
@@ -65,6 +92,7 @@ public final class LevelTopicServer {
         /** Every raid tells the player about itself in its own tick, and the player can subscribe in the middle of a tick. So after this many ticks, all of them did it. */
         private static final int TICKS_UNTIL_RAIDS_KNOWN = 2;
 
+        private Set<LevelTopic> current = Set.of();
         @Nullable
         private Object raids;
         private int raidTicks = 0;
@@ -72,6 +100,7 @@ public final class LevelTopicServer {
         private final Map<StructurePrecision, StructureTracker> structures = new EnumMap<>(StructurePrecision.class);
 
         private void set(@NotNull Set<LevelTopic> topics) {
+            this.current = topics;
             if (!topics.contains(LevelTopic.RAIDS)) {
                 this.raids = null;
             } else if (this.raids == null) {

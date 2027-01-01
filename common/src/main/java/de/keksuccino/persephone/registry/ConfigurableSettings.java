@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Everything that someone told a {@link ConfigurableBuilder}. Classes that get created by such a builder keep it and return the values in the methods of {@link Configurable}.
+ * Everything that someone told a {@link DescribableBuilder}. Classes that get created by such a builder keep it and return the values in the methods of {@link Describable} and {@link Configurable}.
  *
  * @param parameters Already have their localization keys.
  * @param displayName Gets asked every time, so the name follows the language of the game.

@@ -40,6 +40,17 @@ class ClientRaidsTest {
         assertNull(this.raids.getActive());
     }
 
+    /** The server only tells that the player left. */
+    @Test
+    void raidsThatAreGoneStillTellTheirLastState() {
+        for (RaidEvent.Type type : List.of(RaidEvent.Type.LEFT, RaidEvent.Type.REMOVED)) {
+            this.apply(RaidEvent.Type.ENTERED, 1, FIRST);
+            this.apply(RaidEvent.Type.UPDATED, 1, FIRST_UPDATED);
+            assertSame(FIRST_UPDATED, this.raids.apply(new RaidEvent(type, 1, null, false)).raid());
+            assertNull(this.raids.apply(new RaidEvent(type, 1, null, false)).raid());
+        }
+    }
+
     @Test
     void lastEnteredRaidIsTheActiveOne() {
         this.apply(RaidEvent.Type.ENTERED, 1, FIRST);

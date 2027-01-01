@@ -77,4 +77,22 @@ class RawValuePlaceholderResolverTest {
         assertEquals("x§e", resolver.resolve(placeholder + "§e"));
     }
 
+    /**
+     * The cached result of other code can be older than the one of the slow parse.
+     */
+    @Test
+    void neverRemembersResultsFromDifferentMomentsTogether() {
+        TestPlaceholderCaching.on();
+        String key = "raw_value_resolver_moments";
+        String value = TestPlaceholders.value(key) + "&embed";
+        RawValuePlaceholderResolver resolver = new RawValuePlaceholderResolver();
+        TestPlaceholders.setValue(key, "old");
+        PlaceholderParser.replacePlaceholders(value);
+        TestPlaceholders.setValue(key, "new");
+
+        assertEquals("new&embed", resolver.resolve(value));
+        TestPlaceholders.setValue(key, "old");
+        assertEquals("old&embed", resolver.resolve(value));
+    }
+
 }

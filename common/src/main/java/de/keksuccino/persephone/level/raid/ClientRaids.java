@@ -23,18 +23,23 @@ final class ClientRaids {
 
     /**
      * Only gets called in the main thread.
+     *
+     * @return The same event, but also with the state of the raid if it's gone now.
      */
-    void apply(@NotNull RaidEvent event) {
+    @NotNull
+    RaidEvent apply(@NotNull RaidEvent event) {
         LinkedHashMap<Integer, RaidSnapshot> current = this.raids.get();
         // Always a new map, because other threads could read the old one right now
         LinkedHashMap<Integer, RaidSnapshot> updated = (current != null) ? new LinkedHashMap<>(current) : new LinkedHashMap<>();
+        RaidEvent completeEvent = event;
         switch (event.type()) {
             // Adding it again moves it to the end, which makes it the active one
             case STARTED, ENTERED -> updated.putLast(event.raidId(), event.raid());
             case UPDATED, FINISHED -> updated.put(event.raidId(), event.raid());
-            case LEFT, REMOVED -> updated.remove(event.raidId());
+            case LEFT, REMOVED -> completeEvent = new RaidEvent(event.type(), event.raidId(), updated.remove(event.raidId()), event.victory());
         }
         this.raids.set(updated);
+        return completeEvent;
     }
 
     /**

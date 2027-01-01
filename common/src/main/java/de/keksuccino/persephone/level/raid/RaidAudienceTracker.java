@@ -25,6 +25,7 @@ final class RaidAudienceTracker<P> {
 
     /** The subscriptions of all players that know about the raid. */
     private final Map<P, Object> informedPlayers = new LinkedHashMap<>();
+    /** Who was there when the raid started. Only has someone until the end of that tick. */
     private final Set<P> startingPlayers = new HashSet<>();
     private boolean awaitingFirstAudience = false;
     /** NULL until the first tick of raids that come from a save, because these can be over already. */
@@ -62,11 +63,10 @@ final class RaidAudienceTracker<P> {
         boolean finishedNow = Boolean.FALSE.equals(this.wasOver) && over;
         this.wasOver = over;
         this.removeMissingPlayers(audience, subscriptions, sink);
-        // Who leaves before getting told about the start only enters the raid when coming back
-        if (!this.startingPlayers.isEmpty()) this.startingPlayers.retainAll(audience);
         List<P> newPlayers = this.findNewPlayers(audience, subscriptions);
         if (this.informedPlayers.isEmpty() && newPlayers.isEmpty()) {
             this.lastSnapshot = null;
+            this.startingPlayers.clear();
             return;
         }
         RaidSnapshot current = snapshot.get();
@@ -78,8 +78,10 @@ final class RaidAudienceTracker<P> {
         this.lastSnapshot = current;
         for (P player : newPlayers) {
             this.informedPlayers.put(player, subscriptions.apply(player));
-            sink.send(player, this.startingPlayers.remove(player) ? RaidEvent.Type.STARTED : RaidEvent.Type.ENTERED, current, false);
+            sink.send(player, this.startingPlayers.contains(player) ? RaidEvent.Type.STARTED : RaidEvent.Type.ENTERED, current, false);
         }
+        // For everyone who subscribes later, the raid is one that was already going on
+        this.startingPlayers.clear();
     }
 
     private void removeMissingPlayers(@NotNull Collection<P> audience, @NotNull Function<P, Object> subscriptions, @NotNull Sink<P> sink) {

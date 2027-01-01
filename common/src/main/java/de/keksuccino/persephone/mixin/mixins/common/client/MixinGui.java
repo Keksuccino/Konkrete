@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.mixin.mixins.common.client;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import de.keksuccino.persephone.event.client.ScreenEvents;
 import de.keksuccino.persephone.rendering.overlay.OverlayHooks;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
@@ -32,6 +33,12 @@ public class MixinGui {
     @Inject(method = "setScreen", at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/Gui;screen:Lnet/minecraft/client/gui/screens/Screen;", opcode = Opcodes.PUTFIELD))
     private void before_screen_in_setScreen_Persephone(Screen screen, CallbackInfo info) {
         OverlayHooks.onScreenChange();
+    }
+
+    // At the very end, because listeners can open another screen, and vanilla doesn't touch the new one anymore at this point. RETURN instead of TAIL, because on NeoForge, the method also ends early if a mod cancels the new screen.
+    @Inject(method = "setScreen", at = @At("RETURN"))
+    private void after_setScreen_Persephone(Screen screen, CallbackInfo info) {
+        ScreenEvents.onScreenChange((Gui)(Object)this);
     }
 
 }

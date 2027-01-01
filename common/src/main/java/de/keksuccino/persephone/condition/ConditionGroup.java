@@ -1,14 +1,9 @@
 package de.keksuccino.persephone.condition;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.JsonOps;
+import de.keksuccino.persephone.json.JsonCodecs;
 import de.keksuccino.persephone.properties.PropertyCodec;
 import de.keksuccino.persephone.text.Translations;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
@@ -42,8 +37,6 @@ import java.util.Objects;
  * }</pre>
  */
 public final class ConditionGroup implements ConditionNode {
-
-    private static final Logger LOGGER = LogManager.getLogger();
 
     /** How many groups can be inside of each other. Without a limit, broken or malicious files could crash the game. */
     public static final int MAX_DEPTH = 32;
@@ -80,7 +73,7 @@ public final class ConditionGroup implements ConditionNode {
     /**
      * Saves groups as JSON in a {@link de.keksuccino.persephone.properties.Property}. If the JSON is broken, that gets logged, and the property keeps its default value.
      */
-    public static final PropertyCodec<ConditionGroup> PROPERTY_CODEC = PropertyCodec.of(ConditionGroup::tryFromJson, ConditionGroup::toJson);
+    public static final PropertyCodec<ConditionGroup> PROPERTY_CODEC = JsonCodecs.createPropertyCodec(CODEC, "conditions");
 
     private final Mode mode;
     @Nullable
@@ -371,7 +364,7 @@ public final class ConditionGroup implements ConditionNode {
      */
     @NotNull
     public String toJson() {
-        return CODEC.encodeStart(JsonOps.INSTANCE, this).getOrThrow().toString();
+        return JsonCodecs.write(CODEC, this);
     }
 
     /**
@@ -381,23 +374,7 @@ public final class ConditionGroup implements ConditionNode {
      */
     @NotNull
     public static ConditionGroup fromJson(@NotNull String json) {
-        JsonElement element;
-        try {
-            element = JsonParser.parseString(json);
-        } catch (JsonParseException ex) {
-            throw new IllegalArgumentException("The conditions are no valid JSON", ex);
-        }
-        return CODEC.parse(JsonOps.INSTANCE, element).getOrThrow(error -> new IllegalArgumentException("The conditions can't be read: " + error));
-    }
-
-    @Nullable
-    private static ConditionGroup tryFromJson(@NotNull String json) {
-        try {
-            return fromJson(json);
-        } catch (IllegalArgumentException ex) {
-            LOGGER.error("[PERSEPHONE] Failed to load conditions: {}", json, ex);
-            return null;
-        }
+        return JsonCodecs.read(CODEC, json, "conditions");
     }
 
     /**

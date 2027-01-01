@@ -12,7 +12,9 @@ public enum LevelTopic {
     RAIDS,
     STRUCTURES_IN_CHUNK,
     STRUCTURE_BOUNDING_BOXES,
-    STRUCTURE_PIECES;
+    STRUCTURE_PIECES,
+    ENTITY_SPAWNS,
+    ENTITY_DEATHS;
 
     @NotNull
     static LevelTopic of(@NotNull StructurePrecision precision) {

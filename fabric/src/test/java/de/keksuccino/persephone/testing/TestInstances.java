@@ -4,7 +4,7 @@ import sun.misc.Unsafe;
 import java.lang.reflect.Field;
 
 /**
- * Creates objects of Minecraft that normally need the running game.
+ * Creates objects of Minecraft that normally need the running game, and accesses their private fields.
  */
 public final class TestInstances {
 
@@ -22,6 +22,34 @@ public final class TestInstances {
         } catch (ReflectiveOperationException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    /**
+     * @param object NULL for static fields.
+     */
+    public static void setField(Class<?> owner, String name, Object object, Object value) {
+        try {
+            findField(owner, name).set(object, value);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /**
+     * @param object NULL for static fields.
+     */
+    public static Object getField(Class<?> owner, String name, Object object) {
+        try {
+            return findField(owner, name).get(object);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static Field findField(Class<?> owner, String name) throws NoSuchFieldException {
+        Field field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 
 }

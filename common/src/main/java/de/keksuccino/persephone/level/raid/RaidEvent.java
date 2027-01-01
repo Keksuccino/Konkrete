@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
  * Something that happened to a raid whose raid bar the player sees, see {@link ActiveRaid}.
  *
  * @param raidId The same for all events of a raid. A new one after the server restarted.
- * @param raid The new state of the raid. NULL for {@link Type#LEFT} and {@link Type#REMOVED}.
+ * @param raid The new state of the raid. For {@link Type#LEFT} and {@link Type#REMOVED}, it's the last one that the player saw, or NULL if the client doesn't know it.
  * @param victory If the player's side won. Only has a meaning for {@link Type#FINISHED}.
  */
 public record RaidEvent(@NotNull Type type, int raidId, @Nullable RaidSnapshot raid, boolean victory) {
@@ -34,7 +34,7 @@ public record RaidEvent(@NotNull Type type, int raidId, @Nullable RaidSnapshot r
         }
 
         /**
-         * @return If events of this type have the state of the raid.
+         * @return If events of this type always come with a new state of the raid.
          */
         public boolean hasSnapshot() {
             return this.hasSnapshot;

@@ -138,4 +138,28 @@ class LocalVariablesTest {
         assertEquals("[ok]", VariableReferences.resolve("[$$" + name + "]", LocalVariables.of(name, () -> "ok")));
     }
 
+    @Test
+    void legacyNamesWorkButNeverWin() {
+        Parameter renamed = Parameter.builder("new_name", ParameterType.TEXT).legacyNames("old", "taken").build();
+        LocalVariables variables = LocalVariables.builder().variable(renamed, () -> "renamed").variable("taken", () -> "real").variable("old_long", () -> "long").build();
+        assertEquals("renamed renamed real long", VariableReferences.resolve("$$new_name $$old $$taken $$old_long", variables));
+        assertEquals("renamed", variables.get("old"));
+        assertEquals("real", variables.get("taken"));
+        assertEquals(List.of("new_name", "taken", "old_long"), variables.getDefinitions().stream().map(Parameter::getName).toList());
+
+        LocalVariables combined = variables.with(LocalVariables.of("old", () -> "other"));
+        assertEquals("renamed other", VariableReferences.resolve("$$new_name $$old", combined));
+    }
+
+    @Test
+    void filtersHideVariables() {
+        Parameter renamed = Parameter.builder("new_name", ParameterType.TEXT).legacyNames("old").build();
+        LocalVariables variables = LocalVariables.builder().variable(renamed, () -> "renamed").variable("added", () -> "added").build();
+        LocalVariables onlyOld = variables.filter("old"::equals);
+        assertEquals("$$new_name renamed $$added", VariableReferences.resolve("$$new_name $$old $$added", onlyOld));
+        assertFalse(onlyOld.isEmpty());
+        assertSame(LocalVariables.EMPTY, variables.filter(name -> false));
+        assertEquals("added", variables.get("added"));
+    }
+
 }

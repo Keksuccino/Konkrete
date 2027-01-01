@@ -44,7 +44,7 @@ final class PolyphaseFilterbank {
     };
     /** The window D with a factor for 16-bit samples, split into 32 values for every step. */
     static final float[][] WINDOW = createWindow();
-    /** The factors {@code 1 / (2 * cos(pi / (2 * N) * (2 * i + 1)))} of {@link #transform(float[], int, int)} for the sizes N = 32, 16, 8, 4 and 2, behind each other. */
+    /** The factors {@code 1 / (2 * cos(pi / (2 * N) * (2 * i + 1)))} of {@link #transform(float[], float[], int)} for the sizes N = 32, 16, 8, 4 and 2, behind each other. */
     private static final float[] TRANSFORM_FACTORS = createTransformFactors();
 
     /**

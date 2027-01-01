@@ -161,16 +161,19 @@ public final class PlayerStructures {
         Set<Identifier> previous = this.structures.get();
         Set<Identifier> current = Collections.unmodifiableSet(new LinkedHashSet<>(received));
         this.structures.set(current);
-        runForMissing(this.left, previous, current);
-        runForMissing(this.entered, current, previous);
+        this.runForMissing(this.left, previous, current, current);
+        this.runForMissing(this.entered, current, previous, current);
     }
 
     /**
      * Runs the hook for everything that is only in the first set.
+     *
+     * @param latest A listener can leave the world. Then these aren't the structures of the player anymore, and nobody needs to hear about the rest.
      */
-    private static void runForMissing(@NotNull LevelHook<Identifier> hook, @Nullable Set<Identifier> structures, @Nullable Set<Identifier> others) {
+    private void runForMissing(@NotNull LevelHook<Identifier> hook, @Nullable Set<Identifier> structures, @Nullable Set<Identifier> others, @NotNull Set<Identifier> latest) {
         if ((structures == null) || !hook.hasListeners()) return;
         for (Identifier structure : structures) {
+            if (this.structures.get() != latest) return;
             if ((others == null) || !others.contains(structure)) hook.run(structure);
         }
     }

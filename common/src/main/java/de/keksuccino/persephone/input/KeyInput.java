@@ -85,6 +85,16 @@ public final class KeyInput {
     }
 
     /**
+     * Checks if Minecraft knows a key, and not only its number. Keyboards can have keys that it doesn't know, and events for these still have a key. Their names look like {@code key.keyboard.400}, and can be different in other versions of
+     * Minecraft or even belong to a real key, so never save, compare or show them.
+     *
+     * @return TRUE for all mouse buttons.
+     */
+    public static boolean isKnown(@NotNull InputConstants.Key key) {
+        return KeyNames.hasRealName(key);
+    }
+
+    /**
      * Returns the held modifiers as bit mask, see the {@code MOD_} constants in {@link InputConstants}. Without the focus of the window, only the locks like Caps Lock count.
      *
      * <p>This is not the same as checking the keys. The user can switch modifier keys in the settings of macOS, for example to use Caps Lock as Control. Only this one knows about that.</p>

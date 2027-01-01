@@ -1,7 +1,9 @@
 package de.keksuccino.persephone.placeholder.placeholders.world;
 
 import de.keksuccino.persephone.Persephone;
+import de.keksuccino.persephone.level.BiomeUtils;
 import de.keksuccino.persephone.level.LevelNames;
+import de.keksuccino.persephone.level.LevelSessions;
 import de.keksuccino.persephone.level.LocalLevels;
 import de.keksuccino.persephone.level.raid.ActiveRaid;
 import de.keksuccino.persephone.level.raid.RaidSnapshot;
@@ -17,19 +19,20 @@ import de.keksuccino.persephone.rendering.GuiUtils;
 import de.keksuccino.persephone.text.ComponentConverter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.biome.Biome;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
 import java.util.StringJoiner;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -132,9 +135,9 @@ public final class WorldPlaceholders {
         register(WorldDayTimePlaceholder.minute());
         register(WorldValuePlaceholder.text("world_difficulty", Category.WORLD, player -> player.level().getDifficulty().getSerializedName()));
         register(new LevelNamePlaceholder<>("current_dimension", player -> player.level().dimension(), LevelNames::getDimensionName));
-        register(new LevelNamePlaceholder<>("current_biome", player -> player.level().getBiome(player.blockPosition()).unwrapKey().orElse(null), LevelNames::getBiomeName));
+        register(new LevelNamePlaceholder<>("current_biome", WorldPlaceholders::getBiome, LevelNames::getBiomeName));
         register(WorldValuePlaceholder.text("current_world_seed", Category.WORLD, Availability.WORLD_SINGLEPLAYER, player -> getSeed()));
-        register(WorldValuePlaceholder.text("current_server_ip", Category.SERVER, Availability.WORLD_MULTIPLAYER, WorldPlaceholders::getServerAddress));
+        register(WorldValuePlaceholder.text("current_server_ip", Category.SERVER, Availability.WORLD_MULTIPLAYER, player -> LevelSessions.getServerAddress()));
         register(new WorldPlayersListPlaceholder());
         register(new GameruleValuePlaceholder());
     }
@@ -209,6 +212,12 @@ public final class WorldPlaceholders {
         return raiders.toString();
     }
 
+    @Nullable
+    private static ResourceKey<Biome> getBiome(@NotNull LocalPlayer player) {
+        Holder<Biome> biome = BiomeUtils.getBiome(player.level(), player.blockPosition());
+        return (biome != null) ? biome.unwrapKey().orElse(null) : null;
+    }
+
     /**
      * Servers never tell their seed.
      */
@@ -216,12 +225,6 @@ public final class WorldPlaceholders {
     private static String getSeed() {
         IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
         return (server != null) ? String.valueOf(server.getWorldGenSettings().options().seed()) : null;
-    }
-
-    @Nullable
-    private static String getServerAddress(@NotNull LocalPlayer player) {
-        ServerData server = player.connection.getServerData();
-        return (server != null) ? server.ip : null;
     }
 
 }

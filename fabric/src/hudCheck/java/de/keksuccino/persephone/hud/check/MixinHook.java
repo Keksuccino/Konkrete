@@ -127,7 +127,7 @@ record MixinHook(@NotNull String mixin, @NotNull String handler, @NotNull String
         ClassNode node = game.get(this.targetClass);
         if (node == null) return "the class " + this.targetClass + " is gone";
         String wanted = this.method.replaceFirst("^L[^;]+;", "");
-        List<MethodNode> methods = node.methods.stream().filter(candidate -> wanted.contains("(") ? (candidate.name + candidate.desc).equals(wanted) : candidate.name.equals(wanted.replace("*", ""))).toList();
+        List<MethodNode> methods = node.methods.stream().filter(candidate -> wanted.equals("*") || (wanted.contains("(") ? (candidate.name + candidate.desc).equals(wanted) : candidate.name.equals(wanted.replace("*", "")))).toList();
         if (methods.isEmpty() && !wanted.startsWith("<")) return "the method " + wanted + " is gone";
         if (methods.isEmpty()) return null;
         if (!this.at.equals("INVOKE") && !this.at.equals("FIELD") || this.target.isEmpty()) return null;

@@ -143,6 +143,20 @@ class WorldConditionsTest {
         for (String dimension : List.of("minecraft:overworld", "mymod:the_nether", "", "not an id")) assertFalse(this.isMet("is_player_in_dimension", "dimension", dimension), dimension);
     }
 
+    /** The game has a placeholder biome with rain for these. */
+    @Test
+    void biomesOfMissingChunksAreUnknown() {
+        this.level.raining = true;
+        this.level.biome = createBiome(true, 0.8F);
+        this.level.loaded = false;
+        assertFalse(this.isMet("is_raining"));
+
+        this.level.biome = Holder.Reference.createStandAlone(new HolderOwner<>() {}, Biomes.PLAINS);
+        assertFalse(this.isMet("is_player_in_biome", "biome", "plains"));
+        this.level.loaded = true;
+        assertTrue(this.isMet("is_player_in_biome", "biome", "plains"));
+    }
+
     @Test
     void biomesWithoutAnIdAreNoProblem() {
         this.level.biome = createBiome(true, 0.8F);

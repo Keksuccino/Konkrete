@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Remembers which local world or server the player joined last, also after the game got restarted. Only works on the client, but in every thread.
+ * Remembers which local world or server the player joined last, also after the game got restarted. Realms don't count, because they have no address that the game can join again. Only works on the client, but in every thread.
  *
  * <p>The game only starts to write this into a file after something asked for it for the first time. So the first time a mod asks, it only knows levels that got joined since the game started.</p>
  */

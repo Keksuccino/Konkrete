@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
@@ -14,7 +15,8 @@ import java.net.SocketAddress;
 import java.nio.file.Path;
 
 /**
- * Tells which local world or server the player is on, and when that changes. Only works in the main thread of the client, except for {@link #isSingleplayer()} and {@link #isMultiplayer()}.
+ * Tells which local world or server the player is on, and when that changes. Only works in the main thread of the client, except for {@link #isSingleplayer()}, {@link #isMultiplayer()} and
+ * {@link #getServerAddress()}.
  *
  * <pre>{@code
  * LevelSessions.ENTERED.register(session -> {
@@ -43,6 +45,9 @@ public final class LevelSessions {
     private static Path localDirectory;
     private static boolean newWorld = false;
     private static boolean trackingStarted = false;
+    /** Where another server sent the player to, because Minecraft only keeps the data of the first one. NULL if the player joined the server on their own. */
+    @Nullable
+    private static volatile String transferAddress;
     @Nullable
     private static LevelSession session;
     /** Belongs to the session, and is a different one for every time the player joins. */
@@ -88,8 +93,32 @@ public final class LevelSessions {
         return (Minecraft.getInstance().level != null) && !isSingleplayer();
     }
 
+    /**
+     * Tells if the player already saw the world that they are in, also if that was before something listened to {@link #ENTERED}. In listeners of {@link #LEAVING}, this is about the world that the player leaves. Only works while one of the
+     * hooks has a listener.
+     */
+    @ApiStatus.Internal
+    public static boolean hasEntered() {
+        return entered;
+    }
+
+    /**
+     * @return The address of the server that the player is on, normally like they entered it, or NULL in local worlds and outside of worlds. {@link LevelSession#address()} explains it.
+     */
+    @Nullable
+    public static String getServerAddress() {
+        Minecraft minecraft = Minecraft.getInstance();
+        // Not Minecraft#getConnection, because that one fails if the player leaves while another thread calls it
+        LocalPlayer player = minecraft.player;
+        // While the game leaves a world, the integrated server and the level are gone before the player
+        if ((minecraft.level == null) || (player == null) || (minecraft.getSingleplayerServer() != null)) return null;
+        return getAddress(player.connection, player.connection.getServerData());
+    }
+
     @Nullable
     private static String getAddress(@NotNull ClientPacketListener connection, @Nullable ServerData serverData) {
+        String newAddress = transferAddress;
+        if (newAddress != null) return newAddress;
         if ((serverData != null) && (serverData.ip != null) && !serverData.ip.isBlank()) return serverData.ip;
         SocketAddress remoteAddress = connection.getConnection().getRemoteAddress();
         if (remoteAddress == null) return null;
@@ -107,6 +136,16 @@ public final class LevelSessions {
     public static void onLocalWorldLoading(@NotNull Path directory, boolean isNewWorld) {
         localDirectory = directory.toAbsolutePath().normalize();
         newWorld = isNewWorld;
+    }
+
+    /**
+     * Gets called by the game when it starts to connect to a server, never call this yourself.
+     *
+     * @param newTransferAddress The address if another server sent the player there, otherwise NULL.
+     */
+    @ApiStatus.Internal
+    public static void onServerJoining(@Nullable String newTransferAddress) {
+        transferAddress = newTransferAddress;
     }
 
     /**
@@ -144,7 +183,8 @@ public final class LevelSessions {
         }
         Minecraft minecraft = Minecraft.getInstance();
         ClientPacketListener connection = (minecraft.level != null) ? minecraft.getConnection() : null;
-        boolean loading = minecraft.gui.screen() instanceof LevelLoadingScreen;
+        // Another screen can cover the loading screen, for example a dialog of the server
+        boolean loading = (connection == null) || !connection.hasClientLoaded() || (minecraft.gui.screen() instanceof LevelLoadingScreen);
         if (!trackingStarted) {
             trackingStarted = true;
             session = getCurrent();

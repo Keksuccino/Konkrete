@@ -24,8 +24,8 @@ import java.util.TreeMap;
  * Map<Category, List<Quest>> quests = QUESTS.getByCategory();
  * }</pre>
  *
- * <p>Entries have to implement {@link Describable}. Placeholders and conditions already have their own registry, so register them in the {@link de.keksuccino.persephone.placeholder.PlaceholderRegistry} and the
- * {@link de.keksuccino.persephone.condition.ConditionRegistry}.</p>
+ * <p>Entries have to implement {@link Describable}. Placeholders, conditions and events already have their own registry, so register them in the {@link de.keksuccino.persephone.placeholder.PlaceholderRegistry}, the
+ * {@link de.keksuccino.persephone.condition.ConditionRegistry} and the {@link de.keksuccino.persephone.event.EventRegistry}.</p>
  *
  * <p>All methods work in every thread, and {@link #get(String)} is fast enough for every frame.</p>
  */

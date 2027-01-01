@@ -1,5 +1,6 @@
 package de.keksuccino.persephone.placeholder;
 
+import de.keksuccino.persephone.text.FormattingCodes;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
@@ -57,9 +58,10 @@ public final class RawValuePlaceholderResolver {
         String parsedValue = PlaceholderParser.replacePlaceholders(rawValue, variables, false);
         Resolution last = this.lastResolution;
         if ((last != null) && last.parsedValue().equals(parsedValue) && last.rawValue().equals(rawValue)) return last.resolvedValue();
-        Resolution resolution = new Resolution(rawValue, parsedValue, PlaceholderParser.replacePlaceholders(rawValue, variables, true));
-        this.lastResolution = resolution;
-        return resolution.resolvedValue();
+        String resolvedValue = PlaceholderParser.replacePlaceholders(rawValue, variables, true);
+        // The normal parse can be a bit older, because it's cached. Results from different moments must not get remembered as a pair, or the wrong one would come back every time the placeholders have the old value again.
+        if (FormattingCodes.fromAmpersands(resolvedValue).equals(parsedValue)) this.lastResolution = new Resolution(rawValue, parsedValue, resolvedValue);
+        return resolvedValue;
     }
 
     private record Resolution(@NotNull String rawValue, @NotNull String parsedValue, @NotNull String resolvedValue) {

@@ -7,6 +7,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
@@ -46,6 +47,8 @@ public final class TestLevel extends ServerLevel {
     public BlockPos raidPos;
     public RegistryAccess registries;
     public StructureManager structures;
+    /** If the chunks are there. */
+    public boolean loaded;
     private EntitySectionStorage<Entity> entities;
 
     private TestLevel() {
@@ -56,6 +59,7 @@ public final class TestLevel extends ServerLevel {
         TestLevel level = TestInstances.allocate(TestLevel.class);
         level.difficulty = Difficulty.NORMAL;
         level.dimension = Level.OVERWORLD;
+        level.loaded = true;
         level.entities = new EntitySectionStorage<>(Entity.class, chunk -> Visibility.TICKING);
         return level;
     }
@@ -125,7 +129,14 @@ public final class TestLevel extends ServerLevel {
 
     @Override
     public boolean isLoaded(BlockPos pos) {
-        return true;
+        return this.loaded;
+    }
+
+    @Override
+    public ServerChunkCache getChunkSource() {
+        TestChunks chunks = TestInstances.allocate(TestChunks.class);
+        chunks.loaded = this.loaded;
+        return chunks;
     }
 
     @Override
@@ -176,6 +187,21 @@ public final class TestLevel extends ServerLevel {
         @Override
         public boolean isAlive() {
             return this.alive;
+        }
+
+    }
+
+    private static final class TestChunks extends ServerChunkCache {
+
+        private boolean loaded;
+
+        private TestChunks() {
+            super(null, null, null, null, null, null, 0, 0, false, null);
+        }
+
+        @Override
+        public boolean hasChunk(int x, int z) {
+            return this.loaded;
         }
 
     }

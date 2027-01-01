@@ -48,7 +48,7 @@ public final class HudHooks {
     /**
      * Before something gets added to the GUI.
      *
-     * @param alwaysVisible see {@link DrawnBounds#of}
+     * @param alwaysVisible see {@link de.keksuccino.persephone.hud.render.DrawnBounds#of}
      * @return False if it must not get added.
      */
     public static boolean onDraw(@NotNull HudStrata target, @NotNull ScreenArea content, boolean alwaysVisible) {

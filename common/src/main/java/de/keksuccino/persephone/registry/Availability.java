@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.function.Predicate;
 
 /**
- * Where a {@link Configurable} works, like a placeholder or a condition. User interfaces show this, so nobody has to wonder why a placeholder is empty or a condition is never met.
+ * Where something works, like a placeholder, a condition or an event. User interfaces show this, so nobody has to wonder why a placeholder is empty or a condition is never met.
  */
 public enum Availability {
 

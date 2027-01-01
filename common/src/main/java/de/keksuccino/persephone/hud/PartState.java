@@ -146,7 +146,7 @@ final class PartState {
     }
 
     /**
-     * @param vague see {@link DrawnBounds#isVague}
+     * @param vague see {@link de.keksuccino.persephone.hud.render.DrawnBounds#isVague}
      */
     void addContent(int frame, @NotNull ScreenRectangle area, boolean vague, int order) {
         if (this.contentFrame == frame) {

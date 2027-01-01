@@ -4,6 +4,7 @@ import de.keksuccino.persephone.condition.SimpleCondition;
 import de.keksuccino.persephone.condition.conditions.world.ActiveRaidAreaCondition;
 import de.keksuccino.persephone.condition.conditions.world.InTagCondition;
 import de.keksuccino.persephone.condition.conditions.world.PlayerInStructureCondition;
+import de.keksuccino.persephone.level.BiomeUtils;
 import de.keksuccino.persephone.level.EntityUtils;
 import de.keksuccino.persephone.level.WeatherUtils;
 import de.keksuccino.persephone.parameter.Parameter;
@@ -12,6 +13,7 @@ import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.parameter.ParameterValues;
 import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.Difficulty;
@@ -90,8 +92,9 @@ final class WorldConditions {
     }
 
     private static boolean isInBiome(@NotNull Player player, @NotNull ParameterValues values) {
-        Identifier biome = readId(values, BIOME);
-        return (biome != null) && player.level().getBiome(player.blockPosition()).is(biome);
+        Identifier wantedBiome = readId(values, BIOME);
+        Holder<Biome> biome = (wantedBiome != null) ? BiomeUtils.getBiome(player.level(), player.blockPosition()) : null;
+        return (biome != null) && biome.is(wantedBiome);
     }
 
     private static boolean isEntityNearby(@NotNull Player player, @NotNull ParameterValues values) {

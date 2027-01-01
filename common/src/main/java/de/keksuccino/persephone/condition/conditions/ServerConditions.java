@@ -10,8 +10,6 @@ import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.parameter.ParameterValues;
 import de.keksuccino.persephone.registry.Availability;
 import de.keksuccino.persephone.registry.Category;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ServerData;
 import org.jetbrains.annotations.NotNull;
 import java.util.function.Predicate;
 
@@ -39,8 +37,8 @@ final class ServerConditions {
     }
 
     private static boolean isOnServer(@NotNull ParameterValues values) {
-        ServerData server = Minecraft.getInstance().getCurrentServer();
-        return (server != null) && (server.ip != null) && ServerAddresses.matches(values.getString(ADDRESS), server.ip);
+        String address = LevelSessions.getServerAddress();
+        return (address != null) && ServerAddresses.matches(values.getString(ADDRESS), address);
     }
 
     private static boolean isServerOnline(@NotNull ParameterValues values) {

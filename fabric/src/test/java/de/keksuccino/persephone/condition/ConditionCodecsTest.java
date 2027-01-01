@@ -1,11 +1,13 @@
 package de.keksuccino.persephone.condition;
 
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -95,6 +97,15 @@ class ConditionCodecsTest {
             assertThrows(IllegalArgumentException.class, () -> ConditionGroup.fromJson(json), json);
             assertNull(ConditionGroup.PROPERTY_CODEC.decode(json));
         }
+    }
+
+    /** With only a part of the conditions, a group could be met when it never should be. */
+    @Test
+    void brokenConditionsNeverLoadPartly() {
+        for (String json : List.of("{\"mode\":\"some\",\"conditions\":[]}", "{\"conditions\":[{\"condition\":\"a\"},{}]}", "[{\"condition\":\"a\"},{}]", "{\"conditions\":[{\"mode\":\"some\",\"conditions\":[]}]}", "{\"condition\":\"a\",\"negated\":\"maybe\"}")) {
+            assertEquals(Optional.empty(), ConditionGroup.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).resultOrPartial(), json);
+        }
+        assertEquals(Optional.empty(), ConditionInstance.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"condition\":\"a\",\"params\":{\"b\":{}}}")).resultOrPartial());
     }
 
 }

@@ -29,7 +29,7 @@ Name classes and methods instead of line numbers, and only add points that were 
 ## `condition`
 
 The core of the requirements system, which is called conditions now (issue 1886). It only has the logic, every mod makes its own user interface. Everything works on servers too, for every player.
-This implements the parts of the FancyMenu issues 1857 and 1884 that are about requirements. What they plan for actions, listeners and the user interface is still open.
+This implements the parts of the FancyMenu issues 1857 and 1884 that are about requirements, and `event` the ones about listeners. What they plan for actions and the user interface is still open.
 
 **Old layouts have to get converted**, because conditions have real parameters instead of one text, and because they get saved as JSON. See "Converting old layouts" below. The old identifiers still work.
 
@@ -102,7 +102,7 @@ properties that start with `[loading_requirement` get removed.
 
 - **Layouts:** elements, vanilla buttons, the meta section (`layout-meta` or the old `customization-meta`), `layout_action_executable_blocks`, and old `customization` sections with the action `vanilla_button_visibility_requirements`. In
   `Layout#deserialize`, this has to run before everything else, because `convertLegacyElements` already loads and saves elements. "Recognizing old layouts" in "General" tells which ones need it.
-- **`listener_instances.txt` and `scheduler_instances.txt`** have If blocks too. They have no revision, but old values never start with `{`, and the JSON always does.
+- **`listener_instances.txt` and `scheduler_instances.txt`** have If blocks too. They have no revision for that (`variables_revision` in `event` is only about variables), but old values never start with `{`, and the JSON always does.
 
 An old container consists of these properties, which are next to all other properties of the element, block or layout:
 
@@ -330,6 +330,7 @@ The key picker should save `InputConstants.getKey(keyEvent).getName()`, and not 
   ones were met for a moment at first, so things showed up that should be hidden.
 - **Structures and raids** need Persephone on the server, see `level`. After leaving a structure, it still counts for two seconds.
 - **Main thread:** `is_any_screen_open`, `is_screen_title` and `is_player_using_item` only work there now.
+- **Missing chunks:** `is_player_in_biome`, `is_raining` and `is_snowing` aren't met while the chunk of the player isn't loaded. Before, it counted as `minecraft:plains`.
 
 **Smaller differences:**
 
@@ -339,7 +340,7 @@ The key picker should save `InputConstants.getKey(keyEvent).getName()`, and not 
 - `is_window_width` and `is_window_height` accept decimals in single values too (issue 1971).
 - `is_text`: `&a`, `§a` and `§A` are the same. `is_screen_title` and `is_resource_pack_enabled` also don't care about `&` and `§`.
 - `is_number` is never met for `NaN` and infinite numbers.
-- `is_server_ip`: upper and lower case don't matter, and no port is the same as 25565. Without a port in `address`, every port is fine, like before.
+- `is_server_ip`: upper and lower case don't matter, and no port is the same as 25565. Without a port in `address`, every port is fine, like before. After a transfer, it's about the new server, and not about the first one anymore.
 - `is_server_online`: servers that send their status but never answer the ping count as online.
 - `is_internet_connection_available` starts looking when something asks for it, so it isn't met at first, see `web`.
 - `is_player_sneaking` isn't met anymore while gliding with an elytra and holding the sneak key.
@@ -472,6 +473,724 @@ Pass `options.txt` as legacy file to the constructor, so it gets converted to `o
 
 - `CycleButton` and `ContextMenu.ValueCycleContextMenuEntry`, because they belong to FancyMenu's own UI.
 - `NamedEnum`, `LocalizedEnum` and `LocalizedCycleEnum`, because their names are part of saved layouts. New enums can use `ValueCycle.ofEnum(type).localized(key)` without them.
+
+## `event`
+
+The core of the listeners system. What FancyMenu calls a listener is two things: the event (`OnJumpListener`) and the thing that the user made for it (`ListenerInstance`). Persephone calls the first one an event, like FancyMenu issue 1893 wants it.
+It only has the logic, every mod makes its own user interface, and scripts stay in FancyMenu. This also implements the parts of the FancyMenu issues 1857 and 1884 that are about listeners.
+
+**Old files keep working:** All old identifiers are legacy identifiers of the new events, so `listener_instances.txt` doesn't have to get converted. Only some variables are different, see "Old scripts" below.
+
+**Older versions of FancyMenu can't read new files:** `getEventIdentifier()` returns the current identifier, which is another one than before for 37 of the 78 events. Older versions don't know these and delete such listeners with the next save. If going back has to
+work, write the first legacy identifier into the file when there is one.
+
+### Replacements
+
+| FancyMenu | Persephone |
+| --- | --- |
+| `customization/listener/AbstractListener` | `EventType<T>`, a constant that gets created with a builder. There is no class per event anymore. |
+| `ListenerRegistry#register` | `EventRegistry.register(modId, event)`. Registering an identifier twice throws an exception instead of only logging it. Events can get registered at any time. |
+| `ListenerRegistry#registerLegacyIdentifier` | `legacyIdentifiers(...)` of the builder |
+| `ListenerRegistry#getListener`, `getListeners` | `EventRegistry.getEvent(identifier)`, `getEvents()`, `getEventsByCategory()` |
+| `ListenerInstance` | An `EventTrigger` together with the script. `instanceIdentifier` is `getIdentifier()`, `displayName` is `getName()`, `parent` is `getEvent()`, which is NULL if the mod of the event is missing. |
+| `registerInstance`, `registerSelfToParent` | `EventTrigger#listen(context -> ...)`, and keep the `EventType.Listener` that it returns |
+| `unregisterInstance` | `EventType.Listener#remove()` |
+| `replaceInstances`, `ListenerHandler#reload` | **First** listen with the new instances, and **then** remove the listeners of the old ones. In the other order, the event has no listener for a moment, so many events forget what was the case before. |
+| `hasInstancesListening()` | `hasListeners()` |
+| `notifyAllInstances()` and the `on...` methods | `fire(data)`, or `fireLazily(() -> data)` |
+| `onActivated`, `onDeactivated` | `source(...)` of the builder |
+| `getActiveInstanceRevision`, `isActiveAtRevision` | Not needed. Ask `hasListeners()` before the work and fire the event at the end. Listeners that got added in between hear about it too. |
+| `buildCustomVariablesAndAddToList`, `getCustomVariables`, `CustomVariable` | `variable(...)` of the builder, `getVariables()`. Every variable has a type, a description and an example now, so the script editor can list and suggest them. |
+| `registerCustomVariablesToInstance`, `addValuePlaceholder` | `context.getVariables()` of the listener, which the script gets when it starts. |
+| `getDisplayName`, `getDescription` | Same names, but plain text without formatting codes. The description doesn't list the variables anymore. `getSentence()` is new, for "Runs when the player jumps" (`ScriptOwner` in issue 1857). |
+
+**`ListenerHandler`** stays in FancyMenu, but only keeps and saves the instances. `listener_provider_identifier` is the identifier of the event, and instances with an unknown event must stay in the file (`getEvent()` returns NULL). FancyMenu deletes them today.
+Save `getModId()` too, so the user interface can tell which mod is missing.
+
+**Variables belong to a single run now.** FancyMenu keeps the last values in the listener, so a script with a delay, or one that makes the same event happen again, suddenly sees the values of another event. `LocalVariables` never change, so the script has to
+keep the ones it got when it started. It passes them to its actions, and to its conditions with `context.getConditionContext()` or `ConditionContext.of(variables)`, see `condition`. This replaces the whole `ValuePlaceholderHolder`.
+
+**Own events of FancyMenu and add-ons** are constants like the ones in `event.client`, with their texts under one localization key. All scripts run in the main thread, so events from other threads need `ClientExecutor.INSTANCE.execute(() -> EVENT.fire(data))`.
+
+**User interface:** `ChooseListenerTypeScreen` shows `EventRegistry.getEventsByCategory()`, and can list `getVariables()` on its own. `findEventsWithVariable(name)` tells if a name for a new FancyMenu variable is already taken by an event (issue 1857).
+The words in the user interface change like issue 1893 describes it: "event" for what gets listened to, and "listener" only for what the user made.
+
+### Old scripts
+
+The names of the variables stayed the same, except for `screen_identifier`, which FancyMenu adds on its own, and the five `achievement_*`, whose old names still work. But some events have new variables, and some values are different. The
+tables in `event.client` have all of them. Old scripts can't get converted for sure, for example if they compare `$$damage_source` with `NONE`, so old listeners have to get the old variables:
+
+- Save a new property for every instance, for example `variables_revision` = 1. Instances without it come from older versions. Keep them like that when saving, until the user creates a new listener.
+- **Hide the new variables from them.** Variables of an event win over the ones of the user, so a script of `item_picked_up` that counts with its own variable `item_count` would suddenly read the one of the event. Use
+  `context.getVariables().filter(oldNames::contains)`, where `oldNames` are all variables that the event had in FancyMenu. Only events with new variables need such a list.
+- **Add the old values** after that, with `.with(oldVariables)`. `oldVariables` only has the ones of this event that are different. The ones of the other object win.
+
+### Different behavior
+
+**Can break things:**
+
+- **Events that make each other happen** stop after 32 levels with an error in the log, for example a listener for opened screens that opens another screen. FancyMenu crashes with a `StackOverflowError` if they never end. Ones that end on their own after more than 32
+  levels work there, like a listener for a variable that counts this variable up to 100. Such scripts need a loop now. Only `AbstractServerIpListener` has its own protection, which isn't needed anymore.
+- **`&` codes in values stay as they are**, and don't become colors anymore. Scripts that need that have to put the code into the text around the variable.
+
+**Smaller differences:**
+
+- Listeners run in the order they got added in. In FancyMenu, the order is random, because `AbstractListener` uses a `HashMap`. `ListenerHandler.INSTANCES` has to become a `LinkedHashMap` for that, because it's also what the file gets written from.
+- A listener that gets removed while the event runs doesn't run anymore.
+- Errors of a listener only get logged once until it works again.
+
+### Stays in FancyMenu
+
+18 of the 96 listeners, because they are about layouts, elements, actions and variables of FancyMenu. They become own `EventType` constants there:
+
+- `text_clicked`, `text_hovered` (Markdown text elements)
+- `scroll_area_scrolled`, `scroll_area_reached_start`, `scroll_area_reached_end`
+- `fm_variable_updated`, `fm_data_received`
+- `file_download_started_via_action`, `file_downloaded_via_action`, `file_selected_via_action`, `zip_extracted_via_action`
+- `remote_server_connected`, `remote_server_data_received`, `remote_server_connection_closed`
+- `animated_texture_started_playing`, `animated_texture_finished_playing` (through `ImageTextureListener`, see `media.image`), `video_playback_status_changed`. They are about the textures and videos that FancyMenu itself shows.
+- `element_spawned_via_action`: never happens, so it gets deleted (issue 1885). Old instances of it stay in the file, but skip them before calling `listen`, because that logs a warning for events that don't exist.
+
+Also `FmDataServerListener`, `FmDataServerListenerHandler` and `/fmdata listener`. They are called listeners too, but run commands on the server when a client sends FMData, and have nothing to do with `AbstractListener`.
+
+Also the whole user interface (`ManageListenersWindowBody`, `ChooseListenerTypeScreen`) and the AI exporter, which gets everything from `EventRegistry` and `getVariables()`.
+
+**What can go:** Everything that the topics in `event.client` list. After switching all events, `MixinLocalPlayer`, the client's `MixinLivingEntity` and `MixinClientPacketListener` are empty, so delete them completely, also from `fancymenu.mixins.json`.
+
+**Tests:** Delete `AbstractListenerTest` and the tests in `customization/listener/listeners` together with their classes, except for `OnFileDownloadStartedListenerTest` and `helpers/ListenerPathFormatterTest`, whose classes stay. `ListenerInstanceTest`,
+`ManageListenersChangeDetectionTest`, `DownloadFileActionTest` and `FeatureTextsTest` need changes.
+
+**Listeners of add-ons:** Identifiers can only have `a-z`, `0-9`, `_` and `-`. Other ones need a new identifier, with the old one as legacy identifier.
+
+## `event.client`
+
+78 events, which replace 78 of FancyMenu's 96 listeners. Persephone registers them on its own. `ClientEvents.registerAll()` has all topic classes. All old identifiers are legacy identifiers. How FancyMenu uses them, and how old scripts get the old variables, is in `event`.
+
+Every topic below has its own table. "Changed variables" only has the differences: all other variables have the same name and the same value as before. Missing values are always an empty text now.
+
+### Input, screens and the game (`InputEvents`, `ScreenEvents`, `GameEvents`)
+
+| FancyMenu class (old identifier) | Persephone constant (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnKeyPressedListener` (`keyboard_key_pressed`) | `InputEvents.KEY_PRESSED` (same) | `key_keycode` and `key_scancode` are the other way round, see below. New: `key_id`, `is_repeat` |
+| `OnKeyReleasedListener` (`keyboard_key_released`) | `InputEvents.KEY_RELEASED` (same) | Same as above. New: `key_id` |
+| `OnCharTypedListener` (`keyboard_char_typed`) | `InputEvents.CHARACTER_TYPED` (`character_typed`) | None |
+| `OnMouseMovedListener` (`mouse_moved`) | `InputEvents.MOUSE_MOVED` (same) | None |
+| `OnMouseButtonClickedListener` (`mouse_button_clicked`) | `InputEvents.MOUSE_BUTTON_PRESSED` (`mouse_button_pressed`) | None |
+| `OnMouseButtonReleasedListener` (`mouse_button_released`) | `InputEvents.MOUSE_BUTTON_RELEASED` (same) | None |
+| `OnMouseScrolledListener` (`mouse_scrolled`) | `InputEvents.MOUSE_SCROLLED` (same) | New: `scroll_delta_x`, `mouse_pos_x`, `mouse_pos_y` |
+| `OnOpenScreenListener` (`screen_open`) | `ScreenEvents.OPENED` (`screen_opened`) | `screen_identifier` is missing. New: `screen_class`, `screen_title` |
+| `OnCloseScreenListener` (`screen_close`) | `ScreenEvents.CLOSED` (`screen_closed`) | `screen_identifier` is missing. New: `screen_class`, `screen_title` |
+| `OnQuitMinecraftListener` (`quit_minecraft`) | `GameEvents.CLOSING` (`game_closing`) | None |
+| `OnScreenshotTakenListener` (`screenshot_taken`) | `GameEvents.SCREENSHOT_TAKEN` (same) | None |
+
+**Variables that need something:**
+
+- **`screen_identifier`:** FancyMenu has to add it, for both events:
+  ```java
+  LocalVariables variables = context.getVariables();
+  if (context.getData() instanceof Screen screen) variables = variables.with(LocalVariables.of("screen_identifier", () -> ScreenIdentifierHandler.getIdentifierOfScreen(screen)));
+  ```
+  Conditions of an `EventTrigger` get checked before that, and only know the variables of the event. So user interfaces shouldn't suggest `$$screen_identifier` for them, only for the script.
+- **`key_keycode`, `key_scancode`** (issue 1968): `key_keycode` is `KeyEvent#keycode()` now, and `key_scancode` is `KeyEvent#key()`. With FancyMenu for Minecraft 26.3 and 26.4, it's the other way round, so scripts that compare them have to get their two names
+  swapped once. Scripts from 26.2 and older have GLFW numbers, which mean nothing anymore. `key_id` is the right replacement for all comparisons, and the tables of `is_key_pressed` in `condition.conditions` turn the old numbers into it.
+- **`key_modifiers`** has the same value as before. Since Minecraft 26.3, it's the bit mask of SDL, where left and right keys have their own bits (1 and 2 for Shift instead of only 1).
+
+**Different formats and missing values:**
+
+- `mouse_pos_x`, `mouse_pos_y`, `mouse_move_delta_x`, `mouse_move_delta_y` and `scroll_delta_y`: whole numbers have no decimals, so `5` instead of `5.0`. Only matters for scripts that compare them as text.
+- `key_name` is empty for keys that Minecraft doesn't know. Before, it was `Not Bound` or something like `key.keyboard.400`.
+- No variable is ever `ERROR`. That was only possible before the listener got triggered for the first time.
+
+#### Different behavior
+
+**Can break things:**
+
+- **`MOUSE_SCROLLED` also happens in worlds**, for example when the player switches the slot of the hotbar. Old listeners only know screens, so they should only run if `context.getData(InputEvents.MOUSE_SCROLLED).reachedScreen()` is true.
+- **Scripts of `ScreenEvents.OPENED` run after the screen opened** and has its widgets, and not before. So `is_any_screen_open`, `is_screen_title` and all placeholders about the screen are about the new screen. Before, it was still the old one. Opening another
+  screen in there still works, and nobody sees the first one. But the first one really opens and closes, so it also gets its own events.
+- **Scripts of `ScreenEvents.CLOSED` run when the next screen is already open.** Before, the old one was still set. Opening a screen in there works now.
+- **`GameEvents.CLOSING` happens after the player left the world.** FancyMenu's listener runs in `Minecraft#stop`, where the world is still there if the player closes the window in it, so placeholders and conditions about it don't work anymore in these
+  scripts. Delays and everything else that a script starts for later never run there.
+- **`MOUSE_SCROLLED`, `MOUSE_MOVED` and `CHARACTER_TYPED` happen after the screen got the input**, and not before. So a script sees the text field with the new character in it.
+
+**Smaller differences:**
+
+- Order: if a screen replaces another one, FancyMenu has opened before closed. Now it's closed before opened.
+- Opening the screen that is already open is no event. On Fabric, FancyMenu's close listener gets triggered by that.
+- The extra screen layers of NeoForge (`Gui#pushScreenLayer`) still are no events.
+- If listeners replace each other's screens without an end, this stops after 32 screens with an error in the log.
+- Mouse positions are the exact ones, see `input`.
+- `screenshot_path` is made by `UserPathResolver#toUserPath`, which has the same format as before. Everything that reads files with `PlaceholderFiles` can use it.
+
+#### What FancyMenu can delete
+
+- The eleven listener classes and `OnScreenshotTakenListenerTest`.
+- `MixinScreenshot`, `MixinMinecraft#before_stop_FancyMenu` with `quitListenerFired_FancyMenu`, and `MixinGui#after_screenRemoved_FancyMenu`.
+- The block with `ON_OPEN_SCREEN` at the end of `MixinGui#before_setScreen_FancyMenu`. The rest of the method and `lastScreen_FancyMenu` are still needed.
+- `MixinKeyboardHandler#triggerKeyListeners_FancyMenu` and the listener calls in `MixinMouseHandler#return_onButton_FancyMenu`. What else these methods do is in `input`.
+- `ScreenCharTypedEvent` with `before_Screen_charTyped_in_charTyped_FancyMenu` (Fabric and NeoForge), and `ScreenMouseMoveEvent`. Only the listeners use them.
+- `ScreenMouseScrollEvent` with `before_mouseScrolled_in_onScroll_FancyMenu` and `after_mouseScrolled_in_onScroll_FancyMenu`, because only the listener uses it in FancyMenu itself. It can get canceled, so add-ons may use it too.
+
+`ListenerPathFormatter` is still used by `OnFileSelectedListener` and `OnZipExtractedListener`, and can become `UserPathResolver#toUserPath` there too.
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- Issue 1968: `key_keycode` and `key_scancode` are swapped.
+- `ScreenCharTypedEvent#getCharacter` cuts off characters that don't fit into a `char`, so `char` is a wrong character for emojis.
+- If the script of a close listener opens a screen, `Gui#setScreen` runs again while the old screen still counts as open. So it gets closed again, which triggers the same listener again, and so on, until the game crashes. With a condition that stops this,
+  the outer `setScreen` still replaces the new screen without closing it.
+- If the script of `mouse_scrolled` closes the screen in a world, `MouseHandler#onScroll` ends with a `NullPointerException` in the log, because vanilla calls `gui.screen().afterMouseAction()` right after the screen got the input.
+- The listener for opened screens misses the chat that `setScreen(null)` brings back (`ChatComponent#restoreChatScreen`), because the new screen is only known after the injection at `HEAD`.
+- On Fabric, opening the screen that is already open triggers the close listener, but not the open listener.
+- If a NeoForge mod cancels or replaces the new screen in `ScreenEvent.Opening`, the open listener still gets triggered for the one that never opened.
+- `key_name`, `mouse_pos_x` and all other variables belong to the listener and not to a single event. So scripts that read them after a delay get the values of the newest key press, and not the ones of their own.
+
+### Chat, music and sounds (`ChatEvents`, `AudioEvents`)
+
+Classes are in `event.client`, `MusicTrack` is in `audio`.
+
+| FancyMenu (old identifier) | Persephone (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnChatMessageReceivedListener` (`chat_message_received`) | `ChatEvents.MESSAGE_RECEIVED` (same) | `sender_uuid`: empty instead of `ERROR`. New: `chat_message_content`, `chat_type_key` |
+| `OnSystemMessageReceivedInChatListener` (`system_message_received_in_chat`) | `ChatEvents.SYSTEM_MESSAGE_RECEIVED` (`system_message_received`) | |
+| `OnChatMessageSentListener` (`chat_message_sent`) | `ChatEvents.MESSAGE_SENT` (same) | |
+| `OnMusicTrackStartedListener` (`music_track_started`) | `AudioEvents.MUSIC_STARTED` (same) | `track_display_name`, `track_artist`: empty instead of `UNKNOWN`, and other names, see below. `track_duration_ms`: empty instead of `0`, and exact |
+| `OnMusicTrackStoppedListener` (`music_track_stopped`) | `AudioEvents.MUSIC_STOPPED` (same) | The same as above |
+| `OnWorldSoundTriggeredListener` (`world_sound_triggered`) | `AudioEvents.WORLD_SOUND_PLAYED` (`world_sound_played`) | `sound_display_name`: empty instead of the sound file. New: `sound_event_key`, `sound_category` |
+| `MusicTrackInfoHelper`, `minecraft_music_tracks.json` | `MusicTrack.load(sound)` | |
+
+No variable got another name. `chat_message_string`, `chat_message_component`, `system_message_string`, `system_message_component`, `track_resource_location` and `sound_resource_location` have the same format as
+before, also with the formatting codes of servers. Whole numbers in the `sound_origin_*` variables have no `.0` anymore.
+
+**Names of tracks** come from Minecraft's language files now, like in the "Now Playing" message of the game. So they are in the language of the game. In most languages that only affects the artist, for example `Лена Рейн` in Russian. In English, `yakusoku`, `pokopoko`
+and `komorebi` start with a small letter now. Scripts that compare the name should use `track_resource_location`.
+
+Old values for old scripts, for both music events. The fallback for sounds works the same way with `WorldSound#file`:
+
+```java
+MusicTrack track = context.getData(AudioEvents.MUSIC_STARTED);
+Map<String, Supplier<String>> old = new HashMap<>();
+if (track.title() == null) old.put("track_display_name", () -> "UNKNOWN");
+if (track.artist() == null) old.put("track_artist", () -> "UNKNOWN");
+if (track.duration() == null) old.put("track_duration_ms", () -> "0");
+LocalVariables variables = context.getVariables().with(LocalVariables.of(old));
+```
+
+`ERROR` in `sender_name` and all other variables only existed before the first event, so no script ever got it.
+
+#### Different behavior
+
+**Can break things:**
+
+- **Messages in the name of someone** count as chat messages now, for example `/say` and `/me` from the console or from command blocks, and the ones of some server plugins. Before, no listener noticed them. They have no `sender_uuid`, and `sender_name` can be any
+  text, like `Server`.
+- **Sounds that the player can't hear** because they are too far away don't count anymore, and **sounds that loop** only count when they start. Before, minecarts, elytras, bees and so on counted again every half second. A script that needs that has to
+  repeat itself.
+
+**Smaller differences:**
+
+- All three chat events and `WORLD_SOUND_PLAYED` run at the end of the tick, and music events up to some ticks after the music changed, because the duration comes from the file. All values are still from the moment when it happened.
+- `MESSAGE_SENT` has the final text, after other mods changed it, and doesn't happen if they cancelled the message.
+- Messages that other mods remove from the chat don't count anymore, and the text has the changes that they made.
+- `SYSTEM_MESSAGE_RECEIVED` only has messages that come in like the ones of servers (`GuiMessageSource.SYSTEM_SERVER`). Messages that get written with `ChatComponent#addClientSystemMessage` still don't count. **`DisplayInChatClientSideAction` has to keep using that
+  method.** With `LocalPlayer#sendSystemMessage`, scripts that answer system messages would trigger themselves in every tick.
+- `MUSIC_STOPPED` also happens in time in places without own music. Before, it waited until the player was in a place with music again.
+- If music or a sound already plays when the first listener gets added, that's no event, like before.
+
+#### What FancyMenu can delete
+
+- All 6 listener classes, `MusicTrackInfoHelper`, `assets/fancymenu/metadata/minecraft_music_tracks.json` and `WorldSoundListenerController`.
+- `MixinChatListener` completely, and `before_sendChat_FancyMenu` in `MixinClientPacketListener`.
+- `MixinMusicManager`: everything except for `cancel_tick_FancyMenu`, `cancel_startPlaying_FancyMenu` and the shadow of `stopPlaying`, which menu music still needs. Persephone also notices music that FancyMenu stops or doesn't let start.
+- `MixinSoundManager`: everything except for `head_play_FancyMenu`, which the custom click sound still needs.
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- `minecraft_music_tracks.json` has wrong data: 34 of its 65 durations are wrong by more than a second, and some by more than a minute, like `swamp/firebugs` with 2:48 instead of 5:12. `nether/warmth` has the wrong artist (Lena Raine instead of C418).
+- The five tracks `ebb`, `home`, `memories`, `nightly` and `shores` are missing in it. `MusicTrackInfoHelper#findTrackInfo` then takes the first track whose path starts with the name of the sound event, so in the main menu they are all "Mutation" by C418. The same goes for
+  every track that a resource pack adds to `music.menu` or `music.game`.
+- `world_sound_triggered` can run in the middle of the loops in `SoundEngine#tickInGameSound`. If a script leaves the world there (`DisconnectAction`), the sound engine clears the lists that it still goes through, which crashes the game. Only read in the code, not tested.
+- `chat_message_received` runs in the middle of `ChatListener#flushQueue` if the option "Chat Delay" is on. If a script leaves the world then, clearing the chat handles the same waiting messages again, and the script runs again and again until the game crashes. Only read in the code, not tested.
+- `chat_message_sent` runs before the chat closes, so a screen that a script opens closes again right away. It also runs for messages that other mods cancel.
+
+### Worlds and servers (`SessionEvents`)
+
+| FancyMenu (old identifier) | Persephone (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnStartJoiningServerListener` (`start_joining_server`) | `SERVER_JOINING` (`server_joining`) | `server_ip` after transfers, new `server_name` |
+| `OnServerJoinedListener` (`server_joined`) | `SERVER_JOINED` (same) | `server_ip` if it's unknown and after transfers, new `server_name` |
+| `OnServerLeftListener` (`server_left`) | `SERVER_LEFT` (same) | Like `SERVER_JOINED` |
+| `OnWorldEnteredListener` (`world_entered`) | `WORLD_ENTERED` (same) | `world_save_path`, `world_icon_path` |
+| `OnWorldLeftListener` (`world_left`) | `WORLD_LEFT` (same) | `world_save_path`, `world_icon_path` |
+| `OnOtherPlayerJoinedWorldListener` (`other_player_joined_world`) | `OTHER_PLAYER_JOINED` (`other_player_joined`) | None |
+| `OnOtherPlayerLeftWorldListener` (`other_player_left_world`) | `OTHER_PLAYER_LEFT` (`other_player_left`) | `player_name` is never missing |
+
+**Variables with other values.** "Old scripts" in `event` explains how old listeners get the old values.
+
+- `server_ip` is empty if the address is unknown, FancyMenu has `ERROR`. Old value: `ERROR` if the new one is empty.
+- `server_ip` after a transfer is the address of the new server, without the port if it's 25565. FancyMenu still has the one of the first server. That's a bug fix, so old listeners don't need the old value.
+- `world_save_path` is a clean path, FancyMenu's always ends with `/.` (`\.` on Windows). Old value: the new one with `File.separator + "."` behind it. Scripts that put `/some_file` behind the variable work with both, so this only matters for
+  comparing it.
+- Both paths are normalized. FancyMenu keeps things like `/./` in the middle if the launcher sets the game directory like that.
+- `world_name`, `world_save_path`, `world_difficulty`, `world_icon_path`, `player_name` and `player_uuid` have `ERROR` as fallback in FancyMenu. The new events always have them.
+- `world_name` isn't trimmed anymore.
+
+#### Different behavior
+
+**Can break things:**
+
+- **Other players:** `OTHER_PLAYER_JOINED` only happens for players who join after the player saw the world. In FancyMenu, `other_player_joined_world` also runs for everyone who already is there, each time the player joins. A script that used
+  this to make a list of all players has to get the list in another way.
+- **Every other player only counts once.** FancyMenu runs both listeners twice for every packet, so counters in old scripts go up by 1 now, and not by 2.
+
+**Smaller differences:**
+
+- `OTHER_PLAYER_LEFT` comes 5 ticks later, because servers also remove players for a moment to change their skin or name. Those don't count as leaving and joining anymore.
+- Entries of the player list that were never visible, that have a name no player can have, or that have a UUID with version 2 (NPC plugins) don't count.
+- `WORLD_LEFT` happens a bit earlier, at the very start of `Minecraft#disconnect`. The integrated server still exists there, so placeholders that need it work now.
+- `SERVER_JOINING` for Realms runs at the start of the next tick, and not after the current one.
+
+#### What FancyMenu can delete
+
+Everything in `MixinMinecraft`, `MixinLevelLoadingScreen` and `WorldSessionTracker` that the section `level` already lists. Also:
+
+- The seven listeners and `AbstractServerIpListener` with `AbstractServerIpListenerTest`. `EventType` has its own protection against events that trigger each other.
+- The whole class `MixinRealmsConnect`
+- `MixinConnectScreen#afterConnectInStartConnectingFancyMenu`. `getServerIp_FancyMenu` has to stay for `SeamlessWorldLoadingHandler#beginServerLoad`.
+- `MixinClientPacketListener#before_handlePlayerInfoUpdate_FancyMenu` and `#before_handlePlayerInfoRemove_FancyMenu`
+
+`SeamlessWorldLoadingHandler` uses the address of the server as key for its screenshots, in `beginServerLoad` before joining and in the calls for joining and leaving after it. Both sides need the same one. After a
+transfer, `LevelSessions` has the address of the new server, and `getServerIp_FancyMenu` still returns the one of the first server. So if `transferState` isn't NULL, it has to use the `ServerAddress`: the host, and the port only if it isn't 25565.
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- `MixinClientPacketListener` injects at `HEAD` of `handlePlayerInfoUpdate` and `handlePlayerInfoRemove`, before `PacketUtils.ensureRunningOnSameThread`. So the listeners run once in the network thread and once more in the main thread, and
+  actions aren't made for the network thread.
+- `other_player_joined_world` runs for all players that already are on the server.
+- Both listeners for other players compare with the UUID of the account. On servers in offline mode, the player has another one, so they count as another player.
+- `server_ip` has the address of the old server after a transfer, because `ClientCommonPacketListenerImpl#handleTransfer` passes the old `ServerData` to the `ConnectScreen`.
+- `world_cheats_allowed` of `world_left` still has the value from entering the world. `Minecraft#disconnect` removes the integrated server before `WorldSessionTracker#handleWorldLeft` reads it.
+- If a local world closes before its loading screen is done, `WorldSessionTracker.pendingSession` stays. Joining a server after that runs `world_entered` with the data of the local world.
+- `world_entered` never runs if a mod replaces or removes the loading screen, because it depends on `LevelLoadingScreen#onClose`.
+
+### Life of the player (`PlayerEvents`)
+
+| FancyMenu class (old identifier) | Persephone constant (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnDeathListener` (`player_death`) | `DIED` (`player_died`) | `death_reason_string`, `death_reason_component`, new: `dimension_key` |
+| `OnOtherPlayerDiedListener` (`other_player_died`) | `OTHER_PLAYER_DIED` (same) | None |
+| `OnDamageTakenListener` (`damage_taken`) | `DAMAGE_TAKEN` (same) | `damage_type`, `damage_source` |
+| `OnExperienceChangedListener` (`experience_changed`) | `EXPERIENCE_CHANGED` (same) | New: `old_experience_level`, `new_experience_level` |
+| `OnEffectGainedListener` (`effect_gained`) | `EFFECT_GAINED` (same) | `effect_duration`, new: `effect_level` |
+| `OnEffectLostListener` (`effect_lost`) | `EFFECT_LOST` (same) | New: `effect_level` |
+| `OnStartedBurningListener` (`started_burning`) | `STARTED_BURNING` (same) | None, it has no variables |
+| `OnStoppedBurningListener` (`stopped_burning`) | `STOPPED_BURNING` (same) | None, it has no variables |
+| `OnStartedFreezingListener` (`started_freezing`) | `STARTED_FREEZING` (same) | `freezing_intensity` is rounded |
+| `OnStoppedFreezingListener` (`stopped_freezing`) | `STOPPED_FREEZING` (same) | None, it has no variables |
+| `OnFullyFrozenListener` (`fully_frozen`) | `FULLY_FROZEN` (same) | None, it has no variables |
+| `OnStartedDrowningListener` (`started_drowning`) | `STARTED_DROWNING` (same) | None, it has no variables |
+| `OnAchievementUnlockedListener` (`achievement_unlocked`) | `ADVANCEMENT_UNLOCKED` (`advancement_unlocked`) | Other names, see below |
+
+**Variables with other names:** The old ones still work, because they are legacy names. Only the type of normal advancements needs its old value.
+
+| Old | New |
+| --- | --- |
+| `achievement_key` | `advancement_key` |
+| `achievement_label` | `advancement_title` |
+| `achievement_description` | `advancement_description` |
+| `achievement_icon_item_key` | `advancement_icon_item_key` |
+| `achievement_type` | `advancement_type`. Normal ones are `task`, like in data packs, and not `advancement` anymore. Old listeners need `LocalVariables.of("achievement_type", ...)` with the old value. |
+
+**Variables with other values:**
+
+| Variable | FancyMenu | Persephone |
+| --- | --- | --- |
+| `death_reason_string`, `death_reason_component` | Empty text and `""` as JSON if the world shows no death messages. `ERROR` only before the first death. | Both empty |
+| `death_reason_string` with formatting | With `§` codes | Without them |
+| `damage_type` | `unknown` if nobody knows it | Empty |
+| `damage_source` | `NONE` if there is no entity | Empty |
+| `effect_duration` | `0` for effects that never end | Empty |
+| All numbers | `4.0`, `0.0071428573` | `4`, `0.007`. `damage_amount` and `freezing_intensity` have up to 3 decimal places. |
+
+`ERROR`, `unknown` and `0` of all other variables only exist before the first event in FancyMenu. Variables always have a real value now.
+
+#### Different behavior
+
+**Can break things:**
+
+- **`damage_amount` also has the lost absorption hearts**, and the event also happens if they take the whole hit.
+- **`experience_changed` also happens if the player spends levels**, for example for enchanting. `old_experience_amount` and `new_experience_amount` are the same then, only the levels are different. It also happens after respawning if the player lost
+  experience by dying.
+- **`effect_gained` doesn't happen anymore for effects that the player already has** when they join a world or change the dimension. Scripts that used that to find out about them need the condition `is_effect_active`.
+- **`effect_lost` happens after respawning** for every effect that the player had when they died.
+- **`started_burning` only counts if the player really catches fire.** Running through a fire for less than a second doesn't, and neither does standing in fire or lava in creative mode.
+
+**Smaller differences:**
+
+- `damage_taken` of the hit that kills the player always comes right before `player_died`. In FancyMenu, it comes after that.
+- `damage_taken` can take up to 5 ticks longer if the player has absorption hearts, or if the server didn't tell what it was.
+- `damage_type` and `damage_source` are empty if the server didn't tell them for this hit. FancyMenu takes them from the last hit in the two seconds before that.
+- `player_died` also happens in worlds without a death screen.
+- `started_drowning` can happen again as soon as the player got some air. FancyMenu waits until they have all of it back. Drowning damage while the player has air doesn't count anymore, for example from `/damage`.
+- Changing the dimension while burning or freezing doesn't start it again.
+
+**`days_survived`:** Clients only get this from the server if they ask for the statistics, so `player_died` does that once after joining, but only while it has listeners. This is the same packet that the statistics screen sends.
+
+#### What FancyMenu can delete
+
+- `MixinLivingEntity`: `after_onEffectAdded_FancyMenu`, `after_removeEffectNoUpdate_FancyMenu`, `before_handleDamageEvent_FancyMenu`, `resolveEffectTypeName_FancyMenu`, `resolveEffectKey_FancyMenu`
+- `MixinLocalPlayer`: `updateBurningListeners_FancyMenu`, `updateDrowningListenerState_FancyMenu`, `updateFreezingListeners_FancyMenu`, `updateDamageListener_FancyMenu`, both hooks in `setExperienceValues`, `resolveDamageTypeKey_FancyMenu`,
+  `resolveDamageSourceKey_FancyMenu`, the three `fancymenu$` methods for drowning, and their fields
+- `mixin/interfaces/LocalPlayerDrowningTracker`
+- `MixinClientPacketListener`: both hooks in `handlePlayerCombatKill`. `LastDeathMessageTracker` also isn't needed anymore, see `PlayerDeaths`.
+- `MixinClientAdvancements`: `advancementUnlockTracker_FancyMenu` and `after_update_FancyMenu`. **`wrap_addToast_in_update_FancyMenu` has to stay**, it belongs to the option `showAchievementToasts`.
+- `customization/listener/listeners/helpers/AdvancementUnlockTracker` and its test
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- **`other_player_died` never happens.** It waits for `ClientboundPlayerCombatKillPacket`, which the server only sends to the player who died.
+- **`days_survived` is always 0** if the player didn't open the statistics screen before. After that, it keeps the value from back then.
+- **`player_death` never happens in worlds without a death screen** (game rule for immediate respawn), and `LastDeathMessageTracker` doesn't get the message there either.
+- **`damage_taken` without damage:** if the maximum health sinks, for example because Health Boost ends. Depending on the timing, also after joining a world with missing hearts and after coming back from the End.
+- **`damage_taken` is missing** if absorption hearts take the whole hit, and it has a wrong `damage_type` if the server didn't tell it, because then it's the one of an earlier hit.
+- **Experience:** The first change after the first listener got active is missing, and so are spending levels and losing experience by dying.
+- **Effects:** `effect_gained` happens for all active effects after every join and every change of the dimension, and `effect_lost` never happens after dying.
+- **Burning:** Every contact with fire starts and stops burning, because the client can't know if the player really catches fire.
+- **Burning and freezing start again** after changing the dimension, because Minecraft creates a new `LocalPlayer` there.
+
+### Movement and blocks (`MovementEvents`, `BlockEvents`)
+
+| FancyMenu class (old identifier) | Persephone constant (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnJumpListener` (`jump`) | `MovementEvents.JUMPED` (`player_jumped`) | None, it has no variables |
+| `OnStartedRunningListener` (`started_running`) | `MovementEvents.STARTED_RUNNING` (same) | None, it has no variables |
+| `OnStoppedRunningListener` (`stopped_running`) | `MovementEvents.STOPPED_RUNNING` (same) | None, it has no variables |
+| `OnStartSwimmingListener` (`start_swimming`) | `MovementEvents.STARTED_SWIMMING` (`started_swimming`) | None |
+| `OnStopSwimmingListener` (`stop_swimming`) | `MovementEvents.STOPPED_SWIMMING` (`stopped_swimming`) | None |
+| `OnStartTouchingFluidListener` (`start_touching_fluid`) | `MovementEvents.STARTED_TOUCHING_FLUID` (`started_touching_fluid`) | None |
+| `OnStopTouchingFluidListener` (`stop_touching_fluid`) | `MovementEvents.STOPPED_TOUCHING_FLUID` (`stopped_touching_fluid`) | None |
+| `OnPositionChangedListener` (`position_changed`) | `MovementEvents.BLOCK_POSITION_CHANGED` (same) | None |
+| `OnBlockBrokeListener` (`block_broke`) | `BlockEvents.BROKEN` (`block_broken`) | `broke_with_item_key` |
+| `OnBlockPlacedListener` (`block_placed`) | `BlockEvents.PLACED` (same) | None |
+| `OnInteractedWithBlockListener` (`interacted_with_block`) | `BlockEvents.INTERACTED` (`block_interacted`) | `block_key` |
+| `OnSteppingOnBlockListener` (`stepping_on_block`) | `BlockEvents.STEPPED_ON` (`block_stepped_on`) | None |
+
+**Variables with other values:**
+
+- **`broke_with_item_key`** is empty for the bare hand, FancyMenu has `EMPTY`. For old scripts, add it again:
+  `if (context.getVariables().get("broke_with_item_key").isEmpty()) variables = variables.with(LocalVariables.of("broke_with_item_key", () -> "EMPTY"))`
+- **`block_key` of `block_interacted`** is the block how it was before the click. FancyMenu reads it after the click, so a hoe on dirt gives `minecraft:farmland` there, and `minecraft:dirt` now. The old value isn't available anymore.
+- `fluid_type` still is `minecraft:flowing_water` in flowing water.
+- `ERROR` of all other variables, and the coordinates `0` of blocks, only exist before the first event in FancyMenu. Variables always have a real value now.
+
+#### Different behavior
+
+**Can break things:**
+
+- **Blocks wait for the server:** `block_broken` and `block_placed` happen when the server confirms the change, so up to two ticks later in singleplayer, and later than that on servers with a high ping. FancyMenu doesn't wait.
+- **Placing a block is no interaction anymore.** In FancyMenu, placing a block also counts as interaction with the block next to it, also if that's a chest and the player sneaks. Listeners that need both have to use `block_placed` too. That one has the
+  position of the placed block, and not of the clicked one.
+- **Boats:** Sitting in a boat on the water doesn't count as touching the water anymore, same as in the condition `is_player_in_fluid`. Getting into a boat while standing in the water is `stopped_touching_fluid` now.
+
+**Smaller differences:**
+
+- Jumping and interacting with blocks happens at the end of the tick instead of in the middle of it.
+- `position_changed` also happens for respawning in the same dimension, and in chunks that didn't load yet.
+- `block_stepped_on` doesn't happen for standing on entities anymore, like boats and shulkers, and neither while riding something. FancyMenu takes the block that is at the same place.
+- Blocks that the server removes in the same tick in which the player placed them don't count as placed, like the pumpkin that completes a golem, and TNT next to active redstone. The server sends the same for them as for rejected blocks.
+
+#### What FancyMenu can delete
+
+- `MixinLivingEntity#after_jumpFromGround_FancyMenu`
+- `MixinMultiPlayerGameMode`: `wrap_destroy_in_destroyBlock_FancyMenu`, `wrap_useOn_FancyMenu`, `getMainHandItemKey_FancyMenu`, and the part with `blockListenerActive` in `after_performUseItemOn_FancyMenu`. The rest of that method belongs to `ON_ITEM_USED`.
+- `MixinLocalPlayer`: `updateFluidListeners_FancyMenu`, `detectFluidContact_FancyMenu`, `updatePositionChangedListener_FancyMenu`, `updateSteppingListener_FancyMenu`, `resetSteppingState_FancyMenu`, `updateRunningListeners_FancyMenu`, and their fields
+- `customization/listener/listeners/helpers/FluidContactInfo`
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- **Rejected blocks count as broken and placed**, for example in protected areas and in the spawn protection.
+- **Some placed blocks never count:** torches, signs, banners, heads and coral fans on walls (`wrap_useOn_FancyMenu` compares with `BlockItem#getBlock`, which is the standing version), and everything that gets placed on water, like lily pads (they don't use `useOn`).
+- **Scaffolding** that gets added to existing scaffolding has the position of the clicked one instead of the new one.
+- **Spectators** interact with every block they click, although nothing happens.
+- **Respawning and changing the dimension** create a new `LocalPlayer`, and all values from before get lost with the fields of `MixinLocalPlayer`. `stopped_running`, `stop_swimming` and `stop_touching_fluid` never happen then, and going through a portal
+  while running starts the running again.
+- **Leaving the world in the script** of `interacted_with_block`, `block_placed`, `block_broke` or `jump` can crash the game if the action does it right away, because Minecraft still uses the player after that.
+
+### Items (`ItemEvents`)
+
+| FancyMenu class (old identifier) | Persephone constant (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnItemPickedUpListener` (`item_picked_up`) | `ItemEvents.PICKED_UP` (same) | New: `item_count` |
+| `OnItemDroppedListener` (`item_dropped`) | `ItemEvents.DROPPED` (same) | New: `item_count` |
+| `OnItemConsumedListener` (`item_consumed`) | `ItemEvents.CONSUMED` (same) | None |
+| `OnItemUsedListener` (`item_used`) | `ItemEvents.USED` (same) | `used_on_block_key`, `target_pos_x`, `target_pos_y`, `target_pos_z`, see below |
+| `OnItemBrokeListener` (`item_broke`) | `ItemEvents.BROKEN` (`item_broken`) | `item_type`, see below |
+| `OnItemHoveredInInventoryListener` (`item_hovered_in_inventory`) | `ItemEvents.HOVERED` (same) | `item_display_name_string`, see below. New: `item_count` |
+
+The old identifier `item_broke` is a legacy identifier.
+
+**Different formats and missing values:**
+
+- **`target_pos_x`, `target_pos_y`, `target_pos_z`** are empty if there is no target, and not `-1`. Old listeners need the old value, because scripts compare it or calculate with it:
+  ```java
+  LocalVariables variables = context.getVariables();
+  if (context.getData(ItemEvents.USED) != null) {
+      for (String name : List.of("target_pos_x", "target_pos_y", "target_pos_z")) {
+          if (context.getVariables().get(name).isEmpty()) variables = variables.with(LocalVariables.of(name, () -> "-1"));
+      }
+  }
+  ```
+  For entities, whole numbers have no decimals anymore, so `5` instead of `5.0`. Only matters for scripts that compare them as text.
+- **`used_on_block_key`** is the block from before the click. Before, it was the one after it, so a hoe on dirt had `minecraft:farmland`, and lighting TNT had `minecraft:air`. Old scripts that compare it with the new block can't get converted for sure.
+- `item_type` is always `tool` for items in the hands. Before, it was `other` if the item in the hand had no durability, which only happened if it wasn't the broken one.
+- `item_display_name_string` has no `§` codes in it anymore. `item_display_name_json` still has them.
+- No variable is ever `ERROR`. `item_key` of `item_used` had that for clicks with empty hands, which are no events anymore.
+
+#### Different behavior
+
+**Can break things:**
+
+- **`USED` only happens if the item really did something.** Right-clicking a chest, a door, a button or a sign while holding any item doesn't count anymore, and neither does clicking with empty hands or as a spectator. Old listeners that want every
+  successful click on a block need `BlockEvents.INTERACTED`. Dyes, ink sacs and honeycombs on signs still count.
+- **`CONSUMED` only happens for things that get eaten or drunk** (items with the `minecraft:consumable` component). Before, it also happened when the player looked through a spyglass for a minute, or finished brushing or blowing a goat horn. Items of mods
+  that have no such component and only override `Item#finishUsingItem` don't count anymore.
+
+**Smaller differences:**
+
+- `DROPPED` also happens for items that get thrown out of inventories, including the creative one, and out of bundles. FancyMenu only knows the key while no screen is open.
+- `PICKED_UP` also happens for arrows and tridents.
+- `CONSUMED` also happens for items with a `consume_seconds` of 0, which servers and data packs can make.
+- Scripts run at the end of the tick, and not in the middle of the click. So they can open screens and leave the world. `HOVERED` runs at the start of the next frame.
+- With entities, `USED` still happens for every successful click with an item in the hand, for example for trading with a villager. Only clicks where the game itself says that the item had nothing to do with it don't count anymore, like taking off a
+  lead or telling a wolf to sit.
+
+#### What FancyMenu can delete
+
+- The six listener classes
+- `MixinAbstractContainerScreen#after_render_FancyMenu` with `itemHoverTrackingWasDormant_FancyMenu` and the shadowed `getHoveredSlot`. The rest of the mixin is still needed for widgets.
+- `MixinClientPacketListener#wrap_shrinkItem_FancyMenu`
+- In the client's `MixinLivingEntity`: `wrap_finishUsingItem_FancyMenu`, `before_breakItem_FancyMenu`, `after_breakItem_FancyMenu`, `captureBrokenItem_FancyMenu`, `clearBrokenItemCache_FancyMenu`, `mapEquipmentSlot_FancyMenu`, `resolveItemType_FancyMenu` and
+  the two fields
+- In `MixinMultiPlayerGameMode`: everything about `ON_ITEM_USED` and `ON_ITEM_DROPPED`. Together with the events about blocks and entities, the whole class can go.
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- `OnItemDroppedListener` ignores everything that gets dropped out of inventories.
+- `OnItemUsedListener` gets triggered by opening containers and doors, by clicks with empty hands, and by all clicks on blocks in spectator mode.
+- `$$used_on_block_key` is the block after the click.
+- Eating a carrot, a potato or berries while looking at a block counts as using them on that block, and as an interaction with it.
+- `OnItemConsumedListener` gets triggered by spyglasses, brushes and goat horns.
+- `OnItemPickedUpListener` ignores arrows and tridents.
+- The item of `OnItemUsedListener` with empty hands is `ERROR`, or the item that the player got by the click.
+
+### Entities (`EntityEvents`)
+
+`EntityEvents` is in `event.client`. Its packets and the code on the server are in `level.entity`.
+
+| FancyMenu class (old identifier) | Persephone constant (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnEntitySpawnedListener` (`entity_spawned`) | `EntityEvents.SPAWNED` (same) | `distance_to_player` is empty instead of `-1` |
+| `OnEntityDiedListener` (`entity_died`) | `EntityEvents.DIED` (same) | `distance_to_player`, `damage_type` and the three `entity_killed_by_...` can be empty, see below |
+| `OnInteractedWithEntityListener` (`entity_interacted`) | `EntityEvents.INTERACTED` (same) | New: `entity_name` |
+| `OnEntityMountedListener` (`entity_mounted`) | `EntityEvents.MOUNTED` (same) | New: `entity_name` |
+| `OnEntityUnmountedListener` (`entity_unmounted`) | `EntityEvents.DISMOUNTED` (`entity_dismounted`) | New: `entity_name` |
+
+`entity_unmounted` is a legacy identifier. All names of variables are the same as before.
+
+**Different formats and missing values:**
+
+| Variable | FancyMenu | Persephone |
+| --- | --- | --- |
+| `distance_to_player` in another dimension | `-1` | Empty |
+| `damage_type` of damage without ID | `unknown` | Empty |
+| `entity_killed_by_name`, `entity_killed_by_key`, `entity_killed_by_uuid` without killer | `NONE` | Empty |
+| `entity_pos_...`, `death_pos_...`, `distance_to_player` as whole number | `64.0` | `64` |
+| `entity_pos_...` of `SPAWNED`, `death_pos_...` | All decimals | Up to three decimals |
+
+- Old scripts that compare with `NONE`, `-1` or `unknown` need the old values. FancyMenu can add them before it runs them, because later variables replace the ones with the same name:
+  ```java
+  LocalVariables variables = context.getVariables();
+  EntityEvents.EntityDeath death = context.getData(EntityEvents.DIED);
+  if (death != null) {
+      if (death.killer() == null) variables = variables.with(LocalVariables.of("entity_killed_by_name", () -> "NONE"));
+      // The same for the other ones
+  }
+  ```
+  `distance_to_player` is the important one: `-1` is smaller than every radius, and an empty text is no number.
+- `ERROR`, `UNKNOWN` and `0` were only possible before the listener got triggered for the first time, or for broken packets. Persephone ignores these packets.
+- `entity_killed_by_name` has no formatting codes anymore if the killer's name has some. If it's only the name of the type, like "Zombie", it's in the language of the player. FancyMenu always has the language of the server, which is English on dedicated servers.
+
+#### Different behavior
+
+**Can break things:**
+
+- **`SPAWNED` and `DIED` need Persephone on the server**, and not FancyMenu. Servers that only have an old FancyMenu don't trigger them anymore.
+- **The server only sends them while there are listeners.** A FancyMenu listener without instances must not listen to the event, so call `remove` after the last one is gone.
+- **`MOUNTED` and `DISMOUNTED` both happen if the player switches right from one entity to another one.** FancyMenu notices nothing then. `DISMOUNTED` always comes first.
+
+**Smaller differences:**
+
+- `SPAWNED` doesn't happen for entities that come from another dimension, for vehicles and ender pearls that join the world together with their player, and for parrots that leave the shoulder of a player.
+- `SPAWNED` and `DIED` arrive once per tick of the server, so up to 50 milliseconds later than before, and only for the first 1000 entities of a tick each.
+- If the vehicle comes along into another dimension, nothing happens. FancyMenu triggers the mounted listener again. If it stays behind, `DISMOUNTED` comes two seconds after the new dimension loaded.
+- `INTERACTED` happens at the end of the tick, and not in the middle of the interaction. The position is still the one from the interaction.
+- Players who die are no `DIED`, like before. `PlayerEvents` has events for them.
+
+#### What FancyMenu can delete
+
+- `networking/packets/entities/*`, and the registration of `EntityEventPacketCodec` in `Packets`. Old servers can still send the packet, which then only needs to get ignored without an error.
+- `MixinLivingEntity` and `MixinServerLevel` in `mixin/mixins/common/server`. Both have nothing else in them.
+- In `MixinLocalPlayer`: `updateRidingListeners_FancyMenu`, `fireEntityUnmountedListener_FancyMenu`, `updateMountedEntityCache_FancyMenu`, `clearMountedEntityCache_FancyMenu` and their fields.
+- In `MixinMultiPlayerGameMode`: `wrap_interactWithEntity_FancyMenu` and `handleEntityInteractionResult_FancyMenu`. They also trigger `OnItemUsedListener`, so only together with the switch to `ItemEvents.USED`.
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- `MixinServerLevel` also reports entities that only change the dimension, and vehicles that get loaded together with their player.
+- The server sends every spawned and dead entity as an own packet to every player with FancyMenu, even if none of them has such a listener.
+- `MixinLocalPlayer` keeps what the player rides in the `LocalPlayer`, which is a new object after respawning and in every other dimension. So the unmounted listener never gets triggered if the player dies on a vehicle or loses it on the way into another dimension.
+- `OnInteractedWithEntityListener` runs in the middle of `Minecraft#startUseItem`. A script that leaves the world there crashes the game, because Minecraft still uses the player after that.
+
+### Looking and seeing (`SightEvents`)
+
+In `event.client`. The search behind it is in `player`: `LookTargetTracker`, and the new classes `VisibleEntities` and `VisibleEntityTracker`.
+
+| FancyMenu (old identifier) | Persephone (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnStartLookingAtBlockListener` (`start_looking_at_block`, `looking_at_block`) | `SightEvents.STARTED_LOOKING_AT_BLOCK` (`started_looking_at_block`) | |
+| `OnStopLookingAtBlockListener` (`stop_looking_at_block`) | `SightEvents.STOPPED_LOOKING_AT_BLOCK` (`stopped_looking_at_block`) | |
+| `OnStartLookingAtEntityListener` (`start_looking_at_entity`, `looking_at_entity`) | `SightEvents.STARTED_LOOKING_AT_ENTITY` (`started_looking_at_entity`) | `entity_uuid` for ender dragons, see below |
+| `OnStopLookingAtEntityListener` (`stop_looking_at_entity`) | `SightEvents.STOPPED_LOOKING_AT_ENTITY` (`stopped_looking_at_entity`) | `entity_uuid` for ender dragons, see below |
+| `OnEntityStartsBeingInSightListener` (`entity_starts_being_in_sight`, `entity_in_sight`) | `SightEvents.ENTITY_ENTERED_SIGHT` (`entity_entered_sight`) | `distance_to_player` in third person, see below |
+| `OnEntityStopsBeingInSightListener` (`entity_stops_being_in_sight`) | `SightEvents.ENTITY_LEFT_SIGHT` (`entity_left_sight`) | `distance_to_player` in third person, see below |
+
+No variable got another name. The `ERROR` and `0` for missing values only existed before the first event, so no script ever got them. The new events always have all values.
+
+- **Whole numbers** have no decimals anymore, so `64` instead of `64.0`. That affects `distance_to_player` and `entity_pos_x`, `_y` and `_z`. Scripts that compare them as numbers don't notice it. The old text is `Double.toString(data.distance())`, and the same with
+  `data.position().x`.
+- **`entity_uuid`** is the one of the ender dragon now. Before, it was the one of the part that the crosshair pointed at, which is random and only exists on the client. `entity_pos_*` also is the position of the whole dragon now.
+- **`distance_to_player`** of the two sight events always starts at the eyes of the player. Before, it started at the camera, which is some blocks away from the player in third person.
+
+#### Different behavior
+
+**Can break things:**
+
+- **Leaving the world** is no reason for `stopped_looking_at_block`, `stopped_looking_at_entity` and `entity_left_sight` anymore, like for all events of Persephone. Before, the first two ran right after leaving, and the last one only in the next world. Scripts that
+  set something back in there, like a variable for a crosshair, also need `world_left` and `server_left`, or `world_entered` and `server_joined`.
+- **Blocks that only change their state** don't count as another block, like a door that opens, growing wheat or a furnace that starts to burn. Before, both block listeners ran for that, with the same variables as the last time.
+- **Invisible entities** aren't in sight anymore, unless the game still shows something of them, like armor. Interaction entities never are, because there is nothing to see of them.
+
+**Smaller differences:**
+
+- Everything gets checked once per tick, and not in every frame.
+- What the player looked at or saw before always comes first, and then the new things. Before, it was the other way round for entities that came into sight, and when the crosshair went from a block to an entity.
+- An entity always hides the block behind it. Before, that was only the case if there also was a listener for entities.
+- After joining a world, respawning or changing the dimension, all six events wait until the loading screen is gone.
+- An entity is in sight if any part of it is visible. Before, only its feet counted. So with a low wall in front of a mob, it's in sight now.
+- The limits are the same as before, 20 blocks for looking and 200 blocks for seeing.
+
+#### What FancyMenu can delete
+
+- All 6 listener classes.
+- The whole `MixinLevelRenderer`, also from `fancymenu.mixins.json`. It only has code for these listeners.
+- `mixin/support/client/EntityVisibilityRaycastCache` and `EntityVisibilityRaycastCacheTest`.
+- `MixinMinecraft`: `tail_onPick_FancyMenu`, `stopLooking_FancyMenu`, `stopLookingBlock_FancyMenu`, `findExtendedEntityHit_FancyMenu`, `ENTITY_LOOK_DISTANCE_FANCYMENU`, `BLOCK_LOOK_DISTANCE_FANCYMENU`, `entityLookTrackingWasDormant_FancyMenu` and
+  `blockLookTrackingWasDormant_FancyMenu`.
+
+Nothing of it is needed for something else. FancyMenu also doesn't need its own `LookTargetTracker` for the listeners, like the section `player` says, because the events already share one.
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- When the crosshair goes from one entity right to another one, `stop_looking_at_entity` doesn't run for the first one. `OnStartLookingAtEntityListener#onLookAtEntity` just replaces it. The same happens between the parts of an ender dragon, where
+  `start_looking_at_entity` runs again and again.
+- `MixinLevelRenderer#raycastEntityVisibility_FancyMenu` only checks the first block that the line hits. If that's glass, the entity counts as visible, also if there is a wall behind the glass.
+- The same method only checks the line to the feet, so entities that are half behind something count as hidden.
+- `isEntityVisibleForListener_FancyMenu` finds no entities at all while the camera is in the same block as something that isn't full, like a slab or stairs, because `canOcclude` is also `true` for these.
+- The hook is behind Minecraft's own check for what has to get rendered, which is more than what's on the screen. So these count as in sight although they aren't: animals whose lead is visible, end crystals with a beam, lightning, fishing hooks, everything up to half a
+  block next to the screen, and entities that are only on the screen without the zoom of a spyglass.
+  With shader packs that turn off this check in Iris, it's everything around the player that isn't behind blocks, also behind their back.
+- Nothing resets the entities in sight when the player leaves the world. So `entity_stops_being_in_sight` runs for all of them in the next world.
+
+### Places, weather and raids (`PlaceEvents`, `RaidEvents`)
+
+| FancyMenu (old identifier) | Persephone (identifier) | Changed variables |
+| --- | --- | --- |
+| `OnEnterBiomeListener` (`enter_biome`) | `PlaceEvents.BIOME_ENTERED` (`biome_entered`) | New: `biome_name` |
+| `OnLeaveBiomeListener` (`leave_biome`) | `PlaceEvents.BIOME_LEFT` (`biome_left`) | New: `biome_name` |
+| `OnDimensionEnteredListener` (`enter_dimension`) | `PlaceEvents.DIMENSION_ENTERED` (`dimension_entered`) | New: `dimension_name`, `previous_dimension_key` (empty after joining a world) |
+| `OnWeatherChangedListener` (`weather_changed`) | `PlaceEvents.WEATHER_CHANGED` (same) | `weather_can_rain` and `weather_can_snow` mean something else, see below |
+| `OnEnterStructureListener` (`enter_structure`) | `PlaceEvents.STRUCTURE_ENTERED` (`structure_entered`) | |
+| `OnLeaveStructureListener` (`leave_structure`) | `PlaceEvents.STRUCTURE_LEFT` (`structure_left`) | |
+| `OnEnterStructureHighPrecisionListener` (`enter_structure_high_precision`) | `PlaceEvents.STRUCTURE_INTERIOR_ENTERED` (`structure_interior_entered`) | |
+| `OnLeaveStructureHighPrecisionListener` (`leave_structure_high_precision`) | `PlaceEvents.STRUCTURE_INTERIOR_LEFT` (`structure_interior_left`) | |
+| `OnRaidStartedListener` (`raid_started`) | `RaidEvents.STARTED` (same) | New: `raid_total_waves` |
+| `OnRaidFinishedListener` (`raid_finished`) | `RaidEvents.FINISHED` (same) | New: `raid_current_wave`, `raid_total_waves`, `raid_alive_raiders_count` |
+| `OnEnterActiveRaidAreaListener` (`enter_active_raid_area`) | `RaidEvents.AREA_ENTERED` (`raid_area_entered`) | New: the same three as above |
+| `OnLeaveActiveRaidAreaListener` (`leave_active_raid_area`) | `RaidEvents.AREA_LEFT` (`raid_area_left`) | New: the same three as above, with the last state before leaving |
+
+No variable got another name. `biome_key`, `dimension_key`, `structure_key`, `weather_type` and `raid_result` have the same values as before. Their `ERROR` only existed before the first event, so no script ever got it.
+
+**`weather_can_rain` and `weather_can_snow`** are the only ones that old scripts need the old values for. Before, they were only `true` if the rain or snow really reached the player. Now they are the same as the conditions `is_raining` and `is_snowing`, where roofs don't
+matter. The old values from the moment of the event, in the main thread:
+
+```java
+PlaceEvents.Weather weather = context.getData(PlaceEvents.WEATHER_CHANGED);
+BlockPos pos = player.blockPosition();
+boolean canRain = (weather.precipitation() == Biome.Precipitation.RAIN) && player.level().isRainingAt(pos);
+boolean canSnow = (weather.precipitation() == Biome.Precipitation.SNOW) && player.level().canSeeSky(pos);
+```
+
+#### Different behavior
+
+**Can break things:**
+
+- **Going into a house or a cave** is no change of the weather anymore, and coming out neither. Before, the listener ran for both while it rained. There is no event for that now.
+- **Respawning** doesn't count as entering the same dimension and the same structures again, and isn't a change of the weather. Only what is different after the respawn counts.
+- **Waiting for the world:** biomes, dimensions and the weather wait until the loading screen is gone. Before, they ran in the first tick of the new world, behind the loading screen.
+- **Structures and raids** need Persephone on the server instead of FancyMenu.
+
+**Smaller differences:**
+
+- Changing the dimension and dying far away from the respawn point count as leaving the old biome.
+- In the same tick, `biome_left` always comes before `biome_entered`.
+- Inside of structures, every structure at the same place counts. When walking from one structure right into another one, the new one gets entered first, and the old one is left a second later. See `level`.
+- If a listener gets added while the player already is in a structure or a raid, that's no event. The server tells `PlayerStructures` and `ActiveRaid` about it, but these events leave it out.
+
+#### What FancyMenu can delete
+
+- All 12 listener classes, and `OnRaidFinishedListenerTest`.
+- `MixinLocalPlayer`: `updateDimensionListener_FancyMenu`, `updateBiomeListeners_FancyMenu`, `updateWeatherListener_FancyMenu` and their fields.
+- `networking/packets/raid`, `networking/packets/structure/clientstructures`, and their codecs in `Packets`. `level` has the classes and mixins on the server that belong to them.
+
+Nothing of it is needed for something else.
+
+#### FancyMenu bugs
+
+**Fixed by switching to the new events:**
+
+- After entering a world or a dimension, `enter_biome` mostly runs for `minecraft:plains` first, and then for the real biome. `updateBiomeListeners_FancyMenu` and `updateWeatherListener_FancyMenu` check `hasChunkAt`, which is always `true` on the client, and
+  Minecraft uses plains for chunks that aren't there yet. The weather uses the wrong biome in the same way, also when the player moves faster than the chunks load.
+- The last dimension, biome and weather are fields of `LocalPlayer`, and every respawn and every change of the dimension creates a new one. So `enter_dimension` and `weather_changed` run again after every respawn, and `leave_biome` never runs when the player
+  leaves a biome through a portal or by respawning somewhere else.
+- `OnEnterBiomeListener` and `OnLeaveBiomeListener` also remember the last biome on their own, and don't forget it when the player leaves the world. So after joining another world, `enter_biome` doesn't run if it's the same biome as the last one,
+  and `leave_biome` doesn't run for the biome that the player left last in the old world.
+- `MixinServerPlayer` keeps the structures in `ServerPlayer`, and every respawn creates a new one. So `enter_structure` runs again without `leave_structure`.
 
 ## `file`
 
@@ -693,14 +1412,14 @@ The mixin hooks move to `InputHooks`:
 | --- | --- |
 | `MixinKeyboardHandler#head_keyPress_FancyMenu`, `#head_charTyped_FancyMenu` | Nothing, screen overlays get their input on their own, see `rendering.overlay` |
 | `MixinKeyboardHandler#wrap_keyPressed_in_keyPress_FancyMenu`, `#wrap_keyReleased_in_keyPress_FancyMenu`, `util/input/ScreenKeyEventDispatcher` | `KEY_PRESS` and `KEY_RELEASE` with `after`. Only post `ScreenKeyPressedEvent` and `ScreenKeyReleasedEvent` if `reachedScreen()` is true. `ScreenKeyEventDispatcher` also is the only one that calls `GameIntroOverlay#keyPressed`, so do that there too if the overlay is a `GameIntroOverlay`, or nobody can skip the intro with a key anymore. |
-| `MixinKeyboardHandler#triggerKeyListeners_FancyMenu` | `KEY_PRESS` and `KEY_RELEASE` with `after` |
-| `MixinFabricKeyboardHandler`, `MixinNeoForgeKeyboardHandler` | `before` with the default priority, which comes after the screen overlays (`ScreenOverlays.INPUT_PRIORITY`). Skip key presses that match `keyFullscreen`, `keyScreenshot` or `keyFriends`, because `before` runs in front of these shortcuts and the browser takes every key. `ScreenCharTypedEvent` can move to `CHARACTER.after` with `reachedScreen()`. |
+| `MixinKeyboardHandler#triggerKeyListeners_FancyMenu` | `InputEvents.KEY_PRESSED` and `KEY_RELEASED` for the listeners, see `event.client`. Everything else in it uses `KEY_PRESS` and `KEY_RELEASE` with `after`. |
+| `MixinFabricKeyboardHandler`, `MixinNeoForgeKeyboardHandler` | `before` with the default priority, which comes after the screen overlays (`ScreenOverlays.INPUT_PRIORITY`). Skip key presses that match `keyFullscreen`, `keyScreenshot` or `keyFriends`, because `before` runs in front of these shortcuts and the browser takes every key. `ScreenCharTypedEvent` can go, because only a listener uses it, which is `InputEvents.CHARACTER_TYPED` now. |
 | `MixinMouseHandler#before_getOverlay_in_onButton_FancyMenu` | `MOUSE_PRESS` and `MOUSE_RELEASE` with `before`, only for the `GameIntroOverlay` |
-| `MixinMouseHandler#return_onButton_FancyMenu` | `MOUSE_PRESS` and `MOUSE_RELEASE` with `after` |
+| `MixinMouseHandler#return_onButton_FancyMenu` | `InputEvents.MOUSE_BUTTON_PRESSED` and `MOUSE_BUTTON_RELEASED` for the listeners. Everything else in it uses `MOUSE_PRESS` and `MOUSE_RELEASE` with `after`. |
 | `MixinMouseHandler#head_onScroll_FancyMenu`, `#wrap_mouseDragged_in_handleAccumulatedMovement_FancyMenu`, `MixinWindow#before_onFocus_FancyMenu` | Nothing, see `rendering.overlay` |
-| `MixinMouseHandler#before_mouseScrolled_in_onScroll_FancyMenu`, `#wrap_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.before` with two priorities in this order, both below `ScreenOverlays.INPUT_PRIORITY` |
-| `MixinMouseHandler#after_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.after` with `reachedScreen()` |
-| `MixinMouseHandler#before_mouseMoved_in_handleAccumulatedMovement_FancyMenu` | `MOUSE_MOVE.after` with `reachedScreen()` |
+| `MixinMouseHandler#before_mouseScrolled_in_onScroll_FancyMenu`, `#wrap_mouseScrolled_in_onScroll_FancyMenu` | `MOUSE_SCROLL.before` with a priority below `ScreenOverlays.INPUT_PRIORITY`, only for `FancyMenuInputRouter#routeMouseScrolled`. In FancyMenu itself, only a listener uses `ScreenMouseScrollEvent`, which is `InputEvents.MOUSE_SCROLLED` now. If add-ons should still get it, it needs its own listener with a higher priority. |
+| `MixinMouseHandler#after_mouseScrolled_in_onScroll_FancyMenu` | Nothing, or `MOUSE_SCROLL.after` with `reachedScreen()` if add-ons should still get `ScreenMouseScrollEvent` |
+| `MixinMouseHandler#before_mouseMoved_in_handleAccumulatedMovement_FancyMenu` | `MOUSE_MOVE.after` with `reachedScreen()`, only for `BrowserHandler#mouseMoved`. `ScreenMouseMoveEvent` can go, because the listener is `InputEvents.MOUSE_MOVED` now. |
 | `MixinMouseHandler#wrap_onDrop_FancyMenu` | `FILE_DROP.before` |
 
 `MixinSDLEventHandler`, `MixinMouseHandler#head_onButton_FancyMenu`, `MouseUtil#tick` in `MixinMinecraft`, `IMixinMouseHandler` and `IMixinKeyboardHandler` have no other job and can go.
@@ -710,7 +1429,7 @@ Delete `InputUtilsTest`, `KeyMappingUtilsTest` and `ScreenKeyEventDispatcherTest
 
 **Can break things:**
 
-- **Movement in worlds:** `MOUSE_MOVE` also runs in worlds and below loading overlays. Without a check for `reachedScreen()`, the "on mouse moved" listener and `BrowserHandler#mouseMoved` would also get camera movement.
+- **Movement in worlds:** `MOUSE_MOVE` also runs in worlds and below loading overlays. Without a check for `reachedScreen()`, `BrowserHandler#mouseMoved` would also get camera movement. `InputEvents.MOUSE_MOVED` checks that on its own.
 - **Loading overlays:** `before` listeners also run while an overlay like the loading screen covers the screen. `ScreenMouseScrollEvent.Pre` and `FancyMenuInputRouter#routeMouseScrolled` don't get called then
   today, so they need a check for `Gui#overlay()`. They also need one for an open screen, because `MOUSE_SCROLL` also runs in worlds.
 - **Order of scrolling:** `ScreenMouseScrollEvent.Pre` and `routeMouseScrolled` now come before the scroll events of NeoForge and Fabric API.
@@ -801,10 +1520,10 @@ it. Persephone's `JsonPlaceholder` already returns the old text, so FancyMenu ne
 | `WorldUtils#isSingleplayer`, `#isMultiplayer` | `LevelSessions.isSingleplayer`, `isMultiplayer` |
 | `util/level/StructureUtils#getAllStructuresAt`, `#isInStructure` | `StructureUtils.getStructuresAt`, `isInStructure` with `StructurePrecision.CHUNK` |
 | `StructureUtils#getAllStructureKeys`, `#findStructureKey`, `#getStructureKey` | `StructureUtils.getAllStructures`, `findStructure`, `getKey`. The last two return NULL instead of an empty `Optional` or an exception. |
-| The structure tracking in `MixinServerPlayer`, `StructureEventPacket`, `PlayerPosStructuresPacket` | `PlayerStructures.of(StructurePrecision.CHUNK)` for the normal listeners, `PIECE` for the "High Precision" ones |
+| The structure tracking in `MixinServerPlayer`, `StructureEventPacket`, `PlayerPosStructuresPacket` | `PlaceEvents.STRUCTURE_ENTERED`, `STRUCTURE_LEFT`, `STRUCTURE_INTERIOR_ENTERED` and `STRUCTURE_INTERIOR_LEFT` for the listeners, see `event.client`. `PlayerStructures.of(...)` for everything else. |
 | `StructuresPacket` | `PlayerStructures.fetchAll` |
-| `util/level/raid/*`, `ActiveRaidPacket`, `ClientSideActiveRaidPacketLogic` | `ActiveRaid.get`, `ActiveRaid.EVENTS` |
-| `customization/listener/listeners/helpers/WorldSessionTracker` and the tracking of the server IP in `MixinMinecraft` | `LevelSessions` |
+| `util/level/raid/*`, `ActiveRaidPacket`, `ClientSideActiveRaidPacketLogic` | `RaidEvents` for the listeners, see `event.client`. `ActiveRaid.get` for everything else. |
+| `customization/listener/listeners/helpers/WorldSessionTracker` and the tracking of the server IP in `MixinMinecraft` | `SessionEvents` for the listeners, see `event.client`. `LevelSessions` for `SeamlessWorldLoadingHandler`. |
 | `customization/world/LastWorldHandler` | `LastLevelTracker` |
 | `customization/server/ServerCache` | `ServerStatusCache` |
 | `WorldDayTimeHourPlaceholder#getDayTimeHours`, `WorldDayTimeMinutePlaceholder#getDayTimeMinutes` | `DayTime.of(level)` |
@@ -826,8 +1545,8 @@ Remove these mixin hooks, Persephone has them now:
 **Can break things:**
 
 - **Who sends what:** Raids and structures now come through the packets of Persephone.
-- **Only while needed:** The server only does the work for clients that ask for it, which every registered listener of `ActiveRaid.EVENTS` and `PlayerStructures` does. Only register them while a FancyMenu listener
-  has instances, and call `remove` after the last one is gone. A new listener first gets told about the raid and the structures the player already is in, as `ENTERED`.
+- **Only while needed:** The server only does the work for clients that ask for it, which every registered listener of `ActiveRaid.EVENTS` and `PlayerStructures` does. `RaidEvents` and
+  `PlaceEvents` only do that while they have listeners, and leave out what the player is already in. Code that uses the other two directly has to call `remove` on its own, and first gets told about the raid and the structures the player already is in, as `ENTERED`.
 - **Last world after updating:** `LastLevelTracker` doesn't know `last_world.fmdata`. Read the old file one last time, call `LastLevelTracker.set` and delete it. Also call `LastLevelTracker.get` once at every start,
   because the game only saves the last level after something asked for it.
 - **Text of `last_world_server`:** `LastLevel.location` is the address like the player entered it (`mc.example.com`), `LastWorldHandler` always added the port (`mc.example.com:25565`). Layouts can compare with that, so
@@ -835,8 +1554,6 @@ Remove these mixin hooks, Persephone has them now:
 - **`SeamlessWorldLoadingHandler`:** It gets the world for the "Reading world data" screen from `LastWorldHandler`, which already knows it when `LevelStorageAccess` gets created. `LastLevelTracker` only knows it when the
   world really loads, which is after this screen. `MixinWorldOpenFlows` already has the right path, so use the one from there. `beginWorldLoad` and `beginServerLoad` still need their own hooks, everything
   else can use `LevelSessions.ENTERED`, `JOINED` and `LEAVING`.
-- **Which event is which:** `ON_WORLD_ENTERED` is `ENTERED` with `session.isLocal()`, `ON_SERVER_JOINED` is `JOINED` without it. `LevelSession.address` is NULL if the address is unknown, the listeners return `ERROR` then.
-  The difficulty and the cheats are not part of `LevelSession`, but the world and the integrated server still exist in `LEAVING`, so the listeners can read both there.
 - **Online or not:** Use `ServerInfo.isOnline`. `pingMillis` is also -1 for servers that are online, but never answer the ping.
 - **Raiders:** `RaidSnapshot.raiders` has IDs and UUIDs instead of text. The placeholder has to build `type#uuid`, separated by `,`, on its own. `RaidSnapshot` never changes, so the text can get cached for each one.
 
@@ -847,13 +1564,11 @@ Remove these mixin hooks, Persephone has them now:
 - With `StructurePrecision.PIECE`, multiple structures at the same position all count, the old one only knows a single one. When walking from one structure right into another one, the player first enters the new one and
   leaves the old one a second later.
 - `PlayerStructures` has `Identifier`s. `village_plains` now is the same as `minecraft:village_plains`.
-- `LevelSession.directory` is a clean path. The `world_save_path` variable of the listeners always ended with `/.` before.
+- `LevelSession.directory` is a clean path.
 
 ### Stays in FancyMenu
 
-- `EntityEventPacket` with `MixinServerLevel` and the server-side `MixinLivingEntity`, because only FancyMenu's own listeners need them.
 - `SeamlessWorldLoadingHandler`.
-- The position, biome, weather and fluid tracking in `MixinLocalPlayer`, because it only exists for the listeners.
 - `util/rendering/entity`, because it needs the library Fancy Entity Renderer.
 
 ### FancyMenu bugs
@@ -1014,7 +1729,7 @@ for old layouts anymore, remove `net.objecthunter:exp4j` from `common/build.grad
 | `PixelMath#latticeHash`, `#valueNoise`, `#tri(u)` | `NoiseUtils.hash`, `valueNoise`, `(float) triangleWave(u, MathUtils.TAU)` |
 | `ProgressBarElement#smoothProgress`, the smooth scrolling of `ContentScroller` | `MathUtils.damp`, then `approxEquals` to jump to the target at the end |
 | `AnimationKeyframeInterpolator#interpolate` | `(int) MathUtils.lerp((double) start, end, progress)`. Without the cast to double, Java picks the version for floats. |
-| The `while` loops for 0 to 360 degrees in `AbstractEditorElement#mouseDragged`, the end of `OnWorldSoundTriggeredListener#calculateDirectionDegrees` | `MathUtils.normalizeDegrees` |
+| The `while` loops for 0 to 360 degrees in `AbstractEditorElement#mouseDragged` | `MathUtils.normalizeDegrees` |
 | `AuroraPalette#hueDifference(from, to)` | `-MathUtils.angleDifference(to, from)`. Without swapping them, opposite colors blend in the other direction. |
 | `RenderingUtils#isXYInArea` (about 50x), `BuddyStatusScreen#isMouseOver` | `GeometryUtils.isInRect` |
 | `GuiBlurPlan#ceilDiv` | `Math.ceilDiv` of Java |
@@ -1193,7 +1908,7 @@ tests of `networking/bridge`.
 **Can break things:**
 
 - **Own format:** `PacketChannel` has its own format and payload IDs. A side with FancyMenu's old networking code counts as a side without FancyMenu.
-- **Packets that Persephone has:** The packets for structures, raids, NBT and gamerules are part of Persephone now, see `level` and `placeholder.placeholders`. Don't move them to the new channel.
+- **Packets that Persephone has:** The packets for structures, raids, spawned and dead entities, NBT and gamerules are part of Persephone now, see `level`, `event.client` and `placeholder.placeholders`. Don't move them to the new channel.
 - **When to register:** The channel and all packets have to exist when the game finished loading. Do it where `PacketsFabric.init` and `PacketsNeoForge.init` get called now, not in `FancyMenu.init`,
   which runs from `MixinMinecraft` on NeoForge.
 - **Dedicated servers:** Handlers of clientbound packets have to be lambdas and not method references if they use client classes.
@@ -1254,8 +1969,8 @@ Delete `IMixinOptions`, and the entries for `Options$FieldAccess` in `fancymenu.
 
 ## `parameter`
 
-New, FancyMenu has nothing like it. Describes one value that users can set, with its type, default value, texts and rules. Placeholders and conditions use it already. It is made so that actions and listeners can use the
-same classes later (issue 1849), which is also why nothing in it knows placeholders.
+New, FancyMenu has nothing like it. Describes one value that users can set, with its type, default value, texts and rules. Placeholders, conditions and the variables of events use it already. It is made so that actions can use the same classes later (issue 1849),
+which is also why nothing in it knows placeholders.
 
 - **Invalid values:** `getInt` and similar methods return the default value for them, `getValidInt` and the others with `getValid` return NULL. Conditions and actions should use the second ones, so they do nothing instead of something wrong.
 - **`ParameterValues`** is the base class of `DeserializedPlaceholderString`, what conditions get, and can also be the one for the values of actions. Its getters are the only place that reads numbers, booleans and choices.
@@ -1276,7 +1991,7 @@ parsers had identical results. Only the parameters of a placeholder get replaced
 
 Old layouts keep working without changing them: `"values"` still gets read, only new placeholders get written with `"params"`, and every renamed placeholder still knows its old identifier.
 The only exception are some expressions of `calc`, see `math`.
-This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 1857 and 1883. What they plan for actions, listeners and the user interface is still open. `condition` has the part for requirements.
+This implements the placeholder parts of the FancyMenu issues 1849, 1850, 1851, 1857 and 1883. What they plan for actions and the user interface is still open. `condition` has the part for requirements, and `event` the one for listeners.
 
 ### Replacements
 
@@ -1360,8 +2075,8 @@ Delete all tests that are directly in `customization/placeholder`, plus `FreshVa
 - Numbers, booleans and choices ignore all whitespace and not only spaces, and choices also ignore upper and lower case, for example `Last` for the `mode` of `file_text`. FancyMenu used the default value for
   these. `5.0` still is no whole number, because `calc` returns such numbers by default and existing layouts could change.
 - `PlaceholderParser.findProblems` also reports values that don't fit to their parameter. Optional parameters never count as missing.
-- `LocalVariables` are for values that only exist in one script or text, like `$$value` of a slider. They get inserted after the placeholders ran, so nothing in a value runs as placeholder, and quotes in it can't break the
-  placeholder around it. A `$$` inside of such a value stays as it is, while FancyMenu also replaces it with a variable. Names can have letters, digits, `_`, `-` and `.`.
+- `LocalVariables` are for values that only exist in one script or text, like `$$value` of a slider. Directly in a text, nothing in a value runs as placeholder, and `$$` and `&` in it stay as they are,
+  while FancyMenu replaces both. Quotes in a value can't break the placeholder around it. If a variable stands in the parameter of a placeholder, the result of that placeholder gets parsed again, and the value with it, like in FancyMenu. Names can have letters, digits, `_`, `-` and `.`.
 - Placeholders in the results of placeholders get replaced like in FancyMenu, for all placeholders and no matter who wrote the text. More than a million random nested and chained texts had the same results in
   both parsers.
 - Texts are still limited to 100,000 characters with the same error text, but it now comes from `persephone.placeholders.error.text_too_long`.
@@ -1553,6 +2268,8 @@ The names in lists don't have the "(FM)" at the end anymore, and the identifiers
 - `player_item_use_progress` is the power of the shot for bows, so it reaches `1.0` after one second. Before, it stayed almost 0. All other items have the same value as before.
 - `last_world_server` returns an absolute path, also if the launcher uses a relative game folder.
 - `level_save_names` and `level_save_data` work in every thread.
+- `current_server_ip` has the address of the new server after a transfer, and the one of the connection if nobody knows the address. Before, it was the first server, or empty.
+- `current_biome` is empty while the chunk of the player isn't loaded. Before, it was `minecraft:plains`.
 - NBT placeholders with a scale return a bigger number type if the result doesn't fit, see `nbt`. `nbt_data_get` logs invalid selectors, positions and paths only once.
 - Dimensions with a `/` in their ID find their name with dots in the translation key, like biomes do.
 
@@ -1609,9 +2326,9 @@ own listeners, but doesn't need the `PreparedIndex` anymore, so its listener onl
 | FancyMenu / Konkrete | Persephone |
 | --- | --- |
 | `util/player/CameraRotationObserver`, `PlayerPositionObserver` | `CameraMovement`. Rotation X is `getDeltaPitch`, Y is `getDeltaYaw`. |
-| `MixinMinecraft#tail_onPick_FancyMenu`, `#findExtendedEntityHit_FancyMenu` | One `LookTargetTracker` with 20 blocks, or `LookTargets.find` |
+| `MixinMinecraft#tail_onPick_FancyMenu`, `#findExtendedEntityHit_FancyMenu` | `SightEvents` for the listeners, see `event.client`. `LookTargets.find` for single checks. |
 | `customization/placeholder/placeholders/player/LastDeathMessageTracker` | `PlayerDeaths.getLast` |
-| The hook for `ON_DEATH` in `MixinClientPacketListener` | `PlayerDeaths.DIED` |
+| The hook for `ON_DEATH` in `MixinClientPacketListener` | `PlayerEvents.DIED`, see `event.client` |
 | `util/LocalPlayerUtils#sendPlayerCommand`, `#sendPlayerChatMessage` | `ChatSender.send` |
 | `LocalPlayerUtils#getMaxAbsorption` | `player.getMaxAbsorption()` |
 | `IMixinHud`, `IMixinBossHealthOverlay`, `IMixinSpectatorGui` | `HudInfo` |
@@ -1626,12 +2343,9 @@ Remove `CameraRotationObserver.tick`, `PlayerPositionObserver.tick`, `tail_onPic
 **Can break things:**
 
 - **`&` codes:** `ChatSender` removes characters that the chat doesn't allow, also `§`. `SendMessageAction` still has to convert `§` to `&` first.
-- **Looking at things:** Only run the `LookTargetTracker` while one of the four listeners has instances, and call `stop` after that. It doesn't tell about the target the player already looks at when it starts, which is what the
-  listeners do now too.
 
 **Smaller differences:**
 
-- `LookTargetTracker` checks once per tick instead of also in every frame. An entity always hides the block behind it, not only if there is a listener for entities.
 - `CameraMovement` returns 0 for the first tick after nothing used it for 5 seconds.
 - `PlayerDeath.plainText` has no formatting codes.
 
@@ -1640,8 +2354,7 @@ Remove `CameraRotationObserver.tick`, `PlayerPositionObserver.tick`, `tail_onPic
 **Fixed by switching to the new classes.** The different results are intended:
 
 - The position and rotation placeholders return a huge jump in the first tick after joining a world, because the observers start at 0, and also if the camera switches to another entity.
-- `ON_STOP_LOOKING_AT_ENTITY` doesn't fire when the player looks from one entity directly to another one.
-- The last death message and `ON_DEATH` are missing in worlds with immediate respawn, because the hook only runs if the death screen opens.
+- The last death message is missing in worlds with immediate respawn, because the hook only runs if the death screen opens.
 - `SendMessageAction` disconnects the player if the message is longer than 256 characters or contains line breaks.
 
 ## `properties` and `properties.types`
@@ -1734,7 +2447,7 @@ Delete `PropertiesParserTest`, `EnumPropertyTest`, `SoundSourcePropertyTest`, `O
 ## `registry`
 
 New. The shared part of everything that users pick from a list (issue 1857). `Placeholder` and `Condition` extend `Configurable`, which is a `Describable` that code can run, and their registries use a `DescribableRegistry`.
-`Action` and the listeners can switch to them later, one after another. `Configurable` and `ConfigurableBuilder` can also be the base of `Action`, so it gets availability, thread checks, parameters and the builder from there.
+`EventType` is a `Describable` too. `Action` can switch to them later. `Configurable` and `ConfigurableBuilder` can also be the base of `Action`, so it gets availability, thread checks, parameters and the builder from there.
 
 - **Legacy identifiers** work for everything that is `Describable`. Placeholders in texts always keep the identifier they have. Conditions get saved with the current identifier and parameter names.
 - **`Category`** knows the name of its icon, get it with `MaterialIcons.FONT.get(category.getIconName())`. Mods can add own categories with `Category.register`.
@@ -2430,7 +3143,7 @@ Remove these mixin hooks, Persephone has them now:
 | All `*FitsSearchValue`, `*MatchesSearch` and `ContextMenu#matchesSearchFilter` | `SearchQuery`, created once per search instead of once per entry |
 | `ProfileStorage#toSlug` | `TextCleaner.toSlug` |
 | `ProfileActions#compareVersions(a, b) > 0` | `VersionUtils.isNewer(a, b)` |
-| Private "trim, then null if empty" methods (8x, for example `OnWorldLeftListener#sanitize`, `GameLauncherDetector#trimToNull`) | `StringUtils.stripToNull` |
+| Private "trim, then null if empty" methods (for example `GameLauncherDetector#trimToNull`) | `StringUtils.stripToNull` |
 | `split("\\[name:", 2)[1].split("]", 2)[0]` (`ActionInstance`, `ExecutableBlockDeserializer`, and the converter for old requirements) | `StringUtils.between`, which returns NULL if a marker is missing |
 | Splits with a limit (`AbstractListAction#splitValue`, `RinkuVideoManager`) | `TextSplitter.split(text, separator, maxParts)` |
 | `TextEditorWindowBody#splitIntoLines`, `AiExportWriter#normalizeLineBreaks` | `TextLines` |

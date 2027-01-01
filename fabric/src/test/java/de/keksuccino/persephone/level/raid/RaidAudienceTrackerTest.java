@@ -61,7 +61,7 @@ class RaidAudienceTrackerTest {
     }
 
     @Test
-    void startingPlayerThatSubscribesLaterStillSeesTheStart() {
+    void startingPlayerThatSubscribesLaterEntersTheRaid() {
         RaidAudienceTracker<String> tracker = new RaidAudienceTracker<>();
         tracker.markAsNew();
         tracker.onAudienceUpdated(audience("alex"));
@@ -70,7 +70,7 @@ class RaidAudienceTrackerTest {
         assertTrue(this.sink.sent.isEmpty());
 
         this.tick(tracker, audience("alex"), EVERYONE, false, false, FIRST_WAVE);
-        assertEquals(List.of(RaidEvent.Type.STARTED), this.sink.eventsOf("alex"));
+        assertEquals(List.of(RaidEvent.Type.ENTERED), this.sink.eventsOf("alex"));
     }
 
     @Test

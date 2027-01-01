@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
@@ -117,7 +118,7 @@ public final class LookTargetTracker {
         HitResult hit = LookTargets.find(viewer, this.maxDistance, 1.0F);
         if (hit == null) return null;
         double distance = Math.sqrt(hit.getLocation().distanceToSqr(viewer.getEyePosition()));
-        if (hit instanceof EntityHitResult entityHit) return new LookedEntity(entityHit.getEntity(), distance);
+        if (hit instanceof EntityHitResult entityHit) return new LookedEntity(entityHit.getEntity(), entityHit.getEntity().position(), distance);
         BlockPos pos = ((BlockHitResult) hit).getBlockPos().immutable();
         return new LookedBlock(pos, minecraft.level.getBlockState(pos), minecraft.level.dimension(), distance);
     }
@@ -152,9 +153,10 @@ public final class LookTargetTracker {
 
     /**
      * @param entity Can be dead or removed when the player stops looking at it, but still has its last position.
+     * @param position Where the entity was while the player looked at it, which is the position of its feet.
      * @param distance From the eyes of the player to the point they look at, in blocks.
      */
-    public record LookedEntity(@NotNull Entity entity, double distance) {
+    public record LookedEntity(@NotNull Entity entity, @NotNull Vec3 position, double distance) {
 
         private static boolean isSame(@Nullable LookedEntity first, @Nullable LookedEntity second) {
             if ((first == null) || (second == null)) return first == second;

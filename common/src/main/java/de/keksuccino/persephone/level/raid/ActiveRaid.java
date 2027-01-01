@@ -88,8 +88,7 @@ public final class ActiveRaid {
     public static void update(@NotNull RaidPacket packet) {
         RaidEvent event = packet.toEvent();
         if (event == null) return;
-        RAIDS.apply(event);
-        EVENTS.run(event);
+        EVENTS.run(RAIDS.apply(event));
     }
 
     /**

@@ -76,7 +76,7 @@ final class KeyNames {
      * Keys that Minecraft doesn't know have their number as name, which isn't the same in all versions of the game. They can also have the name of a real key, like the key with the number 1, which would get the name
      * {@code key.keyboard.1}. Mouse buttons are different, because their number is the name that players know.
      */
-    private static boolean hasRealName(@NotNull InputConstants.Key key) {
+    static boolean hasRealName(@NotNull InputConstants.Key key) {
         return !key.equals(InputConstants.UNKNOWN) && !key.getName().equals(KEYBOARD_PREFIX + key.getValue());
     }
 

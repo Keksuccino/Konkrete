@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Something that people pick from a list and configure with parameters, like a placeholder. Everything that is one of these describes itself the same way, so user interfaces can show all of them the same way too.
+ * Something that people pick from a list, like a placeholder, a condition or an event. Everything that is one of these describes itself the same way, so user interfaces can show all of them the same way too.
  *
  * <p>All names and descriptions are plain text in the current language and without formatting codes. Get them again every time instead of keeping them, so they follow the language of the game.</p>
  */

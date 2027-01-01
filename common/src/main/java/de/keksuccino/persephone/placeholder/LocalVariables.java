@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -34,13 +35,16 @@ import java.util.function.Supplier;
  */
 public final class LocalVariables {
 
-    public static final LocalVariables EMPTY = new LocalVariables(Map.of());
+    public static final LocalVariables EMPTY = new LocalVariables(Map.of(), Map.of());
 
     /** Never changes, and has the order the variables got added in. */
     private final Map<String, Variable> variables;
+    /** The same variables by their legacy names, which can also be the real name of another one. */
+    private final Map<String, Variable> legacyVariables;
 
-    private LocalVariables(@NotNull Map<String, Variable> variables) {
+    private LocalVariables(@NotNull Map<String, Variable> variables, @NotNull Map<String, Variable> legacyVariables) {
         this.variables = variables;
+        this.legacyVariables = legacyVariables;
     }
 
     /**
@@ -89,24 +93,52 @@ public final class LocalVariables {
     public LocalVariables with(@NotNull LocalVariables other) {
         if (other.isEmpty()) return this;
         if (this.isEmpty()) return other;
-        Map<String, Variable> combined = new LinkedHashMap<>(this.variables);
-        combined.putAll(other.variables);
-        return new LocalVariables(combined);
+        return new LocalVariables(combine(this.variables, other.variables), combine(this.legacyVariables, other.legacyVariables));
+    }
+
+    @NotNull
+    private static Map<String, Variable> combine(@NotNull Map<String, Variable> first, @NotNull Map<String, Variable> second) {
+        if (second.isEmpty()) return first;
+        if (first.isEmpty()) return second;
+        Map<String, Variable> combined = new LinkedHashMap<>(first);
+        combined.putAll(second);
+        return combined;
+    }
+
+    /**
+     * Returns only the variables whose names the filter accepts, for example to hide the ones that an old script can't know. Changes nothing in this object.
+     *
+     * @param filter Gets every name without the {@code $$}, also the {@linkplain Parameter#getLegacyNames() legacy ones}.
+     */
+    @NotNull
+    public LocalVariables filter(@NotNull Predicate<String> filter) {
+        LocalVariables filtered = new LocalVariables(filter(this.variables, filter), filter(this.legacyVariables, filter));
+        return filtered.isEmpty() ? EMPTY : filtered;
+    }
+
+    @NotNull
+    private static Map<String, Variable> filter(@NotNull Map<String, Variable> variables, @NotNull Predicate<String> filter) {
+        Map<String, Variable> filtered = new LinkedHashMap<>();
+        variables.forEach((name, variable) -> {
+            if (filter.test(name)) filtered.put(name, variable);
+        });
+        return filtered;
     }
 
     public boolean isEmpty() {
-        return this.variables.isEmpty();
+        return this.variables.isEmpty() && this.legacyVariables.isEmpty();
     }
 
     /**
      * Gets the current value of a variable.
      *
-     * @param name Without the {@code $$}.
+     * @param name Without the {@code $$}. Can also be a {@linkplain Parameter#getLegacyNames() legacy name}.
      * @return NULL if there is no such variable, or if getting its value failed.
      */
     @Nullable
     public String get(@NotNull String name) {
         Variable variable = this.variables.get(name);
+        if (variable == null) variable = this.legacyVariables.get(name);
         return (variable != null) ? variable.getValue() : null;
     }
 
@@ -129,7 +161,10 @@ public final class LocalVariables {
      */
     @Nullable
     Variable find(@NotNull String text, int nameStart) {
-        return VariableReferences.findLongestName(text, nameStart, this.variables.values(), Variable::name);
+        Variable variable = VariableReferences.findLongestName(text, nameStart, this.variables.values(), Variable::name);
+        if (this.legacyVariables.isEmpty()) return variable;
+        Variable legacyVariable = VariableReferences.findLongestName(text, nameStart, this.legacyVariables.values(), Variable::name);
+        return ((legacyVariable != null) && ((variable == null) || (legacyVariable.name().length() > variable.name().length()))) ? legacyVariable : variable;
     }
 
     /**
@@ -156,6 +191,7 @@ public final class LocalVariables {
     public static final class Builder {
 
         private final Map<String, Variable> variables = new LinkedHashMap<>();
+        private final Map<String, Variable> legacyVariables = new LinkedHashMap<>();
 
         private Builder() {
         }
@@ -176,14 +212,18 @@ public final class LocalVariables {
         /**
          * Adds a variable that user interfaces can explain.
          *
-         * @param definition Its name is the name of the variable, and its type, description and example tell people what they get. {@linkplain Parameter#getLegacyNames() Legacy names} don't work for
-         *                   variables.
+         * @param definition Its name is the name of the variable, and its type, description and example tell people what they get. Its {@linkplain Parameter#getLegacyNames() legacy names} work too,
+         *                   but the real name of another variable always wins.
          * @param value See {@link #variable(String, Supplier)}.
          * @throws IllegalArgumentException If the name isn't {@linkplain LocalVariables#isValidName(String) valid}, or if there already is a variable with the same name.
          */
         @NotNull
         public Builder variable(@NotNull Parameter definition, @NotNull Supplier<String> value) {
-            return this.add(new Variable(definition.getName(), definition, value));
+            this.add(new Variable(definition.getName(), definition, value));
+            for (String legacyName : definition.getLegacyNames()) {
+                if (isValidName(legacyName)) this.legacyVariables.putIfAbsent(legacyName, new Variable(legacyName, definition, value));
+            }
+            return this;
         }
 
         @NotNull
@@ -196,7 +236,7 @@ public final class LocalVariables {
 
         @NotNull
         public LocalVariables build() {
-            return this.variables.isEmpty() ? EMPTY : new LocalVariables(new LinkedHashMap<>(this.variables));
+            return this.variables.isEmpty() ? EMPTY : new LocalVariables(new LinkedHashMap<>(this.variables), new LinkedHashMap<>(this.legacyVariables));
         }
 
     }
