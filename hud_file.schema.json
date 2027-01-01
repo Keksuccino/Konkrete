@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Persephone HUD file",
+  "description": "Tells Persephone which parts of the HUD a mod draws. Belongs in assets/<mod ID>/persephone/hud.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["parts"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": {
+      "description": "The version of this format. Always 1 at the moment, which is also the default.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "listener": {
+      "description": "A static method of your mod that gets called when the player or another mod changes one of the parts. Its parameters have to be (String part, Map<String, Object> state).",
+      "$ref": "#/definitions/method"
+    },
+    "parts": {
+      "description": "All parts of the mod. The key becomes the second half of the ID, so \"clock\" in the file of \"mymod\" is mymod:clock. Never rename it without \"renamed_from\", because players save changes for it.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z0-9_./-]*\\*?[a-z0-9_./-]*$", "minLength": 1 },
+      "additionalProperties": {
+        "anyOf": [
+          { "$ref": "#/definitions/drawnBy" },
+          { "$ref": "#/definitions/part" }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "method": {
+      "description": "A method, like com.example.mymod.ClockHud#render. That's what Copy Reference in IntelliJ gives you. Without parameters, it means all methods with this name.",
+      "type": "string",
+      "pattern": "^[^#:()\\s]+#[^#:()\\s]+(\\([^()]*\\))?$",
+      "not": { "pattern": "#lambda\\$" }
+    },
+    "layer": {
+      "description": "The ID of a HUD layer that the mod registers with Fabric API or NeoForge, like mymod:clock.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+    },
+    "source": {
+      "anyOf": [
+        { "$ref": "#/definitions/method" },
+        { "$ref": "#/definitions/layer" }
+      ]
+    },
+    "drawnBy": {
+      "description": "What draws the part: a method or the ID of a HUD layer. Everything that gets drawn while it runs belongs to the part. Use a list if there is more than one.",
+      "anyOf": [
+        { "$ref": "#/definitions/source" },
+        { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/source" } }
+      ]
+    },
+    "partId": {
+      "type": "string",
+      "pattern": "^([a-z0-9_.-]+:)?[a-z0-9_./-]+$"
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["drawn_by"],
+      "properties": {
+        "drawn_by": { "$ref": "#/definitions/drawnBy" },
+        "name": {
+          "description": "A translation key or a text. Together with \"one_per\", it can also be a method like there. Without it, the translation key is hud_part.<mod ID>.<part>, and if that doesn't exist, it's a readable version of the ID.",
+          "type": "string",
+          "minLength": 1
+        },
+        "one_per": {
+          "description": "For methods that draw many parts, one with each call. Every value of this gets its own part, and replaces the * in the key. Starts with \"this\" or with a parameter (\"arg1\" is the first one), and can go on with fields and methods, like this.getId().",
+          "type": "string",
+          "pattern": "^(this(?=\\.)|arg[1-9][0-9]*)(\\.[^.()\\s]+(\\(\\))?)*$"
+        },
+        "parent": {
+          "description": "The part this one belongs to, like minecraft:hotbar for numbers on the slots. Both get moved, scaled and hidden together.",
+          "$ref": "#/definitions/partId"
+        },
+        "replaces": {
+          "description": "The part that this one replaces, like minecraft:effects for an own list of effects. Both count as the same part then, so the other one must not show up at the same time.",
+          "$ref": "#/definitions/partId"
+        },
+        "renamed_from": {
+          "description": "Old keys of this part, so players keep what they saved for them.",
+          "anyOf": [
+            { "$ref": "#/definitions/partId" },
+            { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/partId" } }
+          ]
+        }
+      },
+      "dependencies": {
+        "replaces": { "not": { "required": ["parent"] } }
+      }
+    }
+  }
+}

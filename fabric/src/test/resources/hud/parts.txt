@@ -1,0 +1,39 @@
+# Minecraft 26.4
+# Created by the Gradle task :fabric:updateHudSnapshots, don't edit it by hand. See TESTING_GUIDELINES.md.
+
+net/minecraft/client/gui/Hud.displayScoreboardSidebar draws scoreboard
+net/minecraft/client/gui/Hud.extractAirBubbles draws air
+net/minecraft/client/gui/Hud.extractArmor draws armor
+net/minecraft/client/gui/Hud.extractCameraOverlays draws powder_snow, equipment_overlay
+net/minecraft/client/gui/Hud.extractConfusionOverlay draws nausea
+net/minecraft/client/gui/Hud.extractCrosshair draws crosshair, crosshair/attack_indicator
+net/minecraft/client/gui/Hud.extractDebugOverlay draws debug_screen
+net/minecraft/client/gui/Hud.extractDemoOverlay draws demo_timer
+net/minecraft/client/gui/Hud.extractEffects draws effects
+net/minecraft/client/gui/Hud.extractFood draws food
+net/minecraft/client/gui/Hud.extractHearts draws health
+net/minecraft/client/gui/Hud.extractItemHotbar draws hotbar, hotbar/offhand, hotbar/attack_indicator
+net/minecraft/client/gui/Hud.extractOverlayMessage draws action_bar
+net/minecraft/client/gui/Hud.extractPortalOverlay draws portal
+net/minecraft/client/gui/Hud.extractSavingIndicator draws saving_indicator
+net/minecraft/client/gui/Hud.extractScoreboardSidebar draws scoreboard
+net/minecraft/client/gui/Hud.extractSelectedItemName draws selected_item_name
+net/minecraft/client/gui/Hud.extractSleepOverlay draws sleep
+net/minecraft/client/gui/Hud.extractSpyglassOverlay draws spyglass
+net/minecraft/client/gui/Hud.extractTitle draws title, subtitle
+net/minecraft/client/gui/Hud.extractVehicleHealth draws vehicle_health
+net/minecraft/client/gui/Hud.extractVignette draws vignette
+net/minecraft/client/gui/components/BossHealthOverlay.extractRenderState draws boss_bars
+net/minecraft/client/gui/components/ChatComponent.extractRenderState draws chat
+net/minecraft/client/gui/components/PlayerTabOverlay.extractRenderState draws player_list
+net/minecraft/client/gui/components/SubtitleOverlay.extractRenderState draws sound_subtitles
+net/minecraft/client/gui/components/spectator/SpectatorGui.extractAction draws spectator_menu/text
+net/minecraft/client/gui/components/spectator/SpectatorGui.extractHotbar draws spectator_menu
+net/minecraft/client/gui/components/toasts/ToastManager.extractRenderState draws toasts
+net/minecraft/client/gui/contextualbar/ContextualBar.extractExperienceLevel draws experience_level
+net/minecraft/client/gui/contextualbar/ExperienceBar.extractBackground draws contextual_bar/experience
+net/minecraft/client/gui/contextualbar/ExperienceBar.extractRenderState draws contextual_bar/experience
+net/minecraft/client/gui/contextualbar/JumpableVehicleBar.extractBackground draws contextual_bar/jump
+net/minecraft/client/gui/contextualbar/JumpableVehicleBar.extractRenderState draws contextual_bar/jump
+net/minecraft/client/gui/contextualbar/LocatorBar.extractBackground draws contextual_bar/locator
+net/minecraft/client/gui/contextualbar/LocatorBar.extractRenderState draws contextual_bar/locator

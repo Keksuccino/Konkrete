@@ -1,0 +1,20 @@
+{
+  "parts": {
+    "exhaustion": {
+      "drawn_by": "squeek.appleskin.client.HUDOverlayHandler#drawExhaustionOverlay",
+      "parent": "minecraft:food"
+    },
+    "saturation": {
+      "drawn_by": "squeek.appleskin.client.HUDOverlayHandler#drawSaturationOverlay",
+      "parent": "minecraft:food"
+    },
+    "food_preview": {
+      "drawn_by": "squeek.appleskin.client.HUDOverlayHandler#drawHungerOverlay",
+      "parent": "minecraft:food"
+    },
+    "health_preview": {
+      "drawn_by": "squeek.appleskin.client.HUDOverlayHandler#drawHealthOverlay",
+      "parent": "minecraft:health"
+    }
+  }
+}

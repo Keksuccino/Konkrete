@@ -6,7 +6,8 @@
   "client": [
     "client.MixinClientPacketListener",
     "client.MixinEarlyWindowHandoff",
-    "client.MixinGui"
+    "client.MixinGui",
+    "client.MixinHudLayerManager"
   ],
   "server": [],
   "injectors": {

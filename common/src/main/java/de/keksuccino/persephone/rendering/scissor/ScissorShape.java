@@ -131,6 +131,21 @@ public final class ScissorShape {
     }
 
     /**
+     * Returns the shape that this one has in the given pose.
+     */
+    @NotNull
+    public ScissorShape transform(@NotNull Matrix3x2fc pose) {
+        int size = this.cornersX.length;
+        float[] xs = new float[size];
+        float[] ys = new float[size];
+        for (int i = 0; i < size; i++) {
+            xs[i] = (pose.m00() * this.cornersX[i]) + (pose.m10() * this.cornersY[i]) + pose.m20();
+            ys[i] = (pose.m01() * this.cornersX[i]) + (pose.m11() * this.cornersY[i]) + pose.m21();
+        }
+        return new ScissorShape(xs, ys);
+    }
+
+    /**
      * True if the shape shows nothing.
      */
     public boolean isEmpty() {

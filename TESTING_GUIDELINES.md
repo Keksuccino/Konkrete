@@ -72,3 +72,29 @@ JAVA_HOME=$(/usr/libexec/java_home -v 25) sh offscreen_client.sh neoforge
 - The game still keeps track of the mouse being grabbed or released, only the real cursor stays untouched.
   Never call window or cursor functions of SDL from test code (showing, raising or focusing the window, moving the cursor).
 - There is no window to close, so test code has to call `Minecraft#stop()` when it's done. If a run hangs, stop its Gradle process.
+
+## HUD tests
+
+The HUD API (`de.keksuccino.persephone.hud`) has to know which code of Minecraft draws which part of the HUD. `hud/weave/VanillaHudMap` contains that, and the tests in `hud/check` compare it with the real game. They read the
+class files of Minecraft, of NeoForge and of Fabric API, so they need no running game and only take about two seconds:
+
+```bash
+JAVA_HOME=$(/usr/libexec/java_home -v 25) sh gradlew :fabric:test --tests 'de.keksuccino.persephone.hud.*'
+```
+
+They fail if Minecraft or a loader added, removed, renamed or changed something in the HUD. The message tells what it is and what to do. The state they compare with is in `fabric/src/test/resources/hud`.
+
+**After an update of Minecraft, NeoForge or Fabric API:**
+
+1. Change the versions in `gradle.properties`.
+2. Run `sh gradlew :fabric:hudReport`. It shows everything that is different in the HUD, and already works while the mod doesn't compile.
+3. Fix the mixins and `VanillaHudMap` until the mod compiles. New parts also need a constant in `VanillaHudParts`, a place in `UsualPlaces`, and a name in all language files.
+4. Run the HUD tests. Everything except for the comparison with the old state has to pass now.
+5. Run `sh gradlew :fabric:updateHudSnapshots`. Never do this earlier, because it accepts everything as it is.
+
+**In the game:**
+
+- The debug option `persephone:hud_parts` (F3 + F6) draws a frame around every part. If a part is missing there, or has the wrong size, its entry in the map is wrong.
+- The log has a warning if Minecraft draws something in the HUD that isn't in the map.
+- `-Dpersephone.hud.markers=false` turns off the changes that Persephone makes to the classes of mods. If a problem with another mod is still there, it has nothing to do with them.
+- Test changes of the rendering with Sodium, Iris, ImmediatelyFast and Gnetum. All four replace parts of the GUI rendering, and Gnetum even draws the HUD at another time.

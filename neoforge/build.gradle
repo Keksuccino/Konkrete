@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 
 plugins {
     id 'idea'
@@ -52,6 +53,32 @@ test {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
+// Tells the HUD tests of the fabric module where the patched game and the classes of NeoForge are, see TESTING_GUIDELINES.md
+tasks.register("findPatchedGame") {
+    // Without the common module, so this also works while the mod doesn't compile
+    def game = configurations.compileClasspath.incoming.artifactView { componentFilter { !(it instanceof ProjectComponentIdentifier) } }.files.filter { it.name.startsWith("neoforge-") }
+    def list = layout.buildDirectory.file("hud/patched_game.txt")
+    inputs.files(game)
+    outputs.file(list)
+    doLast { list.get().asFile.text = game.files.join("\n") }
+}
+
+// The code that adds the HUD markers to classes has to run before NeoForge loads any mod, so NeoForge only finds it in a library JAR inside of the mod. Two JARs can't have the same package, so these packages
+// are only in there and not in the mod itself.
+def hudMarkerPackages = ['de/keksuccino/persephone/hud/file/**', 'de/keksuccino/persephone/hud/trace/**', 'de/keksuccino/persephone/hud/weave/**']
+
+sourceSets {
+    hudMarkers {
+        java {
+            srcDir project(':common').file('src/main/java')
+            include hudMarkerPackages
+        }
+        compileClasspath = configurations.compileClasspath
+    }
+    // Not at runtime, because there, the classes come from the library JAR
+    main.compileClasspath += sourceSets.hudMarkers.output
+}
+
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter-api:5.10.2")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.2")
@@ -79,6 +106,26 @@ Spec<Task> notNeoTask = { Task it -> !it.name.startsWith("neo") } as Spec<Task>
 
 tasks.named("compileJava", JavaCompile).configure {
     source(project(":common").sourceSets.main.allSource)
+    exclude hudMarkerPackages
+}
+
+def hudMarkersJar = tasks.register('hudMarkersJar', Jar) {
+    from sourceSets.hudMarkers.output
+    archiveBaseName = "${mod_id}-hud-markers"
+    archiveVersion = ''
+    destinationDirectory = layout.buildDirectory.dir('hudMarkers')
+    manifest {
+        attributes(['FMLModType': 'LIBRARY', 'Automatic-Module-Name': 'de.keksuccino.persephone.hud.markers'])
+    }
+}
+
+// The description that NeoForge needs to find the JAR
+def hudMarkersMetadata = tasks.register('hudMarkersMetadata') {
+    def file = layout.buildDirectory.file('hudMarkers/metadata.json')
+    def content = groovy.json.JsonOutput.toJson([jars: [[identifier: [group: 'de.keksuccino', artifact: "${mod_id}-hud-markers"], version: [range: "[${mod_version},)", artifactVersion: mod_version], path: "META-INF/jarjar/${mod_id}-hud-markers.jar", isObfuscated: false]]])
+    inputs.property('content', content)
+    outputs.file(file)
+    doLast { file.get().asFile.text = content }
 }
 
 tasks.named("jar") {
@@ -111,8 +158,10 @@ tasks.named("sourcesJar", Jar) {
     from(project(":common").sourceSets.main.allSource)
 }
 
-tasks.withType(ProcessResources).matching(notNeoTask).configureEach {
+tasks.named('processResources', ProcessResources) {
     from project(":common").sourceSets.main.resources
+    from(hudMarkersJar) { into 'META-INF/jarjar' }
+    from(hudMarkersMetadata) { into 'META-INF/jarjar' }
 }
 
 publishing {

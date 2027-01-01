@@ -1,0 +1,53 @@
+# fabric-rendering-v1-30.0.3+766e951b72
+# Created by the Gradle task :fabric:updateHudSnapshots, don't edit it by hand. See TESTING_GUIDELINES.md.
+
+element AIR_BAR [air_bar]
+element ARMOR_BAR [armor_bar]
+element BOSS_BAR [boss_bar]
+element CHAT [chat]
+element CROSSHAIR [crosshair]
+element DEMO_TIMER [demo_timer]
+element EXPERIENCE_LEVEL [experience_level]
+element FOOD_BAR [food_bar]
+element HEALTH_BAR [health_bar]
+element HELD_ITEM_TOOLTIP [held_item_tooltip]
+element HOTBAR [hotbar]
+element INFO_BAR [info_bar]
+element INFO_BAR_FOREGROUND [info_bar_foreground]
+element MISC_OVERLAYS [misc_overlays]
+element MOB_EFFECTS [mob_effects]
+element MOUNT_HEALTH [mount_health]
+element OVERLAY_MESSAGE [overlay_message]
+element PLAYER_LIST [player_list]
+element SCOREBOARD [scoreboard]
+element SLEEP [sleep]
+element SPECTATOR_MENU [spectator_menu]
+element SPECTATOR_TOOLTIP [spectator_tooltip]
+element SUBTITLES [subtitles]
+element TITLE_AND_SUBTITLE [title_and_subtitle]
+hook AdvancementToast.extractRenderState at GuiGraphicsExtractor.fakeItem
+hook Hud.extractHotbarAndDecorations at ContextualBar.extractBackground for INFO_BAR
+hook Hud.extractHotbarAndDecorations at ContextualBar.extractExperienceLevel for EXPERIENCE_LEVEL
+hook Hud.extractHotbarAndDecorations at ContextualBar.extractRenderState for INFO_BAR_FOREGROUND
+hook Hud.extractHotbarAndDecorations at Hud.extractItemHotbar for HOTBAR
+hook Hud.extractHotbarAndDecorations at Hud.extractSelectedItemName for HELD_ITEM_TOOLTIP
+hook Hud.extractHotbarAndDecorations at Hud.extractVehicleHealth for MOUNT_HEALTH
+hook Hud.extractPlayerHealth at Hud.extractAirBubbles for AIR_BAR
+hook Hud.extractPlayerHealth at Hud.extractArmor for ARMOR_BAR
+hook Hud.extractPlayerHealth at Hud.extractFood for FOOD_BAR
+hook Hud.extractPlayerHealth at Hud.extractHearts for HEALTH_BAR
+hook Hud.extractRenderState at Hud.extractBossOverlay for BOSS_BAR
+hook Hud.extractRenderState at Hud.extractCameraOverlays for MISC_OVERLAYS
+hook Hud.extractRenderState at Hud.extractChat for CHAT
+hook Hud.extractRenderState at Hud.extractCrosshair for CROSSHAIR
+hook Hud.extractRenderState at Hud.extractDemoOverlay for DEMO_TIMER
+hook Hud.extractRenderState at Hud.extractEffects for MOB_EFFECTS
+hook Hud.extractRenderState at Hud.extractOverlayMessage for OVERLAY_MESSAGE
+hook Hud.extractRenderState at Hud.extractScoreboardSidebar for SCOREBOARD
+hook Hud.extractRenderState at Hud.extractSleepOverlay for SLEEP
+hook Hud.extractRenderState at Hud.extractTitle for TITLE_AND_SUBTITLE
+hook Hud.extractRenderState at PlayerTabOverlay.extractRenderState for PLAYER_LIST
+hook Hud.update at TAIL
+hook SpectatorGui.extractRenderState at SpectatorGui.extractAction for SPECTATOR_TOOLTIP
+hook SpectatorGui.extractRenderState at SpectatorGui.extractHotbar for SPECTATOR_MENU
+hook SubtitleOverlay.extractRenderState for SUBTITLES

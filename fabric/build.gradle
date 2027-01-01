@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 
 plugins {
     id 'java'
@@ -16,8 +17,19 @@ configurations {
     implementation.extendsFrom(shadow)
 }
 
+sourceSets {
+    // Reads the HUD of the game and finds out what changed in there. Doesn't use any code of the mod, so it also works while the mod doesn't compile with a new version of the game yet.
+    // The game is only on the classpath to read its files, and ASM comes with Fabric Loader.
+    hudCheck {
+        def libraries = configurations.compileClasspath.incoming.artifactView { componentFilter { !(it instanceof ProjectComponentIdentifier) } }.files
+        compileClasspath += libraries
+        runtimeClasspath += libraries
+    }
+}
+
 dependencies {
 
+    testImplementation sourceSets.hudCheck.output
     testImplementation platform("org.junit:junit-bom:5.10.2")
     testImplementation "org.junit.jupiter:junit-jupiter"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
@@ -101,6 +113,36 @@ tasks.withType(Javadoc).configureEach {
 }
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    // The HUD tests read the patched game of NeoForge as plain files, see TESTING_GUIDELINES.md
+    def patchedGame = rootProject.file("neoforge/build/hud/patched_game.txt")
+    dependsOn ":neoforge:findPatchedGame"
+    inputs.file(patchedGame).withPropertyName("patchedGame").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty "persephone.test.neoforge_game", patchedGame.path
+    // Shows the complete message of a failed test. The HUD tests explain in there what to do.
+    testLogging.exceptionFormat = "full"
+}
+
+// Shows what changed in the HUD since the saved snapshots. Works before the mod compiles with a new version of the game, see TESTING_GUIDELINES.md
+tasks.register("hudReport", JavaExec) {
+    group = "verification"
+    dependsOn ":neoforge:findPatchedGame"
+    classpath = sourceSets.hudCheck.runtimeClasspath
+    mainClass = "de.keksuccino.persephone.hud.check.HudReport"
+    args file("src/test/resources/hud").path, rootProject.file("neoforge/build/hud/patched_game.txt").path
+    systemProperty "java.awt.headless", "true"
+}
+
+// Accepts the current HUD of the game as the right one, see TESTING_GUIDELINES.md
+tasks.register("updateHudSnapshots", Test) {
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    systemProperty "persephone.test.update_hud_snapshots", "true"
+    filter {
+        includeTestsMatching "de.keksuccino.persephone.hud.check.HudUpdateTest"
+        includeTestsMatching "de.keksuccino.persephone.hud.check.FabricHudApiTest"
+    }
+    outputs.upToDateWhen { false }
 }
 tasks.named("sourcesJar", Jar) {
     from(project(":common").sourceSets.main.allSource)

@@ -81,12 +81,35 @@ public final class ScissorShapes {
     @ApiStatus.Internal
     @Nullable
     public static ScreenRectangle transform(@NotNull Matrix3x2fc pose, int left, int top, int right, int bottom) {
-        boolean rotated = (Math.abs(pose.m01()) > ROTATION_TOLERANCE) || (Math.abs(pose.m10()) > ROTATION_TOLERANCE);
-        if (!rotated && (pose.m00() >= 0.0F) && (pose.m11() >= 0.0F)) return null;
+        return (!isRotated(pose) && (pose.m00() >= 0.0F) && (pose.m11() >= 0.0F)) ? null : transformExact(pose, left, top, right, bottom);
+    }
+
+    /**
+     * Applies a pose to a finished scissor, which can already have a shape. Always a new object, so it can get a shape.
+     */
+    @ApiStatus.Internal
+    @NotNull
+    public static ScreenRectangle transform(@NotNull Matrix3x2fc pose, @NotNull ScreenRectangle scissor) {
+        ScissorShape shape = getShape(scissor);
+        ScreenRectangle transformed = transformExact(pose, scissor.left(), scissor.top(), scissor.right(), scissor.bottom());
+        if (shape != null) setShape(transformed, ScissorShape.intersect(getShape(transformed), shape.transform(pose)));
+        return transformed;
+    }
+
+    /**
+     * Returns the scissor for a rectangle in any pose. Always a new object, so it can get a shape.
+     */
+    @ApiStatus.Internal
+    @NotNull
+    public static ScreenRectangle transformExact(@NotNull Matrix3x2fc pose, int left, int top, int right, int bottom) {
         ScissorShape shape = ScissorShape.ofRectangle(pose, left, top, right, bottom);
         ScreenRectangle bounds = getBounds(shape);
-        if (rotated) setShape(bounds, shape);
+        if (isRotated(pose)) setShape(bounds, shape);
         return bounds;
+    }
+
+    private static boolean isRotated(@NotNull Matrix3x2fc pose) {
+        return (Math.abs(pose.m01()) > ROTATION_TOLERANCE) || (Math.abs(pose.m10()) > ROTATION_TOLERANCE);
     }
 
     /**

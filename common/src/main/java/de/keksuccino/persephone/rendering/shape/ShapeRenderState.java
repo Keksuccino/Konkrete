@@ -1,9 +1,9 @@
 package de.keksuccino.persephone.rendering.shape;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import de.keksuccino.persephone.mixin.mixins.common.client.AccessorMixinBufferBuilder;
 import de.keksuccino.persephone.rendering.DrawableColor;
 import de.keksuccino.persephone.rendering.GuiElements;
+import de.keksuccino.persephone.rendering.GuiMeshBuilder;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
@@ -116,7 +116,7 @@ record ShapeRenderState(@NotNull Matrix3x2f pose, float left, float top, float r
     private long addVertex(@NotNull VertexConsumer consumer, float x, float y) {
         Matrix3x2f pose = this.pose;
         consumer.addVertex((pose.m00() * x) + (pose.m10() * y) + pose.m20(), (pose.m01() * x) + (pose.m11() * y) + pose.m21(), 0.0F);
-        long pointer = ((AccessorMixinBufferBuilder)consumer).get_vertexPointer_Persephone();
+        long pointer = GuiMeshBuilder.getBuffer(consumer).get_vertexPointer_Persephone();
         MemoryUtil.memPutFloat(pointer + 12L, x);
         MemoryUtil.memPutFloat(pointer + 16L, y);
         return pointer;

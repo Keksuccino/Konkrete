@@ -1,0 +1,13 @@
+{
+  "parts": {
+    "minimap": {
+      "drawn_by": "xaero.hud.minimap.module.MinimapRenderer#render",
+      "name": "gui.xaero_minimap"
+    },
+    "minimap/info": {
+      "drawn_by": "xaero.hud.minimap.info.render.InfoDisplayRenderer#render",
+      "parent": "minimap"
+    },
+    "waypoint_set": "xaero.hud.minimap.waypoint.render.WaypointMapRenderer#drawSetChange"
+  }
+}

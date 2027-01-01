@@ -1,0 +1,5 @@
+{
+  "parts": {
+    "minimap": "com.mamiyaotaru.voxelmap.Map#onTickInGame"
+  }
+}

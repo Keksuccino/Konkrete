@@ -9,6 +9,11 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import de.keksuccino.persephone.hud.HudHooks;
+import de.keksuccino.persephone.hud.render.GpuMeshes;
+import de.keksuccino.persephone.hud.render.HudVertices;
+import de.keksuccino.persephone.rendering.GuiMeshBuilder;
 import de.keksuccino.persephone.rendering.GuiRenderAction;
 import de.keksuccino.persephone.rendering.GuiRenderActionQueue;
 import de.keksuccino.persephone.rendering.scissor.ScissorShape;
@@ -21,6 +26,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.state.WindowRenderState;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
@@ -28,6 +34,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -35,11 +42,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 import java.util.function.Supplier;
 
-@Mixin(GuiRenderer.class)
+// The low priority makes the hook for the vertices run inside of the ones of other mods, so they see where the parts of the HUD really are. Gnetum needs that, because it only keeps the areas with content.
+@Mixin(value = GuiRenderer.class, priority = 500)
 public class MixinGuiRenderer {
 
     @Shadow @Final private List<?> draws;
+    @Shadow @Final private StagedVertexBuffer vertexBuffer;
     @Shadow @Nullable private StagedVertexBuffer.Draw previousDraw;
+    @Shadow @Final private GuiRenderState renderState;
 
     @Unique private final GuiRenderActionQueue actions_Persephone = new GuiRenderActionQueue();
     // 0 if this renderer uses the whole scale of vanilla
@@ -48,46 +58,80 @@ public class MixinGuiRenderer {
     @Inject(method = "render", at = @At("HEAD"))
     private void before_render_Persephone(CallbackInfo info) {
         // Other mods can have their own GUI renderers with their own sizes, for example to draw into a texture, so the scale of the window only applies to the main one
-        this.customGuiScale_Persephone = (GuiScale.isCustom() && this.isMainRenderer_Persephone()) ? GuiScale.get() : 0.0D;
+        boolean main = this.isMainRenderer_Persephone();
+        this.customGuiScale_Persephone = (GuiScale.isCustom() && main) ? GuiScale.get() : 0.0D;
+        if (main) HudHooks.beforeRender(this.renderState);
+        GpuMeshes.startFrame();
     }
 
     @Inject(method = "render", at = @At("TAIL"))
     private void after_render_Persephone(CallbackInfo info) {
         this.actions_Persephone.clear();
+        if (this.isMainRenderer_Persephone()) HudHooks.afterRender();
     }
 
     // ---------------------------------------- Render Actions ----------------------------------------
 
-    /** @reason Makes vanilla start a new draw for every action, which it does if there is no previous one. It stays empty, see {@link GuiRenderActionQueue}. */
+    /** @reason Makes vanilla start a new draw for every action, which it does if there is no previous one. It stays empty, see {@link GuiRenderActionQueue}. The same for things that {@link GpuMeshes} has to change. */
     @ModifyExpressionValue(method = "addElementToMesh", at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/render/GuiRenderer;previousDraw:Lnet/minecraft/client/renderer/StagedVertexBuffer$Draw;", opcode = Opcodes.GETFIELD, ordinal = 0))
     @Nullable
     private StagedVertexBuffer.Draw modify_previousDraw_in_addElementToMesh_Persephone(@Nullable StagedVertexBuffer.Draw previousDraw, @Local(argsOnly = true) GuiElementRenderState element) {
-        return (element instanceof GuiRenderAction) ? null : previousDraw;
+        return ((element instanceof GuiRenderAction) || HudVertices.needsOwnDraw(element)) ? null : previousDraw;
     }
 
-    /** @reason Remembers where actions have to run, and cuts the vertices of elements in a rotated scissor to the shape of the scissor, see {@link ScissorShapes}. */
+    /** @reason Moves the scissors of changed parts of the HUD together with the part, see {@link HudVertices}. */
+    @ModifyExpressionValue(method = "addElementToMesh", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/state/gui/GuiElementRenderState;scissorArea()Lnet/minecraft/client/gui/navigation/ScreenRectangle;"))
+    @Nullable
+    private ScreenRectangle modify_scissorArea_in_addElementToMesh_Persephone(@Nullable ScreenRectangle scissor) {
+        return HudVertices.transformScissor(scissor);
+    }
+
+    /** @reason Remembers where actions have to run, changes the vertices of changed parts of the HUD, and cuts the vertices of elements in a rotated scissor to the shape of the scissor, see {@link ScissorShapes}. */
     @WrapOperation(method = "addElementToMesh", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/state/gui/GuiElementRenderState;buildVertices(Lcom/mojang/blaze3d/vertex/VertexConsumer;)V"))
     private void wrap_buildVertices_in_addElementToMesh_Persephone(GuiElementRenderState element, VertexConsumer consumer, Operation<Void> original) {
         if (element instanceof GuiRenderAction action) {
-            this.actions_Persephone.add(action, this.draws.size() - 1);
+            GuiRenderAction finalAction = HudVertices.transformAction(action);
+            if (finalAction != null) this.actions_Persephone.add(finalAction, this.draws.size() - 1);
             // The next element must not add its vertices to the draw of the action
             this.previousDraw = null;
             return;
         }
-        ScissorShape shape = ScissorShapes.getShape(element.scissorArea());
-        if ((shape != null) && (consumer instanceof BufferBuilder builder)) {
-            int firstVertex = ((AccessorMixinBufferBuilder)builder).get_vertices_Persephone();
+        // Not the consumer, because it can be one of another mod that passes everything on to the real one
+        if (!(this.vertexBuffer.getVertexBuilder(this.previousDraw) instanceof BufferBuilder buffer)) {
             original.call(element, consumer);
-            ScissorShapes.clipAddedVertices(builder, firstVertex, shape);
-        } else {
-            original.call(element, consumer);
+            return;
         }
+        int firstVertex = ((AccessorMixinBufferBuilder)buffer).get_vertices_Persephone();
+        GuiMeshBuilder.setCurrent(buffer);
+        original.call(element, HudVertices.start(consumer));
+        GuiMeshBuilder.setCurrent(null);
+        HudVertices.finish(element, this.draws.getLast(), consumer, buffer, firstVertex);
+        ScissorShape shape = ScissorShapes.getShape(HudVertices.transformScissor(element.scissorArea()));
+        if (shape != null) ScissorShapes.clipAddedVertices(buffer, firstVertex, shape);
     }
 
     /** @reason Runs actions between the draws, which needs a new render pass for the draws after each action. Without actions, vanilla's own method runs once with everything. */
     @WrapMethod(method = "executeDrawRange")
     private void wrap_executeDrawRange_Persephone(Supplier<String> label, RenderTarget mainRenderTarget, GpuBufferSlice dynamicTransforms, int startIndex, int endIndex, Operation<Void> original) {
+        GpuMeshes.upload();
         this.actions_Persephone.execute(startIndex, endIndex, (start, end) -> original.call(label, mainRenderTarget, dynamicTransforms, start, end));
+    }
+
+    /** @reason Moves parts of the HUD that have no vertices, see {@link GpuMeshes}. */
+    @WrapOperation(method = "executeDrawRange", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;executeDraw(Lnet/minecraft/client/gui/render/GuiRenderer$Draw;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
+    private void wrap_executeDraw_in_executeDrawRange_Persephone(GuiRenderer instance, @Coerce Object draw, RenderPass pass, Operation<Void> original, @Local(argsOnly = true) GpuBufferSlice dynamicTransforms) {
+        GpuBufferSlice changedTransforms = GpuMeshes.startDraw(draw);
+        if (changedTransforms != null) pass.setUniform("DynamicTransforms", changedTransforms);
+        original.call(instance, draw, pass);
+        if (changedTransforms == null) return;
+        pass.setUniform("DynamicTransforms", dynamicTransforms);
+        GpuMeshes.finishDraw();
+    }
+
+    /** @reason Same as for the draws. */
+    @ModifyVariable(method = "tryEnableScissor", at = @At("HEAD"), argsOnly = true)
+    private ScreenRectangle modify_rectangle_in_tryEnableScissor_Persephone(ScreenRectangle rectangle) {
+        return GpuMeshes.transformScissor(rectangle);
     }
 
     // ---------------------------------------- Custom GUI Scale ----------------------------------------

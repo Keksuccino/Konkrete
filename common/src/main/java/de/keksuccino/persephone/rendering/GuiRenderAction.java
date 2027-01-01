@@ -7,6 +7,7 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3x2fc;
 
 /**
  * Own GPU work that runs in the middle of the GUI, after everything below it got drawn and before everything above it, for example to blur what is already on the screen.
@@ -53,6 +54,18 @@ public interface GuiRenderAction extends GuiElementRenderState {
      * <p>The limits are important, because scissors that are empty or reach outside of the target throw an exception.</p>
      */
     void execute();
+
+    /**
+     * Applies the changes of a part of the HUD that the action belongs to, see {@link de.keksuccino.persephone.hud.HudChange}. Gets called right before {@link #execute()}, and only if there are changes.
+     *
+     * @param pose from where the action would be to where it has to be, in GUI units of the screen. It has to come before the pose of the action: {@code pose.mul(ownPose, new Matrix3x2f())}
+     * @param opacity how much of the action is visible, from 0 to 1
+     * @return The action that gets executed instead, or NULL if nothing of it is visible. The default is this one, so it stays where it is.
+     */
+    @Nullable
+    default GuiRenderAction transform(@NotNull Matrix3x2fc pose, float opacity) {
+        return this;
+    }
 
     /** Actions have no vertices, so this never gets called. */
     @Override

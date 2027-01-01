@@ -1,0 +1,837 @@
+# NeoForge 26.4.0.19-beta
+# Created by the Gradle task :fabric:updateHudSnapshots, don't edit it by hand. See TESTING_GUIDELINES.md.
+
+entry Gui.extractRenderState(DeltaTracker, boolean, boolean)
+
+method AbstractDebugChart.extractMainSampleBar(GuiGraphicsExtractor, int, int, int)
+    draw fill | $int2, $int1-getSampleHeight(), $int2+1, $int1, getSampleColor()
+
+method AbstractDebugChart.extractRenderState(GuiGraphicsExtractor, int, int, int)
+    draw fill | $int1, $int3-60, $int1+$int2, $int3, #90505050
+    call AbstractDebugChart.extractSampleBars | $int3, ?, ?
+    draw horizontalLine | $int1, $int1+$int2-1, $int3-60, -1
+    draw horizontalLine | $int1, $int1+$int2-1, $int3-1, -1
+    draw verticalLine | $int1, $int3-60, $int3, -1
+    draw verticalLine | $int1+$int2-1, $int3-60, $int3, -1
+    draw text | "* min", $int1+2, $int3-69, #FFE0E0E0
+    draw centeredText | "* avg", $int1+$int2/2, $int3-69, #FFE0E0E0
+    draw text | "* max", $int1+$int2-width("* max")-2, $int3-69, #FFE0E0E0
+    call AbstractDebugChart.extractAdditionalLinesAndLabels => BandwidthDebugChart.extractAdditionalLinesAndLabels, FpsDebugChart.extractAdditionalLinesAndLabels, PingDebugChart.extractAdditionalLinesAndLabels, TpsDebugChart.extractAdditionalLinesAndLabels | $int1, $int2, $int3
+
+method AbstractDebugChart.extractSampleBars(GuiGraphicsExtractor, int, int, int)
+    call AbstractDebugChart.extractMainSampleBar | $int1, $int2, $int3
+    call AbstractDebugChart.extractAdditionalSampleBars => TpsDebugChart.extractAdditionalSampleBars | $int1, $int2, $int3
+
+method AbstractDebugChart.extractStringWithShade(GuiGraphicsExtractor, String, int, int)
+    draw fill | $int1, $int2, $int1+width()+1, $int2+9, #90505050
+    draw text | $String, $int1+1, $int2+1, #FFE0E0E0, 0
+
+method ActiveTextCollector.accept(TextAlignment, int, int, FormattedCharSequence)
+    draw ActiveTextCollector.accept | $TextAlignment, $int1, $int2, defaultParameters(), $FormattedCharSequence
+
+method AdvancementToast.extractRenderState(GuiGraphicsExtractor, Font, long)
+    draw blitSprite GuiPipeline.TEXTURED toast/advancement | 0, 0, width(), height()
+    draw text | getDisplayName(), 30, 7, {-256|-30465}, 0
+    draw text | get(), 30, 18, -1, 0
+    draw text | getDisplayName(), 30, 11, color(), 0
+    draw text | next(), 30, ?, white(), 0
+    draw fakeItem | .iconItem, 8, 8
+
+method BandwidthDebugChart.extractAdditionalLinesAndLabels(GuiGraphicsExtractor, int, int, int)
+    call BandwidthDebugChart.extractLabeledLineAtValue | $int1, $int2, $int3, 64
+    call BandwidthDebugChart.extractLabeledLineAtValue | $int1, $int2, $int3, 1024
+    call BandwidthDebugChart.extractLabeledLineAtValue | $int1, $int2, $int3, 16384
+    call BandwidthDebugChart.extractStringWithShade => AbstractDebugChart.extractStringWithShade | $int1+1, $int3-getSampleHeightInternal()+1
+
+method BandwidthDebugChart.extractLabeledLineAtValue(GuiGraphicsExtractor, int, int, int, int)
+    call BandwidthDebugChart.extractLineWithLabel | $int1, $int2, $int3-getSampleHeightInternal()
+
+method BandwidthDebugChart.extractLineWithLabel(GuiGraphicsExtractor, int, int, int, String)
+    call BandwidthDebugChart.extractStringWithShade => AbstractDebugChart.extractStringWithShade | $int1+1, $int3+1
+    draw horizontalLine | $int1, $int1+$int2-1, $int3, -1
+
+method BossHealthOverlay.extractBar(GuiGraphicsExtractor, int, int, BossEvent)
+    call BossHealthOverlay.extractBar <BossHealthOverlay.BAR_BACKGROUND_SPRITES> {boss_bar/notched_10_background|boss_bar/notched_12_background|boss_bar/notched_20_background|boss_bar/notched_6_background} | $int1, $int2, 182
+    call BossHealthOverlay.extractBar <BossHealthOverlay.BAR_PROGRESS_SPRITES> {boss_bar/notched_10_progress|boss_bar/notched_12_progress|boss_bar/notched_20_progress|boss_bar/notched_6_progress} | $int1, $int2, lerpDiscrete()
+
+method BossHealthOverlay.extractBar(GuiGraphicsExtractor, int, int, BossEvent, int, Identifier[], Identifier[])
+    draw blitSprite GuiPipeline.TEXTURED <parameter> | 182, 5, 0, 0, $int1, $int2, $int3, 5
+    draw blitSprite GuiPipeline.TEXTURED <parameter> | 182, 5, 0, 0, $int1, $int2, $int3, 5
+
+method BossHealthOverlay.extractRenderState(GuiGraphicsExtractor)
+    layer nextStratum
+    call BossHealthOverlay.extractBar | w/2-91, ?
+    draw text | getName(), w/2-width()/2, ?, -1
+
+method ChatComponent.<ChatComponent.LineConsumer>.accept(GuiMessage.Line, int, float)
+    call ChatComponent.ChatGraphicsAccess.handleMessage => ChatComponent.ClickableTextOnlyGraphicsAccess.handleMessage, ChatComponent.DrawingBackgroundGraphicsAccess.handleMessage, ChatComponent.DrawingFocusedGraphicsAccess.handleMessage | -$int1*.val$entryHeight+.val$chatBottom-.val$entryBottomToMessageY, $float1*.val$textOpacity
+    call ChatComponent.ChatGraphicsAccess.handleTag => ChatComponent.DrawingBackgroundGraphicsAccess.handleTag, ChatComponent.DrawingFocusedGraphicsAccess.handleTag | -4, -$int1*.val$entryHeight+.val$chatBottom-.val$entryHeight, -2, -$int1*.val$entryHeight+.val$chatBottom, $float1*.val$textOpacity
+    call ChatComponent.ChatGraphicsAccess.handleTagIcon => ChatComponent.DrawingFocusedGraphicsAccess.handleTagIcon | getTagIconLeft(), -$int1*.val$entryHeight+.val$chatBottom-.val$entryBottomToMessageY+9, {.hoveredOverCurrentMessage|0}
+
+method ChatComponent.ClickableTextOnlyGraphicsAccess.handleMessage(int, float, FormattedCharSequence)
+    call ActiveTextCollector.accept | TextAlignment.LEFT, 0, $int1, $FormattedCharSequence
+
+method ChatComponent.DrawingBackgroundGraphicsAccess.fill(int, int, int, int, int)
+    draw fill | $int1, $int2, $int3, $int4, $int5
+
+method ChatComponent.DrawingBackgroundGraphicsAccess.handleMessage(int, float, FormattedCharSequence)
+    draw ActiveTextCollector.accept | TextAlignment.LEFT, 0, $int1, withOpacity(), $FormattedCharSequence
+
+method ChatComponent.DrawingBackgroundGraphicsAccess.handleTag(int, int, int, int, float, GuiMessageTag)
+    draw fill | $int1, $int2, $int3, $int4, color()
+
+method ChatComponent.DrawingFocusedGraphicsAccess.fill(int, int, int, int, int)
+    draw fill | $int1, $int2, $int3, $int4, $int5
+
+method ChatComponent.DrawingFocusedGraphicsAccess.handleMessage(int, float, FormattedCharSequence)
+    draw ActiveTextCollector.accept | TextAlignment.LEFT, 0, $int1, withOpacity(), $FormattedCharSequence
+
+method ChatComponent.DrawingFocusedGraphicsAccess.handleTag(int, int, int, int, float, GuiMessageTag)
+    draw fill | $int1, $int2, $int3, $int4, color()
+    call ChatComponent.DrawingFocusedGraphicsAccess.showTooltip
+
+method ChatComponent.DrawingFocusedGraphicsAccess.handleTagIcon(int, int, boolean, GuiMessageTag, GuiMessageTag.Icon)
+    call ChatComponent.DrawingFocusedGraphicsAccess.showTooltip
+    call GuiMessageTag.Icon.extractRenderState | $int1, $int2-.height-1
+
+method ChatComponent.DrawingFocusedGraphicsAccess.showTooltip(GuiMessageTag)
+    draw setTooltipForNextFrame | split(), .globalMouseX, .globalMouseY
+
+method ChatComponent.extractRenderState(ChatComponent.ChatGraphicsAccess, int, int, ChatComponent.DisplayMode)
+    call ChatComponent.forEachLine
+        call ChatComponent.ChatGraphicsAccess.fill => ChatComponent.DrawingBackgroundGraphicsAccess.fill, ChatComponent.DrawingFocusedGraphicsAccess.fill | -4, $int1-$int2-$int2*$int4, $int3+8, $int1-$int2*$int4, black()
+    call ChatComponent.ChatGraphicsAccess.fill => ChatComponent.DrawingBackgroundGraphicsAccess.fill, ChatComponent.DrawingFocusedGraphicsAccess.fill | -2, floor(), ceil()+4, floor()+9, black()
+    call ChatComponent.ChatGraphicsAccess.fill => ChatComponent.DrawingBackgroundGraphicsAccess.fill, ChatComponent.DrawingFocusedGraphicsAccess.fill | -2, -(9*doubleValue()+9)*(forEachLine()+1)+floor(), ceil()+8, -(9*doubleValue()+9)*(forEachLine()+1)+9*doubleValue()+floor()+9, black()
+    call ChatComponent.<ChatComponent.LineConsumer>.<init> => ChatComponent.<ChatComponent.LineConsumer>.accept
+    call ChatComponent.forEachLine
+    call ChatComponent.ChatGraphicsAccess.handleMessage => ChatComponent.ClickableTextOnlyGraphicsAccess.handleMessage, ChatComponent.DrawingBackgroundGraphicsAccess.handleMessage, ChatComponent.DrawingFocusedGraphicsAccess.handleMessage | floor()+1, 0.45*floatValue()+0.05
+    call ChatComponent.ChatGraphicsAccess.handleMessage => ChatComponent.ClickableTextOnlyGraphicsAccess.handleMessage, ChatComponent.DrawingBackgroundGraphicsAccess.handleMessage, ChatComponent.DrawingFocusedGraphicsAccess.handleMessage | ?, 0.9*floatValue()+0.1
+    call ChatComponent.ChatGraphicsAccess.fill => ChatComponent.DrawingBackgroundGraphicsAccess.fill, ChatComponent.DrawingFocusedGraphicsAccess.fill | ceil()+4, -(9*doubleValue()+9)*forEachLine()*.chatScrollbarPos/size()+floor(), ceil()+6, -(9*doubleValue()+9)*forEachLine()*.chatScrollbarPos/size()-?+floor(), color()
+    call ChatComponent.ChatGraphicsAccess.fill => ChatComponent.DrawingBackgroundGraphicsAccess.fill, ChatComponent.DrawingFocusedGraphicsAccess.fill | ceil()+6, -(9*doubleValue()+9)*forEachLine()*.chatScrollbarPos/size()+floor(), ceil()+5, -(9*doubleValue()+9)*forEachLine()*.chatScrollbarPos/size()-?+floor(), color()
+
+method ChatComponent.extractRenderState(GuiGraphicsExtractor, Font, int, ChatComponent.DisplayMode, boolean)
+    give ChatComponent.DrawingFocusedGraphicsAccess | mouseX(), mouseY(), $boolean1
+    give ChatComponent.DrawingBackgroundGraphicsAccess
+    call ChatComponent.extractRenderState | h, $int1
+
+method ChatComponent.forEachLine(ChatComponent.AlphaCalculator, ChatComponent.LineConsumer)
+    call ChatComponent.LineConsumer.accept => ChatComponent.extractRenderState | ?, calculate()
+
+method ClientHooks.extractScreen(Screen, Stack, GuiGraphicsExtractor)
+    lambda GuiGraphicsExtractor.extractWithoutMouse
+        call ClientHooks.extractScreenInternal
+    layer nextStratum
+    call ClientHooks.extractScreenInternal
+
+method ClientHooks.extractScreenInternal(Screen, GuiGraphicsExtractor)
+    give ScreenEvent.Render.Pre
+    call Screen.extractRenderStateWithTooltipAndSubtitles (not part of the HUD)
+    give ScreenEvent.Render.Post
+
+method ContextualBar.extractExperienceLevel(GuiGraphicsExtractor, Font, int)
+    draw text | translatable("gui.experience.level"), (w-width())/2+1, h-35, #FF000000, 0
+    draw text | translatable("gui.experience.level"), (w-width())/2-1, h-35, #FF000000, 0
+    draw text | translatable("gui.experience.level"), (w-width())/2, h-34, #FF000000, 0
+    draw text | translatable("gui.experience.level"), (w-width())/2, h-36, #FF000000, 0
+    draw text | translatable("gui.experience.level"), (w-width())/2, h-35, #FF80FF20, 0
+
+method DebugColumn.add(DebugGroupContents, GuiGraphicsExtractor, Font, int)
+    call DebugGroupContents.extract | .heightSoFar, $int1
+
+method DebugEntryChunkLoadStatus.Renderer.extract(GuiGraphicsExtractor, int, int, DebugColumn.Side)
+    call LevelLoadingScreen.extractChunksForRendering | $int1+height()/2, $int2+height()/2, 3, 2, 1
+
+method DebugEntryChunkSectionStatus.extract(GuiGraphicsExtractor, int, int, DebugColumn.Side)
+    draw fill | $int1+5*?+5*radius()-1, ?, $int1+5*?+5*radius()+4, ?, -1
+    draw fill | $int1+5*?+5*radius(), ?, $int1+5*?+5*radius()+3, ?, getColorForSection()
+
+method DebugEntryLightmapTexture.Renderer.extract(GuiGraphicsExtractor, int, int, DebugColumn.Side)
+    draw blit | .textureView, getClampToEdge(), $int1, $int2, $int1+64, $int2+64, 0, 1, 1, 0
+
+method DebugGroupContents.extract(GuiGraphicsExtractor, int, Font, DebugColumn.Side, int)
+    draw fill | ?, $int1-1, ?, $int1+8, #90303030
+    draw text | title(), ?, $int1, -1, 0
+    draw fill | ?, ?, ?, ?, #90505050
+    draw text | "*:", ?, ?, #FFE0E0E0, 0
+    draw text | getSecond(), ?, ?, #FFD0D0D0, 0
+    draw text | next(), ?, ?, #FFE0E0E0, 0
+    call DebugCustomRenderer.extract => DebugEntryChunkLoadStatus.Renderer.extract, DebugEntryChunkSectionStatus.extract, DebugEntryLightmapTexture.Renderer.extract, DebugLineWithColorSwatchRenderer.extract | ?, ?
+    draw fill | 0, $int1-1, 1, ?, opaque()
+    draw fill | $int2-1, $int1-1, $int2, ?, opaque()
+
+method DebugLineWithColorSwatchRenderer.extract(GuiGraphicsExtractor, int, int, DebugColumn.Side)
+    draw text | .text, $int1, $int2, #FFE0E0E0, 0
+    draw fill | $int1+width()+3, $int2, $int1+width()+11, $int2+8, #FF000000
+    draw fill | $int1+width()+4, $int2+1, $int1+width()+10, $int2+7, intValue()
+
+method DebugScreenOverlay.extractRenderState(GuiGraphicsExtractor)
+    layer nextStratum
+    pose scale | ?, ?
+    call DebugColumn.add | ?
+    call DebugColumn.add | ?
+    call DebugColumn.add | ?
+    call DebugColumn.add | ?
+    call DebugColumn.add | ?
+    call DebugColumn.add | ?
+    call DebugColumn.add | ?
+    call DebugColumn.add | ?
+    layer nextStratum
+    call FpsDebugChart.extractRenderState => AbstractDebugChart.extractRenderState | 0, getWidth(), ?
+    call TpsDebugChart.extractRenderState => AbstractDebugChart.extractRenderState | ?, getWidth(), ?
+    call BandwidthDebugChart.extractRenderState => AbstractDebugChart.extractRenderState | 0, getWidth(), ?
+    call PingDebugChart.extractRenderState => AbstractDebugChart.extractRenderState | ?, getWidth(), ?
+    call ProfilerPieChart.extractRenderState | ?, ?
+
+method ExperienceBar.extractBackground(GuiGraphicsExtractor)
+    draw blitSprite GuiPipeline.TEXTURED hud/experience_bar_background | left(), top(), 182, 5
+    draw blitSprite GuiPipeline.TEXTURED hud/experience_bar_progress | 182, 5, 0, 0, left(), top(), 183*.experienceProgress, 5
+
+method FpsDebugChart.extractAdditionalLinesAndLabels(GuiGraphicsExtractor, int, int, int)
+    call FpsDebugChart.extractStringWithShade => AbstractDebugChart.extractStringWithShade | $int1+1, $int3-59
+    call FpsDebugChart.extractStringWithShade => AbstractDebugChart.extractStringWithShade | $int1+1, $int3-29
+    draw horizontalLine | $int1, $int1+$int2-1, $int3-30, -1
+    draw horizontalLine | $int1, $int1+$int2-1, $int3-getSampleHeight()-1, #FF00FFFF
+
+method FriendToast.extractRenderState(GuiGraphicsExtractor, Font, long)
+    draw blitSprite GuiPipeline.TEXTURED friends/toast_background | 0, 0, width(), height()
+    call PlayerFaceExtractor.extractRenderState | 6, 6, 20
+    draw text | get(), {30|7}, ?, -1, 0
+
+method Gui.<Font.GlyphVisitor>.acceptEmptyArea(EmptyArea)
+    call Gui.<Font.GlyphVisitor>.renderDebugMarkers | 1
+
+method Gui.<Font.GlyphVisitor>.acceptGlyph(TextRenderable.Styled)
+    call Gui.<Font.GlyphVisitor>.renderDebugMarkers | 0
+
+method Gui.<Font.GlyphVisitor>.renderDebugMarkers(ActiveArea, boolean)
+    draw GuiRenderState.addGuiElement | new ColoredRectangleRenderState
+
+method Gui.extractRenderState(DeltaTracker, boolean, boolean)
+    call Hud.extractRenderState
+    call Overlay.extractRenderState (not part of the HUD)
+    call ClientHooks.extractScreen
+    call MouseHandler.drawDebugMouseInfo
+    call Hud.extractSavingIndicator
+    call ToastManager.extractRenderState
+    call Hud.extractDebugOverlay
+    call Hud.extractDeferredSubtitles
+    call Gui.renderActiveTextDebug
+
+method Gui.renderActiveTextDebug()
+    layer nextStratum
+    lambda GuiRenderState.forEachText
+        call Gui.<Font.GlyphVisitor>.<init> => Gui.<Font.GlyphVisitor>.acceptEmptyArea, Gui.<Font.GlyphVisitor>.acceptGlyph, Gui.<Font.GlyphVisitor>.renderDebugMarkers
+
+method GuiMessageTag.Icon.extractRenderState(GuiGraphicsExtractor, int, int)
+    draw blitSprite GuiPipeline.TEXTURED icon/chat_modified | $int1, $int2, .width, .height
+
+method Hud.displayScoreboardSidebar(GuiGraphicsExtractor, Objective)
+    draw fill | ?, (9*toArray().length)/3+h/2-9*toArray().length-10, w-1, (9*toArray().length)/3+h/2-9*toArray().length-1, getBackgroundColor()
+    draw fill | ?, (9*toArray().length)/3+h/2-9*toArray().length-1, w-1, (9*toArray().length)/3+h/2, getBackgroundColor()
+    draw text | getDisplayName(), ?, (9*toArray().length)/3+h/2-9*toArray().length-9, -1, 0
+    draw text | .name, ?, ?, -1, 0
+    draw text | .score, -.scoreWidth+w-1, ?, -1, 0
+
+method Hud.extractAirBubbles(GuiGraphicsExtractor, Player, int, int, int)
+    draw blitSprite GuiPipeline.TEXTURED hud/air | ?, getAirBubbleYLine(), 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/air_bursting | ?, getAirBubbleYLine(), 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/air_empty | ?, ?, 9, 9
+
+method Hud.extractAirLevel(GuiGraphicsExtractor)
+    call Hud.extractAirBubbles | 10, -.rightHeight+h, w/2+91
+
+method Hud.extractArmor(GuiGraphicsExtractor, Player, int, int, int, int)
+    draw blitSprite GuiPipeline.TEXTURED hud/armor_full | ?, $int1-$int3*($int2-1)-10, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/armor_half | ?, $int1-$int3*($int2-1)-10, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/armor_empty | ?, $int1-$int3*($int2-1)-10, 9, 9
+
+method Hud.extractArmorLevel(GuiGraphicsExtractor)
+    call Hud.extractArmor | -.leftHeight+h+10, 1, 0, w/2-91
+
+method Hud.extractBossOverlay(GuiGraphicsExtractor)
+    call BossHealthOverlay.extractRenderState
+
+method Hud.extractCameraOverlays(GuiGraphicsExtractor)
+    call Hud.extractVignette
+    call Hud.extractSpyglassOverlay | .scopeScale
+    call Hud.extractTextureOverlay <withPath()> | 1
+    call Hud.extractTextureOverlay textures/misc/powder_snow_outline.png | getPercentFrozen()
+    call Hud.extractPortalOverlay | lerp()
+    call Hud.extractConfusionOverlay | (-floatValue()+1)*getEffectBlendFactor()
+
+method Hud.extractChat(GuiGraphicsExtractor)
+    give CustomizeHudOverlayEvent.Chat | 0, h-40
+    pose translate | getPosX(), (getPosY()-h+40)/getScale()
+    layer nextStratum
+    call ChatComponent.extractRenderState | .tickCount, 0
+
+method Hud.extractConfusionOverlay(GuiGraphicsExtractor, float)
+    pose translate | w/2, h/2
+    pose scale | lerp(), lerp()
+    pose translate | (-w)/2, (-h)/2
+    draw blit GuiPipeline.NAUSEA_OVERLAY textures/misc/nausea.png | 0, 0, 0, 0, w, h, w, h, colorFromFloat()
+
+method Hud.extractContextualInfoBar(GuiGraphicsExtractor)
+    call ContextualBar.extractRenderState => LocatorBar.extractRenderState
+
+method Hud.extractContextualInfoBarBackground(GuiGraphicsExtractor)
+    call ContextualBar.extractBackground => ExperienceBar.extractBackground, JumpableVehicleBar.extractBackground, LocatorBar.extractBackground
+
+method Hud.extractCrosshair(GuiGraphicsExtractor)
+    layer nextStratum
+    draw blitSprite GuiPipeline.CROSSHAIR hud/crosshair | (w-15)/2, (h-15)/2, 15, 15
+    draw blitSprite GuiPipeline.CROSSHAIR hud/crosshair_attack_indicator_full | w/2-8, h/2+9, 16, 16
+    draw blitSprite GuiPipeline.CROSSHAIR hud/crosshair_attack_indicator_background | w/2-8, h/2+9, 16, 4
+    draw blitSprite GuiPipeline.CROSSHAIR hud/crosshair_attack_indicator_progress | 16, 4, 0, 0, w/2-8, h/2+9, 17*getAttackStrengthScale(), 4
+
+method Hud.extractDebugOverlay(GuiGraphicsExtractor)
+    call DebugScreenOverlay.extractRenderState
+
+method Hud.extractDeferredSubtitles()
+    call Hud.deferredSubtitles => Hud.extractSubtitleOverlay
+
+method Hud.extractDemoOverlay(GuiGraphicsExtractor)
+    layer nextStratum
+    draw textWithBackdrop | {Hud.DEMO_EXPIRED_TEXT|translatable("demo.remainingTime")}, w-width()-10, 5, width(), -1
+
+method Hud.extractEffects(GuiGraphicsExtractor)
+    draw blitSprite GuiPipeline.TEXTURED hud/effect_background_ambient | ?, ?, 24, 24
+    draw blitSprite GuiPipeline.TEXTURED hud/effect_background | ?, ?, 24, 24
+    draw blitSprite GuiPipeline.TEXTURED <getMobEffectSprite()> | ?, ?, 18, 18, white()
+
+method Hud.extractExperienceLevel(GuiGraphicsExtractor)
+    call ContextualBar.extractExperienceLevel | .experienceLevel
+
+method Hud.extractFood(GuiGraphicsExtractor, Player, int, int)
+    draw blitSprite GuiPipeline.TEXTURED {hud/food_empty|hud/food_empty_hunger} | ?, {$int1|$int1+nextInt()-1}, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED {hud/food_full|hud/food_full_hunger} | ?, {$int1|$int1+nextInt()-1}, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED {hud/food_half|hud/food_half_hunger} | ?, {$int1|$int1+nextInt()-1}, 9, 9
+
+method Hud.extractFoodLevel(GuiGraphicsExtractor)
+    call Hud.extractFood | -.rightHeight+h, w/2+91
+
+method Hud.extractHealthLevel(GuiGraphicsExtractor)
+    call Hud.extractHearts | w/2-91, -.leftHeight+h, max(), {-1|.tickCount%ceil()}, max(), ceil(), .displayHealth, ceil(), {0|1}
+
+method Hud.extractHeart(GuiGraphicsExtractor, Hud.HeartType, int, int, boolean, boolean, boolean)
+    draw blitSprite GuiPipeline.TEXTURED <Hud.HeartType.getSprite()> | $int1, $int2, 9, 9
+
+method Hud.extractHearts(GuiGraphicsExtractor, Player, int, int, int, int, float, int, int, int, boolean)
+    call Hud.extractHeart {hud/heart/container|hud/heart/container_blinking|hud/heart/container_hardcore|hud/heart/container_hardcore_blinking} | ?, ?, isHardcore(), $boolean1, 0
+    call Hud.extractHeart <{Hud.HeartType.ABSORBING|Hud.HeartType.forPlayer()}> | ?, ?, isHardcore(), 0, {0|1}
+    call Hud.extractHeart <Hud.HeartType.forPlayer()> | ?, ?, isHardcore(), 1, {0|1}
+    call Hud.extractHeart <Hud.HeartType.forPlayer()> | ?, ?, isHardcore(), 0, {0|1}
+
+method Hud.extractHotbar(GuiGraphicsExtractor)
+    call SpectatorGui.extractHotbar
+    call Hud.extractItemHotbar
+
+method Hud.extractItemHotbar(GuiGraphicsExtractor)
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar | w/2-91, h-22, 182, 22
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar_selection | 20*getSelectedSlot()+w/2-92, h-23, 24, 23
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar_offhand_left | w/2-120, h-23, 29, 24
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar_offhand_right | w/2+91, h-23, 29, 24
+    call Hud.extractSlot | ?, h-19, ?
+    call Hud.extractSlot | w/2-117, h-19, ?
+    call Hud.extractSlot | w/2+101, h-19, ?
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar_attack_indicator_background | {w/2+97|w/2-113}, h-20, 18, 18
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar_attack_indicator_progress | 18, 18, 0, -19*getAttackStrengthScale()+18, {w/2+97|w/2-113}, -19*getAttackStrengthScale()+h-2, 18, 19*getAttackStrengthScale()
+
+method Hud.extractOverlayMessage(GuiGraphicsExtractor)
+    layer nextStratum
+    pose translate | w/2, h-max()
+    draw textWithBackdrop | .overlayMessageString, (-width())/2, -4, width(), {hsvToArgb()|white()}
+
+method Hud.extractPortalOverlay(GuiGraphicsExtractor, float)
+    draw blitSprite GuiPipeline.TEXTURED | sprite(), 0, 0, w, h, white()
+
+method Hud.extractRenderState(GuiGraphicsExtractor)
+    call HudLayerManager.render
+
+method Hud.extractSavingIndicator(GuiGraphicsExtractor, DeltaTracker)
+    layer nextStratum
+    draw textWithBackdrop | Hud.SAVING_TEXT, w-width()-5, h-14, width(), color()
+
+method Hud.extractScoreboardSidebar(GuiGraphicsExtractor)
+    layer nextStratum
+    call Hud.displayScoreboardSidebar
+
+method Hud.extractSelectedItemName(GuiGraphicsExtractor)
+    call Hud.extractSelectedItemName | 0
+
+method Hud.extractSelectedItemName(GuiGraphicsExtractor, int)
+    draw textWithBackdrop | getHighlightTip(), (w-width())/2, {h-max()|h-max()+14}, width(), white()
+
+method Hud.extractSleepOverlay(GuiGraphicsExtractor)
+    layer nextStratum
+    draw fill | 0, 0, w, h, ?
+
+method Hud.extractSlot(GuiGraphicsExtractor, int, int, Player, ItemStack, int)
+    pose translate | $int1+8, $int2+12
+    pose scale | 1/((-getGameTimeDeltaPartialTick()+getPopTime())/5+1), ((-getGameTimeDeltaPartialTick()+getPopTime())/5+2)/2
+    pose translate | -$int1-8, -$int2-12
+    draw item | $Player, $ItemStack, $int1, $int2, $int3
+    draw itemDecorations | $ItemStack, $int1, $int2
+
+method Hud.extractSpyglassOverlay(GuiGraphicsExtractor, float)
+    draw blit GuiPipeline.TEXTURED textures/misc/spyglass_scope.png | (-floor()+w)/2, (-floor()+h)/2, 0, 0, floor(), floor(), floor(), floor()
+    draw fill GuiPipeline.DEFAULT | 0, (-floor()+h)/2+floor(), w, h, #FF000000
+    draw fill GuiPipeline.DEFAULT | 0, 0, w, (-floor()+h)/2, #FF000000
+    draw fill GuiPipeline.DEFAULT | 0, (-floor()+h)/2, (-floor()+w)/2, (-floor()+h)/2+floor(), #FF000000
+    draw fill GuiPipeline.DEFAULT | (-floor()+w)/2+floor(), (-floor()+h)/2, w, (-floor()+h)/2+floor(), #FF000000
+
+method Hud.extractSubtitleOverlay(GuiGraphicsExtractor, boolean)
+    lambda Hud.deferredSubtitles
+        call SubtitleOverlay.extractRenderState
+    call SubtitleOverlay.extractRenderState
+
+method Hud.extractTextureOverlay(GuiGraphicsExtractor, Identifier, float)
+    draw blit GuiPipeline.TEXTURED <parameter> | 0, 0, 0, 0, w, h, w, h, white()
+
+method Hud.extractTitle(GuiGraphicsExtractor)
+    layer nextStratum
+    pose translate | w/2, h/2
+    pose scale | 4, 4
+    draw textWithBackdrop | .title, (-width())/2, -10, width(), white()
+    pose scale | 2, 2
+    draw textWithBackdrop | .subtitle, (-width())/2, 5, width(), white()
+
+method Hud.extractVehicleHealth(GuiGraphicsExtractor)
+    draw blitSprite GuiPipeline.TEXTURED hud/heart/vehicle_container | ?, ?, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/heart/vehicle_full | ?, ?, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/heart/vehicle_half | ?, ?, 9, 9
+
+method Hud.extractVignette(GuiGraphicsExtractor, Entity)
+    draw blit GuiPipeline.VIGNETTE textures/misc/vignette.png | 0, 0, 0, 0, w, h, w, h, colorFromFloat()
+
+method Hud.maybeExtractSelectedItemName(GuiGraphicsExtractor)
+    call Hud.extractSelectedItemName
+
+method Hud.maybeExtractSpectatorTooltip(GuiGraphicsExtractor)
+    call SpectatorGui.extractAction
+
+method Hud.registerVanillaLayers()
+    lambda HudLayerManager.add camera_overlays
+        call Hud.extractCameraOverlays
+    lambda HudLayerManager.add crosshair
+        call Hud.extractCrosshair
+    lambda HudLayerManager.add after_camera_decorations
+        layer nextStratum
+    lambda HudLayerManager.add player_health
+        call Hud.extractHealthLevel
+    lambda HudLayerManager.add armor_level
+        call Hud.extractArmorLevel
+    lambda HudLayerManager.add food_level
+        call Hud.extractFoodLevel
+    lambda HudLayerManager.add air_level
+        call Hud.extractAirLevel
+    lambda HudLayerManager.add vehicle_health
+        call Hud.extractVehicleHealth
+    lambda HudLayerManager.add contextual_info_bar_background
+        call Hud.extractContextualInfoBarBackground
+    lambda HudLayerManager.add experience_level
+        call Hud.extractExperienceLevel
+    lambda HudLayerManager.add contextual_info_bar
+        call Hud.extractContextualInfoBar
+    lambda HudLayerManager.add hotbar
+        call Hud.extractHotbar
+    lambda HudLayerManager.add selected_item_name
+        call Hud.maybeExtractSelectedItemName
+    lambda HudLayerManager.add spectator_tooltip
+        call Hud.maybeExtractSpectatorTooltip
+    lambda HudLayerManager.add effects
+        call Hud.extractEffects
+    lambda HudLayerManager.add boss_overlay
+        call Hud.extractBossOverlay
+    lambda HudLayerManager.add sleep_overlay
+        call Hud.extractSleepOverlay
+    lambda HudLayerManager.add demo_overlay
+        call Hud.extractDemoOverlay
+    lambda HudLayerManager.add scoreboard_sidebar
+        call Hud.extractScoreboardSidebar
+    lambda HudLayerManager.add overlay_message
+        call Hud.extractOverlayMessage
+    lambda HudLayerManager.add title
+        call Hud.extractTitle
+    lambda HudLayerManager.add chat
+        call Hud.extractChat
+    lambda HudLayerManager.add tab_list
+        call PlayerTabOverlay.extractRenderState
+    lambda HudLayerManager.add subtitle_overlay
+        call Hud.extractSubtitleOverlay | {0|1}
+        call Hud.extractSubtitleOverlay | 1
+
+method HudLayerManager.add(Identifier, HudLayer, BooleanSupplier)
+    lambda HudLayerManager.NamedLayer.<init> <parameter>
+        call HudLayer.render => Hud.registerVanillaLayers, HudLayerManager.add
+
+method HudLayerManager.render(GuiGraphicsExtractor)
+    give RenderHudEvent.Pre
+    call HudLayerManager.renderInner
+    give RenderHudEvent.Post
+
+method HudLayerManager.renderInner(GuiGraphicsExtractor)
+    give RenderHudLayerEvent.Pre <name()>
+    call HudLayer.render => Hud.registerVanillaLayers, HudLayerManager.add
+    give RenderHudLayerEvent.Post <name()>
+
+method JumpableVehicleBar.extractBackground(GuiGraphicsExtractor)
+    draw blitSprite GuiPipeline.TEXTURED hud/jump_bar_background | left(), top(), 182, 5
+    draw blitSprite GuiPipeline.TEXTURED hud/jump_bar_cooldown | left(), top(), 182, 5
+    draw blitSprite GuiPipeline.TEXTURED hud/jump_bar_progress | 182, 5, 0, 0, left(), top(), lerpDiscrete(), 5
+
+method LevelLoadingScreen.extractChunksForRendering(GuiGraphicsExtractor, int, int, int, int, ChunkLoadStatusView, boolean)
+    draw fill | $int1-($int3+$int4)/2-1, $int2-($int3+$int4)/2-1, $int1+($int3+$int4)/2+1, $int2+($int3+$int4)/2+1, -65536
+    draw fill | $int1+($int3+$int4)*?-(-$int4+($int3+$int4)*(2*radius()+1))/2, ?, $int1+$int3+($int3+$int4)*?-(-$int4+($int3+$int4)*(2*radius()+1))/2, ?, opaque()
+
+method LocatorBar.extractBackground(GuiGraphicsExtractor)
+    draw blitSprite GuiPipeline.TEXTURED hud/locator_bar_background | left(), top(), 182, 5
+
+method LocatorBar.extractRenderState(GuiGraphicsExtractor)
+    lambda ClientWaypointManager.forEachWaypoint
+        draw blitSprite GuiPipeline.TEXTURED <sprite()> | ceil()+floor(), $int1-2, 9, 9, intValue()
+        draw blitSprite GuiPipeline.TEXTURED {hud/locator_bar_arrow_down|hud/locator_bar_arrow_up} | ceil()+floor()+1, ?, 7, 5
+
+method MouseHandler.drawDebugMouseInfo(Font, GuiGraphicsExtractor)
+    draw text | format("%.0f,%.0f"), getScaledXPos(), getScaledYPos()-8, -1
+
+method NowPlayingToast.extractRenderState(GuiGraphicsExtractor, Font, long)
+    call NowPlayingToast.extractToast
+
+method NowPlayingToast.extractToast(GuiGraphicsExtractor, Font)
+    draw blitSprite GuiPipeline.TEXTURED toast/now_playing | 0, 0, getWidth(), 30
+    draw blitSprite GuiPipeline.TEXTURED icon/music_notes | 7, 7, 16, 16, -1
+    draw text | getNowPlayingString(), 30, 11, #FFD3D3D3
+
+method PingDebugChart.extractAdditionalLinesAndLabels(GuiGraphicsExtractor, int, int, int)
+    call PingDebugChart.extractStringWithShade => AbstractDebugChart.extractStringWithShade | $int1+1, $int3-59
+
+method PlayerFaceExtractor.extractHat(GuiGraphicsExtractor, Identifier, int, int, int, boolean, int)
+    draw blit GuiPipeline.TEXTURED <parameter> | $int1, $int2, 40, ?, $int3, $int3, 8, ?, 64, 64, $int4
+
+method PlayerFaceExtractor.extractRenderState(GuiGraphicsExtractor, Identifier, int, int, int, boolean, boolean, int)
+    draw blit GuiPipeline.TEXTURED <parameter> | $int1, $int2, 8, ?, $int3, $int3, 8, ?, 64, 64, $int4
+    call PlayerFaceExtractor.extractHat <parameter> | $int1, $int2, $int3, $boolean2, $int4
+
+method PlayerFaceExtractor.extractRenderState(GuiGraphicsExtractor, PlayerSkin, int, int, int)
+    call PlayerFaceExtractor.extractRenderState | $int1, $int2, $int3, -1
+
+method PlayerFaceExtractor.extractRenderState(GuiGraphicsExtractor, PlayerSkin, int, int, int, int)
+    call PlayerFaceExtractor.extractRenderState <texturePath()> | $int1, $int2, $int3, 1, 0, $int4
+
+method PlayerFaceExtractor.extractRenderState(GuiGraphicsExtractor, ResolvableProfile, int, int, int)
+    call PlayerFaceExtractor.extractRenderState | $int1, $int2, $int3
+
+method PlayerMenuItem.extractIcon(GuiGraphicsExtractor, float, float)
+    call PlayerFaceExtractor.extractRenderState | 2, 2, 12, white()
+
+method PlayerTabOverlay.extractContents(GuiGraphicsExtractor, int, Scoreboard, Objective)
+    draw fill | ?, 9, ?, 9*size()+10, #80000000
+    draw text | next(), $int1/2-width()/2, ?, -1
+    draw fill | ?, ?, ?, ?, #80000000
+    draw fill | ?, ?, ?, ?, getBackgroundColor()
+    call PlayerFaceExtractor.extractRenderState <texturePath()> | ?, ?, 8, showHat(), {0|1}, -1
+    draw text | .name, ?, ?, {#90FFFFFF|-1}
+    call PlayerTabOverlay.extractTablistScore | ?, ?, ?
+    call PlayerTabOverlay.extractPingIcon | ?, ?, ?
+    draw fill | ?, ?, ?, ?, #80000000
+    draw text | next(), $int1/2-width()/2, ?, -1
+
+method PlayerTabOverlay.extractPingIcon(GuiGraphicsExtractor, int, int, int, PlayerInfo)
+    draw blitSprite GuiPipeline.TEXTURED <PlayerTabOverlay.extractPingIcon> | $int1+$int2-11, $int3, 10, 8
+
+method PlayerTabOverlay.extractRenderState(GuiGraphicsExtractor)
+    layer nextStratum
+    call PlayerTabOverlay.extractContents | w
+
+method PlayerTabOverlay.extractTablistHearts(int, int, int, UUID, GuiGraphicsExtractor, int)
+    draw text | {literal()|translatable("multiplayer.player.list.hp")}, ($int2+$int3-width())/2, $int1, opaque()
+    draw blitSprite GuiPipeline.TEXTURED {hud/heart/container|hud/heart/container_blinking} | ?, $int1, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED {hud/heart/container|hud/heart/container_blinking} | ?, $int1, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/heart/full_blinking | $int2+?*floor(), $int1, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED hud/heart/half_blinking | $int2+?*floor(), $int1, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED {hud/heart/absorbing_full_blinking|hud/heart/full} | $int2+?*floor(), $int1, 9, 9
+    draw blitSprite GuiPipeline.TEXTURED {hud/heart/absorbing_half_blinking|hud/heart/half} | $int2+?*floor(), $int1, 9, 9
+
+method PlayerTabOverlay.extractTablistScore(Objective, int, PlayerTabOverlay.ScoreDisplayEntry, int, int, UUID, GuiGraphicsExtractor)
+    call PlayerTabOverlay.extractTablistHearts | $int1, $int2, $int3, .score
+    draw text | .formattedScore, $int3-.scoreWidth, $int1, -1
+
+method ProfilerPieChart.extractRenderState(GuiGraphicsExtractor, int, int)
+    draw fill | $int1-275, $int2-.bottomOffset-18*size()-130, $int1-5, $int2-.bottomOffset, #90505050
+    draw profilerChart | getTimes(), $int1-270, $int2-.bottomOffset-9*size()-124, $int1-10, $int2-.bottomOffset-9*size()-10
+    draw text | {"*"|"**"}, $int1-270, $int2-.bottomOffset-18*size()-125, -1
+    draw text | get(), $int1+width("[0] ")-260, ?, -1
+    draw text | "*%", $int1-width("*%")-10, $int2-.bottomOffset-18*size()-125, -1
+    draw text | toString(), $int1-270, ?, getColor()
+    draw text | "*%", $int1-width("*%")-60, ?, getColor()
+    draw text | "*%", $int1-width("*%")-10, ?, getColor()
+
+method RecipeToast.extractRenderState(GuiGraphicsExtractor, Font, long)
+    draw blitSprite GuiPipeline.TEXTURED toast/recipe | 0, 0, width(), height()
+    draw text | RecipeToast.TITLE_TEXT, 30, 7, #FF500050, 0
+    draw text | RecipeToast.DESCRIPTION_TEXT, 30, 18, #FF000000, 0
+    pose scale | 0.6, 0.6
+    draw fakeItem | categoryItem(), 3, 3
+    draw fakeItem | unlockedItem(), 8, 8
+
+method SpectatorGui.extractAction(GuiGraphicsExtractor)
+    draw textWithBackdrop | {getName()|getPrompt()}, (w-width())/2, h-35, width(), white()
+
+method SpectatorGui.extractHotbar(GuiGraphicsExtractor)
+    call SpectatorGui.extractPage | getHotbarAlpha(), w/2, floor()
+
+method SpectatorGui.extractPage(GuiGraphicsExtractor, float, int, int, SpectatorPage)
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar | $int1-91, $int2, 182, 22, white()
+    draw blitSprite GuiPipeline.TEXTURED hud/hotbar_selection | $int1+20*getSelectedSlot()-92, $int2-1, 24, 23, white()
+    call SpectatorGui.extractSlot | ?, ?, $int2+3, $float1
+
+method SpectatorGui.extractSlot(GuiGraphicsExtractor, int, int, float, float, SpectatorMenuItem)
+    pose translate | $int2, $float1
+    call SpectatorMenuItem.extractIcon => PlayerMenuItem.extractIcon, SpectatorMenu.CloseSpectatorItem.extractIcon, SpectatorMenu.ScrollMenuItem.extractIcon, TeleportToPlayerMenuCategory.extractIcon, TeleportToTeamMenuCategory.TeamSelectionItem.extractIcon, TeleportToTeamMenuCategory.extractIcon | {0.25|1}, $float2
+    draw text | getTranslatedKeyMessage(), $int2-width()+17, $float1+9, white()
+
+method SpectatorMenu.CloseSpectatorItem.extractIcon(GuiGraphicsExtractor, float, float)
+    draw blitSprite GuiPipeline.TEXTURED spectator/close | 0, 0, 16, 16, colorFromFloat()
+
+method SpectatorMenu.ScrollMenuItem.extractIcon(GuiGraphicsExtractor, float, float)
+    draw blitSprite GuiPipeline.TEXTURED spectator/scroll_left | 0, 0, 16, 16, colorFromFloat()
+    draw blitSprite GuiPipeline.TEXTURED spectator/scroll_right | 0, 0, 16, 16, colorFromFloat()
+
+method SubtitleOverlay.extractRenderState(GuiGraphicsExtractor)
+    layer nextStratum
+    pose translate | ?, ?
+    pose scale | 1, 1
+    draw fill | ?, -5, ?, 5, getBackgroundColor()
+    draw text | ">", ?, -4, color()
+    draw text | "<", ?, -4, color()
+    draw text | getText(), (-width())/2, -4, color()
+
+method SystemToast.extractRenderState(GuiGraphicsExtractor, Font, long)
+    draw blitSprite GuiPipeline.TEXTURED toast/system | 0, 0, width(), height()
+    call SystemToast.extractTextLines | 12, -256
+    call SystemToast.extractTextLines | 7, -256
+    call SystemToast.extractTextLines | 12*size()+7, -1
+
+method SystemToast.extractTextLines(GuiGraphicsExtractor, Font, List, int, int)
+    draw text | get(), 18, ?, $int2, 0
+
+method TeleportToPlayerMenuCategory.extractIcon(GuiGraphicsExtractor, float, float)
+    draw blitSprite GuiPipeline.TEXTURED spectator/teleport_to_player | 0, 0, 16, 16, colorFromFloat()
+
+method TeleportToTeamMenuCategory.TeamSelectionItem.extractIcon(GuiGraphicsExtractor, float, float)
+    draw fill | 1, 1, 15, 15, scaleRGB()
+    call PlayerFaceExtractor.extractRenderState | 2, 2, 12, colorFromFloat()
+
+method TeleportToTeamMenuCategory.extractIcon(GuiGraphicsExtractor, float, float)
+    draw blitSprite GuiPipeline.TEXTURED spectator/teleport_to_team | 0, 0, 16, 16, colorFromFloat()
+
+method ToastManager.ToastInstance.extractRenderState(GuiGraphicsExtractor, int)
+    pose translate | xPos(), yPos()
+    call Toast.extractRenderState => AdvancementToast.extractRenderState, FriendToast.extractRenderState, NowPlayingToast.extractRenderState, RecipeToast.extractRenderState, SystemToast.extractRenderState, TutorialToast.extractRenderState | .fullyVisibleFor
+
+method ToastManager.extractRenderState(GuiGraphicsExtractor)
+    layer nextStratum
+    call ToastManager.ToastInstance.extractRenderState | w
+    call ToastManager.ToastInstance.extractRenderState | w
+
+method TpsDebugChart.extractAdditionalLinesAndLabels(GuiGraphicsExtractor, int, int, int)
+    call TpsDebugChart.extractStringWithShade => AbstractDebugChart.extractStringWithShade | $int1+1, $int3-59
+
+method TpsDebugChart.extractAdditionalSampleBars(GuiGraphicsExtractor, int, int, int)
+    draw fill | $int2, $int1-getSampleHeight(), $int2+1, $int1, #FF991111
+    draw fill | $int2, $int1-2*getSampleHeight(), $int2+1, $int1-getSampleHeight(), #FFBA995F
+    draw fill | $int2, $int1-3*getSampleHeight(), $int2+1, $int1-2*getSampleHeight(), #FF5F0E8C
+
+method TutorialToast.Icons.extractRenderState(GuiGraphicsExtractor, int, int)
+    draw blitSprite GuiPipeline.TEXTURED <TutorialToast.Icons.sprite> | $int1, $int2, 20, 20
+
+method TutorialToast.extractRenderState(GuiGraphicsExtractor, Font, long)
+    draw blitSprite GuiPipeline.TEXTURED toast/tutorial | 0, 0, width(), height()
+    call TutorialToast.Icons.extractRenderState | 6, 6
+    draw text | get(), 30, ?, #FF000000, 0
+    draw fill | 3, height()-4, 157, height()-3, -1
+    draw fill | 3, height()-4, 154*.smoothedProgress+3, height()-3, {#FF005500|#FF550000}
+
+textures BossHealthOverlay.BAR_BACKGROUND_SPRITES
+    boss_bar/blue_background
+    boss_bar/green_background
+    boss_bar/pink_background
+    boss_bar/purple_background
+    boss_bar/red_background
+    boss_bar/white_background
+    boss_bar/yellow_background
+
+textures BossHealthOverlay.BAR_PROGRESS_SPRITES
+    boss_bar/blue_progress
+    boss_bar/green_progress
+    boss_bar/pink_progress
+    boss_bar/purple_progress
+    boss_bar/red_progress
+    boss_bar/white_progress
+    boss_bar/yellow_progress
+
+textures Hud.HeartType.forPlayer()
+    hud/heart/frozen_full
+    hud/heart/frozen_full_blinking
+    hud/heart/frozen_half
+    hud/heart/frozen_half_blinking
+    hud/heart/frozen_hardcore_full
+    hud/heart/frozen_hardcore_full_blinking
+    hud/heart/frozen_hardcore_half
+    hud/heart/frozen_hardcore_half_blinking
+    hud/heart/full
+    hud/heart/full_blinking
+    hud/heart/half
+    hud/heart/half_blinking
+    hud/heart/hardcore_full
+    hud/heart/hardcore_full_blinking
+    hud/heart/hardcore_half
+    hud/heart/hardcore_half_blinking
+    hud/heart/poisoned_full
+    hud/heart/poisoned_full_blinking
+    hud/heart/poisoned_half
+    hud/heart/poisoned_half_blinking
+    hud/heart/poisoned_hardcore_full
+    hud/heart/poisoned_hardcore_full_blinking
+    hud/heart/poisoned_hardcore_half
+    hud/heart/poisoned_hardcore_half_blinking
+    hud/heart/withered_full
+    hud/heart/withered_full_blinking
+    hud/heart/withered_half
+    hud/heart/withered_half_blinking
+    hud/heart/withered_hardcore_full
+    hud/heart/withered_hardcore_full_blinking
+    hud/heart/withered_hardcore_half
+    hud/heart/withered_hardcore_half_blinking
+
+textures Hud.HeartType.getSprite()
+    hud/heart/absorbing_full
+    hud/heart/absorbing_full_blinking
+    hud/heart/absorbing_half
+    hud/heart/absorbing_half_blinking
+    hud/heart/absorbing_hardcore_full
+    hud/heart/absorbing_hardcore_full_blinking
+    hud/heart/absorbing_hardcore_half
+    hud/heart/absorbing_hardcore_half_blinking
+    hud/heart/container
+    hud/heart/container_blinking
+    hud/heart/container_hardcore
+    hud/heart/container_hardcore_blinking
+    hud/heart/frozen_full
+    hud/heart/frozen_full_blinking
+    hud/heart/frozen_half
+    hud/heart/frozen_half_blinking
+    hud/heart/frozen_hardcore_full
+    hud/heart/frozen_hardcore_full_blinking
+    hud/heart/frozen_hardcore_half
+    hud/heart/frozen_hardcore_half_blinking
+    hud/heart/full
+    hud/heart/full_blinking
+    hud/heart/half
+    hud/heart/half_blinking
+    hud/heart/hardcore_full
+    hud/heart/hardcore_full_blinking
+    hud/heart/hardcore_half
+    hud/heart/hardcore_half_blinking
+    hud/heart/poisoned_full
+    hud/heart/poisoned_full_blinking
+    hud/heart/poisoned_half
+    hud/heart/poisoned_half_blinking
+    hud/heart/poisoned_hardcore_full
+    hud/heart/poisoned_hardcore_full_blinking
+    hud/heart/poisoned_hardcore_half
+    hud/heart/poisoned_hardcore_half_blinking
+    hud/heart/withered_full
+    hud/heart/withered_full_blinking
+    hud/heart/withered_half
+    hud/heart/withered_half_blinking
+    hud/heart/withered_hardcore_full
+    hud/heart/withered_hardcore_full_blinking
+    hud/heart/withered_hardcore_half
+    hud/heart/withered_hardcore_half_blinking
+
+textures PlayerTabOverlay.extractPingIcon
+    icon/ping_1
+    icon/ping_2
+    icon/ping_3
+    icon/ping_4
+    icon/ping_5
+    icon/ping_unknown
+
+textures TutorialToast.Icons.sprite
+    pause_menu/other_players
+    toast/mouse
+    toast/movement_keys
+    toast/recipe_book
+    toast/right_click
+    toast/tree
+    toast/wooden_planks
+
+textures {Hud.HeartType.ABSORBING|Hud.HeartType.forPlayer()}
+    hud/heart/absorbing_full
+    hud/heart/absorbing_full_blinking
+    hud/heart/absorbing_half
+    hud/heart/absorbing_half_blinking
+    hud/heart/absorbing_hardcore_full
+    hud/heart/absorbing_hardcore_full_blinking
+    hud/heart/absorbing_hardcore_half
+    hud/heart/absorbing_hardcore_half_blinking
+    hud/heart/frozen_full
+    hud/heart/frozen_full_blinking
+    hud/heart/frozen_half
+    hud/heart/frozen_half_blinking
+    hud/heart/frozen_hardcore_full
+    hud/heart/frozen_hardcore_full_blinking
+    hud/heart/frozen_hardcore_half
+    hud/heart/frozen_hardcore_half_blinking
+    hud/heart/full
+    hud/heart/full_blinking
+    hud/heart/half
+    hud/heart/half_blinking
+    hud/heart/hardcore_full
+    hud/heart/hardcore_full_blinking
+    hud/heart/hardcore_half
+    hud/heart/hardcore_half_blinking
+    hud/heart/poisoned_full
+    hud/heart/poisoned_full_blinking
+    hud/heart/poisoned_half
+    hud/heart/poisoned_half_blinking
+    hud/heart/poisoned_hardcore_full
+    hud/heart/poisoned_hardcore_full_blinking
+    hud/heart/poisoned_hardcore_half
+    hud/heart/poisoned_hardcore_half_blinking
+    hud/heart/withered_full
+    hud/heart/withered_full_blinking
+    hud/heart/withered_half
+    hud/heart/withered_half_blinking
+    hud/heart/withered_hardcore_full
+    hud/heart/withered_hardcore_full_blinking
+    hud/heart/withered_hardcore_half
+    hud/heart/withered_hardcore_half_blinking
+
+everything gets collected by
+    GuiRenderState.<init>()
+    GuiRenderState.addBlitToCurrentLayer(BlitRenderState)
+    GuiRenderState.addGlyphToCurrentLayer(GuiElementRenderState)
+    GuiRenderState.addGuiElement(GuiElementRenderState)
+    GuiRenderState.addItem(GuiItemRenderState)
+    GuiRenderState.addPicturesInPictureState(PictureInPictureRenderState)
+    GuiRenderState.addText(GuiTextRenderState)
+    GuiRenderState.blurBeforeThisStratum()
+    GuiRenderState.forEachElement(Consumer, GuiRenderState.TraverseRange)
+    GuiRenderState.forEachItem(Consumer)
+    GuiRenderState.forEachPictureInPicture(Consumer)
+    GuiRenderState.forEachText(Consumer)
+    GuiRenderState.getItemModelIdentities()
+    GuiRenderState.nextStratum()
+    GuiRenderState.reset()
+    GuiRenderState.sortElements(Comparator)
+    GuiRenderState.up()
+
+sprites without code
+    hud/locator_bar_dot/bowtie
+    hud/locator_bar_dot/default_0
+    hud/locator_bar_dot/default_1
+    hud/locator_bar_dot/default_2
+    hud/locator_bar_dot/default_3

@@ -1,0 +1,6 @@
+{
+  "parts": {
+    "microphone": "de.maxhenkel.voicechat.voice.client.RenderEvents#renderIcon",
+    "group": "de.maxhenkel.voicechat.voice.client.GroupChatManager#renderIcons"
+  }
+}

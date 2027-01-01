@@ -7,6 +7,7 @@ import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
+import de.keksuccino.persephone.hud.HudHooks;
 import de.keksuccino.persephone.lifecycle.ClientHooks;
 import de.keksuccino.persephone.rendering.FallbackShaderSource;
 import net.minecraft.client.Minecraft;
@@ -48,6 +49,20 @@ public class MixinGameRenderer {
     @Inject(method = "render", at = @At("HEAD"))
     private void before_render_Persephone(CallbackInfo info) {
         ClientHooks.RENDER_START.run();
+    }
+
+    // Not inside of the GUI, because mods can wrap its whole method, and what they draw there belongs to them
+
+    /** @reason Starts a new frame for all parts of the HUD, see {@link HudHooks}. */
+    @Inject(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V"))
+    private void before_gui_in_extract_Persephone(CallbackInfo info) {
+        HudHooks.beforeGui();
+    }
+
+    /** @reason Some mods still add things to the GUI until right before this, see {@link HudHooks}. */
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.AFTER))
+    private void after_gui_in_render_Persephone(CallbackInfo info) {
+        HudHooks.afterGui();
     }
 
 }

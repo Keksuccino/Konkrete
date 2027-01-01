@@ -1,0 +1,5 @@
+{
+  "parts": {
+    "minimap": "journeymap.client.ui.minimap.MiniMap#drawMap"
+  }
+}
