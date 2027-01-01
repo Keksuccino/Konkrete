@@ -23,7 +23,8 @@ public abstract class MixinScreen {
     // Only TRUE while the screen looks for the next listener that gets the focus. Everything else, like clicks and rendering, always needs all listeners.
     @Unique private boolean navigating_Persephone = false;
 
-    @WrapOperation(method = {"keyPressed", "setInitialFocus()V"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/events/AbstractContainerEventHandler;nextFocusPath(Lnet/minecraft/client/gui/navigation/FocusNavigationEvent;)Lnet/minecraft/client/gui/ComponentPath;"))
+    // No class in the target, because vanilla calls the method of the super class here, and NeoForge the one of the screen
+    @WrapOperation(method = {"keyPressed", "setInitialFocus()V"}, at = @At(value = "INVOKE", target = "nextFocusPath(Lnet/minecraft/client/gui/navigation/FocusNavigationEvent;)Lnet/minecraft/client/gui/ComponentPath;"))
     private ComponentPath wrap_nextFocusPath_Persephone(Screen instance, FocusNavigationEvent event, Operation<ComponentPath> original) {
         this.navigating_Persephone = true;
         try {
