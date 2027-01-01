@@ -3,6 +3,7 @@ package de.keksuccino.persephone.condition.conditions;
 import de.keksuccino.persephone.Persephone;
 import de.keksuccino.persephone.condition.Condition;
 import de.keksuccino.persephone.condition.ConditionContext;
+import de.keksuccino.persephone.condition.ConditionInstance;
 import de.keksuccino.persephone.condition.ConditionRegistry;
 import de.keksuccino.persephone.condition.LocalizedCondition;
 import de.keksuccino.persephone.condition.SimpleCondition;
@@ -60,6 +61,14 @@ public abstract class BuiltInCondition extends LocalizedCondition {
 
     public static void register(@NotNull Condition condition) {
         ConditionRegistry.register(Persephone.MOD_ID, condition);
+    }
+
+    /**
+     * Creates an instance of one of Persephone's own conditions. Always knows its mod, so conditions that only exist on the client are never met on dedicated servers, and don't get ignored there.
+     */
+    @NotNull
+    static ConditionInstance createInstance(@NotNull String id, @NotNull String... namesAndValues) {
+        return ConditionInstance.of(id, namesAndValues).withModId(Persephone.MOD_ID);
     }
 
     /**

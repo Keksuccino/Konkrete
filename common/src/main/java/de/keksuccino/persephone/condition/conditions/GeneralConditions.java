@@ -2,6 +2,7 @@ package de.keksuccino.persephone.condition.conditions;
 
 import de.keksuccino.persephone.condition.ConditionContext;
 import de.keksuccino.persephone.condition.NumberComparison;
+import de.keksuccino.persephone.condition.TextComparison;
 import de.keksuccino.persephone.condition.conditions.general.FileExistsCondition;
 import de.keksuccino.persephone.condition.conditions.general.OncePerSessionCondition;
 import de.keksuccino.persephone.parameter.Parameter;
@@ -29,7 +30,6 @@ final class GeneralConditions {
 
     static final OncePerSessionCondition ONCE_PER_SESSION = new OncePerSessionCondition();
 
-    private static final Parameter TEXT_MODE = Parameter.builder("mode", ParameterType.CHOICE).option("equals").option("contains").option("starts_with", "starts-with").option("ends_with", "ends-with").defaultValue("equals").build();
     private static final Parameter TEXT = Parameter.builder("text", ParameterType.TEXT).defaultValue("Hello").build();
     private static final Parameter COMPARED_TEXT = Parameter.builder("compare_with", ParameterType.TEXT).defaultValue("Hello").build();
     private static final Parameter NUMBER = Parameter.builder("number", ParameterType.DECIMAL).defaultValue("10").build();
@@ -43,7 +43,7 @@ final class GeneralConditions {
     static void registerAll() {
 
         // Comparing
-        BuiltInCondition.register(BuiltInCondition.builder("is_text", Category.ADVANCED, Availability.EVERYWHERE, (values, context) -> compareTexts(values)).parameter(TEXT_MODE).parameter(TEXT).parameter(COMPARED_TEXT).legacyIdentifiers("fancymenu_visibility_requirement_is_text").build());
+        BuiltInCondition.register(BuiltInCondition.builder("is_text", Category.ADVANCED, Availability.EVERYWHERE, (values, context) -> compareTexts(values)).parameter(TextComparison.MODE).parameter(TEXT).parameter(COMPARED_TEXT).legacyIdentifiers("fancymenu_visibility_requirement_is_text").build());
         BuiltInCondition.register(BuiltInCondition.builder("is_number", Category.ADVANCED, Availability.EVERYWHERE, (values, context) -> compareNumbers(values)).parameter(NumberComparison.MODE).parameter(NUMBER).parameter(COMPARED_NUMBER).legacyIdentifiers("fancymenu_visibility_requirement_is_number").build());
 
         // Game
@@ -61,17 +61,8 @@ final class GeneralConditions {
     }
 
     private static boolean compareTexts(@NotNull ParameterValues values) {
-        String mode = values.getValidChoice(TEXT_MODE);
-        if (mode == null) return false;
         // Placeholders can return codes with both prefixes, and people can only type the ones with "&"
-        String text = FormattingCodes.toAmpersands(values.getString(TEXT));
-        String comparedText = FormattingCodes.toAmpersands(values.getString(COMPARED_TEXT));
-        return switch (mode) {
-            case "contains" -> text.contains(comparedText);
-            case "starts_with" -> text.startsWith(comparedText);
-            case "ends_with" -> text.endsWith(comparedText);
-            default -> text.equals(comparedText);
-        };
+        return TextComparison.compare(values, FormattingCodes.toAmpersands(values.getString(TEXT)), FormattingCodes.toAmpersands(values.getString(COMPARED_TEXT)));
     }
 
     private static boolean compareNumbers(@NotNull ParameterValues values) {

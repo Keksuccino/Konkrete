@@ -24,10 +24,7 @@ public final class BuiltInConditions {
         RealtimeConditions.registerAll();
         PlayerConditions.registerAll();
         WorldConditions.registerAll();
-        WindowConditions.registerAll();
-        ScreenConditions.registerAll();
-        InputConditions.registerAll();
-        ServerConditions.registerAll();
+        ClientConditions.registerAll();
         CONDITIONS = ConditionRegistry.getConditions().stream().filter(condition -> Objects.requireNonNull(ConditionRegistry.getRegistration(condition.getIdentifier())).modId().equals(Persephone.MOD_ID)).toList();
     }
 

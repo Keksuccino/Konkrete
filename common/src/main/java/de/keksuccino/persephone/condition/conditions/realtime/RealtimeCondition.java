@@ -3,6 +3,7 @@ package de.keksuccino.persephone.condition.conditions.realtime;
 import de.keksuccino.persephone.condition.ConditionContext;
 import de.keksuccino.persephone.condition.conditions.BuiltInCondition;
 import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterSyntax;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.parameter.ParameterValues;
 import de.keksuccino.persephone.placeholder.placeholders.SharedParameters;
@@ -138,7 +139,7 @@ public final class RealtimeCondition extends BuiltInCondition {
 
     @NotNull
     private static List<String> getOptionNames(@NotNull Enum<?>[] values) {
-        return Arrays.stream(values).map(value -> value.name().toLowerCase(Locale.ROOT)).toList();
+        return Arrays.stream(values).map(ParameterSyntax::write).toList();
     }
 
     // ---------------------------------------- Checking ----------------------------------------

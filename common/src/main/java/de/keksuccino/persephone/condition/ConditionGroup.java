@@ -22,8 +22,8 @@ import java.util.Objects;
  *
  * <pre>{@code
  * private ConditionGroup conditions = ConditionGroup.allOf(
- *         ConditionInstance.of("is_world_loaded"),
- *         ConditionGroup.anyOf(ConditionInstance.of("is_raining"), ConditionInstance.of("is_snowing"))
+ *         Conditions.isWorldLoaded(),
+ *         ConditionGroup.anyOf(Conditions.isRaining(), Conditions.isSnowing())
  * );
  *
  * // In every frame or tick

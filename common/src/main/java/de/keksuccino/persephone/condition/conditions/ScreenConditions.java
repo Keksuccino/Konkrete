@@ -6,6 +6,7 @@ import de.keksuccino.persephone.condition.SimpleCondition;
 import de.keksuccino.persephone.condition.conditions.screen.EnabledResourcePacks;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterSyntax;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.parameter.ParameterValues;
 import de.keksuccino.persephone.registry.Availability;
@@ -23,7 +24,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.inventory.Slot;
 import org.jetbrains.annotations.NotNull;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiPredicate;
 
@@ -129,9 +129,9 @@ final class ScreenConditions {
         Parameter.Builder builder = Parameter.builder(name, ParameterType.CHOICE);
         for (E constant : constants) {
             String alias = aliases.get(constant);
-            builder.option(constant.name().toLowerCase(Locale.ROOT), (alias != null) ? new String[] {alias} : new String[0]);
+            builder.option(ParameterSyntax.write(constant), (alias != null) ? new String[] {alias} : new String[0]);
         }
-        return builder.defaultValue(constants[0].name().toLowerCase(Locale.ROOT)).build();
+        return builder.defaultValue(ParameterSyntax.write(constants[0])).build();
     }
 
     /**

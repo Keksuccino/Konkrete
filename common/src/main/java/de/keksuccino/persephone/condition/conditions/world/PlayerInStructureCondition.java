@@ -5,6 +5,7 @@ import de.keksuccino.persephone.level.StructurePrecision;
 import de.keksuccino.persephone.level.StructureUtils;
 import de.keksuccino.persephone.parameter.Parameter;
 import de.keksuccino.persephone.parameter.ParameterLookups;
+import de.keksuccino.persephone.parameter.ParameterSyntax;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.parameter.ParameterValues;
 import net.minecraft.core.registries.Registries;
@@ -16,7 +17,6 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -29,7 +29,7 @@ public final class PlayerInStructureCondition extends ServerDataCondition {
     private static final Map<String, StructurePrecision> PRECISIONS = new LinkedHashMap<>();
 
     static {
-        for (StructurePrecision precision : StructurePrecision.values()) PRECISIONS.put(precision.name().toLowerCase(Locale.ROOT), precision);
+        for (StructurePrecision precision : StructurePrecision.values()) PRECISIONS.put(ParameterSyntax.write(precision), precision);
     }
 
     private static final Parameter STRUCTURE = Parameter.builder("structure", ParameterType.LOOKUP).lookup(ParameterLookups.STRUCTURES).defaultValue("minecraft:village_plains").build();

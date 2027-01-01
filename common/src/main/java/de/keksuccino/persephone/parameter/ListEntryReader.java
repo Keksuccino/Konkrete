@@ -3,8 +3,8 @@ package de.keksuccino.persephone.parameter;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Goes through the entries of a {@linkplain Parameter#isList() list}, like {@code 1, 15}. This is the only place that knows how lists look. Starts in front of the first entry, so {@link #next()} has to
- * get called before everything else.
+ * Goes through the entries of a {@linkplain Parameter#isList() list}, like {@code 1, 15}. This is the only place that reads them, and {@link ParameterSyntax#writeList(String...)} writes them. Starts in
+ * front of the first entry, so {@link #next()} has to get called before everything else.
  *
  * <p>Conditions read lists in every frame, so this only creates a new text for an entry if {@link #get()} gets called.</p>
  */

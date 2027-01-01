@@ -6,6 +6,7 @@ import de.keksuccino.persephone.parameter.ParameterList;
 import de.keksuccino.persephone.parameter.ParameterProblem;
 import de.keksuccino.persephone.parameter.ParameterSentence;
 import de.keksuccino.persephone.parameter.ParameterValues;
+import de.keksuccino.persephone.parameter.ParameterValuesBuilder;
 import de.keksuccino.persephone.placeholder.LocalVariables;
 import de.keksuccino.persephone.placeholder.PlaceholderParser;
 import de.keksuccino.persephone.placeholder.PlaceholderProblem;
@@ -33,16 +34,22 @@ import java.util.function.Function;
  * One condition that someone set up: which {@link Condition} gets checked, the values of its parameters, and if it has to be met or not met.
  *
  * <pre>{@code
- * ConditionInstance inDesert = ConditionInstance.of("is_player_in_biome", "biome", "minecraft:desert");
- * ConditionInstance notRaining = ConditionInstance.of("is_raining").negate();
- * if (inDesert.isMet() && notRaining.isMet()) drinkWater();
+ * // Persephone's own conditions have ready-made methods in Conditions and ClientConditions
+ * ConditionInstance inDesert = Conditions.isPlayerInBiome(Biomes.DESERT);
+ * // Everything else that the code can access
+ * ConditionInstance notRich = ConditionInstance.builder(MyConditions.HAS_COINS).set(MyConditions.AMOUNT, 50).negated().build();
+ * // Conditions of mods that don't have to be installed
+ * ConditionInstance questDone = ConditionInstance.of("othermod_is_quest_done", "quest", "dragon").withModId("othermod");
+ *
+ * if (inDesert.isMet() && notRich.isMet()) buyWater();
  * }</pre>
  *
  * <p>Values can contain placeholders and {@code $$} variables, which get replaced for every check. Like in all texts with placeholders, values must come from your mod, the user or the modpack, and never from strangers, see
  * {@link PlaceholderParser}.</p>
  *
  * <p>If the condition belongs to a mod that isn't installed, the instance keeps everything it knows, so saving it loses nothing, and it works again as soon as the mod is back. Until then, it gets
- * {@linkplain ConditionResult#SKIPPED skipped}. That's different if the mod is there, but doesn't have the condition, for example because it's only for the client and this is a dedicated server. It's never met then.</p>
+ * {@linkplain ConditionResult#SKIPPED skipped}. That's different if the mod is there, but doesn't have the condition, for example because it's only for the client and this is a dedicated server. It's never met then. The same counts
+ * for instances from {@link #builder(Condition)} if nobody registered the condition.</p>
  *
  * <p>Instances never change, so they work in every thread. Methods like {@link #withValue} return a new one, which still has the same {@linkplain #getIdentifier() identifier}. The conditions themselves can be limited to one thread, see
  * {@link Condition#canRunAsync()}.</p>
@@ -65,6 +72,8 @@ public final class ConditionInstance implements ConditionNode {
     @Nullable
     private final String modId;
     private final boolean negated;
+    /** If the code that created the instance had the {@link Condition} itself. Then its mod can't be missing, so a missing registration is a mistake, and must not make the instance count as met. */
+    private final boolean conditionExists;
     /** The only thing that gets replaced, because conditions can get registered after something already loaded an instance of them. Always has the same values, only their names can change. */
     private volatile Setup setup;
     /** The context for checks with {@link ConditionContext#DEFAULT}, so checking every frame creates no objects. */
@@ -75,11 +84,27 @@ public final class ConditionInstance implements ConditionNode {
      * @param params Can have legacy names.
      */
     ConditionInstance(@Nullable String identifier, @NotNull String conditionIdentifier, @Nullable String modId, @NotNull Map<String, String> params, boolean negated) {
+        this(identifier, conditionIdentifier, modId, params, negated, false);
+    }
+
+    private ConditionInstance(@Nullable String identifier, @NotNull String conditionIdentifier, @Nullable String modId, @NotNull Map<String, String> params, boolean negated, boolean conditionExists) {
+        for (String value : params.values()) Objects.requireNonNull(value, "Parameters can't be NULL. Leave them out if they should have their default value.");
         this.identifier = (identifier != null) ? identifier : UUID.randomUUID().toString();
         this.conditionIdentifier = Objects.requireNonNull(conditionIdentifier);
         this.modId = modId;
         this.negated = negated;
-        this.setup = Setup.create(conditionIdentifier, modId, params);
+        this.conditionExists = conditionExists;
+        this.setup = Setup.create(conditionIdentifier, modId, params, conditionExists);
+    }
+
+    /**
+     * Creates a changed copy for the same condition.
+     *
+     * @param identifier NULL creates a new one.
+     */
+    @NotNull
+    private ConditionInstance copy(@Nullable String identifier, @Nullable String modId, @NotNull Map<String, String> params, boolean negated) {
+        return new ConditionInstance(identifier, this.conditionIdentifier, modId, params, negated, this.conditionExists);
     }
 
     // ---------------------------------------- Creating ----------------------------------------
@@ -110,6 +135,20 @@ public final class ConditionInstance implements ConditionNode {
     }
 
     /**
+     * Starts an instance with certain values, for conditions whose {@link Condition} and {@link Parameter}s the code can access. Unlike {@link #of(String, String...)}, this fails right away if a parameter doesn't exist.
+     *
+     * <pre>{@code
+     * ConditionInstance rich = ConditionInstance.builder(MyConditions.HAS_COINS).set(MyConditions.AMOUNT, 50).build();
+     * }</pre>
+     *
+     * @param condition Can get registered later, for example if this is a constant. Until then, the instance is never met, also if it's negated.
+     */
+    @NotNull
+    public static Builder builder(@NotNull Condition condition) {
+        return new Builder(condition);
+    }
+
+    /**
      * Creates an instance with the default values of all parameters. It's always the same, so use it for examples. If someone picks the condition from a list, use {@link #createInitial(Condition)} instead.
      *
      * @see Parameter#getDefaultValue()
@@ -136,7 +175,7 @@ public final class ConditionInstance implements ConditionNode {
         for (Parameter parameter : ConditionRegistry.getParameters(condition)) {
             if (!parameter.isHidden()) params.put(parameter.getName(), valueGetter.apply(parameter));
         }
-        return of(condition.getIdentifier(), params);
+        return new ConditionInstance(null, condition.getIdentifier(), null, params, false, true);
     }
 
     // ---------------------------------------- Condition ----------------------------------------
@@ -158,7 +197,7 @@ public final class ConditionInstance implements ConditionNode {
      */
     @NotNull
     public ConditionInstance withIdentifier(@NotNull String identifier) {
-        return new ConditionInstance(Objects.requireNonNull(identifier), this.conditionIdentifier, this.modId, this.getSetup().values().params, this.negated);
+        return this.copy(Objects.requireNonNull(identifier), this.modId, this.getSetup().values().params, this.negated);
     }
 
     /**
@@ -191,6 +230,17 @@ public final class ConditionInstance implements ConditionNode {
     }
 
     /**
+     * Tells which mod the condition belongs to. This only matters while the condition isn't registered: {@link #findProblems()} can tell which mod is missing, and if the mod is there, but doesn't have the condition on this side, the
+     * instance is never met instead of getting skipped.
+     *
+     * @see #getModId()
+     */
+    @NotNull
+    public ConditionInstance withModId(@NotNull String modId) {
+        return this.copy(this.identifier, Objects.requireNonNull(modId), this.getSetup().values().params, this.negated);
+    }
+
+    /**
      * If the instance is only met while the condition isn't.
      */
     public boolean isNegated() {
@@ -202,7 +252,7 @@ public final class ConditionInstance implements ConditionNode {
      */
     @NotNull
     public ConditionInstance withNegated(boolean negated) {
-        return (this.negated != negated) ? new ConditionInstance(this.identifier, this.conditionIdentifier, this.modId, this.getSetup().values().params, negated) : this;
+        return (this.negated != negated) ? this.copy(this.identifier, this.modId, this.getSetup().values().params, negated) : this;
     }
 
     /**
@@ -256,7 +306,7 @@ public final class ConditionInstance implements ConditionNode {
      */
     @NotNull
     public ConditionInstance withValues(@NotNull Map<String, String> params) {
-        return new ConditionInstance(this.identifier, this.conditionIdentifier, this.modId, params, this.negated);
+        return this.copy(this.identifier, this.modId, params, this.negated);
     }
 
     /**
@@ -266,7 +316,7 @@ public final class ConditionInstance implements ConditionNode {
     private Setup getSetup() {
         Setup current = this.setup;
         if (current.registryRevision() != ConditionRegistry.getRevision()) {
-            current = Setup.create(this.conditionIdentifier, this.modId, current.values().params);
+            current = Setup.create(this.conditionIdentifier, this.modId, current.values().params, this.conditionExists);
             this.setup = current;
         }
         return current;
@@ -397,7 +447,7 @@ public final class ConditionInstance implements ConditionNode {
     @Override
     @NotNull
     public ConditionInstance duplicate() {
-        return new ConditionInstance(null, this.conditionIdentifier, this.modId, this.getSetup().values().params, this.negated);
+        return this.copy(null, this.modId, this.getSetup().values().params, this.negated);
     }
 
     /**
@@ -423,6 +473,44 @@ public final class ConditionInstance implements ConditionNode {
     }
 
     /**
+     * Parameters that never get set have their default value.
+     */
+    public static final class Builder extends ParameterValuesBuilder<Builder> {
+
+        private final Condition condition;
+        private boolean negated = false;
+
+        private Builder(@NotNull Condition condition) {
+            super(condition.toString(), ConditionRegistry.getParameters(condition));
+            this.condition = condition;
+        }
+
+        @Override
+        @NotNull
+        protected Builder self() {
+            return this;
+        }
+
+        /**
+         * Makes the instance only met while the condition isn't, see {@link ConditionInstance#isNegated()}.
+         */
+        @NotNull
+        public Builder negated() {
+            this.negated = true;
+            return this;
+        }
+
+        /**
+         * @return A new instance every time, with its own {@linkplain ConditionInstance#getIdentifier() identifier}.
+         */
+        @NotNull
+        public ConditionInstance build() {
+            return new ConditionInstance(null, this.condition.getIdentifier(), null, this.getValues(), this.negated, true);
+        }
+
+    }
+
+    /**
      * The condition with its values, prepared for fast checks. The values never get changed.
      *
      * @param registryRevision The {@link ConditionRegistry#getRevision()} from when the condition got looked up.
@@ -434,14 +522,14 @@ public final class ConditionInstance implements ConditionNode {
     private record Setup(long registryRevision, @Nullable DescribableRegistry.Registration<Condition> registration, @NotNull ParameterValues values, @NotNull ValueSlot[] slots, @NotNull ConditionResult resultIfUnknown) {
 
         @NotNull
-        private static Setup create(@NotNull String conditionIdentifier, @Nullable String modId, @NotNull Map<String, String> params) {
+        private static Setup create(@NotNull String conditionIdentifier, @Nullable String modId, @NotNull Map<String, String> params, boolean conditionExists) {
             // Read before looking up the condition, so a registration that happens in between leads to another lookup
             long registryRevision = ConditionRegistry.getRevision();
             DescribableRegistry.Registration<Condition> registration = ConditionRegistry.getRegistration(conditionIdentifier);
             ParameterValues values = new ParameterValues((registration != null) ? registration.parameters().toRealNames(params) : params);
             ValueSlot[] slots = values.params.entrySet().stream().map(param -> new ValueSlot(param.getKey(), param.getValue(), new RawValuePlaceholderResolver())).toArray(ValueSlot[]::new);
-            boolean missingInMod = (registration == null) && (modId != null) && Services.PLATFORM.isModLoaded(modId);
-            return new Setup(registryRevision, registration, values, slots, missingInMod ? ConditionResult.NOT_MET : ConditionResult.SKIPPED);
+            boolean missingMod = (registration == null) && !conditionExists && ((modId == null) || !Services.PLATFORM.isModLoaded(modId));
+            return new Setup(registryRevision, registration, values, slots, missingMod ? ConditionResult.SKIPPED : ConditionResult.NOT_MET);
         }
 
         @NotNull

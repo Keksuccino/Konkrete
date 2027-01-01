@@ -150,6 +150,15 @@ class ConditionInstanceTest {
         assertEquals("own", instance.withIdentifier("own").getIdentifier());
     }
 
+    /** Without the mod, nobody could tell conditions that don't exist on this side from the ones of missing mods. */
+    @Test
+    void knowsTheModOfConditionsThatDontExist() {
+        ConditionInstance instance = TestConditions.unknown().withModId("missing_mod");
+        assertEquals("missing_mod", instance.getModId());
+        assertEquals("missing_mod", instance.withValue("a", "b").negate().duplicate().getModId());
+        assertEquals(TestConditions.MOD_ID, TestConditions.met().withModId("missing_mod").getModId());
+    }
+
     @Test
     void oldNamesWorkForReadingAndChangingValues() {
         ConditionInstance instance = TestConditions.notMet().withValue("old_result", "true");

@@ -49,6 +49,7 @@ This implements the parts of the FancyMenu issues 1857 and 1884 that are about r
 | `RequirementContainer` | `ConditionGroup` with the mode `ALL`. There is no extra class for the outermost group. |
 | `RequirementGroup` with `AND`, `OR` | `ConditionGroup` with `ALL`, `ANY`. `NONE` is new. |
 | `RequirementInstance` with `IF`, `IF_NOT` | `ConditionInstance`, `isNegated()` |
+| `new RequirementInstance(requirement, value, mode, parent)` | The methods of `Conditions` and `ClientConditions` for Persephone's own conditions, `ConditionInstance.builder(condition)` for the ones of FancyMenu, and `ConditionInstance.of(identifier, ...)` for values that are texts already, like in the converter |
 | `getInstances` and `getGroups` | `getNodes()` has both in one list, in the order they get checked in. `getAllInstances()` also has the ones in nested groups. |
 | `RequirementInstance#parent`, `group`, `RequirementGroup#parentGroup` | `findParent(node)` of the outermost group |
 | `requirementsMet()`, `requirementMet()` | `isMet()` |

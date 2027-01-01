@@ -1,6 +1,7 @@
 package de.keksuccino.persephone.condition;
 
 import de.keksuccino.persephone.parameter.Parameter;
+import de.keksuccino.persephone.parameter.ParameterSyntax;
 import de.keksuccino.persephone.parameter.ParameterType;
 import de.keksuccino.persephone.parameter.ParameterValues;
 import org.jetbrains.annotations.NotNull;
@@ -18,22 +19,21 @@ import org.jetbrains.annotations.NotNull;
  */
 public enum NumberComparison {
 
-    EQUALS("equals"),
-    BIGGER_THAN("bigger_than", "bigger-than"),
-    SMALLER_THAN("smaller_than", "smaller-than"),
-    BIGGER_THAN_OR_EQUALS("bigger_than_or_equals", "bigger-than-or-equals"),
-    SMALLER_THAN_OR_EQUALS("smaller_than_or_equals", "smaller-than-or-equals");
+    EQUALS,
+    BIGGER_THAN("bigger-than"),
+    SMALLER_THAN("smaller-than"),
+    BIGGER_THAN_OR_EQUALS("bigger-than-or-equals"),
+    SMALLER_THAN_OR_EQUALS("smaller-than-or-equals");
 
     /** Calling {@code values()} creates a new array every time. */
     private static final NumberComparison[] ALL = values();
     /** Lets people pick the comparison. The names of its options fit to sentences like <code>{number} is {mode} {compare_with}</code>. */
     public static final Parameter MODE = createModeParameter();
 
-    private final String value;
+    private final String value = ParameterSyntax.write(this);
     private final String[] aliases;
 
-    NumberComparison(@NotNull String value, @NotNull String... aliases) {
-        this.value = value;
+    NumberComparison(@NotNull String... aliases) {
         this.aliases = aliases;
     }
 

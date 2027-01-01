@@ -288,6 +288,21 @@ public final class Parameter {
     }
 
     /**
+     * If the value or entry can be right for one of the types that this parameter can have. Ignores limits and the validator, so only values of a completely different type aren't accepted.
+     */
+    boolean acceptsSyntax(@NotNull String value) {
+        if (this.acceptsSyntax(value, this.type)) return true;
+        for (ConditionalValue<ParameterType> conditionalType : this.conditionalTypes) {
+            if (this.acceptsSyntax(value, conditionalType.value())) return true;
+        }
+        return false;
+    }
+
+    private boolean acceptsSyntax(@NotNull String value, @NotNull ParameterType type) {
+        return (type == ParameterType.CHOICE) ? (this.findOption(value) != null) : type.hasValidSyntax(value);
+    }
+
+    /**
      * @param value The whole value, or one entry of a list.
      */
     private boolean isValidSingleValue(@NotNull String value, @NotNull ParameterType type) {
